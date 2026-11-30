@@ -11,7 +11,8 @@
   --pdf-border: #d7dbe2;
   --pdf-accent: #2563eb;
   --pdf-accent-weak: rgba(37, 99, 235, 0.12);
-  --pdf-hover: rgba(15, 23, 42, 0.06);
+  --pdf-hover: rgba(15, 23, 42, 0.08);
+  --pdf-hover-strong: rgba(15, 23, 42, 0.14);
   --pdf-danger: #b91c1c;
   --pdf-warn-bg: #fff7e6;
   --pdf-warn-border: #f0c36d;
@@ -28,7 +29,8 @@
   --pdf-border: #363b43;
   --pdf-accent: #6ea8fe;
   --pdf-accent-weak: rgba(110, 168, 254, 0.18);
-  --pdf-hover: rgba(255, 255, 255, 0.08);
+  --pdf-hover: rgba(255, 255, 255, 0.1);
+  --pdf-hover-strong: rgba(255, 255, 255, 0.16);
   --pdf-danger: #f87171;
   --pdf-warn-bg: #3a2f1a;
   --pdf-warn-border: #8a6d2c;

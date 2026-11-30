@@ -86,10 +86,23 @@ button {
   border-radius: 6px;
   background: transparent;
   cursor: pointer;
+  /* 反馈要看得见：底色 + 过渡 + 按下态 + 键盘焦点环，缺一个都像“点不动”。 */
+  transition:
+    background-color 0.12s ease,
+    color 0.12s ease;
 }
 
 .pdf-btn:hover:not(:disabled) {
   background: var(--pdf-hover);
+}
+
+.pdf-btn:active:not(:disabled) {
+  background: var(--pdf-hover-strong);
+}
+
+.pdf-btn:focus-visible {
+  outline: 2px solid var(--pdf-accent);
+  outline-offset: 1px;
 }
 
 .pdf-btn:disabled {

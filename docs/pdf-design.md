@@ -873,3 +873,36 @@ pdf.apply { ref, ops, baseHash? }
 
 差异只在“只读”这一条：没有租约、没有页面事务、没有保存命令。
 其余边界与三个 Office 插件一致。
+
+---
+
+## 附：为什么 PDF 不吃 `vendor/genoffice`
+
+三个 Office 插件靠 `packages/*/scripts/genoffice-resolve.mjs` 这一份规则复用
+GenOffice 源码（`@genoffice/*` → `vendor/genoffice/packages/*/src/index.ts`，
+fork 优先、upstream 兜底，所谓“index 做中转”）。
+
+**PDF 不在这套规则里**：查看器只用 `pdfjs-dist` + React（见
+`packages/pdf/vite.config.ts` 顶部注释），`packages/pdf/src` 里与 genoffice 相关
+的只有两条“不引入 `@genoffice/ui` / `@genoffice/i18n`”的注释。因此：
+
+- `src/page/index.html` 只是 Vite 的 HTML 入口，**没有中转层**；
+- 入口产物名由 `rollupOptions.input` 的 key 决定（改设置页那版把 `index` 改成
+  `content` + `settings`，产物就从 `index-*.js` 变成 `content-*.js`）；
+  这只是改名，**不能**当作“换了代码来源”的证据；
+- `dist/build.json` 里 `vendorUsed: false` 是明确标注，`vendorCommit` 仅供参考。
+
+判定“应用里跑的是哪份代码”的唯一口径（也是 `pnpm doctor` 的判据）：
+
+```
+repoCommit + dirty + distHash（dist 内容 sha256）
+```
+
+## 附：鼠标没有 hover / 没有手型光标的排查顺序
+
+1. 页面侧：`elementFromPoint(按钮中心)` 命中按钮自身、`:hover` 生效 ⇒ 插件页无罪；
+2. 宿主侧：`shell/native.diagnostics`（`viewDiagnostics`）看视图栈 —— 最上层
+   `visible && inTree` 的非 page 视图就是吞输入的那层；
+3. 常见成因：`overlay` / `capture` 是**透明但吃鼠标**的整块 workbench 视图，
+   忘了隐藏就会让内容区完全失去 hover / 点击；`.titlebar` 的
+   `-webkit-app-region: drag` 矩形内也没有手型光标。
