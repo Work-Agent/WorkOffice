@@ -11,6 +11,7 @@ import type { InMemoryWorkbookAdapter } from '@genoffice/xlsx-gateway/domain/in-
 import type { CellFormatState, CellScalar } from '@genoffice/xlsx-gateway/domain/workbook.types'
 import { planFileTableRegistrations } from './file-tables'
 import { toSelectionFormat } from './selection-format'
+import { toNeutralStyle } from './edit-journal'
 import { lazyCellReader } from './univer-sync'
 import { lazySheetScreenExtent, type LazyWorkbookState, type UniverRuntime } from './univer-state'
 import type { ActiveSheetInfo, FrozenSelection } from './workbook-types'
@@ -299,6 +300,16 @@ export function readFormats(
       format.verticalAlign = echo.verticalAlignment
     }
     if (echo.wrap) format.wrapText = true
+    // toSelectionFormat 不带边框；从同一份 Univer 样式里取 neutral delta，
+    // 这样 read_formats 的描述（含 borders）和实现一致。
+    const neutral = toNeutralStyle((range.getCellStyleData() ?? {}) as Record<string, unknown>)
+    if (neutral?.borderTop !== undefined) format.borderTop = neutral.borderTop
+    if (neutral?.borderBottom !== undefined) format.borderBottom = neutral.borderBottom
+    if (neutral?.borderLeft !== undefined) format.borderLeft = neutral.borderLeft
+    if (neutral?.borderRight !== undefined) format.borderRight = neutral.borderRight
+    if (neutral?.textRotation !== undefined) format.textRotation = neutral.textRotation
+    if (neutral?.indent !== undefined) format.indent = neutral.indent
+    if (neutral?.vertAlign !== undefined) format.vertAlign = neutral.vertAlign
     if (Object.keys(format).length > 0) result[address] = format as CellFormatState
   }
   return result

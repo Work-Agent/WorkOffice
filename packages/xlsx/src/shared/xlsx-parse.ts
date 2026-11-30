@@ -5,7 +5,7 @@
 
 import { strFromU8, unzipSync } from 'fflate'
 import { XMLParser } from 'fast-xml-parser'
-import type { CellLike, CellStyle, SheetLike } from './sheet-types'
+import type { BorderEdgeStyle, CellLike, CellStyle, SheetLike } from './sheet-types'
 
 const BUILTIN_FORMATS: Record<number, string> = {
   0: 'General',
@@ -152,6 +152,32 @@ function argb(value: unknown): string | undefined {
   return undefined
 }
 
+function parseBorderEdge(node: unknown): BorderEdgeStyle | undefined {
+  const style = attr(node, 'style')
+  if (!style) return undefined
+  const colorNode = (node as Record<string, unknown> | null)?.color
+  const color = argb((colorNode as Record<string, unknown> | undefined)?.['@_rgb']) ??
+    argb((colorNode as Record<string, unknown> | undefined)?.['@_val'])
+  return color === undefined ? { style } : { style, color }
+}
+
+function parseBorders(node: unknown): CellStyle['borders'] | undefined {
+  if (!node || typeof node !== 'object') return undefined
+  const record = node as Record<string, unknown>
+  const borders: NonNullable<CellStyle['borders']> = {}
+  const top = parseBorderEdge(record.top)
+  const bottom = parseBorderEdge(record.bottom)
+  const left = parseBorderEdge(record.left)
+  const right = parseBorderEdge(record.right)
+  const diagonal = parseBorderEdge(record.diagonal)
+  if (top) borders.top = top
+  if (bottom) borders.bottom = bottom
+  if (left) borders.left = left
+  if (right) borders.right = right
+  if (diagonal) borders.diagonal = diagonal
+  return Object.keys(borders).length > 0 ? borders : undefined
+}
+
 export function parseStyles(xml: string | null): CellStyle[] {
   if (!xml) return []
   const parsed = parser.parse(xml) as {
@@ -159,6 +185,7 @@ export function parseStyles(xml: string | null): CellStyle[] {
       numFmts?: { numFmt?: unknown[] }
       fonts?: { font?: unknown[] }
       fills?: { fill?: unknown[] }
+      borders?: { border?: unknown[] }
       cellXfs?: { xf?: unknown[] }
     }
   }
@@ -178,6 +205,7 @@ export function parseStyles(xml: string | null): CellStyle[] {
       bold: record.b !== undefined,
       italic: record.i !== undefined,
       underline: record.u !== undefined,
+      strikethrough: record.strike !== undefined,
       fontSize: Number(attr(record.sz, 'val')) || undefined,
       fontFamily: attr(record.name, 'val') || undefined,
       fontColor: argb(colorNode?.['@_rgb']) ?? argb(colorNode?.['@_val']),
@@ -190,18 +218,23 @@ export function parseStyles(xml: string | null): CellStyle[] {
     const bg = pattern?.bgColor as Record<string, unknown> | undefined
     return argb(fg?.['@_rgb']) ?? argb(fg?.['@_val']) ?? argb(bg?.['@_rgb']) ?? undefined
   })
+  const borders = asArray(sheet.borders?.border).map(parseBorders)
   return asArray(sheet.cellXfs?.xf).map((item) => {
     const record = item as Record<string, unknown>
     const font = fonts[Number(attr(record, 'fontId'))] ?? {}
     const fill = fills[Number(attr(record, 'fillId'))]
+    const border = borders[Number(attr(record, 'borderId'))]
     const numFmtId = Number(attr(record, 'numFmtId'))
     const numberFormat = custom.get(numFmtId) ?? BUILTIN_FORMATS[numFmtId]
     const alignment = record.alignment as Record<string, unknown> | undefined
     const horizontal = attr(alignment, 'horizontal')
     const vertical = attr(alignment, 'vertical')
+    const rotation = Number(attr(alignment, 'textRotation'))
+    const indent = Number(attr(alignment, 'indent'))
     return {
       ...font,
       ...(fill ? { fillColor: fill } : {}),
+      ...(border ? { borders: border } : {}),
       ...(numberFormat && numberFormat !== 'General' ? { numberFormat } : {}),
       ...(horizontal === 'center' || horizontal === 'right' || horizontal === 'left'
         ? { align: horizontal }
@@ -210,6 +243,8 @@ export function parseStyles(xml: string | null): CellStyle[] {
         ? { vertical }
         : {}),
       ...(attr(alignment, 'wrapText') === '1' ? { wrap: true } : {}),
+      ...(Number.isFinite(rotation) && rotation > 0 ? { textRotation: rotation } : {}),
+      ...(Number.isFinite(indent) && indent > 0 ? { indent } : {}),
     } satisfies CellStyle
   })
 }
@@ -370,6 +405,7 @@ export function parseWorkbook(bytes: Uint8Array): SheetLike[] {
       path,
       cells,
       ...(Object.keys(formats).length ? { formats } : {}),
+      ...(styles[0] ? { defaultStyle: styles[0] } : {}),
       ...(merges.length ? { merges } : {}),
       ...(Object.keys(colWidths).length ? { colWidths } : {}),
       ...(Object.keys(rowHeights).length ? { rowHeights } : {}),

@@ -214,7 +214,7 @@ packages/xlsx/
 | 命令 | 对应旧工具 | 说明 |
 | ---- | ---------- | ---- |
 | `xlsx.guide` | `xlsx_guide` | 命令目录（无参/分组/单条），静态，不占页面往返 |
-| `xlsx.read` | `xlsx_read` | `context / sheets / range / formulas / find / audit`；有租约读页面模型，无租约读磁盘 |
+| `xlsx.read` | `xlsx_read` | `context / sheets / range / formulas / find / audit / layout / format`；有租约读页面模型，无租约读磁盘；layout/format 优先 wasm |
 | `xlsx.create` | `xlsx_create` | 目标 ref 必须不存在；必须是工作区内单文件，**父目录必须已存在**（不建目录） |
 | `xlsx.apply` | `xlsx_apply` | ≤200 条；有租约 → 事件 + `pending/ack` 交页面执行；无租约 → 网关展开后写盘；`objects` 需页面 |
 | `xlsx.create` | `xlsx_create` | `sheets/rows/csv`；目标必须不存在、父目录已存在 |
@@ -386,9 +386,11 @@ command xlsx.apply {ref, commands, baseHash, dryRun}
 ```text
 command xlsx.read {ref, what}
   ├─ 有租约 → enqueue{type:'read'} → 页面 pending → ack{data}
-  │    页面只实现 context/meta/sheets/range/formulas/find/audit
-  │    其它 what 回 command.unsupported → 引擎落回磁盘/wasm
-  └─ 无租约 → 磁盘解析（≥16 MB 走 wasm 结构化读，否则 TS 解析）
+  │    页面实现 context/meta/sheets/range/formulas/find/audit
+  │    layout/format 页面未实现时回 command.unsupported → 引擎落回磁盘（带 disk-fallback 提示）
+  └─ 无租约 → layout/format 优先 wasm（open 元数据 + read_range），
+               wasm 不可用或 read_range 空结果时 TS 兜底；
+               context/sheets/range/formulas/find/audit 继续走 TS 解析
 ```
 
 读结果首行仍回令牌（`hash=… docRev=… structureEpoch=…`），否则 agent 拿不到写所需的新鲜度。
@@ -467,7 +469,8 @@ src/engine/index.ts
 - `wasm.ts` / `sessions.ts` 基本原样移植；`EngineCtx.sessionDir` → `getScope().tempDir`（插件私有、随卸载清理），LRU 2 与版本失效逻辑不变。
 - `budget`：宿主不再给，改为常量（`MAX_FILE_BYTES` 64/150 MB、`MAX_COMMIT_BYTES` 16 MB、`MAX_READ_CELLS` 2,000）；`AbortSignal` 用 `ctx` 外的定时器替代（单线程 wasm 本来也不支持取消，`degraded:['cancel-unavailable']` 保留在 `status` 诊断里）。
 - 公式重算顺序**不得改动**：`recalc_cells` 先拿 stale 值 → 再和本次编辑一起交给 `planCellEditsToXlsx`；新写公式用 1×1 `read` 回填。
-- `read.ts` 的 `audit`（包结构诊断）保留；`workbook.ts` 的解析/投影保留（引擎侧唯一解析器）。
+- `read.ts` 的 `audit`（包结构诊断）保留；`workbook.ts` 的解析/投影保留（写路径与 wasm 不可用时的兜底解析器）。
+- `layout` / `format` 读投影由 `engine/read-layout.ts` 统一输出；wasm 与 TS 两条路共用 `shared/layout-types.ts` 的文本格式，避免能力漂移。
 - `state.ts` 里 `docRev`/`structureEpoch` 由**页面**上报（`report`），引擎只做比较，不自己推演页面模型。
 
 ---

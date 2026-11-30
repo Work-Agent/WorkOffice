@@ -6,25 +6,91 @@
 import { readFile } from 'node:fs/promises'
 
 import { parseRange } from '@genoffice/xlsx-gateway/domain/cell-address'
-import { CommandError } from './errors'
+import { CommandError, invalid, notFound } from './errors'
 import { getScope } from './scope'
-import { ensureSession } from './sessions'
-import { loadWasmEngine } from './wasm'
+import { ensureSession, type EngineSession } from './sessions'
+import { loadWasmEngine, type WasmEngine } from './wasm'
+import type {
+  WasmRangeResult,
+  WasmSheetMeta,
+  WasmWorkbookMeta,
+} from './wasm-contract'
 
 const workDir = (): string => getScope().tempDir
 
+/** 默认读整表时的上限：只用于 layout/format 的默认范围，不限制显式 range。 */
+const MAX_DEFAULT_ROWS = 500
+const MAX_DEFAULT_COLUMNS = 100
+
 export interface WasmMeta {
   source: 'wasm'
-  meta: unknown
+  meta: WasmWorkbookMeta
   sessionId: string
   cached: boolean
 }
 
-export async function wasmMeta(file: { ref: string; path: string }, hash: string): Promise<WasmMeta | null> {
+export interface WasmSession {
+  engine: WasmEngine
+  session: EngineSession
+  meta: WasmWorkbookMeta
+}
+
+export interface WasmLayoutData {
+  meta: WasmWorkbookMeta
+  sheet: WasmSheetMeta
+  range: WasmRangeResult
+  bounds: { startRow: number; endRow: number; startColumn: number; endColumn: number }
+}
+
+export async function wasmSession(
+  file: { ref: string; path: string },
+  hash: string,
+): Promise<WasmSession | null> {
   const engine = await loadWasmEngine(workDir())
   if (!engine) return null
-  const session = await ensureSession(engine, file.ref, hash, () => readFile(file.path).then((b) => new Uint8Array(b)))
-  return { source: 'wasm', meta: session.metadata, sessionId: session.sessionId, cached: session.cached }
+  const session = await ensureSession(engine, file.ref, hash, () =>
+    readFile(file.path).then((bytes) => new Uint8Array(bytes)),
+  )
+  return {
+    engine,
+    session,
+    meta: session.metadata as WasmWorkbookMeta,
+  }
+}
+
+export async function wasmMeta(
+  file: { ref: string; path: string },
+  hash: string,
+): Promise<WasmMeta | null> {
+  const battery = await wasmSession(file, hash)
+  if (!battery) return null
+  return {
+    source: 'wasm',
+    meta: battery.meta,
+    sessionId: battery.session.sessionId,
+    cached: battery.session.cached,
+  }
+}
+
+/**
+ * `layout` / `format` 共用的一次 read_range。
+ * wasm 不可用返回 null；wasm 可用但表不存在等调用错误照常抛。
+ */
+export async function wasmLayoutRange(
+  file: { ref: string; path: string },
+  hash: string,
+  input: { sheetId?: string; sheet?: string; range?: string; start?: string; end?: string },
+): Promise<WasmLayoutData | null> {
+  const battery = await wasmSession(file, hash)
+  if (!battery) return null
+  const wanted = String(input.sheetId ?? input.sheet ?? '')
+  const sheet = wanted
+    ? resolveSheet(battery.meta, wanted)
+    : battery.meta.sheets?.[0] ??
+      notFound(`工作表不存在：工作簿没有可读工作表`)
+  const bounds = boundsOfLayout(input, sheet)
+  const range = await readWasmRange(battery, sheet.id, bounds)
+  return { meta: battery.meta, sheet, range, bounds }
 }
 
 export async function wasmRange(
@@ -32,32 +98,44 @@ export async function wasmRange(
   hash: string,
   input: { sheetId?: string; sheet?: string; range?: string; start?: string; end?: string },
 ): Promise<unknown> {
-  const engine = await loadWasmEngine(workDir())
-  if (!engine)
+  const battery = await wasmSession(file, hash)
+  if (!battery)
     throw new CommandError(
       'command.unsupported',
       '结构化范围读取需要 wasm 引擎（当前为 TS 底座）；页面应回退到整份字节',
     )
 
-  const battery = await ensureSession(engine, file.ref, hash, () => readFile(file.path).then((b) => new Uint8Array(b)))
   const wanted = String(input.sheetId ?? input.sheet ?? '')
-  if (!wanted) throw new CommandError('command.invalid', '缺少 sheet / sheetId')
-  const sheetId =
-    battery.sheets.find((sheet) => sheet.id === wanted)?.id ??
-    battery.sheets.find((sheet) => sheet.name === wanted)?.id
-  if (!sheetId)
-    throw new CommandError(
-      'command.not-found',
-      `工作表不存在：${wanted}（可用：${battery.sheets.map((sheet) => sheet.name).join(' / ')}）`,
-    )
+  if (!wanted) invalid('缺少 sheet / sheetId')
+  const sheet = resolveSheet(battery.meta, wanted)
+  return readWasmRange(battery, sheet.id, boundsOf(input))
+}
 
-  const bounds = boundsOf(input)
-  return engine
-    .invoke({
+function resolveSheet(meta: WasmWorkbookMeta, wanted: string): WasmSheetMeta {
+  const sheets = meta.sheets ?? []
+  const byId = sheets.find((sheet) => sheet.id === wanted)
+  if (byId) return byId
+  const byName = sheets.find((sheet) => sheet.name === wanted)
+  if (byName) return byName
+  const lower = wanted.toLowerCase()
+  const insensitive = sheets.find((sheet) => sheet.name.toLowerCase() === lower)
+  if (insensitive) return insensitive
+  return notFound(
+    `工作表不存在：${wanted}（可用：${sheets.map((sheet) => sheet.name).join(' / ')}）`,
+  )
+}
+
+async function readWasmRange(
+  battery: WasmSession,
+  sheetId: string,
+  bounds: { startRow: number; endRow: number; startColumn: number; endColumn: number },
+): Promise<WasmRangeResult> {
+  return battery.engine
+    .invoke<WasmRangeResult>({
       version: 1,
       requestId: `range-${Date.now()}`,
       command: 'read_range',
-      sessionId: battery.sessionId,
+      sessionId: battery.session.sessionId,
       sheetId,
       range: bounds,
     })
@@ -76,9 +154,10 @@ function emptyRange(bounds: {
   endRow: number
   startColumn: number
   endColumn: number
-}): Record<string, unknown> {
-  const rows: Array<{ row: number; hidden: boolean }> = []
-  for (let row = bounds.startRow; row <= bounds.endRow; row += 1) rows.push({ row, hidden: false })
+}): WasmRangeResult {
+  const rows: WasmRangeResult['rows'] = []
+  for (let row = bounds.startRow; row <= bounds.endRow; row += 1)
+    rows.push({ row, hidden: false })
   return {
     cells: [],
     rows,
@@ -96,6 +175,23 @@ function emptyRange(bounds: {
     indexedThroughRow: bounds.endRow + 1,
     indexingComplete: true,
   }
+}
+
+function boundsOfLayout(
+  input: { range?: unknown; start?: string; end?: string },
+  sheet: WasmSheetMeta,
+): { startRow: number; endRow: number; startColumn: number; endColumn: number } {
+  if (input.range !== undefined || input.start !== undefined || input.end !== undefined)
+    return boundsOf(input)
+  const endRow = Math.min(
+    Math.max(0, (sheet.valueRowCount ?? sheet.rowCount ?? 1) - 1),
+    MAX_DEFAULT_ROWS - 1,
+  )
+  const endColumn = Math.min(
+    Math.max(0, (sheet.valueColumnCount ?? sheet.columnCount ?? 1) - 1),
+    MAX_DEFAULT_COLUMNS - 1,
+  )
+  return { startRow: 0, endRow, startColumn: 0, endColumn }
 }
 
 function boundsOf(input: {

@@ -13,13 +13,30 @@ description: 读写工作区里的单个 .xlsx（Excel 工作簿）。四个命�
 | 命令 | 用途 |
 | --- | --- |
 | `xlsx.guide({ ref })` | 命令目录：四组 op 名与数量；`group` / `op` 取 schema 与示例 |
-| `xlsx.read({ ref, what })` | `context` / `sheets` / `range` / `formulas` / `find` / `audit` |
+| `xlsx.read({ ref, what })` | `context` / `sheets` / `range` / `formulas` / `find` / `audit` / `layout` / `format` |
 | `xlsx.create({ ref, sheets })` | **新建**：ref 必须不存在；`[{ name, rows }]`，也支持 `rows` / `csv` |
 | `xlsx.apply({ ref, commands })` | 按顺序执行一批命令（≤200）；一条被拒 = 整批不动 |
 
 **读结果首行是令牌**：`hash=… size=…`（有页面时还有 `docRev` / `structureEpoch`）。
 写批里含 A1 坐标 / 结构类命令要 `structureEpoch`，内容型命令（fill/copy/sort/find）要 `docRev`：
 **从最近一次 `read` 的首行取**（有页面时才有这两个值），写成功后的回执里会带新的令牌。
+
+## 读版式与格式
+
+- `xlsx.read({ what: "layout", sheet })` → 合并区、行高、列宽；
+- `xlsx.read({ what: "format", sheet, range })` → 单元格字体、填充、数字格式、对齐、边框；
+- 改格式前先读 `format`，不要拿旧文件猜当前样式；
+- `layout` / `format` 的结果也带 `hash` 首行，可直接作为写命令基线。
+
+示例：先看 A1:B2 现有边框，再补一条底部边框：
+
+```text
+xlsx.read({ ref, what: "format", sheet: "Sheet1", range: "A1:B2" })
+xlsx.apply({ ref, commands: [{
+  op: "format_range", sheet: "Sheet1", range: "A1:B2",
+  format: { border: { type: "bottom", color: "#4472C4" } }
+}] })
+```
 
 ## 三步循环
 
@@ -33,7 +50,7 @@ description: 读写工作区里的单个 .xlsx（Excel 工作簿）。四个命�
 
 | 组 | 数量 | 无页面可执行 | 例子 |
 | --- | --- | --- | --- |
-| `cells` | 12 | 是（`convert_to_values` 除外） | `set_cell` `set_range` `set_formula` `format_range` `find_replace` `fill_range` `copy_range` `sort_range` |
+| `cells` | 12 | 是（`convert_to_values` 除外） | `set_cell` `set_range` `set_formula` `format_range`（含 `border`） `find_replace` `fill_range` `copy_range` `sort_range` |
 | `structure` | 10 | 是 | `insert_rows` `delete_rows` `insert_cols` `delete_cols` `merge_cells` `set_row_height` `set_col_width` |
 | `sheets` | 6 | 是 | `add_sheet` `rename_sheet` `delete_sheet` `duplicate_sheet` `move_sheet` `set_sheet_hidden` |
 | `objects` | 28 | **否（需页面）** | 图表、形状、图片、表格、透视表、迷你图、条件格式、数据验证、批注、筛选、冻结、保护、页面设置、定义名称 |

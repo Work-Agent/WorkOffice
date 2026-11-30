@@ -46,11 +46,12 @@ export const workstudio = definePlugin({
     'xlsx.read': {
       summary:
         '读单个工作簿：overview（context）、工作表清单（sheets）、区域值（range）、' +
-        '公式（formulas）、查找（find）、包结构诊断（audit）。只读，不写盘；' +
+        '公式（formulas）、查找（find）、包结构诊断（audit）、版式（layout：合并区/行高/列宽）、' +
+        '单元格格式（format：字体/填充/数字格式/对齐/边框）。只读，不写盘；' +
         '结果首行带 hash/size 令牌，写命令用它做基线。',
       args: {
         ref: REF,
-        what: { enum: ['context', 'sheets', 'range', 'formulas', 'find', 'audit'] },
+        what: { enum: ['context', 'sheets', 'range', 'formulas', 'find', 'audit', 'layout', 'format'] },
         sheet: { type: 'string' },
         range: { type: 'string' },
         start: { type: 'string' },

@@ -92,7 +92,7 @@ const cellOps: OpSpec[] = [
     op: 'format_range',
     group: 'cells',
     headless: true,
-    summary: '设置区域格式（粗体、颜色、数字格式、对齐等）',
+    summary: '设置区域格式（字体、填充、数字格式、对齐、边框）',
     schema: {
       type: 'object',
       required: ['op', 'sheet', 'range', 'format'],
@@ -107,12 +107,22 @@ const cellOps: OpSpec[] = [
             strikethrough: S('boolean'), fontFamily: S('string'), fontSize: S('number'),
             fontColor: S('string'), fillColor: S('string'), numberFormat: S('string'),
             horizontalAlign: S('string'), verticalAlign: S('string'),
-            wrapText: S('boolean'), indent: S('number'),
+            wrapText: S('boolean'), textRotation: S('number', '0-90 逆时针，91-180 顺时针，255 竖排'),
+            indent: S('number'),
+            border: {
+              type: 'object',
+              description: '单条边框：all/top/bottom/left/right/none；线型目前固定 thin',
+              required: ['type'],
+              properties: {
+                type: { type: 'string', enum: ['all', 'top', 'bottom', 'left', 'right', 'none'] },
+                color: S('string', '如 #FF0000'),
+              },
+            },
           },
         },
       },
     },
-    example: { op: 'format_range', sheet: 'Sheet1', range: 'A1:B1', format: { bold: true, fillColor: '#DDEBF7' } },
+    example: { op: 'format_range', sheet: 'Sheet1', range: 'A1:B1', format: { bold: true, fillColor: '#DDEBF7', border: { type: 'bottom', color: '#4472C4' } } },
   },
   {
     op: 'find_replace',
@@ -408,7 +418,7 @@ export function buildGuide(input: {
   lines.push(`## objects · 需要打开页面（${objectOps.length}）`)
   lines.push(objectOps.map((s) => `- ${s.op} — ${oneLine(s.summary, 90)}`).join('\n'))
   lines.push('')
-  lines.push('只读：xlsx.read { what: context | sheets | range | formulas | find | audit }。')
+  lines.push('只读：xlsx.read { what: context | sheets | range | formulas | find | audit | layout | format }。')
   lines.push('坐标层级：L1 op 需带 docRev，L2 op 需带 structureEpoch（见 guide group / op）。')
   lines.push('写：xlsx.apply({ ref, commands: [{ op: "set_range", sheet: "Sheet1", start: "A1", values: [[...]] }] })；先 dryRun:true。')
   lines.push('新建：xlsx.create({ ref, sheets: [{ name, rows }] })；ref 必须不存在。')

@@ -11,7 +11,7 @@ P3 做到：**契约、单文件守卫、编辑器、wasm 流式打开、保存 
 | 清单 | `claims: xlsx/xlsm/xltx`（priority 100）、`pages.content` / `pages.settings`、`skills: ["skills/xlsx"]` |
 | resources.xlsx | `ls/find/grep` 恒空；`read` 返回单条 `{locator:'xlsx:file', …}` |
 | `xlsx.guide` | 56 条 op 目录（四组：cells 12 / structure 10 / sheets 6 / objects 28） |
-| `xlsx.read` | `context / sheets / range / formulas / find / audit`，只读磁盘 |
+| `xlsx.read` | `context / sheets / range / formulas / find / audit / layout / format`；`layout` 读合并区/行高/列宽，`format` 读字体/填充/边框；wasm 优先、TS 兜底 |
 | `xlsx.apply` | 一批命令（≤200）：有页面进 Univer 事务（op 级令牌），无页面网关展开后写盘；`objects` 需页面 |
 | `xlsx.create` | 单文件新建：`sheets/rows/csv`，目标必须不存在、父目录已存在 |
 | `xlsx.page` | 页面通道：只读 op + `save*` / `saveAs` + `attach` 令牌 + `pending/ack` + `draft*` + `report/detach` |

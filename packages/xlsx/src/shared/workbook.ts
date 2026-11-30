@@ -42,12 +42,14 @@ export interface WorkbookView {
   merges: Map<string, readonly string[]>
   /** 行高（工作表名 → 行号 → px），复制时换算回磅一并下发。 */
   heights: Map<string, Readonly<Record<string, number>>>
+  /** 列宽（工作表名 → 列字母 → px）；读投影与复制共用。 */
+  colWidths: Map<string, Readonly<Record<string, number>>>
 }
 
 /**
  * `CellStyle`（解析出的 OOXML 样式）→ gateway `WorkbookStyleEdit`（严格 schema）。
  *
- * 只映射两边都存在的属性：字体/填充/边框以外的主题色、富文本不在这里猜。
+ * 只映射两边都存在的属性：主题色、富文本、对角线等不在这里猜。
  */
 function stylePatchOf(style: CellStyle | undefined): Record<string, unknown> | null {
   if (!style) return null
@@ -55,6 +57,7 @@ function stylePatchOf(style: CellStyle | undefined): Record<string, unknown> | n
   if (style.bold) patch.bold = true
   if (style.italic) patch.italic = true
   if (style.underline) patch.underline = true
+  if (style.strikethrough) patch.strikethrough = true
   if (style.fontFamily) patch.fontFamily = style.fontFamily
   if (style.fontSize) patch.fontSize = style.fontSize
   if (style.fontColor) patch.fontColor = style.fontColor
@@ -63,6 +66,12 @@ function stylePatchOf(style: CellStyle | undefined): Record<string, unknown> | n
   if (style.align) patch.horizontalAlignment = style.align
   if (style.vertical) patch.verticalAlignment = style.vertical
   if (style.wrap) patch.wrapText = true
+  if (style.textRotation !== undefined) patch.textRotation = style.textRotation
+  if (style.indent !== undefined) patch.indent = style.indent
+  if (style.borders?.top) patch.borderTop = style.borders.top
+  if (style.borders?.bottom) patch.borderBottom = style.borders.bottom
+  if (style.borders?.left) patch.borderLeft = style.borders.left
+  if (style.borders?.right) patch.borderRight = style.borders.right
   return Object.keys(patch).length > 0 ? patch : null
 }
 
@@ -99,23 +108,29 @@ export async function parseWorkbook(bytes: Uint8Array): Promise<WorkbookView> {
     const formats = new Map<string, Record<string, Record<string, unknown>>>()
     const merges = new Map<string, readonly string[]>()
     const heights = new Map<string, Readonly<Record<string, number>>>()
+    const colWidths = new Map<string, Readonly<Record<string, number>>>()
     for (const sheet of parsed) {
       const map: Record<string, Record<string, unknown>> = {}
+      const defaultPatch = stylePatchOf(sheet.defaultStyle)
+      const isExplicit = (patch: Record<string, unknown> | null): patch is Record<string, unknown> =>
+        patch !== null && (defaultPatch === null || JSON.stringify(patch) !== JSON.stringify(defaultPatch))
       // `formats` 覆盖“空值但带样式”的填充格（cells 里没有它们）。
       const styled = sheet.formats ?? {}
       for (const [address, style] of Object.entries(styled)) {
         const patch = stylePatchOf(style)
-        if (patch) map[address] = patch
+        if (isExplicit(patch)) map[address] = patch
       }
       for (const [address, cell] of Object.entries(sheet.cells)) {
         if (map[address]) continue
         const patch = stylePatchOf(cell.style)
-        if (patch) map[address] = patch
+        if (isExplicit(patch)) map[address] = patch
       }
       formats.set(sheet.name, map)
       if (sheet.merges?.length) merges.set(sheet.name, sheet.merges)
       if (sheet.rowHeights && Object.keys(sheet.rowHeights).length > 0)
         heights.set(sheet.name, sheet.rowHeights)
+      if (sheet.colWidths && Object.keys(sheet.colWidths).length > 0)
+        colWidths.set(sheet.name, sheet.colWidths)
     }
     return {
       snapshot,
@@ -125,6 +140,7 @@ export async function parseWorkbook(bytes: Uint8Array): Promise<WorkbookView> {
       formats,
       merges,
       heights,
+      colWidths,
     }
   } catch (parseError) {
     try {
@@ -139,6 +155,7 @@ export async function parseWorkbook(bytes: Uint8Array): Promise<WorkbookView> {
         formats: new Map(),
         merges: new Map(),
         heights: new Map(),
+        colWidths: new Map(),
       }
     } catch (gatewayError) {
       throw new XlsxParseError(

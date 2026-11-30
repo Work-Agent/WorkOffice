@@ -4,10 +4,25 @@
 
 export type CellValue = string | number | boolean | null | undefined
 
+export interface BorderEdgeStyle {
+  /** OOXML border line style, e.g. thin / medium / thick / dashed. */
+  style: string
+  color?: string
+}
+
+export interface CellBorders {
+  top?: BorderEdgeStyle
+  bottom?: BorderEdgeStyle
+  left?: BorderEdgeStyle
+  right?: BorderEdgeStyle
+  diagonal?: BorderEdgeStyle
+}
+
 export interface CellStyle {
   bold?: boolean
   italic?: boolean
   underline?: boolean
+  strikethrough?: boolean
   fontColor?: string
   fillColor?: string
   fontSize?: number
@@ -16,6 +31,9 @@ export interface CellStyle {
   vertical?: 'top' | 'center' | 'bottom'
   wrap?: boolean
   numberFormat?: string
+  textRotation?: number
+  indent?: number
+  borders?: CellBorders
 }
 
 export interface CellLike {
@@ -36,6 +54,8 @@ export interface SheetLike {
   styles?: Readonly<Record<string, unknown>>
   /** 每个有显式样式的地址（含空值单元格）。 */
   formats?: Readonly<Record<string, CellStyle>>
+  /** cellXfs[0]（Normal）：用来区分“显式格式”和默认字体/字号。 */
+  defaultStyle?: CellStyle
   /** 合并区域，A1:C1 形式。 */
   merges?: readonly string[]
   /** 列宽（px，按 A/B/C 键）。 */

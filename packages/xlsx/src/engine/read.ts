@@ -1,6 +1,7 @@
-// ─── 字节侧读投影（命令的唯一读实现） ─────────────────────────────────
+// ─── 字节侧读投影（旧 what 的读实现） ─────────────────────────────────
 //
-// P0 用 TS 解析（`shared/workbook`）；wasm 结构化读在 P1 接入，
+// context / sheets / range / formulas / find / audit 仍用 TS 解析；
+// layout / format 在 engine/read-layout.ts 里 wasm 优先、TS 兜底。
 // 缓存形状不变：按 ref 存一份，哈希变了才重解析。
 
 import { readFile } from 'node:fs/promises'
@@ -66,7 +67,7 @@ export async function loadView(file: XlsxFile): Promise<LoadedView> {
 export async function pageMeta(file: XlsxFile, hash: string): Promise<Record<string, unknown>> {
   const wasm = await wasmMeta(file, hash)
   if (wasm) {
-    const meta = (wasm.meta ?? {}) as Record<string, unknown>
+    const meta = (wasm.meta ?? {}) as unknown as Record<string, unknown>
     return {
       ref: file.ref,
       name: file.name,
@@ -149,7 +150,15 @@ export function rangeOf(
   return { ...result, hash: entry.hash, size: entry.size, sheetId }
 }
 
-export type ReadWhat = 'context' | 'sheets' | 'range' | 'formulas' | 'find' | 'audit'
+export type ReadWhat =
+  | 'context'
+  | 'sheets'
+  | 'range'
+  | 'formulas'
+  | 'find'
+  | 'audit'
+  | 'layout'
+  | 'format'
 
 export interface ReadProjection {
   text: string
