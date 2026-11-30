@@ -126,8 +126,20 @@ check('页面通道只读 op', async () => {
     })
     assert.equal(range.rows.length, 3)
     assert.ok(Array.isArray(range.cells))
+
+    // 流式大表的公式重算靠这两个 op：公式索引（闭包分析）+ IronCalc 侧车。
+    const formulas = await call('formulas', { sheetId })
+    assert.equal(formulas.indexingComplete, true)
+    assert.ok(Array.isArray(formulas.cells))
+    const recalculated = await call('recalc', {
+      edits: [],
+      reads: [{ sheetId, range: { startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 } }],
+    })
+    assert.ok(Array.isArray(recalculated.cells))
   } else {
     await assert.rejects(() => call('range', { sheetId, range: 'A1:C3' }), /wasm|unsupported/)
+    await assert.rejects(() => call('formulas', { sheetId }), /wasm|unsupported/)
+    await assert.rejects(() => call('recalc', { edits: [], reads: [] }), /wasm|unsupported/)
   }
 
   const attached = await call('attach', { pageId: 'verify' })

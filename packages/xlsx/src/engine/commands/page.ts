@@ -27,12 +27,25 @@ import { assertExt, assertXlsxFile, MAX_FILE_BYTES, pathOf, tierOf, type XlsxFil
 import { pageMeta } from '../read'
 import { getScope } from '../scope'
 import { attachLease, detachLease, pendingOf, reportLease, settlePending, verifyLease } from '../state'
-import { wasmRange } from '../wasm-read'
+import { wasmFormulaCells, wasmRange } from '../wasm-read'
+import { pageRecalc } from '../wasm-recalc'
 
 /** 单块读取上限：4 MiB。 */
 const MAX_CHUNK_BYTES = 4 * 1024 * 1024
 
-const READ_OPS = new Set(['status', 'open', 'chunk', 'meta', 'range', 'draftStatus', 'draftLoad'])
+const READ_OPS = new Set([
+  'status',
+  'open',
+  'chunk',
+  'meta',
+  'range',
+  // 公式索引与侧车重算：只读文件、不产生字节（重算只是把工作簿导入
+  // IronCalc 算一遍，结果回给页面）。
+  'formulas',
+  'recalc',
+  'draftStatus',
+  'draftLoad',
+])
 const SAVE_OPS = new Set(['save', 'saveAs', 'saveBegin', 'saveChunk', 'saveCommit'])
 const TOKEN_OPS = new Set(['report', 'detach', 'pending', 'ack', 'draft', 'draftClear'])
 
@@ -143,6 +156,8 @@ async function readOp(op: string, file: XlsxFile, args: AnyRecord): Promise<unkn
 
   const hash = await hashOfFile(file)
   if (op === 'meta') return pageMeta(file, hash)
+  if (op === 'formulas') return wasmFormulaCells(file, hash, args)
+  if (op === 'recalc') return pageRecalc(file, hash, args)
 
   if (op === 'draftStatus' || op === 'draftLoad') {
     const draftPath = recoveryPath(file.ref)

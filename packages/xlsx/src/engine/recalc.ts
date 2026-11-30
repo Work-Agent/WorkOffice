@@ -5,14 +5,15 @@
 // 重算失败不阻断保存，只在 warnings 里说明（Excel 打开时会全量重算）。
 
 import { randomUUID } from 'node:crypto'
-import { readFile, rm } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
+import { readFile, readdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import type { CellEdit, FormulaCachedValue, SheetFormulaValues } from '@genoffice/xlsx-gateway/gateway/xlsx-gateway'
 
 import type { XlsxSaveRequest } from '../shared/save-request'
 import { getScope } from './scope'
-import { loadWasmEngine } from './wasm'
+import { loadWasmEngine, type WasmEngine } from './wasm'
 
 interface RecalcCell {
   sheet: string
@@ -120,4 +121,77 @@ export async function recalcFormulaValues(
 
 export async function baselineOf(file: { path: string }): Promise<Uint8Array> {
   return new Uint8Array(await readFile(file.path))
+}
+
+// ─── 页面侧车重算（`xlsx.page { op: 'recalc' }`） ─────────────────────
+//
+// 与保存前重算共用 `recalc_cells`，但三点不同：
+//   · edits 是页面当前的用户输入，不产生写入；
+//   · `reportStale:false` 才走 IronCalc 的常驻模型（true 会强制冷导入）；
+//   · 临时副本按 (ref, hash) 固定命名，模型缓存才能跨调用复用 —— 每次换
+//     随机文件名等于每次把整本工作簿重新导入一遍。
+
+export interface PageRecalcEdit {
+  sheet: string
+  row: number
+  column: number
+  input: string
+}
+
+export interface PageRecalcRead {
+  sheet: string
+  range: { startRow: number; endRow: number; startColumn: number; endColumn: number }
+}
+
+export interface PageRecalcCell {
+  sheet: string
+  row: number
+  column: number
+  formatted: string
+  number?: number
+  boolean?: boolean
+  isError: boolean
+  isFormula: boolean
+}
+
+const PAGE_RECALC_PREFIX = 'page-recalc-'
+
+function pageCopyTag(ref: string): string {
+  return ref.replace(/[^A-Za-z0-9._-]+/g, '_').slice(-60)
+}
+
+/// 同一 ref 只保留当前版本的副本（旧版本再也不会被命中）。
+async function purgePageCopies(dir: string, tag: string, keep: string): Promise<void> {
+  const prefix = `${PAGE_RECALC_PREFIX}${tag}-`
+  const names = await readdir(dir).catch(() => [] as string[])
+  await Promise.all(
+    names
+      .filter((name) => name.startsWith(prefix) && name !== keep)
+      .map((name) => rm(join(dir, name), { force: true }).catch(() => undefined)),
+  )
+}
+
+export async function recalcPageCells(
+  engine: WasmEngine,
+  file: { ref: string; path: string },
+  hash: string,
+  edits: readonly PageRecalcEdit[],
+  reads: readonly PageRecalcRead[],
+): Promise<PageRecalcCell[]> {
+  const tag = pageCopyTag(file.ref)
+  const fileName = `${PAGE_RECALC_PREFIX}${tag}-${hash.slice(0, 12)}.xlsx`
+  if (!existsSync(join(engine.tempDir, fileName))) {
+    await engine.writeTemp(fileName, new Uint8Array(await readFile(file.path)))
+    await purgePageCopies(engine.tempDir, tag, fileName)
+  }
+  const result = await engine.invoke<{ cells?: PageRecalcCell[] }>({
+    version: 1,
+    requestId: `recalc-page-${randomUUID().slice(0, 8)}`,
+    command: 'recalc_cells',
+    path: engine.guestPath(fileName),
+    edits,
+    reads,
+    reportStale: false,
+  })
+  return result.cells ?? []
 }

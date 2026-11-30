@@ -99,8 +99,8 @@ export const workstudio = definePlugin({
 
     'xlsx.page': {
       summary:
-        '页面通道（内部）：status/open/chunk/meta/range 只读；attach 发放令牌；' +
-        'report/detach 需令牌。助手不要调用。',
+        '页面通道（内部）：status/open/chunk/meta/range/formulas/recalc 只读；' +
+        'attach 发放令牌；report/detach 需令牌。助手不要调用。',
       args: {
         ref: REF,
         pageId: { type: 'string' },
@@ -112,6 +112,8 @@ export const workstudio = definePlugin({
             'chunk',
             'meta',
             'range',
+            'formulas',
+            'recalc',
             'save',
             'saveAs',
             'saveBegin',

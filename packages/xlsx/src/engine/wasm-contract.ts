@@ -87,6 +87,25 @@ export interface WasmMergedRange {
   endColumn: number
 }
 
+/// 一张 `<f t="shared">` 组：master 的公式 + 继承它的 followers。
+/// `range` 在 followers 正好填满声明区间时给出，否则用 `cells` 逐格列出。
+export interface WasmSharedFormulaGroup {
+  si: number
+  row: number
+  column: number
+  formula: string
+  range?: WasmMergedRange
+  cells?: Array<[number, number]>
+}
+
+/// wasm `read_formula_cells` 的结果（闭包分析用；`truncated` 时列表不可用）。
+export interface WasmFormulaCellsResult {
+  cells: WasmCellRecord[]
+  sharedGroups: WasmSharedFormulaGroup[]
+  indexingComplete: boolean
+  truncated: boolean
+}
+
 export interface WasmRangeResult {
   cells: WasmCellRecord[]
   rows: WasmRowProperty[]

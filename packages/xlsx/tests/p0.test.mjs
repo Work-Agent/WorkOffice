@@ -286,6 +286,15 @@ test('save：分块提交与另存为', async () => {
   )
   assert.equal(savedAs.ref, pathToFileURL(target).href)
   assert.deepEqual(new Uint8Array(await fs.readFile(target)), payload)
+  // 恢复共享作用域：把 scope.tempDir 留在即将删除的目录上，会让后续用例的
+  // wasm 引擎 init-failed 并静默退化成 TS 底座（预先踩过的坑）。
+  workstudio.lifecycle.deactivate()
+  workstudio.lifecycle.activate({
+    pluginId: 'xlsx',
+    tempDir,
+    dataDir: tempDir,
+    files: { resolveSave: () => join(tempDir, 'unused.xlsx') },
+  })
   await fs.rm(dir, { recursive: true, force: true })
 })
 
@@ -395,6 +404,85 @@ test('apply / create：无页面写路径', async () => {
   await fs.rm(dir, { recursive: true, force: true })
 })
 
+test('page formulas / recalc：引擎公式索引与侧车重算', async () => {
+  const fs = await import('node:fs/promises')
+  const dir = await fs.mkdtemp(join(tmpdir(), 'xlsx-formulas-'))
+  const path = join(dir, '重算.xlsx')
+  const ref = pathToFileURL(path).href
+  const ctx = {
+    fs: {
+      read: async () => new Uint8Array(await fs.readFile(path)),
+      write: async (target, bytes) => fs.writeFile(new URL(target), bytes),
+    },
+    changed: () => undefined,
+  }
+
+  await workstudio.commands['xlsx.create'].run(
+    {
+      ref,
+      sheets: JSON.stringify([
+        {
+          name: '预算',
+          rows: [
+            ['项目', '金额'],
+            ['差旅', 1200],
+            ['餐费', 300],
+            ['合计', '=SUM(B2:B3)'],
+          ],
+        },
+      ]),
+    },
+    ctx,
+  )
+
+  const meta = await call(ref, 'meta')
+  const sheetId = meta.sheets[0].id
+  if (meta.source !== 'wasm') {
+    // 无 wasm 的构建：两个 op 必须明确报“需要 wasm”，不能静默返回空结果
+    await assert.rejects(() => call(ref, 'formulas', { sheetId }), /wasm|unsupported/)
+    await assert.rejects(() => call(ref, 'recalc', { edits: [], reads: [] }), /wasm|unsupported/)
+    await fs.rm(dir, { recursive: true, force: true })
+    return
+  }
+
+  // 闭包分析的数据源：每张表一份公式索引（可轮询到 indexingComplete）
+  const formulas = await call(ref, 'formulas', { sheetId })
+  assert.equal(formulas.indexingComplete, true)
+  assert.equal(formulas.truncated, false)
+  const master = formulas.cells.find((cell) => cell.row === 3 && cell.column === 1)
+  assert.ok(master, `公式索引缺少合计公式：${JSON.stringify(formulas.cells)}`)
+  assert.equal(master.formula, '=SUM(B2:B3)')
+
+  // 页面侧车重算：把 B2 改成 100，合计（B4）应变成 400
+  const recalculated = await call(ref, 'recalc', {
+    edits: [{ sheetId, row: 1, column: 1, input: '100' }],
+    reads: [{ sheetId, range: { startRow: 1, endRow: 3, startColumn: 1, endColumn: 1 } }],
+  })
+  const total = recalculated.cells.find((cell) => cell.row === 3 && cell.column === 1)
+  assert.ok(total, `重算没有返回合计格：${JSON.stringify(recalculated.cells)}`)
+  assert.equal(total.sheetId, sheetId, 'sheetId 必须映射回页面模型，不能是工作表名')
+  assert.equal(total.formatted, '400')
+  assert.equal(total.number, 400)
+  assert.equal(total.isFormula, true)
+  assert.ok(!('boolean' in total) || total.boolean === undefined, '契约里没有 boolean 字段')
+
+  // 非法输入要明确拒绝，而不是静默算出空结果
+  await assert.rejects(() => call(ref, 'formulas', { sheetId: 'nope' }), /工作表/)
+  await assert.rejects(
+    () => call(ref, 'recalc', { edits: [{ sheetId, row: -1, column: 0, input: '1' }], reads: [] }),
+    /越界/,
+  )
+  await assert.rejects(
+    () =>
+      call(ref, 'recalc', {
+        reads: [{ sheetId, range: { startRow: 0, endRow: 0, startColumn: 2, endColumn: 0 } }],
+      }),
+    /顺序/,
+  )
+
+  await fs.rm(dir, { recursive: true, force: true })
+})
+
 test('宿主参数校验：页面与 agent 的载荷都能通过', async () => {
   const fs = await import('node:fs/promises')
   const declared = JSON.parse(await fs.readFile(join(root, 'commands.json'), 'utf8')).commands
@@ -421,6 +509,8 @@ test('宿主参数校验：页面与 agent 的载荷都能通过', async () => {
   // 页面：input 是对象（含 Uint8Array 的场景靠结构化克隆）
   validate('xlsx.page', { ref: seedRef, pageId: 'p', op: 'status', input: {} })
   validate('xlsx.page', { ref: seedRef, pageId: 'p', op: 'save', input: { bytes: new Uint8Array(4) } })
+  validate('xlsx.page', { ref: seedRef, pageId: 'p', op: 'formulas', input: { sheetId: 's' } })
+  validate('xlsx.page', { ref: seedRef, pageId: 'p', op: 'recalc', input: { edits: [], reads: [] } })
 
   // agent：commands 传数组（对象）或 JSON 字符串都要能过
   validate('xlsx.apply', { ref: seedRef, commands: [{ op: 'set_cell', sheet: 'Sheet1', address: 'A1', value: 1 }] })

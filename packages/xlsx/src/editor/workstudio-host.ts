@@ -9,6 +9,7 @@
 // 这是“react 页面层”和 WorkStudio 的唯一接缝；renderer 本身尽量不改。
 
 import type { CellLike, CellStyle, SheetLike } from '@xlsx/shared/sheet-types'
+import { sheetLoadStats } from '@xlsx/shared/sheet-load-stats'
 import { planWorkbookSave, saveWorkbookEdits as saveWorkbookEditsToBytes } from './workstudio-save'
 import { shouldUseSavePlan } from './save-plan-budget'
 import { parseWorkbook } from '@xlsx/shared/xlsx-parse'
@@ -139,12 +140,40 @@ function normalizeValue(value: CellLike['value']): string | number | boolean | n
 const MAX_LOCAL_FORMULA_INDEX = 100_000
 let formulaIndexWarned = false
 
-function warnFormulaIndexUnavailable(): void {
+function warnFormulaIndexUnavailable(detail?: unknown): void {
   if (formulaIndexWarned) return
   formulaIndexWarned = true
   console.warn(
-    '[xlsx] 引擎读通道尚未暴露 formulas op：闭包分析退化为空索引，流式大表的公式只能显示文件缓存值',
+    '[xlsx] 公式索引不可用：闭包分析退化为空索引，流式大表的公式只能显示文件缓存值',
+    detail instanceof Error ? detail.message : (detail ?? ''),
   )
+}
+
+/// 本地快照的公式索引：与引擎 `read_formula_cells` 同形（共享公式组留空）。
+function localFormulaIndex(
+  data: XlsxPageData,
+  sheetId: string,
+): Record<string, unknown> {
+  const sheet = sheetOf(data, sheetId)
+  if (!sheet) throw new Error(`Unknown worksheet ${sheetId}`)
+  const cells: Array<Record<string, unknown>> = []
+  let truncated = false
+  for (const [address, cell] of Object.entries(sheet.cells)) {
+    if (!cell.formula) continue
+    if (cells.length >= MAX_LOCAL_FORMULA_INDEX) {
+      truncated = true
+      break
+    }
+    const parsed = parseAddress(address)
+    if (!parsed) continue
+    cells.push({
+      row: parsed.row,
+      column: parsed.column,
+      formula: cell.formula,
+      value: normalizeValue(cell.value),
+    })
+  }
+  return { cells, sharedGroups: [], indexingComplete: true, truncated }
 }
 
 /// 范围读取缓存：有界 LRU（大文件滚动会持续产生新 key，无界 Map 会吃光内存）。
@@ -239,29 +268,10 @@ function buildWorkbookFile(options: HostOptions, sha256: string): any {
   }
 
   const sheets = options.data.sheets.map((sheet) => {
-    let maxRow = 0
-    let maxColumn = 0
-    // 真实格子统计（与引擎 meta 的 storedCellCount/valueCellCount 同源）。
-    // 下面的垫底行列只决定可滚动范围，绝不能参与装载预算：1000×52 = 52,000
-    // 恒大于 FORMULA_MODE_MAX_CELLS(50,000)，用它判定会让任何本地解析的
-    // 工作簿都掉进只读缓存模式 —— 公式只显示文件缓存值，永不重算。
-    let valueRowCount = 0
-    let valueColumnCount = 0
-    let valueCellCount = 0
-    const storedAddresses = new Set<string>()
-    for (const [address, cell] of Object.entries(sheet.cells)) {
-      const parsed = parseAddress(address)
-      if (!parsed) continue
-      storedAddresses.add(address)
-      maxRow = Math.max(maxRow, parsed.row)
-      maxColumn = Math.max(maxColumn, parsed.column)
-      if ((cell.value !== null && cell.value !== undefined) || cell.formula) {
-        valueCellCount += 1
-        valueRowCount = Math.max(valueRowCount, parsed.row + 1)
-        valueColumnCount = Math.max(valueColumnCount, parsed.column + 1)
-      }
-    }
-    for (const address of Object.keys(sheet.formats ?? {})) storedAddresses.add(address)
+    // 真实格子统计（与引擎 meta 的 storedCellCount/valueCellCount 同源，
+    // 见 shared/sheet-load-stats.ts）：垫底行列只决定可滚动范围，不能
+    // 参与装载预算，否则小表也会被判成 52,000 格的大表而掉进缓存模式。
+    const stats = sheetLoadStats(sheet)
     const columnWidths: Array<Record<string, unknown>> = []
     for (const [label, width] of Object.entries(sheet.colWidths ?? {})) {
       const parsed = parseAddress(`${label}1`)
@@ -276,14 +286,12 @@ function buildWorkbookFile(options: HostOptions, sha256: string): any {
     return {
       id: sheet.id,
       name: sheet.name,
-      rowCount: Math.max(1000, maxRow + 101, sheet.gridRows ?? 0),
-      columnCount: Math.max(52, maxColumn + 11, sheet.gridColumns ?? 0),
-      // 装载预算（load-budget.ts）只看这四项；缺省时它会退化成上面那个
-      // 垫底盒子，小表也会被当成 52,000 格的大表。
-      valueRowCount,
-      valueColumnCount,
-      valueCellCount,
-      storedCellCount: storedAddresses.size,
+      rowCount: stats.rowCount,
+      columnCount: stats.columnCount,
+      valueRowCount: stats.valueRowCount,
+      valueColumnCount: stats.valueColumnCount,
+      valueCellCount: stats.valueCellCount,
+      storedCellCount: stats.storedCellCount,
       columnWidths,
       defaultRowHeight: 15,
       defaultColumnWidth: null,
@@ -689,30 +697,25 @@ export async function installWorkStudioHost(options: HostOptions): Promise<void>
       return result
     },
     readWorkbookFormulas: async (request: any) => {
-      // 引擎读通道还没暴露 `formulas` op：引擎路径下闭包分析拿不到索引
-      // （大表公式就只能显示文件缓存值，见 wasm-read.ts 的计划）。本地快照
-      // 路径则给出真实索引，让流式兜底里的闭包模式能工作。
-      if (rangeSource === 'engine') warnFormulaIndexUnavailable()
-      const sheet = sheetOf(options.data, request?.sheetId)
-      if (!sheet) throw new Error(`Unknown worksheet ${String(request?.sheetId)}`)
-      const cells: any[] = []
-      let truncated = false
-      for (const [address, cell] of Object.entries(sheet.cells)) {
-        if (!cell.formula) continue
-        if (cells.length >= MAX_LOCAL_FORMULA_INDEX) {
-          truncated = true
-          break
+      const sheetId = String(request?.sheetId ?? '')
+      if (rangeSource === 'engine') {
+        const bridge = window.__xlsxPlus
+        if (!bridge?.formulas) {
+          // 旧页面桥：闭包分析没数据源，只能退化成空索引。
+          warnFormulaIndexUnavailable('页面桥没有 formulas op')
+          return { cells: [], sharedGroups: [], indexingComplete: true, truncated: false }
         }
-        const parsed = parseAddress(address)
-        if (!parsed) continue
-        cells.push({
-          row: parsed.row,
-          column: parsed.column,
-          formula: cell.formula,
-          value: normalizeValue(cell.value),
-        })
+        try {
+          const data = await bridge.formulas(sheetId)
+          if (data && typeof data === 'object') return data
+          throw new Error('引擎返回了空的公式索引')
+        } catch (error) {
+          warnFormulaIndexUnavailable(error)
+          return { cells: [], sharedGroups: [], indexingComplete: true, truncated: false }
+        }
       }
-      return { cells, sharedGroups: [], indexingComplete: true, truncated }
+      // 本地回退：快照就是数据源（闭包模式因此也能在 TS 兜底工作簿里工作）。
+      return localFormulaIndex(options.data, sheetId)
     },
     findWorkbookCells: async () => ({
       matches: [],
@@ -720,11 +723,14 @@ export async function installWorkStudioHost(options: HostOptions): Promise<void>
       truncated: false,
     }),
     readWorkbookRowOutline: async () => ({ rows: [], indexingComplete: true }),
-    recalcWorkbook: async () => {
-      // 页面宿主没有 IronCalc 侧车（引擎的 recalc_cells 还没接出 op）。
-      // 明确失败而不是返回空数组：渲染层会 fail-soft 保留文件缓存值，
-      // 但日志里不能假称“重算成功而没有结果”。
-      throw new Error('当前会话没有重算引擎（wasm 侧车不可用）：公式保留文件缓存值')
+    recalcWorkbook: async (request: any) => {
+      const bridge = window.__xlsxPlus
+      if (rangeSource !== 'engine' || !bridge?.recalc)
+        // 明确失败而不是返回空数组：渲染层会 fail-soft 保留文件缓存值，
+        // 但日志里不能假称“重算成功而没有结果”。
+        throw new Error('当前会话没有重算引擎（wasm 侧车不可用）：公式保留文件缓存值')
+      // 引擎按 ref + hash 取会话；页面模型里的 sessionId 只是 ref，不下发。
+      return bridge.recalc({ edits: request?.edits ?? [], reads: request?.reads ?? [] })
     },
     readWorkbookMedia: async () => null,
     readPivotDefinition: async () => null,

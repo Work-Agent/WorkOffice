@@ -11,6 +11,7 @@ import { getScope } from './scope'
 import { ensureSession, type EngineSession } from './sessions'
 import { loadWasmEngine, type WasmEngine } from './wasm'
 import type {
+  WasmFormulaCellsResult,
   WasmRangeResult,
   WasmSheetMeta,
   WasmWorkbookMeta,
@@ -109,6 +110,31 @@ export async function wasmRange(
   if (!wanted) invalid('缺少 sheet / sheetId')
   const sheet = resolveSheet(battery.meta, wanted)
   return readWasmRange(battery, sheet.id, boundsOf(input))
+}
+
+/// 公式索引：闭包分析（流式大表的“哪些公式可以实时算”）用。
+/// 未索引完时 `indexingComplete:false`，调用方轮询；超上限时 `truncated:true`。
+export async function wasmFormulaCells(
+  file: { ref: string; path: string },
+  hash: string,
+  input: { sheetId?: unknown; sheet?: unknown },
+): Promise<WasmFormulaCellsResult> {
+  const battery = await wasmSession(file, hash)
+  if (!battery)
+    throw new CommandError(
+      'command.unsupported',
+      '公式索引需要 wasm 引擎（当前为 TS 底座）；页面应回退到本地快照',
+    )
+  const wanted = String(input.sheetId ?? input.sheet ?? '')
+  if (!wanted) invalid('缺少 sheet / sheetId')
+  const sheet = resolveSheet(battery.meta, wanted)
+  return battery.engine.invoke<WasmFormulaCellsResult>({
+    version: 1,
+    requestId: `formulas-${Date.now()}`,
+    command: 'read_formula_cells',
+    sessionId: battery.session.sessionId,
+    sheetId: sheet.id,
+  })
 }
 
 function resolveSheet(meta: WasmWorkbookMeta, wanted: string): WasmSheetMeta {

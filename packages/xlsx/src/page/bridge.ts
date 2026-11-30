@@ -41,6 +41,10 @@ export interface EditorBridge {
   meta(): Promise<Record<string, unknown>>
   /** wasm `read_range` 原样结果。 */
   range(sheetId: string, range: unknown): Promise<unknown>
+  /** wasm 公式索引（闭包分析用）：单表，可能还没索引完（indexingComplete）。 */
+  formulas(sheetId: string): Promise<Record<string, unknown>>
+  /** 引擎侧车重算：只交 edits/reads，不写文件。 */
+  recalc(request: { edits: unknown[]; reads: unknown[] }): Promise<{ cells: unknown[] }>
   bytes(): Promise<OpenBytes>
   save(input: SaveInput): Promise<SaveReceipt>
   saveAs(bytes: Uint8Array, saveToken: string): Promise<SaveReceipt>
@@ -125,6 +129,10 @@ export function createBridge(
     meta: () => channel.call<Record<string, unknown>>('meta', {}),
 
     range: (sheetId, range) => channel.call('range', { sheetId, range }),
+
+    formulas: (sheetId) => channel.call<Record<string, unknown>>('formulas', { sheetId }),
+
+    recalc: (request) => channel.call<{ cells: unknown[] }>('recalc', request),
 
     async bytes() {
       const opened = await channel.read<{ hash: string; size: number }>('open')
