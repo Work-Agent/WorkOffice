@@ -31,8 +31,10 @@
     "pack:pdf": "node scripts/pack.mjs --only pdf",
     "registry:entry": "node scripts/write-registry-entry.mjs",
     "install:plugins": "node scripts/install.mjs",
+    "install:dev": "node scripts/install.mjs --profile \"WorkStudio Dev\"",
     "install:builtin": "node scripts/install.mjs --target ../WorkStudio/src/plugins",
-    "verify:zips": "node scripts/verify-zips.mjs"
+    "verify:zips": "node scripts/verify-zips.mjs",
+    "doctor": "node scripts/doctor.mjs"
   },
   "devDependencies": {
     "typescript": "^5.9.3",

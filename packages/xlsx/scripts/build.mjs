@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
 import { buildPlugin } from '@work-studio/sdk/build'
 import { esbuildGenoffice } from './genoffice-resolve.mjs'
+import { writeBuildInfo } from '../../../scripts/build-info.mjs'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const argv = process.argv.slice(2)
@@ -63,6 +64,10 @@ if (!pageOnly) {
   const result = await buildPlugin(root)
   console.log(`commands: ${result.commands.length}`)
   for (const file of result.files) console.log(`wrote ${file.replace(root, '.')}`)
+}
+
+if (!pageOnly && !engineOnly) {
+  writeBuildInfo({ pkgRoot: root, repoRoot: resolve(root, '../..'), vendorUsed: true })
 }
 
 if (argv.includes('--clean')) await rm(join(root, 'dist/page'), { recursive: true, force: true })

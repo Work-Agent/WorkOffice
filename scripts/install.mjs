@@ -35,25 +35,49 @@ for (const entry of readdirSync(join(root, 'packages'), { withFileTypes: true })
 }
 pluginIds.sort()
 
-// WorkStudio 0.3+ 的插件根：<profile>/data/plugins（profile = appData/<产品名>）。
-// 0.2 及更早用的是 <profile>/plugins，两代都保留可写路径，靠 --target 覆盖。
-function defaultPluginsRoot() {
-  if (process.platform === 'darwin') {
-    return join(homedir(), 'Library', 'Application Support', 'WorkStudio', 'data', 'plugins')
-  }
+// WorkStudio 的插件根：<profile>/data/plugins/installed。
+//
+// 运行档（profile）有两个且互不可见：正式档 `WorkStudio`、开发档 `WorkStudio Dev`
+// （见 WorkStudio src/main/platform/profile.ts 的 DEV_NAME_SUFFIX）。
+// 以前这里写死 `WorkStudio`，于是 `pnpm dev` 跑的是开发档——装完提示成功，
+// 应用里还是旧副本，改了半天看不到效果。
+const PRODUCT = 'WorkStudio'
+const DEV_PROFILE = `${PRODUCT} Dev`
+
+function appDataDir() {
+  if (process.platform === 'darwin') return join(homedir(), 'Library', 'Application Support')
   if (process.platform === 'win32') {
-    return join(
-      process.env.APPDATA ?? join(homedir(), 'AppData', 'Roaming'),
-      'WorkStudio',
-      'data',
-      'plugins',
+    return process.env.APPDATA ?? join(homedir(), 'AppData', 'Roaming')
+  }
+  return process.env.XDG_CONFIG_HOME ?? join(homedir(), '.config')
+}
+
+function installedDirOf(profile) {
+  return join(appDataDir(), profile, 'data', 'plugins', 'installed')
+}
+
+/** 只有存在 installed 目录的运行档才是可安装目标。 */
+function existingProfiles() {
+  return [PRODUCT, DEV_PROFILE].filter((name) => existsSync(installedDirOf(name)))
+}
+
+function resolveProfile(flags) {
+  const at = flags.indexOf('--profile')
+  if (at >= 0) {
+    const name = flags[at + 1]
+    if (!name) throw new Error('--profile 需要一个参数，例如 --profile "WorkStudio Dev"')
+    return name
+  }
+  const found = existingProfiles()
+  if (found.length === 1) return found[0]
+  if (found.length === 0) {
+    throw new Error(
+      `没找到可安装的运行档（${PRODUCT} / ${DEV_PROFILE}）：` +
+        '先启动一次 WorkStudio 让它建好数据根，或用 --target 指定目录',
     )
   }
-  return join(
-    process.env.XDG_CONFIG_HOME ?? join(homedir(), '.config'),
-    'WorkStudio',
-    'data',
-    'plugins',
+  throw new Error(
+    `发现多个运行档：${found.join(' / ')}；用 --profile 指定（例如 --profile "${DEV_PROFILE}"）`,
   )
 }
 
@@ -66,9 +90,14 @@ if (onlyArg) {
   pluginIds.splice(0, pluginIds.length, ...wanted)
 }
 const targetArg = args.includes('--target') ? args[args.indexOf('--target') + 1] : undefined
+const profile = targetArg ? null : resolveProfile(args)
 const target = targetArg
   ? resolve(targetArg.replace(/^~(?=$|\/|\\)/, homedir()))
-  : join(defaultPluginsRoot(), 'installed')
+  : installedDirOf(profile)
+if (!existsSync(target)) {
+  throw new Error(`安装目录不存在：${target}（运行档 ${profile}）—— 先启动一次 WorkStudio，或用 --target 指定`)
+}
+console.log(`target ${target}${profile ? `（运行档 ${profile}）` : ''}`)
 
 if (/[/\\]node_modules$/.test(target)) {
   console.warn(

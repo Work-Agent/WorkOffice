@@ -15,17 +15,11 @@
 //   --shared-only  只构建 dist/shared（测试用）
 
 import { execFileSync } from 'node:child_process'
-import {
-  cpSync,
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs'
+import { cpSync, existsSync, mkdirSync, rmSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { build } from 'esbuild'
+import { writeBuildInfo as writeBuildInfoFile } from '../../../scripts/build-info.mjs'
 
 const pkgRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const repoRoot = resolve(pkgRoot, '../..')
@@ -134,30 +128,17 @@ function buildPage() {
   })
 }
 
+/**
+ * 产物指纹。只在全量构建写：`--engine-only` / `--shared-only` 是测试入口，
+ * 跑测试不该改写“这份 dist 是哪份源码”的答案。
+ *
+ * PDF 不 import GenOffice（见 vite.config.ts 顶部），所以 vendorUsed: false，
+ * 指纹以本仓库 commit + 内容哈希为准。
+ */
 function writeBuildInfo() {
-  const pkg = JSON.parse(readFileSync(join(pkgRoot, 'package.json'), 'utf8'))
-  let upstreamCommit = 'unknown'
-  try {
-    upstreamCommit = execFileSync(
-      'git',
-      ['-C', join(repoRoot, 'vendor/genoffice'), 'rev-parse', 'HEAD'],
-      { encoding: 'utf8' },
-    ).trim()
-  } catch {
-    /* vendor 未初始化时保留 unknown */
-  }
-  writeFileSync(
-    join(pkgRoot, 'dist/build.json'),
-    JSON.stringify(
-      {
-        name: pkg.name,
-        version: pkg.version,
-        upstreamCommit,
-        builtAt: new Date().toISOString(),
-      },
-      null,
-      2,
-    ) + '\n',
+  const info = writeBuildInfoFile({ pkgRoot, repoRoot, vendorUsed: false })
+  console.log(
+    `build info: ${info.version} ${info.repoCommit.slice(0, 8)}${info.dirty ? '+dirty' : ''} dist ${info.distHash.slice(0, 12)}`,
   )
 }
 

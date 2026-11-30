@@ -22,6 +22,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { unzipSync } from 'fflate'
+import { digestFiles } from './build-info.mjs'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const argv = process.argv.slice(2)
@@ -32,7 +33,7 @@ const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex')
 const mb = (bytes) => `${(bytes.byteLength / 1024 / 1024).toFixed(1)} MB`
 
 /** 需要在 zip 里出现的精确条目。 */
-const REQUIRED_ENTRIES = ['package.json', 'dist/engine.js', 'dist/page/index.html']
+const REQUIRED_ENTRIES = ['package.json', 'dist/engine.js', 'dist/page/index.html', 'dist/build.json']
 const FORBIDDEN_PREFIXES = ['node_modules/', 'dist/shared/']
 const XLSX_ENTRIES = ['dist/xlsx-engine.wasm', 'dist/xlsx-engine.json']
 
@@ -111,6 +112,39 @@ function verifyOne({ id, version }) {
     if (pkg.version !== version) fail(label, `包内版本是 ${pkg.version}，期望 ${version}`)
     if (pkg.dependencies) fail(label, '包内 manifest 不该带 dependencies（运行时依赖必须已 bundle）')
     if (pkg.devDependencies) fail(label, '包内 manifest 不该带 devDependencies')
+  }
+
+  // 产物溯源：版本号不够（同一版本号可以被反复重打包），要用提交 + 内容哈希。
+  if (has('dist/build.json')) {
+    const info = JSON.parse(new TextDecoder().decode(entries['dist/build.json']))
+    if (info.version !== version)
+      fail(label, `build.json 版本是 ${info.version}，期望 ${version}`)
+    if (info.dirty) fail(label, 'build.json 记录的是脏树构建（dirty=true），不能发版')
+    if (!info.repoCommit || info.repoCommit === 'unknown')
+      fail(label, 'build.json 缺 repoCommit（无法定位源码）')
+    const distEntries = Object.entries(entries)
+      .filter(([name]) => name.startsWith('dist/'))
+      .filter(([name]) => !name.startsWith('dist/shared/'))
+      .filter(([name]) => name !== 'dist/build.json' && name !== 'dist/.build-test.json')
+      .map(([name, bytes]) => [name.slice('dist/'.length), bytes])
+    const actualDist = digestFiles(distEntries)
+    if (info.distHash !== actualDist)
+      fail(
+        label,
+        `distHash 与包内容不一致（记录 ${String(info.distHash).slice(0, 12)}… / 实际 ${actualDist.slice(0, 12)}…）`,
+      )
+
+    // pack 写的清单：zip 名只带版本号，溯源信息（提交 / 内容哈希）在这里。
+    const manifestPath = `${zipPath.replace(/\.zip$/, '')}.manifest.json`
+    if (!existsSync(manifestPath)) {
+      fail(label, '缺 .manifest.json（先跑 pnpm pack:plugins，不要手写 zip）')
+    } else {
+      const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
+      if (manifest.sha256 !== actual) fail(label, `manifest.sha256 与 zip 不一致`)
+      if (manifest.version !== version) fail(label, `manifest.version 是 ${manifest.version}`)
+      if (manifest.distHash !== info.distHash)
+        fail(label, 'manifest.distHash 与包内 build.json 不一致（zip 与清单不是同一产物）')
+    }
   }
 
   const ok = !failures.some((entry) => entry.startsWith(`${label}:`))

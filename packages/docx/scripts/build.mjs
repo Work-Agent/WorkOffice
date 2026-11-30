@@ -4,6 +4,7 @@ import { build } from 'esbuild'
 import { copyFile, mkdir, rm } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { writeBuildInfo } from '../../../scripts/build-info.mjs'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const argv = process.argv.slice(2)
@@ -47,4 +48,5 @@ if (pageOnly) {
   await rm(join(root, 'dist'), { recursive: true, force: true })
   await buildEngine()
   await buildPage()
+  writeBuildInfo({ pkgRoot: root, repoRoot: resolve(root, '../..'), vendorUsed: true })
 }

@@ -16,6 +16,7 @@ import { mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { zipSync } from 'fflate'
+import { distDigest, readBuildInfo } from './build-info.mjs'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const release = join(root, 'release')
@@ -58,6 +59,8 @@ function minimalManifest(pkg) {
 
 const tagIndex = process.argv.indexOf('--tag')
 const tag = tagIndex >= 0 ? process.argv[tagIndex + 1] : undefined
+// 只给本地调试用：脏树默认不许发包，否则 release 里会混进无法溯源的产物。
+const allowDirty = process.argv.includes('--allow-dirty')
 const onlyIndex = process.argv.indexOf('--only')
 const onlyArg = onlyIndex >= 0 ? process.argv[onlyIndex + 1] : undefined
 if (onlyArg) {
@@ -158,12 +161,56 @@ for (const id of pluginIds) {
     }
   }
 
+  // ── 产物自证：build.json / package.json / dist 三者必须对得上 ────────
+  // 没有这一步时，“同一版本号、不同内容”的 zip 会静静覆盖掉上一份。
+  const buildInfo = readBuildInfo(join(pkgRoot, 'dist'))
+  if (!buildInfo) throw new Error(`${id}: 缺 dist/build.json（先跑 pnpm build:${id}）`)
+  if (buildInfo.version !== pkg.version) {
+    throw new Error(
+      `${id}: 版本不一致（package.json ${pkg.version} / dist 产于 ${buildInfo.version}），先重新构建`,
+    )
+  }
+  if (buildInfo.dirty && !allowDirty) {
+    throw new Error(
+      `${id}: 工作树有未提交改动（${String(buildInfo.repoCommit).slice(0, 8)}+dirty）；` +
+        '先提交，或加 --allow-dirty 只打本地包',
+    )
+  }
+  const actualDist = distDigest(join(pkgRoot, 'dist'))
+  if (actualDist !== buildInfo.distHash) {
+    throw new Error(
+      `${id}: dist 内容与 build.json 的 distHash 不一致（dist 被改过或混进了旧产物），先重新构建`,
+    )
+  }
+
   const zip = zipSync(entries, { level: 6 })
   const base = `${ws.id}-${pkg.version}${tag ? `-${tag}` : ''}`
   const zipPath = join(release, `${base}.zip`)
   await writeFile(zipPath, zip)
   const sha256 = createHash('sha256').update(zip).digest('hex')
   await writeFile(`${zipPath}.sha256`, sha256 + '\n')
+  // 清单：zip 名只带版本号，溯源全靠这里（doctor / verify-zips 读它）。
+  await writeFile(
+    join(release, `${base}.manifest.json`),
+    `${JSON.stringify(
+      {
+        id: ws.id,
+        version: pkg.version,
+        zip: `${base}.zip`,
+        sha256,
+        repoCommit: buildInfo.repoCommit,
+        dirty: buildInfo.dirty,
+        vendorCommit: buildInfo.vendorCommit,
+        vendorUsed: buildInfo.vendorUsed,
+        distHash: buildInfo.distHash,
+        builtAt: buildInfo.builtAt,
+        packedAt: new Date().toISOString(),
+      },
+      null,
+      2,
+    )}\n`,
+  )
   console.log(`packed ${base}.zip (${(zip.length / 1024 / 1024).toFixed(1)} MB)`)
   console.log(`  sha256 ${sha256}`)
+  console.log(`  源 ${String(buildInfo.repoCommit).slice(0, 8)}${buildInfo.dirty ? '+dirty' : ''}`)
 }

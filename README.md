@@ -71,15 +71,19 @@ pnpm build:pdf  && pnpm verify:pdf  && pnpm test:pdf
 打包 / 安装：
 
 ```bash
-# 生成四个可安装 zip（release/<id>-<version>.zip + .sha256）
+# 生成四个可安装 zip（release/<id>-<version>.zip + .sha256 + .manifest.json）
 pnpm pack:plugins
 pnpm pack:docx                     # 只打一个（--only docx）
 
 # 开发用：直接安装到当前用户的插件目录
-pnpm install:plugins
+pnpm install:plugins               # 只有一个运行档时自动选；有两个会要求 --profile
+pnpm install:dev                   # 明确装进开发档（WorkStudio Dev）
 
 # 随 WorkStudio 源码构建的内置插件目录（仅开发/内置分发）
 pnpm install:builtin
+
+# 一致性体检：源码 → dist → 各运行档的安装副本 → release 包
+pnpm doctor
 ```
 
 WorkStudio 新插件机制：
@@ -90,6 +94,28 @@ WorkStudio 新插件机制：
 - zip / 本地目录安装后都需要**重启 WorkStudio**才会装载。
 - zip 自包含，不执行 `npm install`；构建产物只包含 `package.json` 与 `dist/`。
 - `pnpm install:plugins` 直接复制到 `installed/` 是开发快捷方式；需要来源、卸载和安装状态时，用 WorkStudio 设置 → 插件添加本地目录或 zip。
+- 运行档（profile）有两份且互不可见：正式档 `WorkStudio`、开发档 `WorkStudio Dev`。
+  `pnpm dev` 跑的是开发档 —— 装到正式档里看着成功，应用里却还是旧副本，所以
+  `install.mjs` 现在会打印目标路径，两个档都在时必须显式 `--profile`。
+
+### 产物指纹与版本
+
+`dist/` 与 `release/` 都在 `.gitignore` 里，光看文件名、chunk 名或版本号都**不能**
+判断应用里跑的是哪份代码（入口 chunk 名随 `rollupOptions.input` 变，比如
+`index-*.js` → `content-*.js`，那只是改名）。唯一口径是每个插件构建时写下的
+`dist/build.json`：
+
+```json
+{ "version": "0.3.1", "repoCommit": "<本仓库 HEAD>", "dirty": false,
+  "vendorCommit": "…", "vendorUsed": false,
+  "distHash": "<dist 内容 sha256>", "builtAt": "…" }
+```
+
+- 只有**全量构建**写 `build.json`；`--engine-only` / `--shared-only`（测试入口）不写，
+  否则跑一次测试就把“这份 dist 是哪份源码”的答案改掉了。
+- `pnpm pack:*` 会拒绝版本不一致、脏树（`--allow-dirty` 可放行本地包）、
+  `distHash` 对不上的产物，并写 `release/<id>-<version>.manifest.json` 记录 zip 的 sha256 与指纹。
+- `pnpm doctor` 一次比对四处指纹，任一不一致退出码非 0。
 
 ## 发布
 
