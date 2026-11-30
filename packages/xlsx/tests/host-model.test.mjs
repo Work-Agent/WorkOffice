@@ -31,6 +31,7 @@ async function loadTsModule(entry) {
 
 const { sheetLoadStats } = await loadTsModule('src/shared/sheet-load-stats.ts')
 const { workbookCellCounts, opensInFormulaMode } = await loadTsModule('src/editor/load-budget.ts')
+const { cellStyleFields } = await loadTsModule('src/shared/local-cell-style.ts')
 
 /// 与年会统计表第 28 行同形的最小样本：三个无缓存值的公式 + 纯样式格。
 const summarySheet = {
@@ -89,4 +90,38 @@ test('装载预算：真实大表仍留在缓存模式，style-only 也算存储
     opensInFormulaMode({ gridCells: 10, storedCells: 3_000_000, valueCells: 10 }),
     false,
   )
+})
+
+test('本地样式表：对齐/边框/缩进/旋转/删除线不能丢', () => {
+  // 现场：周报.xlsx 的 A2 是 vertical="top" + 四边框 + indent=1 的合并单元格。
+  // 本地回退以前只映射字体/填充/水平对齐，于是网格里的格子没有 `vt`，
+  // Univer 按默认（底端）绘制，边框也消失。
+  const fields = cellStyleFields({
+    bold: true,
+    fontSize: 11,
+    fontFamily: 'Calibri',
+    align: 'left',
+    vertical: 'top',
+    wrap: true,
+    indent: 1,
+    strikethrough: true,
+    textRotation: 45,
+    borders: {
+      top: { style: 'thin', color: '#000000' },
+      bottom: { style: 'medium', color: '#FF0000' },
+      left: { style: 'thin' },
+    },
+  })
+  assert.equal(fields.verticalAlignment, 'top')
+  assert.equal(fields.horizontalAlignment, 'left')
+  assert.equal(fields.wrapText, true)
+  assert.equal(fields.indent, 1)
+  assert.equal(fields.textRotation, 45)
+  assert.equal(fields.strikethrough, true)
+  assert.deepEqual(fields.borderTop, { style: 'thin', color: '#000000' })
+  assert.deepEqual(fields.borderBottom, { style: 'medium', color: '#FF0000' })
+  assert.deepEqual(fields.borderLeft, { style: 'thin' })
+  assert.equal('borderRight' in fields, false, '没边框的边不能凭空补')
+  // 没有 vertical 的样式不能写出 undefined：那会把 compose 的默认值顶掉
+  assert.equal('verticalAlignment' in cellStyleFields({ wrap: true }), false)
 })

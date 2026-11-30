@@ -9,6 +9,7 @@
 // 这是“react 页面层”和 WorkStudio 的唯一接缝；renderer 本身尽量不改。
 
 import type { CellLike, CellStyle, SheetLike } from '@xlsx/shared/sheet-types'
+import { cellStyleFields } from '@xlsx/shared/local-cell-style'
 import { sheetLoadStats } from '@xlsx/shared/sheet-load-stats'
 import { planWorkbookSave, saveWorkbookEdits as saveWorkbookEditsToBytes } from './workstudio-save'
 import { shouldUseSavePlan } from './save-plan-budget'
@@ -114,21 +115,10 @@ function styleOf(cell: CellLike): Record<string, unknown> | null {
 
 /// 与 `styleOf` 同形，但直接吃 CellStyle —— 纯样式格（`<c s="…"/>`）没有
 /// CellLike 外壳，parseWorkbook 把它们放在 `sheet.formats` 里。
+/// 字段映射见 shared/local-cell-style.ts（漏字段会静默丢格式）。
 function styleRecord(style: CellStyle | undefined): Record<string, unknown> | null {
   if (!style) return null
-  return {
-    ...DEFAULT_STYLE,
-    ...(style.bold ? { bold: true } : {}),
-    ...(style.italic ? { italic: true } : {}),
-    ...(style.underline ? { underline: true } : {}),
-    ...(style.fontFamily ? { fontFamily: style.fontFamily } : {}),
-    ...(style.fontSize ? { fontSize: style.fontSize } : {}),
-    ...(style.fontColor ? { fontColor: style.fontColor } : {}),
-    ...(style.fillColor ? { fillColor: style.fillColor } : {}),
-    ...(style.numberFormat ? { numberFormat: style.numberFormat } : {}),
-    ...(style.align ? { horizontalAlignment: style.align } : {}),
-    ...(style.wrap ? { wrapText: true } : {}),
-  }
+  return { ...DEFAULT_STYLE, ...cellStyleFields(style) }
 }
 
 function normalizeValue(value: CellLike['value']): string | number | boolean | null {
