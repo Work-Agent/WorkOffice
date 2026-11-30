@@ -3,7 +3,7 @@
  */
 
 import { useSyncExternalStore } from 'react'
-import { currentSettings, onSettingsChange } from '../shared/settings-store'
+import { currentSettings, onSettingsChange } from '@xlsx/shared/settings-store'
 
 const subscribe = (listener: () => void): (() => void) => onSettingsChange(listener)
 

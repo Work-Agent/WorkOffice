@@ -1,7 +1,7 @@
 /** 插件设置里的语言选择 → 编辑器 `Lang`。`auto` 按系统语言取第一种支持的。 */
 
 import type { Lang } from '@genoffice/i18n'
-import { currentSettings } from '../shared/settings-store'
+import { currentSettings } from '@xlsx/shared/settings-store'
 
 const SUPPORTED: readonly Lang[] = ['zh', 'en', 'ja', 'ko', 'fr', 'de', 'es']
 

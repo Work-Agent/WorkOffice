@@ -64,7 +64,7 @@ import { isNumericIdentifierText } from './cell-warning'
 import { consumePendingUndoCarry, undoStackDepth } from './undo-carry'
 import { bumpDocRev, pageTokens } from './page-tokens'
 import { createSaveGate, shouldRunSaveTick } from './save-scheduler'
-import { currentSettings, autoSaveDefaultApi, saveSettings } from '../shared/settings-store'
+import { currentSettings, autoSaveDefaultApi, saveSettings } from '@xlsx/shared/settings-store'
 import { usePluginSettings } from './settings-hooks'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import {

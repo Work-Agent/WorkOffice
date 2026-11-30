@@ -23,7 +23,7 @@ import {
 import { LocaleProvider, setModuleLang } from './i18n/locale'
 import { installWorkStudioHost, readHostTheme, type XlsxPageData } from './workstudio-host'
 import { langFromSettings } from './lang'
-import { initSettings } from '../shared/settings-store'
+import { initSettings } from '@xlsx/shared/settings-store'
 import './styles.css'
 
 const root = document.getElementById('root')

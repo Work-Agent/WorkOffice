@@ -12,7 +12,7 @@ import type { CellLike, SheetLike } from '@xlsx/shared/sheet-types'
 import { planWorkbookSave, saveWorkbookEdits as saveWorkbookEditsToBytes } from './workstudio-save'
 import { shouldUseSavePlan } from './save-plan-budget'
 import { parseWorkbook } from '@xlsx/shared/xlsx-parse'
-import { currentSettings, onSettingChange } from '../shared/settings-store'
+import { currentSettings, onSettingChange } from '@xlsx/shared/settings-store'
 import { langFromSettings } from './lang'
 
 export interface XlsxPageData {
