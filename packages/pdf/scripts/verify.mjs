@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // 装载前自检：清单 / 产物 / 静态描述对齐 / 旧面残留。
 
+import { existsSync } from 'node:fs'
 import { readFile, readdir, stat } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -24,6 +25,8 @@ for (const gone of ['apiVersion', 'write', 'content', 'model', 'engine', 'page',
   if (gone in ws) fail(`清单不应再有 ${gone}`)
 }
 if (typeof ws.pages?.content !== 'string') fail('缺少 workstudio.pages.content')
+if (typeof ws.pages?.settings !== 'string') fail('缺少 workstudio.pages.settings')
+if (!existsSync(join(root, ws.pages.settings))) fail(`设置页不存在：${ws.pages.settings}`)
 if (pkg.exports?.['./workstudio'] !== './dist/engine.js') {
   fail(`exports['./workstudio'] 应为 ./dist/engine.js（当前 ${pkg.exports?.['./workstudio']}）`)
 }

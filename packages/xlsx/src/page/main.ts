@@ -15,6 +15,8 @@ import { createBridge, setHostTheme, type EditorBridge } from './bridge'
 import { Channel, PageError } from './channel'
 import { askDraft } from './draft'
 import { parseWorkbook } from '../shared/xlsx-parse'
+import { initSettings, onSettingsChange } from '../shared/settings-store'
+import type { XlsxSettings } from '../shared/settings'
 
 /** 没有 wasm 时页面要自己解析整份字节，超过这个体积就明确拒绝。 */
 const MAX_INLINE_BYTES = 64 * 1024 * 1024
@@ -53,6 +55,18 @@ declare global {
     __xlsxPlus?: EditorBridge
   }
 }
+/**
+ * 插件设置 → 编辑器读的 localStorage 偏好。
+ * `useAutoSavePref` 把 localStorage 当 per-window 覆盖，所以启动时先对齐到设置值；
+ * 间隔与语言由 store 实时提供，不需要镜像。
+ */
+function applySettingsToEditor(settings: XlsxSettings): void {
+  try {
+    localStorage.setItem('ai-sheets-auto-save', settings.autoSave.on ? '1' : '0')
+  } catch {
+    /* 存储不可用：设置只在本页生效 */
+  }
+}
 
 async function boot(): Promise<void> {
   const ref = new URLSearchParams(location.search).get('ref') ?? ''
@@ -62,6 +76,10 @@ async function boot(): Promise<void> {
   }
 
   watchTheme()
+
+  // 插件设置先到位：编辑器模块一加载就要读语言 / 自动保存默认。
+  applySettingsToEditor(await initSettings())
+  onSettingsChange(applySettingsToEditor)
 
   const pageId =
     typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'

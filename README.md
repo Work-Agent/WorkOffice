@@ -136,8 +136,27 @@ node scripts/write-registry-entry.mjs            # 可加 --only docx,xlsx
 - XLSX 保存使用完整 `planCellEditsToXlsx` 参数，不能调用会丢字段的旧包装；
 - PPTX 保存后重新 `openPptx(bytes)`，刷新元素 id 与字节锚点；
 - 页面不依赖 AI 包；XLSX / PPTX 的 AI 代码已删除。
-- 插件清单用 `exports['./workstudio']` + `workstudio.id` / `pages.content` / `claims`；
+- 插件清单用 `exports['./workstudio']` + `workstudio.id` / `pages.content` / `pages.settings` / `claims`；
   一个 zip 只包含一个 `package.json`，且不携带依赖。
+
+## 插件设置页
+
+每个插件都声明 `workstudio.pages.settings`（`dist/page/settings/index.html`），
+宿主在「设置 → 插件」里给出配置入口，页面地址是 `plugin://<id>/settings`：
+
+| 插件 | 入口 | 设置项 |
+| --- | --- | --- |
+| docx | `plugin://docx/settings` | 自动保存与间隔、拼写检查、批注作者名、新建纸张/方向/页边距、度量单位、纸张配色、界面语言 |
+| xlsx | `plugin://xlsx/settings` | 自动保存与间隔、计算模式、界面与公式语言 |
+| pptx | `plugin://pptx/settings` | 自动保存与间隔、新建幻灯片尺寸、界面语言 |
+| pdf | `plugin://pdf/settings` | 默认缩放/侧栏、按文件自动保存阅读状态、界面语言 |
+
+约定：
+
+- 值落在宿主 `plugins/<id>/settings.json`，页面通过 `<id>/settings` 资源的 `set` 命令写入（浅合并）；
+- 默认值与归一化写在插件自己的 `src/shared/settings.ts`，设置页与编辑器共用，脏值在读取时收敛；
+- 编辑器里的开关（AutoSave pill、度量单位、计算模式等）会写回同一份设置，两个入口不漂移；
+- 主题 / AI 凭证 / 代理等宿主级配置不进插件设置页。
 
 ## 已知边界
 

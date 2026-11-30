@@ -64,6 +64,8 @@ import { isNumericIdentifierText } from './cell-warning'
 import { consumePendingUndoCarry, undoStackDepth } from './undo-carry'
 import { bumpDocRev, pageTokens } from './page-tokens'
 import { createSaveGate, shouldRunSaveTick } from './save-scheduler'
+import { currentSettings, autoSaveDefaultApi, saveSettings } from '../shared/settings-store'
+import { usePluginSettings } from './settings-hooks'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import {
   useAutoSavePref,
@@ -569,11 +571,22 @@ export function App({
       pendingEditsForClose(pendingEdits, editingCellRef.current),
     )
   }, [pendingEdits])
-  const [autoSave, setAutoSave] = useAutoSavePref('ai-sheets-auto-save', window.desktopApi)
+  const pluginSettings = usePluginSettings()
+  const autoSaveIntervalMs = pluginSettings.autoSave.intervalSec * 1000
+  const autoSaveApi = useMemo(() => autoSaveDefaultApi(), [])
+  const [autoSave, setAutoSaveRaw] = useAutoSavePref('ai-sheets-auto-save', autoSaveApi)
+  // 开关同时写回插件设置，设置页与编辑器保持一致。
+  const setAutoSave = useCallback(
+    (on: boolean) => {
+      setAutoSaveRaw(on)
+      saveSettings({ autoSave: { on } })
+    },
+    [setAutoSaveRaw],
+  )
   const saveGateRef = useRef(createSaveGate())
-  // AutoSave tick (docs/slides parity): every 30 s and on window blur, flush
-  // pending edits of the open workbook. The journal is read at tick time so
-  // the interval stays stable; demo mode has no backing file and is skipped.
+  // AutoSave tick (docs/slides parity): every N seconds (plugin setting) and on
+  // window blur, flush pending edits of the open workbook. The journal is read at
+  // tick time so the interval stays stable; demo mode has no backing file and is skipped.
   useEffect(() => {
     if (!autoSave) return
     const tick = () => {
@@ -600,13 +613,13 @@ export function App({
         return
       void handleSaveRef.current('save', true)
     }
-    const id = window.setInterval(tick, 30_000)
+    const id = window.setInterval(tick, autoSaveIntervalMs)
     window.addEventListener('blur', tick)
     return () => {
       window.clearInterval(id)
       window.removeEventListener('blur', tick)
     }
-  }, [autoSave])
+  }, [autoSave, autoSaveIntervalMs])
 
   // Crash-recovery copy: independent of the AutoSave pill — a dirty
   // workbook gets a real .xlsx copy under userData every 30 s, so a force-quit or a
@@ -1299,6 +1312,10 @@ export function App({
     // Univer's own UI (rule-management panels, dialogs) follows the app
     // language instead of hard-coded English.
     void applyUniverLocale(runtime, getLang())
+    // 计算模式默认值来自插件设置（设置页 / 上次在 Ribbon 里的选择）。
+    const manualAtBoot = currentSettings().calcMode === 'manual'
+    setManualCalculation(runtime, manualAtBoot)
+    setCalcManual(manualAtBoot)
     // Rule-management panels show what each rule actually does: list options /
     // source range, CF formula text, ⚠ on #REF! dead rules.
     const ruleDetailDisposable = installRuleDetail(runtime)
@@ -2889,6 +2906,8 @@ export function App({
       const manual = command === 'calc-mode:manual'
       setManualCalculation(runtime, manual)
       setCalcManual(manual)
+      // 记住选择：下次打开工作簿沿用（设置页也能改）。
+      saveSettings({ calcMode: manual ? 'manual' : 'auto' })
       // Excel recalculates when flipping back to automatic.
       if (!manual) calculateNow(runtime)
       setMessage(t(manual ? 'appCalcManualOn' : 'appCalcAutoOn'))

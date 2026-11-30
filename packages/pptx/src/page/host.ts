@@ -42,6 +42,8 @@ import { readMany } from '../shared/read'
 import { runCheck } from '../shared/check'
 import { guideText } from '../tools/catalog'
 import { PDFDocument } from 'pdf-lib'
+import { currentSettings, onSettingChange, saveSettings } from '../shared/settings-store'
+import { langFromSettings } from '../editor/lang'
 
 interface HostOptions {
   ref: string
@@ -512,14 +514,17 @@ export async function installWorkStudioSlidesHost(options: HostOptions): Promise
 
   const api: any = {
     // 生命周期 / 主题 / 语言
-    getLanguage: async () => 'zh',
-    onLanguageChanged: () => () => {},
+    getLanguage: async () => langFromSettings(),
+    onLanguageChanged: (handler: (lang: string) => void) =>
+      onSettingChange('locale', () => handler(langFromSettings())),
     getTheme: async () => options.theme(),
     onThemeChanged: (handler: (theme: string) => void) =>
       options.onTheme((next) => handler(next)),
-    getAutoSaveDefault: async () => ({ on: false, updatedAt: 0 }),
-    onAutoSaveDefaultChanged: () => () => {},
-    setAutoSavePref: () => {},
+    getAutoSaveDefault: async () => ({ on: currentSettings().autoSave.on, updatedAt: 0 }),
+    onAutoSaveDefaultChanged: (handler: (value: { on: boolean; updatedAt: number }) => void) =>
+      onSettingChange<boolean>('autoSave.on', (on) => handler({ on, updatedAt: 0 })),
+    // 编辑器里的 AutoSave pill 改动写回插件设置，设置页与文档打开默认值保持一致。
+    setAutoSavePref: (on: boolean) => saveSettings({ autoSave: { on } }),
     onChromePressed: () => () => {},
 
     // 打开 / 渲染

@@ -15,6 +15,7 @@ import { blockHash, sha256Hex } from '../shared/sha256'
 import type { ModelBlock } from '../shared/types'
 import { buildCommandGuide } from '../tools/catalog'
 import { isDocxPackage, readMany } from './read'
+import { applyNewDocumentDefaults } from './section-defaults'
 
 // SDK 的 definePlugin 只做恒等返回；这里不引运行时依赖，保证插件自包含。
 function definePlugin<T>(contribution: T): T {
@@ -40,6 +41,8 @@ interface PluginContext {
   }
   changed(ref: string, type: 'content' | 'structure'): void
   log: Log
+  /** 宿主注入的插件设置；测试 / 旧宿主可能没有。 */
+  settings?: { get<T>(): T }
 }
 
 interface CommandInput {
@@ -404,7 +407,9 @@ const commands: Record<string, CommandDecl> = {
         // 目标不存在（或不可读）；后续 write 会给出真实错误。
       }
       if (exists) fail('resource.exists', `目标已存在：${ref}`)
-      const bytes = seedBytes()
+      // 新建默认版式来自插件设置（纸张 / 方向 / 页边距）。
+      const defaults = ctx.settings?.get?.<Record<string, unknown>>() ?? {}
+      const bytes = applyNewDocumentDefaults(seedBytes(), defaults)
       await ctx.fs.write(ref, bytes)
       ctx.changed(ref, 'structure')
       return { ref, size: bytes.byteLength, hash: hashOf(bytes), created: true }

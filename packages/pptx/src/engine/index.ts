@@ -23,6 +23,7 @@ import { baseDirOfRef } from './images'
 import { buildDesignDeck, formatPageIssues, parseDesignDeck } from './build'
 import { deckSummary, textOfElement } from '../shared/deck'
 import { normalizeOps } from '../shared/ops'
+import { normalizeSettings } from '../shared/settings'
 import { runCheck, type CheckParams } from '../shared/check'
 import { readMany } from '../shared/read'
 import { MAX_FILE_BYTES } from '../shared/runtime'
@@ -461,6 +462,11 @@ const commands: Record<string, PluginCommand> = {
         fail('resource.exists', '目标已存在；修改已有演示文稿请用 pptx.apply')
 
       const params = jsonInput(input, ['pages', 'slides', 'theme', 'content', 'size'])
+      // 没有显式 size 时用插件设置里的新建尺寸（16:9 / 4:3）。
+      if (params['size'] === undefined) {
+        const defaults = ctx.settings?.get?.<Record<string, unknown>>() ?? {}
+        params['size'] = normalizeSettings(defaults).newDocument.size
+      }
       const style = parseMaybeJson(input['style'])
       const notes: string[] = []
       let bytes: Uint8Array

@@ -1,5 +1,7 @@
 // ─── 一期 zh / en 内联字典（不引 @genoffice/i18n） ──────────────────
 
+import { currentSettings } from '../shared/settings-store'
+
 export type Lang = 'zh' | 'en'
 
 type Dict = Record<string, string>
@@ -122,10 +124,13 @@ export interface I18n {
 }
 
 export function createI18n(): I18n {
+  const choice = currentSettings().locale
   const lang: Lang =
-    typeof navigator !== 'undefined' && !navigator.language.toLowerCase().startsWith('zh')
-      ? 'en'
-      : 'zh'
+    choice === 'zh' || choice === 'en'
+      ? choice
+      : typeof navigator !== 'undefined' && !navigator.language.toLowerCase().startsWith('zh')
+        ? 'en'
+        : 'zh'
   const dict = lang === 'zh' ? zh : en
   return {
     lang,

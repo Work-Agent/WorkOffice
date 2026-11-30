@@ -1,6 +1,7 @@
 /** Word ▸ Preferences ▸ General: measurement units (the only setting so far). */
 import { useI18n } from '../i18n/locale'
 import { MEASUREMENT_UNITS, setMeasurementUnit, isMeasurementUnit } from '../units'
+import { saveSettings } from '../../shared/settings-store'
 import { UNIT_NAME_KEYS, useMeasurementUnit } from '../use-measurement'
 import { useModalKeys } from './modal-keys'
 
@@ -24,7 +25,11 @@ export function PreferencesDialog({ onClose }: { onClose: () => void }) {
             value={unit}
             aria-label={t('appPrefsUnitsLabel')}
             onChange={(e) => {
-              if (isMeasurementUnit(e.target.value)) setMeasurementUnit(e.target.value)
+              if (isMeasurementUnit(e.target.value)) {
+                setMeasurementUnit(e.target.value)
+                // 与设置页同一份存储：弹窗里改完，插件设置也记住
+                saveSettings({ units: e.target.value })
+              }
             }}
           >
             {MEASUREMENT_UNITS.map((u) => (

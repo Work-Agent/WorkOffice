@@ -9,6 +9,7 @@ import { assembleBytes, MAX_PDF_BYTES } from '../shared/chunk'
 import type { PdfBoot } from '../shared/pdf-types'
 import { channel } from './channel'
 import type { LoadResult } from './env'
+import { initSettings } from '../shared/settings-store'
 
 const CHUNK_BYTES = 4 * 1024 * 1024
 
@@ -73,6 +74,8 @@ async function boot(): Promise<void> {
   try {
     applyTheme(await channel.theme())
     channel.onTheme(applyTheme)
+    // 插件设置先到位：查看器的默认缩放 / 侧栏与「记住阅读状态」都读它。
+    await initSettings()
 
     const loaded = await channel.load(ref)
     const bytes = await loadBytes(ref, loaded)

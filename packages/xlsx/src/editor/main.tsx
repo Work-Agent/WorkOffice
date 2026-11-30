@@ -22,6 +22,8 @@ import {
 } from './cell-font-fallback'
 import { LocaleProvider, setModuleLang } from './i18n/locale'
 import { installWorkStudioHost, readHostTheme, type XlsxPageData } from './workstudio-host'
+import { langFromSettings } from './lang'
+import { initSettings } from '../shared/settings-store'
 import './styles.css'
 
 const root = document.getElementById('root')
@@ -77,7 +79,9 @@ async function bootstrap(): Promise<void> {
   }
   applyTheme(await readHostTheme())
 
-  const lang: Lang = 'zh'
+  // 插件设置（含语言）先到位：LocaleProvider 与 Univer 都按它初始化。
+  await initSettings()
+  const lang: Lang = langFromSettings()
   setModuleLang(lang)
   document.documentElement.lang = htmlLang(lang)
   document.documentElement.dir = htmlDir(lang)

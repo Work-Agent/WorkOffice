@@ -13,6 +13,8 @@ import '../editor/shims/buffer-global'
 import { channel } from './channel'
 import { installWorkStudioSlidesHost, type SlidesHost } from './host'
 import { installPageQueue } from './lease'
+import { initSettings, onSettingsChange } from '../shared/settings-store'
+import type { PptxSettings } from '../shared/settings'
 
 function fail(message: string): void {
   const boot = document.querySelector<HTMLElement>('.ws-boot')
@@ -28,6 +30,19 @@ function applyTheme(theme: 'light' | 'dark'): void {
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
+}
+
+/**
+ * 插件设置 → 编辑器读的 localStorage 偏好。
+ * `useAutoSavePref` 把 localStorage 当 per-window 覆盖，所以启动时先对齐到设置值；
+ * 间隔与语言由 store 实时提供，不需要镜像。
+ */
+function applySettingsToEditor(settings: PptxSettings): void {
+  try {
+    localStorage.setItem('ai-slides-auto-save', settings.autoSave.on ? '1' : '0')
+  } catch {
+    /* 存储不可用：设置只在本页生效 */
+  }
 }
 
 async function boot(): Promise<void> {
@@ -128,7 +143,10 @@ async function boot(): Promise<void> {
 
   try {
     const { mountEditor } = await import('../editor/main')
-    mountEditor()
+    // 插件设置先到位：自动保存 pill 与语言在首次渲染时就要读到。
+    applySettingsToEditor(await initSettings())
+    onSettingsChange(applySettingsToEditor)
+    await mountEditor()
   } catch (error) {
     fail(`编辑器加载失败：${messageOf(error)}`)
     return

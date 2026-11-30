@@ -92,6 +92,8 @@ import type { ChartPresetDef, IconDef, SmartArtDef } from './insert-presets'
 import { ToastHost } from './components/toast'
 import { showToast } from './components/toast-bus'
 import { t, useI18n } from './i18n/locale'
+import { currentSettings } from '../shared/settings-store'
+import { usePluginSettings } from './settings-hooks'
 import { ChartDataDialog } from './components/ChartDataDialog'
 import type { BrushFormat } from './format-brush'
 import { isTextUndoTarget, shouldRouteHistoryToDeck } from './undo-routing'
@@ -461,8 +463,11 @@ export function App() {
     window.addEventListener('pointerup', onUp)
   }
   const [autoSave, setAutoSave] = useAutoSavePref('ai-slides-auto-save', window.slidesApi)
+  const pluginSettings = usePluginSettings()
+  const autoSaveIntervalMs = pluginSettings.autoSave.intervalSec * 1000
   useEffect(() => {
-    window.slidesApi.setAutoSavePref?.(autoSave)
+    // 与插件设置比对后再写：避免每次打开文档都发一次 settings/set。
+    if (currentSettings().autoSave.on !== autoSave) window.slidesApi.setAutoSavePref?.(autoSave)
   }, [autoSave])
   const [showFormat, setShowFormat] = useState(false)
   const [showBgFormat, setShowBgFormat] = useState(false)
@@ -968,13 +973,13 @@ export function App() {
         })
       })
     }
-    const id = window.setInterval(tick, 30_000)
+    const id = window.setInterval(tick, autoSaveIntervalMs)
     window.addEventListener('blur', tick)
     return () => {
       window.clearInterval(id)
       window.removeEventListener('blur', tick)
     }
-  }, [autoSave, path, editing, editingCell, save])
+  }, [autoSave, path, editing, editingCell, save, autoSaveIntervalMs])
 
   const saveAs = useCallback(() => fileActions.saveAs(() => ctxRef.current), [])
 

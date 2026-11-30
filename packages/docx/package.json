@@ -14,7 +14,8 @@
     "label": "Word 文档",
     "icon": "file-text",
     "pages": {
-      "content": "dist/page/index.html"
+      "content": "dist/page/index.html",
+      "settings": "dist/page/settings/index.html"
     },
     "claims": [
       {

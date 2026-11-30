@@ -29,11 +29,87 @@ import {
   ZOOM_STEPS,
 } from './view-config'
 import type { FitMode } from './view-config'
+import { currentSettings, rawSettings, saveSettings } from '../shared/settings-store'
+import { patchOf, readPath } from '../shared/settings'
 
 const SAVE_COPY_LIMIT = 64 * 1024 * 1024
 const TOAST_MS = 6000
 
 type Status = 'loading' | 'password' | 'ready' | 'error'
+
+/** 每份文档记下的阅读状态（插件设置 `viewState.<hash>`）。 */
+interface RememberedView {
+  scale?: number
+  fit?: FitMode
+  sidebar?: 'thumbs' | 'outline' | null
+  rotation?: number
+  page?: number
+  at?: number
+}
+
+type SidebarKind = 'thumbs' | 'outline' | null
+
+const REMEMBERED_LIMIT = 40
+
+/** 首次打开时的缩放 / 侧栏：设置页的默认值，叠加该文档上次的阅读状态。 */
+function initialView(version: string): {
+  scale: number
+  fit: FitMode
+  sidebar: SidebarKind
+  rotation: number
+  page: number
+} {
+  const settings = currentSettings()
+  const fit: FitMode =
+    settings.view.defaultZoom === 'fitWidth'
+      ? 'width'
+      : settings.view.defaultZoom === 'fitPage'
+        ? 'page'
+        : null
+  const sidebar: SidebarKind =
+    settings.view.defaultSidebar === 'thumbs'
+      ? 'thumbs'
+      : settings.view.defaultSidebar === 'outline'
+        ? 'outline'
+        : null
+  const base = { scale: 1, fit, sidebar, rotation: 0, page: 1 }
+  if (!settings.view.remember || !version) return base
+
+  const remembered = readPath(settings, `viewState.${version}`) as RememberedView | undefined
+  if (!remembered || typeof remembered !== 'object') return base
+  return {
+    scale: typeof remembered.scale === 'number' ? clampScale(remembered.scale) : base.scale,
+    fit:
+      remembered.fit === 'width' || remembered.fit === 'page'
+        ? remembered.fit
+        : remembered.fit === null
+          ? null
+          : base.fit,
+    sidebar:
+      remembered.sidebar === 'thumbs' || remembered.sidebar === 'outline' || remembered.sidebar === null
+        ? remembered.sidebar
+        : base.sidebar,
+    rotation: typeof remembered.rotation === 'number' ? remembered.rotation : base.rotation,
+    page:
+      typeof remembered.page === 'number' && remembered.page >= 1
+        ? Math.floor(remembered.page)
+        : base.page,
+  }
+}
+
+/** 写入时按最近使用裁剪，避免设置文件无限增长。 */
+function rememberView(version: string, view: Omit<RememberedView, 'at'>): void {
+  const raw = rawSettings()['viewState']
+  const all: Record<string, RememberedView> =
+    raw && typeof raw === 'object' ? { ...(raw as Record<string, RememberedView>) } : {}
+  all[version] = { ...view, at: Date.now() }
+  const kept = Object.fromEntries(
+    Object.entries(all)
+      .sort((a, b) => (b[1].at ?? 0) - (a[1].at ?? 0))
+      .slice(0, REMEMBERED_LIMIT),
+  )
+  saveSettings(patchOf('viewState', kept))
+}
 
 function clampScale(value: number): number {
   if (!Number.isFinite(value) || value <= 0) return 1
@@ -110,11 +186,13 @@ export function App() {
   const [error, setError] = useState<string | null>(null)
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null)
   const [pages, setPages] = useState<PageGeom[]>([])
-  const [current, setCurrent] = useState(1)
-  const [scale, setScale] = useState(1)
-  const [fit, setFit] = useState<FitMode>(null)
-  const [viewRotation, setViewRotation] = useState(0)
-  const [sidebar, setSidebar] = useState<'thumbs' | 'outline' | null>(null)
+  // 打开时的缩放 / 侧栏 / 旋转取自插件设置（含该文档上次的阅读状态）。
+  const initial = useMemo(() => initialView(boot.version), [boot.version])
+  const [current, setCurrent] = useState(initial.page)
+  const [scale, setScale] = useState(initial.scale)
+  const [fit, setFit] = useState<FitMode>(initial.fit)
+  const [viewRotation, setViewRotation] = useState(initial.rotation)
+  const [sidebar, setSidebar] = useState<SidebarKind>(initial.sidebar)
   const [searchOpen, setSearchOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [matchCase, setMatchCase] = useState(false)
@@ -154,6 +232,21 @@ export function App() {
   const fitAnchorRef = useRef(1)
 
   currentRef.current = current
+
+  // 自动保存阅读状态：只在「记住阅读状态」开启时写，写入去抖以避免滚动时频繁落盘。
+  useEffect(() => {
+    if (!boot.version || !currentSettings().view.remember) return
+    const id = window.setTimeout(() => {
+      rememberView(boot.version, {
+        scale,
+        fit,
+        sidebar,
+        rotation: viewRotation,
+        page: current,
+      })
+    }, 1200)
+    return () => window.clearTimeout(id)
+  }, [boot.version, scale, fit, sidebar, viewRotation, current])
 
   const showToast = useCallback((message: string) => setToast(message), [])
 

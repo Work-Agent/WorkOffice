@@ -8,6 +8,10 @@
 import { installDocxHost, hashOf } from './host'
 import { installPageQueue } from './lease'
 import type { LoadResult, PageRequest } from './env'
+import { MEASUREMENT_UNIT_KEY } from '../editor/units'
+import { SPELLCHECK_KEY } from '../editor/spellcheck-pref'
+import { currentSettings, initSettings, onSettingsChange } from '../shared/settings-store'
+import type { DocxSettings } from '../shared/settings'
 
 function fail(message: string): void {
   const boot = document.querySelector<HTMLElement>('.ws-boot')
@@ -35,6 +39,26 @@ async function watchTheme(): Promise<void> {
     const theme = (update.data as { theme?: unknown }).theme
     if (theme === 'light' || theme === 'dark') applyTheme(theme)
   })
+}
+
+/**
+ * 插件设置 → 编辑器已有的 localStorage 偏好。
+ *
+ * 编辑器（含 vendor 组件）读 localStorage 决定单位 / 拼写 / 自动保存，
+ * 这里在编辑器模块加载前先把设置写入，并在设置页改动时同步过去；
+ * 事件让 `useMeasurementUnit` 等订阅者立即刷新，不必重新打开文档。
+ */
+function applySettingsToEditor(settings: DocxSettings): void {
+  try {
+    if (settings.units === 'auto') localStorage.removeItem(MEASUREMENT_UNIT_KEY)
+    else localStorage.setItem(MEASUREMENT_UNIT_KEY, settings.units)
+    localStorage.setItem(SPELLCHECK_KEY, settings.spellcheck ? '1' : '0')
+    localStorage.setItem('aidocs.autoSave', settings.autoSave.on ? '1' : '0')
+  } catch {
+    /* 存储不可用：设置只在本页生效 */
+  }
+  window.dispatchEvent(new Event('aidocs:measurement-unit'))
+  window.dispatchEvent(new Event('aidocs:spellcheck'))
 }
 
 async function waitForEditor(): Promise<void> {
@@ -72,6 +96,9 @@ async function boot(): Promise<void> {
 
   try {
     await watchTheme()
+    // 插件设置先到位：编辑器模块一加载就会读这些偏好。
+    applySettingsToEditor(await initSettings())
+    onSettingsChange(applySettingsToEditor)
     const loaded = await loadDocument(ref)
     const bytes = loaded.bytes instanceof Uint8Array
       ? loaded.bytes

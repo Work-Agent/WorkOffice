@@ -13,7 +13,10 @@
   "exports": { "./workstudio": "./dist/engine.js" },
   "workstudio": {
     "id": "docx",
-    "pages": { "content": "dist/page/index.html" },
+    "pages": {
+      "content": "dist/page/index.html",
+      "settings": "dist/page/settings/index.html"
+    },
     "claims": [{ "extensions": ["docx", "docm", "dotx"], "priority": 100 }],
     "skills": ["skills/docx"]
   }
@@ -23,6 +26,7 @@
 ```text
 dist/engine.js                definePlugin：ResourceAdapter + 命令 + 页面队列
 dist/page/**                  GenOffice Docs 编辑器页面
+dist/page/settings/index.html 插件设置页（plugin://docx/settings）
 commands.json / api.json      workstudio-plugin 等价的静态描述
 skills/docx/SKILL.md          4 个助手命令与写入前提
 ```
@@ -48,6 +52,22 @@ pnpm --filter @workstudio/plugin-docx verify
 ```
 
 页面构建依赖 `vendor/genoffice`；引擎 bundle 自带 SDK 等价入口与 `fflate`，插件 zip 不依赖 `node_modules`。
+
+## 设置页
+
+`plugin://docx/settings` 由插件自渲染，值存在宿主的 `plugins/docx/settings.json`：
+
+| 键 | 说明 | 生效点 |
+| --- | --- | --- |
+| `units` | 度量单位（`auto` 按界面语言推断） | 标尺 / 页边距 / 尺寸字段；与「Word ▸ 偏好设置」弹窗同一份存储 |
+| `spellcheck` | 输入时检查拼写 | 页面启动写入 `aidocs.spellcheck`，设置改动即时派发 |
+| `autoSave.on` / `autoSave.intervalSec` | 自动保存默认开关与间隔（5–600 秒） | 编辑器自动保存 tick 与 AutoSave 开关 |
+| `newDocument.paper` / `orientation` / `margins` | 新建默认版式 | 引擎 `docx.create` 改写 seed 的 `w:sectPr` |
+| `identity.authorName` | 批注 / 修订作者名 | 宿主 `getAuthorName` 的兜底值 |
+| `docTheme` | 纸张配色（跟随 / 白纸 / 深色） | `data-doc-theme` |
+| `locale` | 界面语言 | 编辑器语言与日期格式 |
+
+设置页与编辑器的默认值来自同一份 `src/shared/settings.ts`；写入走 `<id>/settings` 资源的 `set` 命令（浅合并）。
 
 ## 边界
 

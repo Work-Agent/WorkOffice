@@ -27,6 +27,11 @@ check('清单字段', () => {
   assert.ok(manifest.label, '缺少 label')
   assert.ok(manifest.pages?.content, '缺少 pages.content')
   assert.ok(existsSync(join(root, manifest.pages.content)), `页面不存在：${manifest.pages.content}`)
+  assert.ok(manifest.pages.settings, '缺少 pages.settings')
+  assert.ok(
+    existsSync(join(root, manifest.pages.settings)),
+    `设置页不存在：${manifest.pages.settings}`,
+  )
   const entry = pkg.exports?.['./workstudio']
   assert.ok(entry, "缺少 exports['./workstudio']")
   assert.ok(existsSync(join(root, entry)), `入口不存在：${entry}`)

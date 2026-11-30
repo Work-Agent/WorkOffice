@@ -8,6 +8,16 @@ WorkStudio SDK 文档页插件：完整 GenOffice Slides 编辑器跑在 `plugin
 - **助手写**：`pptx.apply` 只入队 → 页面 `runTxn`（一批一个 undo 步）→ 保存 → `ack`
 - **无页面**：`apply` 直接 `command.page-unavailable`；唯一例外是 `pptx.create`
 
+## 设置页
+
+`plugin://pptx/settings`（`dist/page/settings/index.html`）由插件自渲染，值存在 `plugins/pptx/settings.json`：
+
+| 键 | 说明 | 生效点 |
+| --- | --- | --- |
+| `autoSave.on` / `autoSave.intervalSec` | 自动保存默认开关与间隔（5–600 秒） | `useAutoSavePref` 的全局默认 + 自动保存 tick；pill 改动经 `setAutoSavePref` 写回 |
+| `newDocument.size` | 新建演示文稿的舞台尺寸（16:9 / 4:3） | 引擎 `pptx.create` 未显式给 `size` 时的默认值 |
+| `locale` | 界面语言（`auto` 跟随系统） | `LocaleProvider` 初始语言 |
+
 ## 命令（13 条）
 
 | 命令 | 助手 | 作用 |

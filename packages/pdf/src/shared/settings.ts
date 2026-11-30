@@ -1,0 +1,154 @@
+/**
+ * pdf 插件设置：默认值、归一化与设置页字段表。
+ *
+ * PDF 是只读查看器：插件永远不会写回原文件，所以这里的「自动保存」
+ * 指阅读状态（缩放 / 适应方式 / 侧栏 / 旋转 / 页码）按文件记忆。
+ * 落盘由宿主负责（`plugins/pdf/settings.json`），本模块不做 I/O。
+ */
+
+export const SETTINGS_VERSION = 1
+
+export type DefaultZoom = 'fitWidth' | 'fitPage' | 'actual'
+export type DefaultSidebar = 'none' | 'thumbs' | 'outline'
+export type LocaleChoice = 'auto' | 'zh' | 'en'
+
+export interface PdfSettings {
+  version: number
+  /** 查看器语言：词典只有中 / 英。 */
+  locale: LocaleChoice
+  view: {
+    defaultZoom: DefaultZoom
+    defaultSidebar: DefaultSidebar
+    /** 自动保存每份文档的阅读状态（缩放 / 侧栏 / 旋转 / 页码）。 */
+    remember: boolean
+  }
+}
+
+export const DEFAULT_SETTINGS: PdfSettings = {
+  version: SETTINGS_VERSION,
+  locale: 'auto',
+  view: { defaultZoom: 'fitWidth', defaultSidebar: 'none', remember: true },
+}
+
+function pick<T extends string>(value: unknown, allowed: readonly T[], fallback: T): T {
+  return typeof value === 'string' && (allowed as readonly string[]).includes(value)
+    ? (value as T)
+    : fallback
+}
+
+function bool(value: unknown, fallback: boolean): boolean {
+  return typeof value === 'boolean' ? value : fallback
+}
+
+function section(value: unknown): Record<string, unknown> {
+  return value && typeof value === 'object' ? (value as Record<string, unknown>) : {}
+}
+
+export function normalizeSettings(raw: unknown): PdfSettings {
+  const src = section(raw)
+  const view = section(src['view'])
+  return {
+    version: SETTINGS_VERSION,
+    locale: pick(src['locale'], ['auto', 'zh', 'en'] as const, DEFAULT_SETTINGS.locale),
+    view: {
+      defaultZoom: pick(view['defaultZoom'], ['fitWidth', 'fitPage', 'actual'] as const, DEFAULT_SETTINGS.view.defaultZoom),
+      defaultSidebar: pick(view['defaultSidebar'], ['none', 'thumbs', 'outline'] as const, DEFAULT_SETTINGS.view.defaultSidebar),
+      remember: bool(view['remember'], DEFAULT_SETTINGS.view.remember),
+    },
+  }
+}
+
+export function readPath(settings: unknown, path: string): unknown {
+  let node: unknown = settings
+  for (const key of path.split('.')) {
+    if (!node || typeof node !== 'object') return undefined
+    node = (node as Record<string, unknown>)[key]
+  }
+  return node
+}
+
+/** 宿主 `settings/set` 是浅合并：补丁必须带完整嵌套对象。 */
+export function patchOf(path: string, value: unknown): Record<string, unknown> {
+  const keys = path.split('.')
+  let patch: Record<string, unknown> = { [keys[keys.length - 1]!]: value }
+  for (let i = keys.length - 2; i >= 0; i -= 1) patch = { [keys[i]!]: patch }
+  return patch
+}
+
+export interface SettingsGroup {
+  id: string
+  label: string
+  desc?: string
+}
+
+interface FieldBase {
+  key: string
+  group: string
+  label: string
+  hint?: string
+}
+
+export type SettingsField =
+  | (FieldBase & { kind: 'boolean' })
+  | (FieldBase & {
+      kind: 'select'
+      options: ReadonlyArray<{ value: string; label: string }>
+    })
+  | (FieldBase & {
+      kind: 'number'
+      min: number
+      max: number
+      step?: number
+      unit?: string
+    })
+  | (FieldBase & { kind: 'text'; placeholder?: string })
+
+export const SETTINGS_GROUPS: readonly SettingsGroup[] = [
+  { id: 'view', label: '打开方式', desc: '默认缩放与侧栏' },
+  { id: 'save', label: '自动保存', desc: '按文件记住阅读状态' },
+  { id: 'language', label: '语言', desc: '查看器界面语言' },
+]
+
+export const SETTINGS_FIELDS: readonly SettingsField[] = [
+  {
+    kind: 'select',
+    key: 'view.defaultZoom',
+    group: 'view',
+    label: '默认缩放',
+    options: [
+      { value: 'fitWidth', label: '适合宽度' },
+      { value: 'fitPage', label: '适合页面' },
+      { value: 'actual', label: '实际大小 (100%)' },
+    ],
+  },
+  {
+    kind: 'select',
+    key: 'view.defaultSidebar',
+    group: 'view',
+    label: '默认侧栏',
+    options: [
+      { value: 'none', label: '不展开' },
+      { value: 'thumbs', label: '页面缩略图' },
+      { value: 'outline', label: '书签大纲' },
+    ],
+  },
+  {
+    kind: 'select',
+    key: 'locale',
+    group: 'language',
+    label: '界面语言',
+    options: [
+      { value: 'auto', label: '跟随系统' },
+      { value: 'zh', label: '简体中文' },
+      { value: 'en', label: 'English' },
+    ],
+    hint: '重新打开文档后生效。',
+  },
+  {
+    kind: 'boolean',
+    key: 'view.remember',
+    group: 'save',
+    label: '自动保存阅读状态',
+    hint: '记住每份文档的缩放、适配方式、侧栏、旋转与页码。PDF 文件本身是只读的，插件不会写回原文件。',
+  },
+]

@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Word 文档设置</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --bg: #f6f7f9;
+        --card: #ffffff;
+        --text: #1f2430;
+        --muted: #6b7280;
+        --line: #e3e6ea;
+        --accent: #2f6fed;
+        --danger: #b91c1c;
+      }
+
+      [data-theme='dark'] {
+        color-scheme: dark;
+        --bg: #17191c;
+        --card: #1f2328;
+        --text: #e6e8eb;
+        --muted: #9aa3ad;
+        --line: #2d3238;
+        --accent: #6ea0ff;
+        --danger: #ff8f8f;
+      }
+
+      @media (prefers-color-scheme: dark) {
+        :root:not([data-theme='light']) {
+          color-scheme: dark;
+          --bg: #17191c;
+          --card: #1f2328;
+          --text: #e6e8eb;
+          --muted: #9aa3ad;
+          --line: #2d3238;
+          --accent: #6ea0ff;
+          --danger: #ff8f8f;
+        }
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+      }
+
+      body {
+        background: var(--bg);
+        color: var(--text);
+        font:
+          13px/1.55 -apple-system,
+          BlinkMacSystemFont,
+          'Segoe UI',
+          'PingFang SC',
+          'Microsoft YaHei',
+          system-ui,
+          sans-serif;
+      }
+
+      main {
+        max-width: 720px;
+        margin: 0 auto;
+        padding: 22px 20px 40px;
+      }
+
+      h1 {
+        font-size: 16px;
+        font-weight: 600;
+        margin: 0 0 4px;
+      }
+
+      .lede {
+        color: var(--muted);
+        margin: 0 0 18px;
+      }
+
+      section {
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        padding: 4px 16px;
+        margin-bottom: 14px;
+      }
+
+      section > h2 {
+        font-size: 13px;
+        font-weight: 600;
+        margin: 14px 0 2px;
+      }
+
+      .group-desc {
+        color: var(--muted);
+        margin: 0 0 6px;
+      }
+
+      .row {
+        display: flex;
+        gap: 16px;
+        align-items: center;
+        justify-content: space-between;
+        padding: 10px 0;
+        border-top: 1px solid var(--line);
+      }
+
+      section > h2 + .group-desc + .row {
+        border-top: 0;
+      }
+
+      .label {
+        min-width: 0;
+      }
+
+      .label b {
+        font-weight: 500;
+      }
+
+      .hint {
+        color: var(--muted);
+        font-size: 12px;
+        margin-top: 2px;
+      }
+
+      .control {
+        flex: 0 0 auto;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      select,
+      input[type='text'],
+      input[type='number'] {
+        background: var(--bg);
+        color: var(--text);
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        padding: 4px 8px;
+        font: inherit;
+        min-width: 140px;
+      }
+
+      input[type='number'] {
+        min-width: 84px;
+        width: 84px;
+      }
+
+      input[type='checkbox'] {
+        width: 16px;
+        height: 16px;
+        accent-color: var(--accent);
+      }
+
+      .unit {
+        color: var(--muted);
+      }
+
+      footer {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        color: var(--muted);
+        padding: 4px 2px;
+      }
+
+      footer button {
+        font: inherit;
+        background: transparent;
+        color: var(--accent);
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        padding: 3px 10px;
+        cursor: pointer;
+      }
+
+      #status[data-tone='error'] {
+        color: var(--danger);
+      }
+
+      #status[data-tone='ok'] {
+        color: var(--accent);
+      }
+
+      .boot {
+        color: var(--muted);
+        padding: 24px 0;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Word 文档设置</h1>
+      <p class="lede">这些设置属于 Word 插件，随插件保存在本机；文档本身的版式仍在文档里。</p>
+      <div id="root" class="boot">正在读取设置…</div>
+      <footer>
+        <button type="button" id="reset">恢复默认</button>
+        <span id="status" role="status" aria-live="polite"></span>
+      </footer>
+    </main>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

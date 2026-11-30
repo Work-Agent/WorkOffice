@@ -10,6 +10,8 @@
 // 因此人写与 agent 写共用一条提交函数，version / epoch 永远同源。
 
 import { sha256Hex } from '../shared/sha256'
+import { currentSettings, onSettingChange } from '../shared/settings-store'
+import { langFromSettings } from '../editor/lang'
 import type { Receipt } from './env'
 
 export interface DocxHostInput {
@@ -192,16 +194,18 @@ export function installDocxHost(input: DocxHostInput) {
     docPasswordIntentRevision: async () => 0,
     discardDocPasswordIntents: async () => ({ ok: true }),
 
-    // 主题 / 语言 / 偏好
-    getLanguage: async () => 'zh',
-    onLanguageChanged: () => () => undefined,
+    // 主题 / 语言 / 偏好：语言与纸张配色来自插件设置，改动即时下发。
+    getLanguage: async () => langFromSettings(),
+    onLanguageChanged: (handler: Listener<'zh'>) =>
+      onSettingChange('locale', () => handler(langFromSettings() as 'zh')),
     getTheme: async () => theme(),
     onThemeChanged: (handler: Listener<'light' | 'dark'>) => {
       themeListeners.add(handler)
       return () => themeListeners.delete(handler)
     },
-    getDocumentTheme: async () => 'follow',
-    onDocumentThemeChanged: () => () => undefined,
+    getDocumentTheme: async () => currentSettings().docTheme,
+    onDocumentThemeChanged: (handler: Listener<'follow' | 'light' | 'dark'>) =>
+      onSettingChange('docTheme', (value) => handler(value as 'follow' | 'light' | 'dark')),
     getAiPanelPrefs: async () => ({
       side: 'right',
       fontSize: 'default',
@@ -211,7 +215,7 @@ export function installDocxHost(input: DocxHostInput) {
       showAiSidebar: false,
     }),
     onAiPanelPrefsChanged: () => () => undefined,
-    getAuthorName: async () => '',
+    getAuthorName: async () => currentSettings().identity.authorName,
     onAuthorNameChanged: () => () => undefined,
     getAutoSaveDefault: async () => ({ on: true, updatedAt: 1 }),
     onAutoSaveDefaultChanged: () => () => undefined,

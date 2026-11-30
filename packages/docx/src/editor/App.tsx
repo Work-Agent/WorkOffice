@@ -249,7 +249,9 @@ import {
   takeSettledMetricFaces,
   textHasCjk,
 } from './line-metrics'
-import { SPELLCHECK_KEY, spellcheckEnabled } from './spellcheck-pref'
+import { spellcheckEnabled, setSpellcheckEnabled, subscribeSpellcheck } from './spellcheck-pref'
+import { autoSaveDefaultApi, saveSettings } from '../shared/settings-store'
+import { usePluginSettings } from './settings-hooks'
 import { cachedByDoc } from './doc-cache'
 import { useShallowStable, useStableCallbacks } from './use-stable'
 import { FindPanel } from './components/FindPanel'
@@ -786,6 +788,8 @@ export function App() {
   // returns to hidden. The dock stays mounted either way, so panel state and
   // in-flight runs survive; the hook closes it when the switch itself goes off.
   const [spellcheck, setSpellcheck] = useState(spellcheckEnabled)
+  // 设置页改「拼写检查」时同步过来（页面写入 localStorage 并派发 aidocs:spellcheck）
+  useEffect(() => subscribeSpellcheck(() => setSpellcheck(spellcheckEnabled())), [])
   const [largeDocSpellOff, setLargeDocSpellOff] = useState(false)
   const spellcheckActive = spellcheck && !largeDocSpellOff
   const spellcheckActiveRef = useRef(spellcheckActive)
@@ -1045,7 +1049,9 @@ export function App() {
     otherName: string
     entries: CompareEntry[]
   } | null>(null)
-  const [autoSave, setAutoSave] = useAutoSavePref('aidocs.autoSave', window.desktop)
+  const [autoSave, setAutoSave] = useAutoSavePref('aidocs.autoSave', useMemo(() => autoSaveDefaultApi(), []))
+  const pluginSettings = usePluginSettings()
+  const autoSaveIntervalMs = pluginSettings.autoSave.intervalSec * 1000
   // tab closed but this renderer kept alive (shell freeze workaround): go inert
   const [tornDown, setTornDown] = useState(false)
   const [docCss, setDocCss] = useState('')
@@ -1562,7 +1568,7 @@ export function App() {
   }
   useEffect(() => {
     let cancelRespellKick = () => {}
-    localStorage.setItem(SPELLCHECK_KEY, spellcheck ? '1' : '0')
+    setSpellcheckEnabled(spellcheck)
     spellDiag(
       `toggle spellcheck=${spellcheckActive} platform=${navigator.platform} composing=${editor.view.composing}`,
     )
@@ -5238,7 +5244,7 @@ export function App() {
   const hasUnsavedChanges = isDocDirty(fileCtxRef.current)
   anyDirtyRef.current = hasUnsavedChanges
 
-  // autosave: every 30s and on window blur, silently persist pending changes
+  // autosave: every N seconds (plugin setting) and on window blur, silently persist pending changes
   useEffect(() => {
     if (tornDown || !autoSave || !doc || !doc.filePath) return
     const tick = () => {
@@ -5248,13 +5254,13 @@ export function App() {
       if (active?.closest('td[contenteditable], .doc-textbox')) return // mid in-place edit
       void save(false, true)
     }
-    const id = window.setInterval(tick, 30_000)
+    const id = window.setInterval(tick, autoSaveIntervalMs)
     window.addEventListener('blur', tick)
     return () => {
       window.clearInterval(id)
       window.removeEventListener('blur', tick)
     }
-  }, [tornDown, autoSave, doc, editor, save])
+  }, [tornDown, autoSave, doc, editor, save, autoSaveIntervalMs])
 
   // After an AI run finishes on a never-saved document, silently save it once: the
   // first save derives the file name from the first heading (see deriveAutoFileName
@@ -6065,6 +6071,7 @@ export function App() {
     onSpellcheck: (on: boolean) => {
       if (largeDocSpellOff) setLargeDocSpellOff(false)
       setSpellcheck(on)
+      saveSettings({ spellcheck: on })
     },
     onRevisionDisplay: (mode: RevisionDisplayMode) => {
       markupPickedRef.current = true
@@ -6167,7 +6174,10 @@ export function App() {
           <input
             type="checkbox"
             checked={autoSave}
-            onChange={(e) => setAutoSave(e.target.checked)}
+            onChange={(e) => {
+              setAutoSave(e.target.checked)
+              saveSettings({ autoSave: { on: e.target.checked } })
+            }}
           />
         </label>
         <span className="qa-sep" aria-hidden="true" />

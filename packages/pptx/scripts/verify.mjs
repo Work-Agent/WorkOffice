@@ -3,6 +3,7 @@
 //
 // 与 tests/engine.test.mjs 共用 harness：这里多查清单与文件，测试查行为。
 
+import { existsSync } from 'node:fs'
 import { readFile, readdir, stat } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -24,6 +25,8 @@ if (pkg.name !== '@workstudio/plugin-pptx') fail(`包名应为 @workstudio/plugi
 for (const gone of ['apiVersion', 'write', 'content', 'model', 'engine', 'page'])
   if (gone in ws) fail(`清单不应再有 ${gone}`)
 if (typeof ws.pages?.content !== 'string') fail('缺少 workstudio.pages.content')
+if (typeof ws.pages?.settings !== 'string') fail('缺少 workstudio.pages.settings')
+if (!existsSync(join(root, ws.pages.settings))) fail(`设置页不存在：${ws.pages.settings}`)
 const entry = pkg.exports?.['./workstudio']
 if (entry !== './dist/engine.js') fail(`exports['./workstudio'] 应为 ./dist/engine.js（当前 ${entry}）`)
 const EXTS = new Set(['pptx', 'pptm', 'potx'])

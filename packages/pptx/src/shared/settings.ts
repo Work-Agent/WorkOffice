@@ -1,0 +1,187 @@
+/**
+ * pptx 插件设置：默认值、归一化与设置页字段表。
+ *
+ * 引擎（`pptx.create`）读它决定新演示文稿的幻灯片尺寸；
+ * 页面（编辑器）读它决定语言、自动保存开关与间隔；
+ * 设置页（`plugin://pptx/settings`）按 `SETTINGS_FIELDS` 渲染表单。
+ * 落盘由宿主负责（`plugins/pptx/settings.json`），本模块不做 I/O。
+ */
+
+export const SETTINGS_VERSION = 1
+
+export type SlideSizePreset = '16:9' | '4:3'
+export type LocaleChoice = 'auto' | 'zh' | 'en' | 'ja' | 'ko' | 'fr' | 'de' | 'es'
+
+export interface PptxSettings {
+  version: number
+  locale: LocaleChoice
+  autoSave: {
+    on: boolean
+    intervalSec: number
+  }
+  newDocument: {
+    /** 新建时的舞台尺寸；16:9 是 seed 的默认尺寸。 */
+    size: SlideSizePreset
+  }
+}
+
+export const DEFAULT_SETTINGS: PptxSettings = {
+  version: SETTINGS_VERSION,
+  locale: 'auto',
+  autoSave: { on: false, intervalSec: 30 },
+  newDocument: { size: '16:9' },
+}
+
+export const LOCALE_CHOICES: readonly LocaleChoice[] = [
+  'auto',
+  'zh',
+  'en',
+  'ja',
+  'ko',
+  'fr',
+  'de',
+  'es',
+]
+
+export const AUTO_SAVE_MIN_SEC = 5
+export const AUTO_SAVE_MAX_SEC = 600
+
+function pick<T extends string>(value: unknown, allowed: readonly T[], fallback: T): T {
+  return typeof value === 'string' && (allowed as readonly string[]).includes(value)
+    ? (value as T)
+    : fallback
+}
+
+function bool(value: unknown, fallback: boolean): boolean {
+  return typeof value === 'boolean' ? value : fallback
+}
+
+function clampInt(value: unknown, min: number, max: number, fallback: number): number {
+  const n = typeof value === 'number' ? value : Number(value)
+  if (!Number.isFinite(n)) return fallback
+  return Math.min(max, Math.max(min, Math.round(n)))
+}
+
+function section(value: unknown): Record<string, unknown> {
+  return value && typeof value === 'object' ? (value as Record<string, unknown>) : {}
+}
+
+export function normalizeSettings(raw: unknown): PptxSettings {
+  const src = section(raw)
+  const autoSave = section(src['autoSave'])
+  const newDocument = section(src['newDocument'])
+  return {
+    version: SETTINGS_VERSION,
+    locale: pick(src['locale'], LOCALE_CHOICES, DEFAULT_SETTINGS.locale),
+    autoSave: {
+      on: bool(autoSave['on'], DEFAULT_SETTINGS.autoSave.on),
+      intervalSec: clampInt(
+        autoSave['intervalSec'],
+        AUTO_SAVE_MIN_SEC,
+        AUTO_SAVE_MAX_SEC,
+        DEFAULT_SETTINGS.autoSave.intervalSec,
+      ),
+    },
+    newDocument: {
+      size: pick(newDocument['size'], ['16:9', '4:3'] as const, DEFAULT_SETTINGS.newDocument.size),
+    },
+  }
+}
+
+export function readPath(settings: unknown, path: string): unknown {
+  let node: unknown = settings
+  for (const key of path.split('.')) {
+    if (!node || typeof node !== 'object') return undefined
+    node = (node as Record<string, unknown>)[key]
+  }
+  return node
+}
+
+/** 宿主 `settings/set` 是浅合并：补丁必须带完整嵌套对象。 */
+export function patchOf(path: string, value: unknown): Record<string, unknown> {
+  const keys = path.split('.')
+  let patch: Record<string, unknown> = { [keys[keys.length - 1]!]: value }
+  for (let i = keys.length - 2; i >= 0; i -= 1) patch = { [keys[i]!]: patch }
+  return patch
+}
+
+export interface SettingsGroup {
+  id: string
+  label: string
+  desc?: string
+}
+
+interface FieldBase {
+  key: string
+  group: string
+  label: string
+  hint?: string
+}
+
+export type SettingsField =
+  | (FieldBase & { kind: 'boolean' })
+  | (FieldBase & {
+      kind: 'select'
+      options: ReadonlyArray<{ value: string; label: string }>
+    })
+  | (FieldBase & {
+      kind: 'number'
+      min: number
+      max: number
+      step?: number
+      unit?: string
+    })
+  | (FieldBase & { kind: 'text'; placeholder?: string })
+
+export const SETTINGS_GROUPS: readonly SettingsGroup[] = [
+  { id: 'editing', label: '保存', desc: '自动保存开关与间隔' },
+  { id: 'newDocument', label: '新建演示文稿', desc: '新文件的舞台尺寸' },
+  { id: 'language', label: '语言', desc: '界面与对话框语言' },
+]
+
+export const SETTINGS_FIELDS: readonly SettingsField[] = [
+  {
+    kind: 'boolean',
+    key: 'autoSave.on',
+    group: 'editing',
+    label: '自动保存',
+    hint: '编辑后静默写回当前演示文稿；窗口失焦时也会保存。',
+  },
+  {
+    kind: 'number',
+    key: 'autoSave.intervalSec',
+    group: 'editing',
+    label: '自动保存间隔',
+    min: AUTO_SAVE_MIN_SEC,
+    max: AUTO_SAVE_MAX_SEC,
+    step: 5,
+    unit: '秒',
+  },
+  {
+    kind: 'select',
+    key: 'newDocument.size',
+    group: 'newDocument',
+    label: '幻灯片尺寸',
+    options: [
+      { value: '16:9', label: '宽屏 16:9 (338.7 × 190.5 mm)' },
+      { value: '4:3', label: '标准 4:3 (254 × 190.5 mm)' },
+    ],
+    hint: '只影响之后新建的演示文稿；已有文稿的尺寸在「设计」里改。',
+  },
+  {
+    kind: 'select',
+    key: 'locale',
+    group: 'language',
+    label: '界面语言',
+    options: [
+      { value: 'auto', label: '跟随系统' },
+      { value: 'zh', label: '简体中文' },
+      { value: 'en', label: 'English' },
+      { value: 'ja', label: '日本語' },
+      { value: 'ko', label: '한국어' },
+      { value: 'fr', label: 'Français' },
+      { value: 'de', label: 'Deutsch' },
+      { value: 'es', label: 'Español' },
+    ],
+  },
+]

@@ -12,6 +12,8 @@ import type { CellLike, SheetLike } from '@xlsx/shared/sheet-types'
 import { planWorkbookSave, saveWorkbookEdits as saveWorkbookEditsToBytes } from './workstudio-save'
 import { shouldUseSavePlan } from './save-plan-budget'
 import { parseWorkbook } from '@xlsx/shared/xlsx-parse'
+import { currentSettings, onSettingChange } from '../shared/settings-store'
+import { langFromSettings } from './lang'
 
 export interface XlsxPageData {
   /** 老宿主兼容回退：base64 整份字节。新路径走 `HostOptions.bytes`。 */
@@ -504,15 +506,17 @@ export async function installWorkStudioHost(options: HostOptions): Promise<void>
   }
 
   const api: any = {
-    getLanguage: async () => 'zh',
-    onLanguageChanged: () => () => {},
+    getLanguage: async () => langFromSettings(),
+    onLanguageChanged: (handler: (lang: string) => void) =>
+      onSettingChange('locale', () => handler(langFromSettings())),
     getTheme: async () => readHostTheme(),
     onThemeChanged: (handler: (theme: string) => void) =>
       needBridge().onTheme((next) => handler(next)),
     getDocumentTheme: async () => 'follow',
     onDocumentThemeChanged: () => () => {},
-    getAutoSaveDefault: async () => ({ on: true, updatedAt: 0 }),
-    onAutoSaveDefaultChanged: () => () => {},
+    getAutoSaveDefault: async () => ({ on: currentSettings().autoSave.on, updatedAt: 0 }),
+    onAutoSaveDefaultChanged: (handler: (value: { on: boolean; updatedAt: number }) => void) =>
+      onSettingChange<boolean>('autoSave.on', (on) => handler({ on, updatedAt: 0 })),
     getAiPanelPrefs: async () => null,
     setAiPanelPrefs: async () => null,
     onAiPanelPrefsChanged: () => () => {},

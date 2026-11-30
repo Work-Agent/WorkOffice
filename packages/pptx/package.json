@@ -14,15 +14,22 @@
     "label": "PowerPoint 演示文稿",
     "icon": "list",
     "pages": {
-      "content": "dist/page/index.html"
+      "content": "dist/page/index.html",
+      "settings": "dist/page/settings/index.html"
     },
     "claims": [
       {
-        "extensions": ["pptx", "pptm", "potx"],
+        "extensions": [
+          "pptx",
+          "pptm",
+          "potx"
+        ],
         "priority": 100
       }
     ],
-    "skills": ["skills/pptx"]
+    "skills": [
+      "skills/pptx"
+    ]
   },
   "scripts": {
     "build": "node scripts/gen-op-catalog.mjs && node scripts/build.mjs",

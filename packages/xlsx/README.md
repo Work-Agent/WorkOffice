@@ -8,7 +8,7 @@ P3 做到：**契约、单文件守卫、编辑器、wasm 流式打开、保存 
 
 | 层 | 内容 |
 | --- | --- |
-| 清单 | `claims: xlsx/xlsm/xltx`（priority 100）、`pages.content`、`skills: ["skills/xlsx"]` |
+| 清单 | `claims: xlsx/xlsm/xltx`（priority 100）、`pages.content` / `pages.settings`、`skills: ["skills/xlsx"]` |
 | resources.xlsx | `ls/find/grep` 恒空；`read` 返回单条 `{locator:'xlsx:file', …}` |
 | `xlsx.guide` | 56 条 op 目录（四组：cells 12 / structure 10 / sheets 6 / objects 28） |
 | `xlsx.read` | `context / sheets / range / formulas / find / audit`，只读磁盘 |
@@ -19,12 +19,24 @@ P3 做到：**契约、单文件守卫、编辑器、wasm 流式打开、保存 
 | 打开 | wasm `open` 元数据 + `read_range`：只读可视区，不读整份字节；wasm 缺失时回退整份字节（≤64 MB） |
 | 保存 | 页面交保存请求或整份字节 → 引擎先 `recalc_cells` 再 `planCellEditsToXlsx` 产字节 → `ctx.fs.write`（锁 + `baseHash`）；>8 MB 走 `saveBegin/saveChunk/saveCommit` |
 | 另存 | `shell/native.saveFile` 签 `save:` token → 引擎写新文件，通道随之指向新 ref |
-| 自动保存 | `getAutoSaveDefault → { on: true }`，编辑器自带的空闲保存直接落到 `save` op |
+| 自动保存 | 默认值与间隔来自插件设置；AutoSave pill 改动写回 `plugins/xlsx/settings.json` |
 | agent 写 | `apply`：有租约 → 事件 + `pending/ack`，页面执行事务并保存；无租约 → 引擎展开写盘 |
 | 崩溃恢复 | 编辑器写恢复副本到插件数据目录；下次打开页面显示「恢复 / 丢弃」条幅 |
 | 依赖 | GenOffice 走 `vendor/genoffice` submodule + 构建期物化（`build/sheets/src`）；`src/editor` 只有 125 个改过的文件 |
 
 宿主零改动：`ctx.origin`、脏态、语言通道都不依赖，页面身份用 `attach` 发放的租约令牌区分。
+
+## 设置页
+
+`plugin://xlsx/settings`（`dist/page/settings/index.html`）由插件自渲染，值存在 `plugins/xlsx/settings.json`：
+
+| 键 | 说明 | 生效点 |
+| --- | --- | --- |
+| `autoSave.on` / `autoSave.intervalSec` | 自动保存默认开关与间隔（5–600 秒） | `useAutoSavePref` 的全局默认 + 自动保存 tick |
+| `calcMode` | 计算模式（自动 / 手动） | 打开工作簿时 `setManualCalculation`；Ribbon「计算选项」的改动会写回 |
+| `locale` | 界面与公式语言（`auto` 跟随系统） | `LocaleProvider` 初始语言 + `applyUniverLocale` |
+
+设置页与编辑器共用 `src/shared/settings.ts` 的默认值与归一化（`normalizeSettings` 会收敛脏值）。
 
 ## 构建 / 测试
 
