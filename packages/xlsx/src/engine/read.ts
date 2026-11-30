@@ -21,6 +21,7 @@ import {
 } from '../shared/workbook'
 import { hashOfFile, sha256Hex, rememberHash } from './hash'
 import { wasmMeta } from './wasm-read'
+import { wasmUnavailableReason } from './wasm'
 import { invalid, notFound } from './errors'
 import type { XlsxFile } from './ref'
 import { tierOf } from './ref'
@@ -87,6 +88,9 @@ export async function pageMeta(file: XlsxFile, hash: string): Promise<Record<str
     hash: entry.hash,
     tier: tierOf(file.size),
     source: 'ts',
+    // 降级原因（module-missing / wasi-unavailable / init-failed / abi-mismatch）：
+    // 页面据此在 console 留痕；否则只能从“行数变成垫底的 1,000”这种旁证猜。
+    degraded: wasmUnavailableReason() ?? 'engine-unavailable',
     sheets: context.sheets,
     active: context.sheets[0]?.name ?? '',
   }

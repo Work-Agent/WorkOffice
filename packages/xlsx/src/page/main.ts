@@ -121,6 +121,12 @@ async function boot(): Promise<void> {
 
     const meta = await channel.read<Record<string, unknown>>('meta')
     const streaming = meta['source'] === 'wasm'
+    if (!streaming)
+      // 降级留痕：否则只能从“状态栏变成垫底的 1,000 行”“公式全空”反推。
+      console.warn(
+        '[xlsx] wasm 引擎不可用，已回退到整份字节 + TS 解析：',
+        String(meta['degraded'] ?? 'unknown'),
+      )
     if (!streaming && status.size > MAX_INLINE_BYTES)
       throw new PageError(
         'command.too-large',
