@@ -20,6 +20,14 @@ export type UnitChoice = 'auto' | 'in' | 'cm' | 'mm' | 'pt' | 'pi'
 export type LocaleChoice = 'auto' | 'zh' | 'en' | 'ja' | 'ko' | 'fr' | 'de' | 'es'
 /** 纸张画布是否反色：`follow` 跟随界面主题（Word 的深色模式默认）。 */
 export type DocThemeChoice = 'follow' | 'light' | 'dark'
+/**
+ * 段落默认值来源（`word/styles.xml` 缺 `w:pPrDefault` 的文档，PAC/PDF 转换稿
+ * 很常见）：
+ *   - `word`：套 Word 内置 Normal —— 段后 8pt / 1.15 倍行距（Word 365 实测行为）；
+ *   - `wps` ：不套用（段后 0 / 单倍），与 WPS 的排版一致。
+ * 两种取值只影响"文档没有声明默认段落间距"的文件；声明过的文件按文件。
+ */
+export type NormalSpacingChoice = 'word' | 'wps'
 
 export interface DocxSettings {
   version: number
@@ -31,6 +39,8 @@ export interface DocxSettings {
   units: UnitChoice
   /** 打开文档时默认开启拼写检查。 */
   spellcheck: boolean
+  /** 缺 `w:pPrDefault` 的文档按哪家的段落默认值排版。 */
+  normalSpacing: NormalSpacingChoice
   autoSave: {
     on: boolean
     /** 静默保存间隔（秒）；窗口失焦时同样会保存。 */
@@ -54,6 +64,7 @@ export const DEFAULT_SETTINGS: DocxSettings = {
   docTheme: 'follow',
   units: 'auto',
   spellcheck: true,
+  normalSpacing: 'word',
   autoSave: { on: true, intervalSec: 30 },
   newDocument: { paper: 'a4', orientation: 'portrait', margins: 'normal' },
   identity: { authorName: '' },
@@ -128,6 +139,11 @@ export function normalizeSettings(raw: unknown): DocxSettings {
     docTheme: pick(src['docTheme'], ['follow', 'light', 'dark'] as const, DEFAULT_SETTINGS.docTheme),
     units: pick(src['units'], UNITS, DEFAULT_SETTINGS.units),
     spellcheck: bool(src['spellcheck'], DEFAULT_SETTINGS.spellcheck),
+    normalSpacing: pick(
+      src['normalSpacing'],
+      ['word', 'wps'] as const,
+      DEFAULT_SETTINGS.normalSpacing,
+    ),
     autoSave: {
       on: bool(autoSave['on'], DEFAULT_SETTINGS.autoSave.on),
       intervalSec: clampInt(
@@ -200,6 +216,7 @@ export type SettingsField =
 
 export const SETTINGS_GROUPS: readonly SettingsGroup[] = [
   { id: 'editing', label: '编辑', desc: '自动保存、拼写检查与作者名' },
+  { id: 'layout', label: '版式', desc: '缺省段落间距与分页' },
   { id: 'newDocument', label: '新建文档', desc: '新文档的纸张、方向与页边距' },
   { id: 'display', label: '显示', desc: '度量单位与语言' },
 ]
@@ -228,6 +245,19 @@ export const SETTINGS_FIELDS: readonly SettingsField[] = [
     group: 'editing',
     label: '输入时检查拼写',
     hint: '打开文档时的默认值，可在编辑器里临时切换。',
+  },
+  {
+    kind: 'select',
+    key: 'normalSpacing',
+    group: 'layout',
+    label: '段落默认值',
+    options: [
+      { value: 'word', label: 'Word（段后 8pt / 1.15 倍行距）' },
+      { value: 'wps', label: 'WPS 兼容（段后 0 / 单倍）' },
+    ],
+    hint:
+      '只影响 styles.xml 没有声明 w:pPrDefault 的文件（PDF/杂志转换稿常见）。' +
+      '选 WPS 兼容时这类文档的分页、栏高更接近 WPS。',
   },
   {
     kind: 'text',

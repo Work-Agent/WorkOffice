@@ -1,6 +1,5 @@
-import { parseDocx } from '@genoffice/docx-engine'
 import type { ParseWorkerRequest, ParseWorkerResponse } from './parse-off-thread'
-import { repairHfVmlCanvasPictures } from './hf-vml-canvas'
+import { parseDocxModel } from './parse-model'
 
 /** Worker entry: parse a .docx off the UI thread and hand the model back. */
 
@@ -8,11 +7,11 @@ const post = (msg: ParseWorkerResponse, transfer: Transferable[] = []) =>
   (self as unknown as Worker).postMessage(msg, transfer)
 
 self.onmessage = async (e: MessageEvent<ParseWorkerRequest>) => {
-  const { id, bytes } = e.data
+  const { id, bytes, wpsNormalSpacing } = e.data
   try {
-    const parsed = await parseDocx(new Uint8Array(bytes))
-    // 画布（v:group）里的页眉图片尺寸在 worker 里就修好，模型过线即正确
-    repairHfVmlCanvasPictures(parsed, new Uint8Array(bytes))
+    // 展示期修补（页眉画布尺寸、WPS 兼容段落默认值）都在 worker 里做完，
+    // 模型过线即正确
+    const parsed = await parseDocxModel(new Uint8Array(bytes), { wpsNormalSpacing })
     // HTML altChunks convert through the host's hidden window, reachable only
     // from the UI thread: hand the bytes back for the inline parse
     if (parsed.extras.altChunksNeedConverter) {

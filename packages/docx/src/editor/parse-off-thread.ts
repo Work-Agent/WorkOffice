@@ -1,11 +1,13 @@
-import { parseDocx } from '@genoffice/docx-engine'
-import { repairHfVmlCanvasPictures } from './hf-vml-canvas'
+import { currentSettings } from '../shared/settings-store'
+import { parseDocxModel, type ParseModelOptions, type ParsedDocxModel } from './parse-model'
 
-type Parsed = Awaited<ReturnType<typeof parseDocx>>
+type Parsed = ParsedDocxModel
 
 export interface ParseWorkerRequest {
   id: number
   bytes: ArrayBuffer
+  /** 缺 w:pPrDefault 的文档按 WPS 的段落默认值排版（插件设置 normalSpacing） */
+  wpsNormalSpacing?: boolean
 }
 
 export type ParseWorkerResponse =
@@ -56,23 +58,27 @@ function getWorker(): Worker | null {
 /** how parses ran, for probes and troubleshooting */
 export const parseStats = { worker: 0, inline: 0 }
 
-export interface ParseOffThreadOptions {
+export interface ParseOffThreadOptions extends ParseModelOptions {
   /** the caller hands the bytes over: their buffer is transferred to the worker
    *  and the view detaches. Default copies, since a save reparse may pass the
    *  live document's own source bytes (an unchanged save returns them as is) */
   owned?: boolean
 }
 
+/** 插件设置里的段落默认值开关（页面侧读，worker 通过消息拿到同一份判断） */
+function wpsNormalSpacingOf(options: ParseOffThreadOptions): boolean {
+  return options.wpsNormalSpacing ?? currentSettings().normalSpacing === 'wps'
+}
+
 export async function parseDocxOffThread(
   bytes: Uint8Array,
   options: ParseOffThreadOptions = {},
 ): Promise<Parsed> {
+  const wpsNormalSpacing = wpsNormalSpacingOf(options)
   const w = getWorker()
   if (!w) {
     parseStats.inline++
-    const parsed = await parseDocx(bytes)
-    repairHfVmlCanvasPictures(parsed, bytes)
-    return parsed
+    return parseDocxModel(bytes, { wpsNormalSpacing })
   }
   const whole = bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength
   const owned =
@@ -80,7 +86,7 @@ export async function parseDocxOffThread(
   const id = ++nextId
   const response = await new Promise<ParseWorkerResponse>((resolve) => {
     pending.set(id, resolve)
-    w.postMessage({ id, bytes: owned } satisfies ParseWorkerRequest, [owned])
+    w.postMessage({ id, bytes: owned, wpsNormalSpacing } satisfies ParseWorkerRequest, [owned])
   })
   if (response.ok) {
     parseStats.worker++
@@ -90,10 +96,7 @@ export async function parseDocxOffThread(
   // a lost buffer (worker crash) is the one case with nothing to retry on
   if (response.bytes.byteLength === 0) throw new Error(response.error)
   parseStats.inline++
-  const retryBytes = new Uint8Array(response.bytes)
-  const parsed = await parseDocx(retryBytes)
-  repairHfVmlCanvasPictures(parsed, retryBytes)
-  return parsed
+  return parseDocxModel(new Uint8Array(response.bytes), { wpsNormalSpacing })
 }
 if (typeof window !== 'undefined') {
   ;(window as unknown as Record<string, unknown>).__docsParseStats = parseStats
