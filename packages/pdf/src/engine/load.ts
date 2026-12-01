@@ -4,7 +4,7 @@
 
 import { hasPdfHeader, probePdfMeta } from '../shared/pdf-meta'
 import type { PdfDoc } from '../shared/pdf-types'
-import { enrichMeta } from './meta'
+import { enrichMeta, liteEnrichedMeta } from './meta'
 import { MAX_PDF_BYTES, fail } from './ref'
 
 export async function loadDoc(
@@ -12,6 +12,7 @@ export async function loadDoc(
   name: string,
   bytes: Uint8Array,
   version: string,
+  options: { enrich?: boolean } = {},
 ): Promise<PdfDoc> {
   if (bytes.byteLength === 0) fail('command.invalid', 'PDF 文件为空')
   if (bytes.byteLength > MAX_PDF_BYTES) {
@@ -34,7 +35,9 @@ export async function loadDoc(
     ...(probe.author ? { author: probe.author } : {}),
     ...(probe.warning ? { metadataWarning: probe.warning } : {}),
   }
-  const enriched = await enrichMeta(bytes, doc)
+  // 页面打开只需要 name / size / hash / metadataWarning；pdf-lib 的页数 / 标题
+  // 只有助手读需要，页面路径（lite）跳过，避免大文件重复解析一遍。
+  const enriched = options.enrich === false ? liteEnrichedMeta(bytes.byteLength) : await enrichMeta(bytes, doc)
   return {
     ...doc,
     ...(enriched.pageCount !== undefined ? { pageCount: enriched.pageCount } : {}),

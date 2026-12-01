@@ -11,7 +11,7 @@
 import '../editor/shims/buffer-global'
 
 import { channel } from './channel'
-import { installWorkStudioSlidesHost, type SlidesHost } from './host'
+import type { SlidesHost } from './host'
 import { installPageQueue } from './lease'
 import { initSettings, onSettingsChange } from '../shared/settings-store'
 import type { PptxSettings } from '../shared/settings'
@@ -53,13 +53,17 @@ async function boot(): Promise<void> {
   }
 
   const pageId = crypto.randomUUID()
-  let theme: 'light' | 'dark' = 'light'
-  try {
-    theme = await channel.theme()
-  } catch {
-    /* 主题拿不到不影响打开 */
-  }
-  applyTheme(theme)
+
+  // 编辑器（约 2.5MB）与 host（pptx-engine/render）只定义函数、无模块级副作用，
+  // 与下面的 IPC 并行下载解析；失败由后面的 await 处理，先挂 catch 防未处理拒绝。
+  const editorModule = import('../editor/main')
+  const hostModule = import('./host')
+  void editorModule.catch(() => undefined)
+  void hostModule.catch(() => undefined)
+
+  // 主题 / 设置 / 字节三路并行：主题和设置都不阻塞读文件。
+  const themeReady = channel.theme().catch(() => 'light' as const)
+  const settingsReady = initSettings()
 
   let loaded
   try {
@@ -72,6 +76,14 @@ async function boot(): Promise<void> {
     fail('演示文稿没有内容')
     return
   }
+
+  let theme: 'light' | 'dark' = 'light'
+  try {
+    theme = await themeReady
+  } catch {
+    /* 主题拿不到不影响打开 */
+  }
+  applyTheme(theme)
 
   window.__pptxProBoot = {
     ref: loaded.ref,
@@ -111,6 +123,7 @@ async function boot(): Promise<void> {
 
   let host: SlidesHost
   try {
+    const { installWorkStudioSlidesHost } = await hostModule
     host = await installWorkStudioSlidesHost({
       ref: loaded.ref,
       name: loaded.name,
@@ -142,9 +155,9 @@ async function boot(): Promise<void> {
   window.__pptxProHost = host as unknown as Window['__pptxProHost']
 
   try {
-    const { mountEditor } = await import('../editor/main')
+    const { mountEditor } = await editorModule
     // 插件设置先到位：自动保存 pill 与语言在首次渲染时就要读到。
-    applySettingsToEditor(await initSettings())
+    applySettingsToEditor(await settingsReady)
     onSettingsChange(applySettingsToEditor)
     await mountEditor()
   } catch (error) {

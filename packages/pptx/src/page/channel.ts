@@ -98,7 +98,13 @@ export const channel = {
   },
 }
 
-/** 订阅后首个快照；2 秒内拿不到就返回 null（调用方退回系统偏好）。 */
+/**
+ * 订阅后首个快照。
+ *
+ * `subscribe` 是 invoke 语义：返回值就是当前快照（与 docx / xlsx / 设置页一致）。
+ * 这里同时保留 onUpdate 的 snapshot 兜底，但正常情况下不要在事件上等待——
+ * 宿主只在「状态变化」时才推送，等事件会一直等到超时（2s）。
+ */
 function readSnapshot(domain: string, resource: string): Promise<unknown> {
   return new Promise((resolve) => {
     let done = false
@@ -115,6 +121,12 @@ function readSnapshot(domain: string, resource: string): Promise<unknown> {
       if (update.domain !== domain || update.resource !== resource) return
       finish(update.data)
     })
-    void window.workStudio.subscribe(domain, resource)
+    void window.workStudio
+      .subscribe(domain, resource)
+      .then((snapshot) => {
+        // null/undefined 交给事件或超时兜底：部分是空快照的域。
+        if (snapshot !== null && snapshot !== undefined) finish(snapshot)
+      })
+      .catch(() => finish(null))
   })
 }

@@ -1,6 +1,6 @@
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { AnnotationMode, TextLayer } from 'pdfjs-dist/legacy/build/pdf.mjs'
-import { useEffect, useRef, useState } from 'react'
+import { memo, useEffect, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import type { PageGeom } from '../shared/pdf-types'
 import { geomDispSize, geomOfPage, pdfRectToCss } from './geometry'
@@ -11,7 +11,27 @@ interface RenderHandle {
   cancel(): void
 }
 
-export function PdfPage({
+/** 画完 canvas 之后再跑（文字层/链接层不挡首帧）。 */
+function scheduleAfterPaint(run: () => void): () => void {
+  const win = window as Window & {
+    requestIdleCallback?: (callback: () => void, options?: { timeout: number }) => number
+    cancelIdleCallback?: (id: number) => void
+  }
+  if (win.requestIdleCallback) {
+    const id = win.requestIdleCallback(run, { timeout: 300 })
+    return () => win.cancelIdleCallback?.(id)
+  }
+  const timer = window.setTimeout(run, 0)
+  return () => window.clearTimeout(timer)
+}
+
+/**
+ * 单页渲染。
+ *
+ * memo：`visible` / 搜索命中等状态变化只应重渲染受影响的页，否则几百页的文档
+ * 每次滚动都会把整棵页面列表协调一遍。
+ */
+export const PdfPage = memo(function PdfPage({
   doc,
   pageNo,
   geom,
@@ -53,6 +73,7 @@ export function PdfPage({
     let cancelled = false
     let task: RenderHandle | null = null
     let textLayer: TextLayer | null = null
+    let cancelText: (() => void) | null = null
     setFailed(false)
     void (async () => {
       try {
@@ -82,7 +103,9 @@ export function PdfPage({
           viewport,
           // 只读：画 /AP 外观（含已填写的表单值），不挂可交互 widget。
           annotationMode: AnnotationMode.ENABLE,
-          ...(dpr !== 1 ? { transform: [dpr, 0, 0, dpr, 0, 0] as [number, number, number, number, number, number] } : {}),
+          ...(dpr !== 1
+            ? { transform: [dpr, 0, 0, dpr, 0, 0] as [number, number, number, number, number, number] }
+            : {}),
         })
         task = { cancel: () => renderTask.cancel() }
         await renderTask.promise
@@ -91,16 +114,19 @@ export function PdfPage({
         const textDiv = document.createElement('div')
         textDiv.className = 'textLayer'
         content.replaceChildren(canvas, textDiv)
-        textLayer = new TextLayer({
-          textContentSource: page.streamTextContent(),
-          container: textDiv,
-          viewport,
+        // 文字层只影响选择/复制：放到空闲时段，不和首屏 canvas 抢 worker。
+        cancelText = scheduleAfterPaint(() => {
+          if (cancelled) return
+          const layer = new TextLayer({
+            textContentSource: page.streamTextContent(),
+            container: textDiv,
+            viewport,
+          })
+          textLayer = layer
+          void layer.render().catch(() => {
+            /* 文字层失败不影响 canvas；选择/复制降级 */
+          })
         })
-        try {
-          await textLayer.render()
-        } catch {
-          /* 文字层失败不影响 canvas；选择/复制降级 */
-        }
       } catch (error) {
         if (cancelled) return
         if (error instanceof Error && error.name === 'RenderingCancelledException') return
@@ -110,6 +136,7 @@ export function PdfPage({
     })()
     return () => {
       cancelled = true
+      cancelText?.()
       task?.cancel()
       textLayer?.cancel()
     }
@@ -152,4 +179,4 @@ export function PdfPage({
       {failed && <div className="pdf-page-error">{failedLabel(pageNo)}</div>}
     </div>
   )
-}
+})

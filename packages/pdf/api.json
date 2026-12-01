@@ -41,6 +41,9 @@
         },
         "base64": {
           "type": "boolean"
+        },
+        "lite": {
+          "type": "boolean"
         }
       }
     },

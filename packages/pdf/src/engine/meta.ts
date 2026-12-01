@@ -20,6 +20,11 @@ export interface EnrichedMeta {
   metadataWarning?: string
 }
 
+/** 页面路径的轻量元数据：不做 pdf-lib 解析，只保留「大文件跳过」提示。 */
+export function liteEnrichedMeta(size: number): EnrichedMeta {
+  return size > LARGE_FILE ? { metadataWarning: 'large-file-metadata-skipped' } : {}
+}
+
 export async function enrichMeta(bytes: Uint8Array, base: PdfDoc): Promise<EnrichedMeta> {
   const size = bytes.byteLength
   if (size > PDF_LIB_LIMIT) {

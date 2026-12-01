@@ -34,6 +34,8 @@ import { patchOf, readPath } from '../shared/settings'
 
 const SAVE_COPY_LIMIT = 64 * 1024 * 1024
 const TOAST_MS = 6000
+/** ready 之前只探前几页几何；其余页在后台补（每页一次 worker 往返）。 */
+const INITIAL_PROBE_PAGES = 4
 
 type Status = 'loading' | 'password' | 'ready' | 'error'
 
@@ -111,9 +113,38 @@ function rememberView(version: string, view: Omit<RememberedView, 'at'>): void {
   saveSettings(patchOf('viewState', kept))
 }
 
+/** 空闲时段执行；不支持 requestIdleCallback 的环境退化为短延时。 */
+function scheduleBackground(run: () => void): void {
+  const idle = (
+    window as Window & {
+      requestIdleCallback?: (callback: () => void, options?: { timeout: number }) => number
+    }
+  ).requestIdleCallback
+  if (idle) {
+    idle(run, { timeout: 500 })
+    return
+  }
+  window.setTimeout(run, 300)
+}
+
 function clampScale(value: number): number {
   if (!Number.isFinite(value) || value <= 0) return 1
   return Math.min(MAX_SCALE, Math.max(MIN_SCALE, value))
+}
+
+/** 适合宽度 / 适合页面的缩放；首屏预计算与 resize 重算共用同一公式。 */
+function fitScaleOf(
+  fit: Exclude<FitMode, null>,
+  viewport: { width: number; height: number },
+  box: { width: number; height: number },
+): number {
+  const width = Math.max(1, viewport.width - SCROLL_PAD * 2)
+  const height = Math.max(1, viewport.height - SCROLL_PAD * 2)
+  return clampScale(
+    fit === 'width'
+      ? width / Math.max(1, box.width)
+      : Math.min(width / Math.max(1, box.width), height / Math.max(1, box.height)),
+  )
 }
 
 /** 资源面板 / agent open 带的定位：pdf:page:12、#p=12、12。 */
@@ -136,40 +167,49 @@ async function probeInitialGeom(doc: PDFDocumentProxy): Promise<PageGeom[]> {
     base = { pw: 595, ph: 842, rot: 0, userUnit: 1 }
   }
   for (let i = 0; i < doc.numPages; i++) out.push(base)
-  // 首屏附近的页面先探测；其余滚动到再补（页数上限内成本可控）。
-  const probeCount = Math.min(doc.numPages, 64)
-  for (let n = 1; n <= probeCount; n++) {
-    try {
-      out[n - 1] = geomOfPage(await doc.getPage(n))
-    } catch {
-      /* 单页失败沿用 base */
-    }
-  }
+  // 首屏只需要前几页的真实几何；其余页先用第 1 页占位，等 ready 后在后台补。
+  // 每页都是 worker 往返，串行探 64 页会把首屏挡住几百毫秒。
+  const probeCount = Math.min(doc.numPages, INITIAL_PROBE_PAGES)
+  await Promise.all(
+    Array.from({ length: probeCount - 1 }, async (_value, index) => {
+      const pageNo = index + 2
+      try {
+        out[pageNo - 1] = geomOfPage(await doc.getPage(pageNo))
+      } catch {
+        /* 单页失败沿用 base */
+      }
+    }),
+  )
   return out
 }
 
 /**
- * 首屏之外的后台几何探测：每批 24 页，让混合页面尺寸的文档滚动高度
- * 逐步收敛；只填补仍是占位几何的页（用户已看到的页优先）。
+ * 首屏之外的后台几何探测：每批 24 页（批内并发），让混合页面尺寸的文档
+ * 滚动高度逐步收敛；只填补仍是占位几何的页（用户已看到的页优先）。
  */
 async function probeRemaining(
   doc: PDFDocumentProxy,
   placeholder: PageGeom,
   cancelled: () => boolean,
   apply: (updates: Array<[number, PageGeom]>, placeholder: PageGeom) => void,
+  fromPage: number,
 ): Promise<void> {
   const limit = Math.min(doc.numPages, 2000)
-  let pageNo = 65
+  let pageNo = fromPage
   while (pageNo <= limit) {
     if (cancelled()) return
     const updates: Array<[number, PageGeom]> = []
-    for (let i = 0; i < 24 && pageNo <= limit; i++, pageNo++) {
-      try {
-        updates.push([pageNo, geomOfPage(await doc.getPage(pageNo))])
-      } catch {
-        /* 损坏页保持占位几何 */
-      }
-    }
+    const batch: number[] = []
+    for (let i = 0; i < 24 && pageNo <= limit; i++, pageNo++) batch.push(pageNo)
+    await Promise.all(
+      batch.map(async (pageNumber) => {
+        try {
+          updates.push([pageNumber, geomOfPage(await doc.getPage(pageNumber))])
+        } catch {
+          /* 损坏页保持占位几何 */
+        }
+      }),
+    )
     if (cancelled()) return
     if (updates.length > 0) apply(updates, placeholder)
     await new Promise((resolve) => setTimeout(resolve, 16))
@@ -230,8 +270,13 @@ export function App() {
   const startedRef = useRef(false)
   /** 适合宽度/页面以「点按钮时的页」为锚，滚动翻页时不改缩放。 */
   const fitAnchorRef = useRef(1)
+  /** openDocument 里预计算首帧缩放时读最新值（回调不随 fit 重建）。 */
+  const fitRef = useRef<FitMode>(initial.fit)
+  const viewRotationRef = useRef(initial.rotation)
 
   currentRef.current = current
+  fitRef.current = fit
+  viewRotationRef.current = viewRotation
 
   // 自动保存阅读状态：只在「记住阅读状态」开启时写，写入去抖以避免滚动时频繁落盘。
   useEffect(() => {
@@ -304,35 +349,60 @@ export function App() {
         setMatches([])
         setMatchIndex(0)
         setActiveMatch(null)
-        setDoc(next)
-        setPages(geoms)
-        if (next.numPages > 64) {
-          const placeholder = geoms[64] ?? geoms[0]!
-          void probeRemaining(
-            next,
-            placeholder,
-            () => generation !== loadGenRef.current,
-            (updates, base) => {
-              setPages((prev) => {
-                let changed = false
-                const merged = prev.slice()
-                for (const [pageNo, geom] of updates) {
-                  if (pageNo <= merged.length && merged[pageNo - 1] === base) {
-                    merged[pageNo - 1] = geom
-                    changed = true
-                  }
-                }
-                return changed ? merged : prev
-              })
-            },
+
+        // 首帧就用最终缩放：否则先按旧 scale 渲一遍、fit effect 再改 scale 重渲。
+        let fitNow: FitMode = fitRef.current
+        if (!startedRef.current) {
+          startedRef.current = true
+          fitNow = 'width'
+          setFit('width')
+        }
+        const container = containerRef.current
+        if (fitNow && container && geoms.length > 0) {
+          const anchorGeom =
+            geoms[Math.min(fitAnchorRef.current, geoms.length) - 1] ?? geoms[0]!
+          const box = geomDispSize(withViewRotation(anchorGeom, viewRotationRef.current))
+          setScale(
+            fitScaleOf(
+              fitNow,
+              { width: container.clientWidth, height: container.clientHeight },
+              box,
+            ),
           )
         }
+
+        setDoc(next)
+        setPages(geoms)
         setStatus('ready')
         setWrongPassword(false)
         setLoadProgress(100)
-        if (!startedRef.current) {
-          startedRef.current = true
-          setFit('width')
+
+        // 首屏之外的几何探测放到空闲时段，且只填补仍是占位几何的页。
+        if (next.numPages > INITIAL_PROBE_PAGES) {
+          const placeholder = geoms[0]!
+          const probeGeneration = generation
+          scheduleBackground(() => {
+            if (probeGeneration !== loadGenRef.current) return
+            void probeRemaining(
+              next,
+              placeholder,
+              () => probeGeneration !== loadGenRef.current,
+              (updates, base) => {
+                setPages((prev) => {
+                  let changed = false
+                  const merged = prev.slice()
+                  for (const [pageNo, geom] of updates) {
+                    if (pageNo <= merged.length && merged[pageNo - 1] === base) {
+                      merged[pageNo - 1] = geom
+                      changed = true
+                    }
+                  }
+                  return changed ? merged : prev
+                })
+              },
+              INITIAL_PROBE_PAGES + 1,
+            )
+          })
         }
       } catch (cause) {
         if (generation !== loadGenRef.current) return
@@ -433,16 +503,9 @@ export function App() {
   useEffect(() => {
     if (!fit || pageBoxes.length === 0) return
     if (viewportSize.width < 50 || viewportSize.height < 50) return
-    const width = Math.max(1, viewportSize.width - SCROLL_PAD * 2)
-    const height = Math.max(1, viewportSize.height - SCROLL_PAD * 2)
     const box =
       pageBoxes[Math.min(fitAnchorRef.current, pageBoxes.length) - 1] ?? pageBoxes[0]!
-    const next = clampScale(
-      fit === 'width'
-        ? width / Math.max(1, box.width)
-        : Math.min(width / Math.max(1, box.width), height / Math.max(1, box.height)),
-    )
-    setScale(next)
+    setScale(fitScaleOf(fit, viewportSize, box))
   }, [fit, pageBoxes, viewportSize])
 
   const zoomIn = useCallback(() => {

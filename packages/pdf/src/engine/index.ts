@@ -189,6 +189,7 @@ const commands: Record<string, PluginCommand> = {
     args: {
       ref: { type: 'string', required: true },
       base64: { type: 'boolean' },
+      lite: { type: 'boolean' },
     },
     expose: { agent: false },
     run: async (input, ctx) => {
@@ -197,7 +198,9 @@ const commands: Record<string, PluginCommand> = {
       const bytes = await ctx.fs.read(ref)
       if (bytes.byteLength === 0) fail('command.invalid', 'PDF 文件为空')
       const hash = sha256Hex(bytes)
-      const doc = await loadDoc(ref, file.name, bytes, hash)
+      // 页面路径用 lite 跳过 pdf-lib 元数据解析（查看器只需要 name/size/hash）；
+      // 助手读仍走默认 enrich。
+      const doc = await loadDoc(ref, file.name, bytes, hash, { enrich: input['lite'] !== true })
       const inline = bytes.byteLength <= INLINE_BYTES
       if (!inline) bytesCache.put(ref, hash, bytes)
       const meta = pageMetaOf(ref, file.name, doc)

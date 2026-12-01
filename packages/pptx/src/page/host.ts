@@ -44,6 +44,7 @@ import { guideText } from '../tools/catalog'
 import { PDFDocument } from 'pdf-lib'
 import { currentSettings, onSettingChange, saveSettings } from '../shared/settings-store'
 import { langFromSettings } from '../editor/lang'
+import { FIT_WIDTH } from '../shared/fit-width'
 
 interface HostOptions {
   ref: string
@@ -64,7 +65,6 @@ interface HostOptions {
   onMenuAction?: (handler: (id: string) => void) => () => void
 }
 
-const FIT_WIDTH = 960
 const MIME: Record<string, string> = {
   png: 'image/png',
   jpg: 'image/jpeg',
@@ -134,6 +134,14 @@ export async function installWorkStudioSlidesHost(options: HostOptions): Promise
   let lastReceipt: any = null
   let opened = await openPptx(currentBytes)
   let slides = buildSlides(opened, FIT_WIDTH)
+  /** `slides` 当前按哪个宽度构建；与编辑器共用 FIT_WIDTH，打开时可直接复用。 */
+  let builtFitWidth = FIT_WIDTH
+  /** 页面 mutation 后重建整份渲染树的唯一入口，保证与 builtFitWidth 同步。 */
+  const rebuildAllSlides = (): RenderSlide[] => {
+    slides = buildSlides(opened, FIT_WIDTH)
+    builtFitWidth = FIT_WIDTH
+    return slides
+  }
   let dirty = false
   let closed = false
   let canUndo = false
@@ -230,6 +238,9 @@ export async function installWorkStudioSlidesHost(options: HostOptions): Promise
   }
 
   const rebuildSlide = (index: number): RenderSlide | null => {
+    // 单页重建基于「整份 slides 已是 FIT_WIDTH」：若有调用方按其它宽度打开过，
+    // 先统一重建，避免 960/1280 两套坐标混在一个数组里。
+    if (builtFitWidth !== FIT_WIDTH) rebuildAllSlides()
     const slide = opened.deck.slides[index]
     if (!slide) return null
     const rendered = buildRenderSlide(slide, opened.deck.size, {
@@ -243,6 +254,7 @@ export async function installWorkStudioSlidesHost(options: HostOptions): Promise
       },
     })
     slides = slides.map((item, i) => (i === index ? rendered : item))
+    builtFitWidth = FIT_WIDTH
     return rendered
   }
 
@@ -263,7 +275,7 @@ export async function installWorkStudioSlidesHost(options: HostOptions): Promise
       notifyDeck()
       return rendered
     }
-    slides = buildSlides(opened, FIT_WIDTH)
+    rebuildAllSlides()
     notifyDeck()
     return null
   }
@@ -276,7 +288,7 @@ export async function installWorkStudioSlidesHost(options: HostOptions): Promise
     dirty = true
     notifyDirty(true)
     notifyHistory()
-    slides = buildSlides(opened, FIT_WIDTH)
+    rebuildAllSlides()
     notifyDeck()
     return slides
   }
@@ -403,7 +415,7 @@ export async function installWorkStudioSlidesHost(options: HostOptions): Promise
     if (!snapshot) return null
     redoHistory.push(takeSnapshot())
     restoreSnapshot(snapshot)
-    slides = buildSlides(opened, FIT_WIDTH)
+    rebuildAllSlides()
     dirty = true
     docRev += 1
     syncHistoryFlags()
@@ -418,7 +430,7 @@ export async function installWorkStudioSlidesHost(options: HostOptions): Promise
     if (!snapshot) return null
     history.push(takeSnapshot())
     restoreSnapshot(snapshot)
-    slides = buildSlides(opened, FIT_WIDTH)
+    rebuildAllSlides()
     dirty = true
     docRev += 1
     syncHistoryFlags()
@@ -460,7 +472,7 @@ export async function installWorkStudioSlidesHost(options: HostOptions): Promise
       }
       restoreSnapshot(before)
       dirty = dirtyBefore
-      slides = buildSlides(opened, FIT_WIDTH)
+      rebuildAllSlides()
       return { ok: failures.length === 0, dryRun: true, plan, ...(failures.length ? { failures } : {}) }
     }
 
@@ -472,7 +484,7 @@ export async function installWorkStudioSlidesHost(options: HostOptions): Promise
       if (!result.applied) {
         restoreSnapshot(before)
         dirty = dirtyBefore
-        slides = buildSlides(opened, FIT_WIDTH)
+        rebuildAllSlides()
         return {
           ok: false,
           failures: (result.failures ?? []).map((failure) => ({
@@ -489,7 +501,7 @@ export async function installWorkStudioSlidesHost(options: HostOptions): Promise
     dirty = true
     docRev += 1
     syncHistoryFlags()
-    slides = buildSlides(opened, FIT_WIDTH)
+    rebuildAllSlides()
     notifyDeck()
     notifyHistory()
     const saved = await save()
@@ -503,8 +515,12 @@ export async function installWorkStudioSlidesHost(options: HostOptions): Promise
   }
 
   const openResult = async (fitWidthPx = FIT_WIDTH) => {
-    opened = await openPptx(currentBytes)
-    slides = buildSlides(opened, fitWidthPx)
+    // 打开路径只解析一次：install 已经 openPptx + buildSlides(FIT_WIDTH)，
+    // 编辑器请求同一宽度时直接复用，不再重解析整份 pptx。
+    if (builtFitWidth !== fitWidthPx) {
+      slides = buildSlides(opened, fitWidthPx)
+      builtFitWidth = fitWidthPx
+    }
     return {
       path: options.ref || options.name,
       slides,
@@ -1416,7 +1432,7 @@ export async function installWorkStudioSlidesHost(options: HostOptions): Promise
     if (!result.applied) return { count: 0, slides: null }
     dirty = true
     notifyHistory()
-    slides = buildSlides(opened, FIT_WIDTH)
+    rebuildAllSlides()
     notifyDeck()
     const count = (result.records?.[0]?.after as { count?: number } | undefined)?.count ?? 0
     return { count, slides }
@@ -1878,7 +1894,7 @@ export async function installWorkStudioSlidesHost(options: HostOptions): Promise
     dirty = true
     notifyDirty(true)
     notifyHistory()
-    slides = buildSlides(opened, FIT_WIDTH)
+    rebuildAllSlides()
     notifyDeck()
     const slide = slides[op.slideIndex]
     return slide
@@ -1911,7 +1927,7 @@ export async function installWorkStudioSlidesHost(options: HostOptions): Promise
     dirty = true
     notifyDirty(true)
     notifyHistory()
-    slides = buildSlides(opened, FIT_WIDTH)
+    rebuildAllSlides()
     notifyDeck()
     const next = slides[op.slideIndex]
     return next
@@ -2388,7 +2404,7 @@ export async function installWorkStudioSlidesHost(options: HostOptions): Promise
     masterSlide = null
     masterItems = []
     masterParsed.clear()
-    slides = buildSlides(opened, FIT_WIDTH)
+    rebuildAllSlides()
     notifyDeck()
     return slides
   }
@@ -2476,7 +2492,7 @@ export async function installWorkStudioSlidesHost(options: HostOptions): Promise
     dirty = true
     notifyDirty(true)
     notifyHistory()
-    slides = buildSlides(opened, FIT_WIDTH)
+    rebuildAllSlides()
     notifyDeck()
     return {
       applied: true,

@@ -54,7 +54,7 @@ async function loadBytes(ref: string, loaded: LoadResult): Promise<Uint8Array> {
   }
   // IPC 极端情况下不保留 typed array：小文件用 base64 再取一次。
   if (loaded.inline) {
-    const retry = await channel.load(ref, true)
+    const retry = await channel.load(ref, { base64: true })
     if (typeof retry.data === 'string' && retry.data.length > 0) {
       return decodeBase64(retry.data)
     }
@@ -71,14 +71,30 @@ async function boot(): Promise<void> {
     return
   }
 
-  try {
-    applyTheme(await channel.theme())
-    channel.onTheme(applyTheme)
-    // 插件设置先到位：查看器的默认缩放 / 侧栏与「记住阅读状态」都读它。
-    await initSettings()
+  // 查看器 chunk（React + PDF.js，约 725KB）与下面的 IPC / 字节读取并行下载解析。
+  // 只 import 模块、不渲染：`__pdfBoot` 就绪后才调用 startViewer。
+  const viewerReady = import('../viewer/main')
+  // 失败由后面的 await 处理；这里先挂一个 catch，避免提前 return 时留下未处理拒绝。
+  void viewerReady.catch(() => undefined)
 
-    const loaded = await channel.load(ref)
+  // 主题 / 设置 / 字节三路并行；主题与设置都不阻塞读文件。
+  // 事件监听先装上：读大文件期间切换主题不会丢。
+  let themeFromEvent = false
+  channel.onTheme((next) => {
+    themeFromEvent = true
+    applyTheme(next)
+  })
+  const themeReady = channel.theme().catch(() => null)
+  const settingsReady = initSettings()
+
+  try {
+    const loaded = await channel.load(ref, { lite: true })
     const bytes = await loadBytes(ref, loaded)
+    // 首帧的默认缩放 / 侧栏 / 语言取自设置；正常情况下早已读取完成。
+    await settingsReady
+    const theme = await themeReady
+    // 读文件期间已经收到过主题变更时，以事件为准，避免旧快照回写。
+    if (theme && !themeFromEvent) applyTheme(theme)
 
     const bootData: PdfBoot = {
       ref,
@@ -87,11 +103,11 @@ async function boot(): Promise<void> {
       version: loaded.hash,
       locator,
       refetch: async () => {
-        const next = await channel.load(ref)
+        const next = await channel.load(ref, { lite: true })
         return loadBytes(ref, next)
       },
       reload: async () => {
-        const next = await channel.load(ref)
+        const next = await channel.load(ref, { lite: true })
         return {
           bytes: await loadBytes(ref, next),
           data: next.meta,
@@ -107,7 +123,8 @@ async function boot(): Promise<void> {
       },
     }
     window.__pdfBoot = bootData
-    await import('../viewer/main')
+    const { startViewer } = await viewerReady
+    startViewer()
   } catch (error) {
     fail(`PDF 打开失败：${error instanceof Error ? error.message : String(error)}`)
   }
