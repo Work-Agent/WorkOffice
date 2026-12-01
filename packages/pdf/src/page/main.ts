@@ -5,13 +5,15 @@
 // 3. 注入 __pdfBoot，启动 PDF.js 查看器
 // 4. 页面只读：不调用 save / saveBytes；另存副本走宿主 save token。
 
-import { assembleBytes, MAX_PDF_BYTES } from '../shared/chunk'
+import { assembleBytes, MAX_PDF_BYTES, prefetchChunks } from '../shared/chunk'
 import type { PdfBoot } from '../shared/pdf-types'
 import { channel } from './channel'
 import type { LoadResult } from './env'
 import { initSettings } from '../shared/settings-store'
 
 const CHUNK_BYTES = 4 * 1024 * 1024
+/** 大文件分块的预取窗口：顺序消费时提前把后面几块拉上来。 */
+const CHUNK_PREFETCH = 3
 
 function fail(message: string): void {
   const boot = document.querySelector<HTMLElement>('.ws-boot')
@@ -32,19 +34,37 @@ function decodeBase64(text: string): Uint8Array {
   return out
 }
 
+/** 单块请求：优先要 typed array，宿主桥不保留时退回 base64。 */
+function chunkFetcher(ref: string, hash: string) {
+  return async (start: number, length: number): Promise<Uint8Array> => {
+    let result = await channel.chunk({ ref, start, length, hash })
+    if (result.bytes instanceof Uint8Array) return result.bytes
+    if (typeof result.data === 'string') return decodeBase64(result.data)
+    result = await channel.chunk({ ref, start, length, hash, base64: true })
+    if (typeof result.data === 'string') return decodeBase64(result.data)
+    throw new Error('pdf.chunk 没有返回字节')
+  }
+}
+
+/**
+ * 大文件分块拼装：顺序消费 + 预取窗口（>16 MB 时每块 IPC 不再串行等待）。
+ * 预取/拼装的纯逻辑在 shared/chunk.ts，页面只负责通道与解码。
+ */
 async function fetchChunks(ref: string, size: number, hash: string): Promise<Uint8Array> {
-  return assembleBytes(
-    async ({ start, end }) => {
-      const length = end - start
-      let result = await channel.chunk({ ref, start, length, hash })
-      if (result.bytes instanceof Uint8Array) return result.bytes
-      if (typeof result.data === 'string') return decodeBase64(result.data)
-      result = await channel.chunk({ ref, start, length, hash, base64: true })
-      if (typeof result.data === 'string') return decodeBase64(result.data)
-      throw new Error('pdf.chunk 没有返回字节')
-    },
-    { size, chunkBytes: CHUNK_BYTES, maxBytes: MAX_PDF_BYTES },
-  )
+  const reader = prefetchChunks(chunkFetcher(ref, hash), {
+    size,
+    chunkBytes: CHUNK_BYTES,
+    prefetch: CHUNK_PREFETCH,
+  })
+  try {
+    return await assembleBytes((range) => reader.read(range), {
+      size,
+      chunkBytes: CHUNK_BYTES,
+      maxBytes: MAX_PDF_BYTES,
+    })
+  } finally {
+    reader.dispose()
+  }
 }
 
 async function loadBytes(ref: string, loaded: LoadResult): Promise<Uint8Array> {

@@ -4,25 +4,13 @@ import { memo, useEffect, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import type { PageGeom } from '../shared/pdf-types'
 import { geomDispSize, geomOfPage, pdfRectToCss } from './geometry'
+import { scheduleAfterPaint } from './idle'
+import { cacheKeyForDoc, getCachedPage, putCachedPage } from './page-cache'
 import { LinkLayer } from './components/LinkLayer'
 import { MAX_PAGE_RENDER_PIXELS } from './view-config'
 
 interface RenderHandle {
   cancel(): void
-}
-
-/** 画完 canvas 之后再跑（文字层/链接层不挡首帧）。 */
-function scheduleAfterPaint(run: () => void): () => void {
-  const win = window as Window & {
-    requestIdleCallback?: (callback: () => void, options?: { timeout: number }) => number
-    cancelIdleCallback?: (id: number) => void
-  }
-  if (win.requestIdleCallback) {
-    const id = win.requestIdleCallback(run, { timeout: 300 })
-    return () => win.cancelIdleCallback?.(id)
-  }
-  const timer = window.setTimeout(run, 0)
-  return () => window.clearTimeout(timer)
 }
 
 /**
@@ -67,10 +55,13 @@ export const PdfPage = memo(function PdfPage({
     const content = contentRef.current
     if (!content) return
     if (!visible) {
+      // 上一次 cleanup 已经把完成渲染的 canvas 放进缓存。
       content.replaceChildren()
       return
     }
+    const cacheKey = `${cacheKeyForDoc(doc)}:${pageNo}:${scale}:${viewRotation}`
     let cancelled = false
+    let rendered = false
     let task: RenderHandle | null = null
     let textLayer: TextLayer | null = null
     let cancelText: (() => void) | null = null
@@ -86,6 +77,34 @@ export const PdfPage = memo(function PdfPage({
 
         const rotation = ((page.rotate + viewRotation) % 360 + 360) % 360
         const viewport = page.getViewport({ scale, rotation })
+
+        const mountTextLayer = (textDiv: HTMLDivElement): void => {
+          // 文字层只影响选择/复制：放到空闲时段，不和首屏 canvas 抢 worker。
+          cancelText = scheduleAfterPaint(() => {
+            if (cancelled) return
+            const layer = new TextLayer({
+              textContentSource: page.streamTextContent(),
+              container: textDiv,
+              viewport,
+            })
+            textLayer = layer
+            void layer.render().catch(() => {
+              /* 文字层失败不影响 canvas；选择/复制降级 */
+            })
+          })
+        }
+
+        // 离屏缓存命中：直接挂回已经画好的 canvas，文字层按需重建。
+        const cached = getCachedPage(cacheKey)
+        if (cached) {
+          rendered = true
+          const textDiv = document.createElement('div')
+          textDiv.className = 'textLayer'
+          content.replaceChildren(cached, textDiv)
+          mountTextLayer(textDiv)
+          return
+        }
+
         const dpr = Math.min(
           window.devicePixelRatio || 1,
           2,
@@ -110,23 +129,12 @@ export const PdfPage = memo(function PdfPage({
         task = { cancel: () => renderTask.cancel() }
         await renderTask.promise
         if (cancelled) return
+        rendered = true
 
         const textDiv = document.createElement('div')
         textDiv.className = 'textLayer'
         content.replaceChildren(canvas, textDiv)
-        // 文字层只影响选择/复制：放到空闲时段，不和首屏 canvas 抢 worker。
-        cancelText = scheduleAfterPaint(() => {
-          if (cancelled) return
-          const layer = new TextLayer({
-            textContentSource: page.streamTextContent(),
-            container: textDiv,
-            viewport,
-          })
-          textLayer = layer
-          void layer.render().catch(() => {
-            /* 文字层失败不影响 canvas；选择/复制降级 */
-          })
-        })
+        mountTextLayer(textDiv)
       } catch (error) {
         if (cancelled) return
         if (error instanceof Error && error.name === 'RenderingCancelledException') return
@@ -139,6 +147,11 @@ export const PdfPage = memo(function PdfPage({
       cancelText?.()
       task?.cancel()
       textLayer?.cancel()
+      // 只缓存真正画完的 canvas；未完成/取消的渲染不进缓存。
+      if (rendered) {
+        const canvas = content.querySelector('canvas')
+        if (canvas) putCachedPage(cacheKey, canvas)
+      }
     }
   }, [doc, pageNo, scale, viewRotation, visible, onGeom])
 

@@ -62,3 +62,65 @@ export async function assembleBytes(
   }
   return out
 }
+
+export interface ChunkPrefetchOptions {
+  /** 总字节数；0 表示未知（退化为不预取）。 */
+  size: number
+  /** 必须与 `assembleBytes` 的 chunkBytes 一致。 */
+  chunkBytes?: number
+  /** 预取窗口（不含当前块）。 */
+  prefetch?: number
+}
+
+export interface PrefetchedChunkReader {
+  read(range: { start: number; end: number }): Promise<Uint8Array>
+  dispose(): void
+}
+
+/**
+ * 在顺序消费（`assembleBytes`）之上加一个预取窗口：读当前块时，后面几块
+ * 已经在途，大文件不必等每块 IPC 回来再发下一块。
+ *
+ * 数据契约不变：`read` 仍按请求的 range 返回字节、仍由消费方按顺序拼装。
+ * 预取失败不抛出未处理拒绝；消费到该块时会重新发起请求。
+ */
+export function prefetchChunks(
+  fetchChunk: (start: number, length: number) => Promise<Uint8Array>,
+  { size, chunkBytes = CHUNK_BYTES, prefetch = 3 }: ChunkPrefetchOptions,
+): PrefetchedChunkReader {
+  const inflight = new Map<number, Promise<Uint8Array>>()
+  const request = (start: number, length: number): Promise<Uint8Array> => {
+    const cached = inflight.get(start)
+    if (cached) return cached
+    const pending = fetchChunk(start, length)
+    inflight.set(start, pending)
+    return pending
+  }
+  return {
+    async read({ start, end }) {
+      // 当前块先发，再补预取窗口：当前块永远优先。
+      const pending = request(start, end - start)
+      if (size > 0) {
+        for (let i = 1; i <= prefetch; i++) {
+          const nextStart = start + i * chunkBytes
+          if (nextStart >= size) break
+          const nextLength = Math.min(chunkBytes, size - nextStart)
+          const ahead = request(nextStart, nextLength)
+          void ahead.catch(() => {
+            // 预取失败：清掉这张“坏票”，消费到该块时重新请求。
+            if (inflight.get(nextStart) === ahead) inflight.delete(nextStart)
+          })
+        }
+      }
+      try {
+        return await pending
+      } finally {
+        // 无论成功失败都清票：失败时允许上层重试重新请求。
+        if (inflight.get(start) === pending) inflight.delete(start)
+      }
+    },
+    dispose() {
+      inflight.clear()
+    },
+  }
+}

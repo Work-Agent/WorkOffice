@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import type { CSSProperties } from 'react'
 import type { PageGeom } from '../../shared/pdf-types'
 import { pdfRectToCss } from '../geometry'
+import { scheduleAfterPaint } from '../idle'
 
 interface LinkItem {
   rect: [number, number, number, number]
@@ -84,17 +85,23 @@ export function LinkLayer({
 
   useEffect(() => {
     let cancelled = false
-    void (async () => {
-      try {
-        const page = await doc.getPage(pageNo)
-        const annots = (await page.getAnnotations({ intent: 'display' })) as RawLinkAnnotation[]
-        if (!cancelled) setLinks(collectPageLinks(annots))
-      } catch {
-        if (!cancelled) setLinks([])
-      }
-    })()
+    // 换页先清空：链接层延到空闲时段，不能把上一页的点击区留在新页上。
+    setLinks((prev) => (prev.length === 0 ? prev : []))
+    // 链接层只影响点击区：放到 canvas 之后的空闲时段，不和首帧渲染抢 worker。
+    const cancelIdle = scheduleAfterPaint(() => {
+      void (async () => {
+        try {
+          const page = await doc.getPage(pageNo)
+          const annots = (await page.getAnnotations({ intent: 'display' })) as RawLinkAnnotation[]
+          if (!cancelled) setLinks(collectPageLinks(annots))
+        } catch {
+          if (!cancelled) setLinks([])
+        }
+      })()
+    })
     return () => {
       cancelled = true
+      cancelIdle()
     }
   }, [doc, pageNo])
 

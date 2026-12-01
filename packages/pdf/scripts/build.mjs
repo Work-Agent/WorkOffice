@@ -104,6 +104,7 @@ async function buildShared() {
     'render-policy': 'src/shared/render-policy.ts',
     geometry: 'src/viewer/geometry.ts',
     search: 'src/viewer/search.ts',
+    'page-cache': 'src/viewer/page-cache.ts',
   }
   const outdir = join(pkgRoot, 'dist/shared')
   mkdirSync(outdir, { recursive: true })

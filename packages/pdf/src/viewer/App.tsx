@@ -17,6 +17,7 @@ import { loadOutline, pageOfDest } from './outline'
 import type { OutlineNode } from './outline'
 import { PdfPage } from './PdfPage'
 import { useVisibleSet } from './useVisibleSet'
+import { clearPageCache } from './page-cache'
 import { loadPdf } from './pdf-document'
 import { printPdf } from './print'
 import { buildSearchIndex, matchContext, searchInIndex } from './search'
@@ -36,6 +37,8 @@ const SAVE_COPY_LIMIT = 64 * 1024 * 1024
 const TOAST_MS = 6000
 /** ready 之前只探前几页几何；其余页在后台补（每页一次 worker 往返）。 */
 const INITIAL_PROBE_PAGES = 4
+/** 后台补几何时的并发上限：不把 worker 占满，滚动时页面渲染仍能插队。 */
+const PROBE_CONCURRENCY = 4
 
 type Status = 'loading' | 'password' | 'ready' | 'error'
 
@@ -201,15 +204,19 @@ async function probeRemaining(
     const updates: Array<[number, PageGeom]> = []
     const batch: number[] = []
     for (let i = 0; i < 24 && pageNo <= limit; i++, pageNo++) batch.push(pageNo)
-    await Promise.all(
-      batch.map(async (pageNumber) => {
-        try {
-          updates.push([pageNumber, geomOfPage(await doc.getPage(pageNumber))])
-        } catch {
-          /* 损坏页保持占位几何 */
-        }
-      }),
-    )
+    // 批内再限并发：一次 24 个 getPage 会让滚动时的 render 任务排长队。
+    for (let i = 0; i < batch.length; i += PROBE_CONCURRENCY) {
+      if (cancelled()) return
+      await Promise.all(
+        batch.slice(i, i + PROBE_CONCURRENCY).map(async (pageNumber) => {
+          try {
+            updates.push([pageNumber, geomOfPage(await doc.getPage(pageNumber))])
+          } catch {
+            /* 损坏页保持占位几何 */
+          }
+        }),
+      )
+    }
     if (cancelled()) return
     if (updates.length > 0) apply(updates, placeholder)
     await new Promise((resolve) => setTimeout(resolve, 16))
@@ -318,6 +325,8 @@ export function App() {
           /* 旧任务可能已经结束 */
         }
       }
+      // 新文档 = 新渲染上下文：旧页 canvas 缓存立即失效。
+      clearPageCache()
 
       const task = loadPdf(bytes, {
         ...(password ? { password } : {}),

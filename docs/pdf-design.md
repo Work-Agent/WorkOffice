@@ -581,10 +581,16 @@ export const ASSET_BASE = new URL('assets/pdfjs/', document.baseURI).href
 
 - `INLINE_BYTES = 16 MB`，`CHUNK_BYTES = 4 MB`，`MAX_PDF_BYTES = 128 MB`；
 - 页面预分配一次 `Uint8Array(size)`，按块直填，避免 collect + concat 的 2× 峰值
-  （沿用现有 `assembleBytes` 的思路）；
+  （沿用现有 `assembleBytes` 的思路）；大文件分块由一个 3 块的预取窗口驱动，
+  首块先发、后续块提前在途，仍按顺序拼装；
 - 主进程 `bytesCache` 只缓存大文件（小文件字节已经发给页面，再缓存是浪费），
   LRU 1–2 份、上限 160 MB；
 - `pdf.load` 对 128 MB 文件做一次 sha256（~百毫秒级），换来可靠的外部变更检测；
+- 页面路径 `pdf.load { lite: true }` 跳过 pdf-lib 元数据解析（查看器只需要
+  name/size/hash/metadataWarning），助手读仍走完整 `enrichMeta`；
+- 已渲染页的 canvas 有离屏缓存：预算 16M 像素（约 64 MB），LRU 淘汰；key 为
+  `文档:页:缩放:旋转`，只缓存完成渲染的 canvas，文字层在恢复时按需重建；
+  换文档时清空缓存。`PdfPage` 滚出视口不再直接丢弃像素；
 - 若 IPC 不保留 `Uint8Array`，`pdf.load` / `pdf.chunk` 接受 `base64: true`，
   页面按块解码。
 
