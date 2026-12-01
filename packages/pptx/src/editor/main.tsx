@@ -23,6 +23,23 @@ import '@genoffice/ui/ribbon-collapse.css'
 import '@genoffice/ui/markdown.css'
 import './styles.css'
 
+// Carlito 是 Calibri 的度量替代。打开时就开始拉字体：否则 canvas 先用 fallback 画一遍，
+// 等 'loadingdone' 再整页重绘。Regular/Bold 覆盖绝大多数正文；斜体仍按需加载。
+import carlitoBoldUrl from '../../../../vendor/genoffice/packages/ui/src/fonts/Carlito-Bold.ttf?url'
+import carlitoRegularUrl from '../../../../vendor/genoffice/packages/ui/src/fonts/Carlito-Regular.ttf?url'
+
+function preloadFont(href: string): void {
+  const link = document.createElement('link')
+  link.rel = 'preload'
+  link.as = 'font'
+  link.crossOrigin = 'anonymous'
+  link.href = href
+  document.head.append(link)
+}
+// 模块一求值就预载（page/main.ts 在启动时 import 本 chunk），与读文件/解析并行。
+preloadFont(carlitoRegularUrl)
+preloadFont(carlitoBoldUrl)
+
 export async function mountEditor(): Promise<void> {
   const root = document.getElementById('root')
   if (!root) throw new Error('Missing application root.')

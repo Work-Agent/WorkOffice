@@ -38,6 +38,8 @@ import { ZOOM_MAX, ZOOM_MIN, clampZoom, nextPreset, notchStep, prevPreset } from
 import type { DrawRect } from './draw-shape'
 import { paragraphsBlank } from './textbox-insert'
 import { SlideThumb } from './SlideThumb'
+import { readPreview, writePreview } from './preview-cache'
+import { renderSlidesToPngBase64 } from './export-render'
 import { useVisibleThumbs } from './use-visible-thumbs'
 import { MasterView } from './MasterView'
 import {
@@ -115,6 +117,7 @@ import type {
 import type { PathCmd } from './edit-points'
 import { createPreviewTracker, type EditPointsCommit } from './edit-points-actions'
 import { FIT_WIDTH } from './app-constants'
+import { scheduleIdle } from './idle'
 import { StageRuler } from './components/StageRuler'
 import { formatRulerValue, type RulerUnit } from './ruler-ticks'
 import * as fileActions from './file-actions'
@@ -337,7 +340,10 @@ function thumbBox(slide: RenderSlide, width: number) {
 
 export function App() {
   const { lang } = useI18n()
+  const bootHash = window.__pptxProBoot?.hash ?? ''
   const [slides, setSlides] = useState<RenderSlide[]>([])
+  // 上次打开同一文件时缓存的第一页预览：解析期间先显示，避免空白等待。
+  const [bootPreview] = useState<string | null>(() => readPreview(bootHash))
   // Layouts may reference Office-private fonts (resolved in main); register them as FontFaces
   useEffect(() => {
     if (slides.length) void syncPrivateFonts()
@@ -478,6 +484,44 @@ export function App() {
   const bootHandledRef = useRef(false)
   const [images, setImages] = useState<Map<string, HTMLImageElement>>(new Map())
   const imageLoaderRef = useRef<ReturnType<typeof createImageLoader> | null>(null)
+  const slidesRef = useRef(slides)
+  slidesRef.current = slides
+  const imagesRef = useRef(images)
+  imagesRef.current = images
+  // 只有“打开后未编辑”的状态才适合做下次打开的预览，避免把未保存内容带进缓存。
+  const dirtyRef = useRef(dirty)
+  dirtyRef.current = dirty
+  const editingRef = useRef(editing)
+  editingRef.current = editing
+  const editingCellRef = useRef(editingCell)
+  editingCellRef.current = editingCell
+  /** 本次打开是否已经生成过预览（按内容 hash 去重）。 */
+  const previewCapturedRef = useRef<string | null>(null)
+  useEffect(() => {
+    if (!bootHash || !hasSlides) return
+    if (previewCapturedRef.current === bootHash) return
+    let alive = true
+    // 延到打开后的空闲时段：不抢首帧 canvas，也不打断刚打开后的首批操作。
+    const cancel = scheduleIdle(() => {
+      const first = slidesRef.current[0]
+      if (!first || !alive) return
+      // 打开后立刻编辑 / 保存过的文稿不写预览：hash 只代表磁盘上的那份内容。
+      if (dirtyRef.current || editingRef.current || editingCellRef.current) return
+      void renderSlidesToPngBase64([first], imagesRef.current, 0.25)
+        .then(([png]) => {
+          if (!alive || !png) return
+          writePreview(bootHash, png)
+          previewCapturedRef.current = bootHash
+        })
+        .catch(() => {
+          /* 预览失败不影响编辑 */
+        })
+    }, 2000)
+    return () => {
+      alive = false
+      cancel()
+    }
+  }, [bootHash, hasSlides])
   const [hasClipboard, setHasClipboard] = useState(false)
   // The clipboard is app-wide (copies land from other windows) and external content counts too
   useEffect(() => {
@@ -598,6 +642,11 @@ export function App() {
   const [recording, setRecording] = useState(false)
   // ── Layout picking: layout list + slide size (loaded after the file opens) ─────────────────
   const [layoutsResult, setLayoutsResult] = useState<GetLayoutsResult | null>(null)
+  /** 打开序号：延后的 getLayouts 只允许写回当前这份文档。 */
+  const layoutsSeqRef = useRef(0)
+  /** 还在等空闲时段的 getLayouts 任务；重开文档或卸载时取消。 */
+  const layoutsIdleRef = useRef<(() => void) | null>(null)
+  useEffect(() => () => layoutsIdleRef.current?.(), [])
   // ── Picture crop mode ─────────────────────────────────────────────────────
   /** Non-null enters crop mode */
   const [cropTarget, setCropTarget] = useState<CropTargetState | null>(null)
@@ -860,8 +909,15 @@ export function App() {
             })
           : t('appStatusNewBlank'),
       )
-      // Fetch the layout list asynchronously (doesn't block opening)
-      void window.slidesApi.getLayouts().then((r) => setLayoutsResult(r))
+      // 版式列表只服务「新建幻灯片」gallery：延到空闲时段，不和首帧抢主线程。
+      const layoutsSeq = ++layoutsSeqRef.current
+      layoutsIdleRef.current?.()
+      layoutsIdleRef.current = scheduleIdle(() => {
+        layoutsIdleRef.current = null
+        void window.slidesApi.getLayouts().then((r) => {
+          if (layoutsSeq === layoutsSeqRef.current) setLayoutsResult(r)
+        })
+      })
     },
     [fitZoom],
   )
@@ -3423,7 +3479,17 @@ export function App() {
           )}
           <div className="workspace">
             {!slide ? (
-              <div className="start-screen start-booting">{t('appStartOpening')}</div>
+              <div className="start-screen start-booting">
+                {bootPreview && (
+                  <img
+                    className="start-preview"
+                    src={`data:image/png;base64,${bootPreview}`}
+                    alt=""
+                    draggable={false}
+                  />
+                )}
+                <span>{t('appStartOpening')}</span>
+              </div>
             ) : viewMode === 'reading' ? (
               (() => {
                 // Reading view: page fills the available area, click/arrow keys to turn pages, Esc to exit

@@ -124,7 +124,8 @@ async function boot(): Promise<void> {
   let host: SlidesHost
   try {
     const { installWorkStudioSlidesHost } = await hostModule
-    host = await installWorkStudioSlidesHost({
+    // 壳先安装：这里不再 await openPptx，解析由 ready() 在首帧后触发。
+    host = installWorkStudioSlidesHost({
       ref: loaded.ref,
       name: loaded.name,
       pageId,
@@ -165,6 +166,18 @@ async function boot(): Promise<void> {
     return
   }
 
+  // 编辑器壳已挂载：先撤掉启动遮罩，让 Ribbon/舞台先可见；
+  // host.ready() 内部会再等一帧，然后才开始解析 pptx。
+  document.querySelector<HTMLElement>('.ws-boot')?.remove()
+  try {
+    await host.ready()
+  } catch (error) {
+    // App 的 consumePendingOpen 会给出同样的失败提示；这里只记录，不再覆盖已挂载的壳。
+    console.error('[pptx] open failed', error)
+    fail(`演示文稿解析失败：${messageOf(error)}`)
+    return
+  }
+
   // ── 租约 + 请求队列 ───────────────────────────────────────────────
   let queue: ReturnType<typeof installPageQueue> | null = null
   try {
@@ -179,8 +192,6 @@ async function boot(): Promise<void> {
   window.addEventListener('beforeunload', () => {
     queue?.stop()
   })
-
-  document.querySelector<HTMLElement>('.ws-boot')?.remove()
 }
 
 void boot()

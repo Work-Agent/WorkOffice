@@ -7649,9 +7649,24 @@ body.show-curtain::after {
 
 /* Starting up (while pending file parsing): lightweight placeholder, don't flash the start screen */
 .start-booting {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   justify-content: center;
+  gap: 14px;
   color: var(--text-dim);
   font-size: 13px;
+}
+
+/* 上次打开缓存的首页预览：解析期间先给一张图，避免长时间空白 */
+.start-preview {
+  max-width: min(720px, 100%);
+  max-height: 58vh;
+  object-fit: contain;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 10px 30px rgb(0 0 0 / 22%);
+  user-select: none;
 }
 
 /* AI survey card */

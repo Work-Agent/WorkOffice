@@ -102,11 +102,13 @@ function buildSlides(opened: OpenedPptx, fitWidthPx: number): RenderSlide[] {
 
 
 export interface SlidesHost {
+  /** 等首次解析完成（壳可以先挂载，API 内部按需等待）。 */
+  ready(): Promise<void>
   getHash(): string
   getDocRev(): number
   getBytes(): Uint8Array
   context(): unknown
-  read(params: Record<string, unknown>): unknown
+  read(params: Record<string, unknown>): Promise<unknown>
   guide(params: Record<string, unknown>): string
   check(params: Record<string, unknown>): Promise<string>
   applyBatch(commands: unknown[], dryRun?: boolean): Promise<ApplyBatchResult>
@@ -127,15 +129,49 @@ export interface ApplyBatchResult {
   slides?: RenderSlide[]
 }
 
-export async function installWorkStudioSlidesHost(options: HostOptions): Promise<SlidesHost> {
+export function installWorkStudioSlidesHost(options: HostOptions): SlidesHost {
   let currentBytes = options.bytes
   let version = options.hash
   let docRev = 0
   let lastReceipt: any = null
-  let opened = await openPptx(currentBytes)
-  let slides = buildSlides(opened, FIT_WIDTH)
+  // 打开拆成两步：函数立即返回，首次需要 deck 时才解析（壳先挂载）。
+  let opened!: OpenedPptx
+  let slides: RenderSlide[] = []
   /** `slides` 当前按哪个宽度构建；与编辑器共用 FIT_WIDTH，打开时可直接复用。 */
-  let builtFitWidth = FIT_WIDTH
+  let builtFitWidth = 0
+  let openedReady = false
+  let opening: Promise<void> | null = null
+  /** 让编辑器壳先完成一帧，再开始可能阻塞主线程的解析。 */
+  const nextPaint = (): Promise<void> =>
+    new Promise((resolve) => {
+      let done = false
+      const finish = (): void => {
+        if (done) return
+        done = true
+        resolve()
+      }
+      if (typeof requestAnimationFrame === 'function') {
+        requestAnimationFrame(() => requestAnimationFrame(finish))
+      }
+      // 后台标签页里 rAF 可能不跑；给一个上限，避免打开被挂住。
+      setTimeout(finish, 120)
+    })
+  const ensureOpened = (): Promise<void> => {
+    if (!opening) {
+      opening = (async () => {
+        await nextPaint()
+        opened = await openPptx(currentBytes)
+        slides = buildSlides(opened, FIT_WIDTH)
+        builtFitWidth = FIT_WIDTH
+        openedReady = true
+      })()
+    }
+    return opening
+  }
+  /** 同步入口的防御：没打开前不允许进入事务/重建路径。 */
+  const requireOpened = (): void => {
+    if (!openedReady) throw new Error('command.page-unavailable: 文稿尚未打开完成')
+  }
   /** 页面 mutation 后重建整份渲染树的唯一入口，保证与 builtFitWidth 同步。 */
   const rebuildAllSlides = (): RenderSlide[] => {
     slides = buildSlides(opened, FIT_WIDTH)
@@ -187,6 +223,7 @@ export async function installWorkStudioSlidesHost(options: HostOptions): Promise
 
   /** 所有页面 mutation（人类 + agent）的唯一入口：同一模型、同一 undo 栈。 */
   const runPageTxn = (req: any) => {
+    requireOpened()
     const before = req?.dryRun ? null : takeSnapshot()
     const result = runTxn(opened, req)
     if (result.applied && !req?.dryRun && !transformPreview) {
@@ -390,6 +427,7 @@ export async function installWorkStudioSlidesHost(options: HostOptions): Promise
     slides?: RenderSlide[]
     receipt?: any
   }> => {
+    await ensureOpened()
     if (!dirty) return { ok: true, path: options.ref, slides }
     try {
       // 页面里本来就是完整模型：整份字节一次产出，引擎只做 CAS + 写盘。
@@ -455,6 +493,7 @@ export async function installWorkStudioSlidesHost(options: HostOptions): Promise
   }> => {
     const nonEmpty = batches.filter((batch) => Array.isArray(batch) && batch.length > 0)
     if (nonEmpty.length === 0) return { ok: false, error: '缺少 commands' }
+    await ensureOpened()
 
     if (dryRun) {
       const before = takeSnapshot()
@@ -515,8 +554,8 @@ export async function installWorkStudioSlidesHost(options: HostOptions): Promise
   }
 
   const openResult = async (fitWidthPx = FIT_WIDTH) => {
-    // 打开路径只解析一次：install 已经 openPptx + buildSlides(FIT_WIDTH)，
-    // 编辑器请求同一宽度时直接复用，不再重解析整份 pptx。
+    // 打开只解析一次；壳挂载后由这里（或 ready()）触发，编辑器请求同一宽度时直接复用。
+    await ensureOpened()
     if (builtFitWidth !== fitWidthPx) {
       slides = buildSlides(opened, fitWidthPx)
       builtFitWidth = fitWidthPx
@@ -554,12 +593,21 @@ export async function installWorkStudioSlidesHost(options: HostOptions): Promise
       openedHandlers.add(handler)
       return () => openedHandlers.delete(handler)
     },
-    getRenderSlides: async () => slides,
-    getSlideSize: async () => ({ cx: opened.deck.size.cx, cy: opened.deck.size.cy }),
-    getLayouts: async () => ({
-      layouts: listSlideLayouts(opened.archive),
-      size: { cx: opened.deck.size.cx, cy: opened.deck.size.cy },
-    }),
+    getRenderSlides: async () => {
+      await ensureOpened()
+      return slides
+    },
+    getSlideSize: async () => {
+      await ensureOpened()
+      return { cx: opened.deck.size.cx, cy: opened.deck.size.cy }
+    },
+    getLayouts: async () => {
+      await ensureOpened()
+      return {
+        layouts: listSlideLayouts(opened.archive),
+        size: { cx: opened.deck.size.cx, cy: opened.deck.size.cy },
+      }
+    },
     getRecentFiles: async () => [],
     onRenamed: (handler: (path: string) => void) => {
       renamedHandlers.add(handler)
@@ -570,6 +618,7 @@ export async function installWorkStudioSlidesHost(options: HostOptions): Promise
     // 保存 / 历史
     save,
     saveAs: async () => {
+      await ensureOpened()
       if (!options.saveAs) return { ok: false, error: 'command.denied: 宿主未提供另存为' }
       try {
         const bytes = await savePptx(opened)
@@ -598,8 +647,14 @@ export async function installWorkStudioSlidesHost(options: HostOptions): Promise
       return () => closeSaveHandlers.delete(handler)
     },
     reportCloseSaveResult: () => {},
-    undo: async () => undoModel() ?? slides,
-    redo: async () => redoModel() ?? slides,
+    undo: async () => {
+      await ensureOpened()
+      return undoModel() ?? slides
+    },
+    redo: async () => {
+      await ensureOpened()
+      return redoModel() ?? slides
+    },
     beginHistoryBatch: () => {},
     endHistoryBatch: () => {},
     cancelHistoryBatch: () => {},
@@ -730,6 +785,7 @@ export async function installWorkStudioSlidesHost(options: HostOptions): Promise
 
   // 编辑 API：先用 no-op 兜底；后续替换为页面内 pptx-ops 实现。
   api.addSlide = async (op: any) => {
+    await ensureOpened()
     const next = await runDeckEdit([
       {
         op: 'duplicateSlide',
@@ -741,6 +797,7 @@ export async function installWorkStudioSlidesHost(options: HostOptions): Promise
   }
 
   api.addBlankSlide = async (op: any) => {
+    await ensureOpened()
     const next = await runDeckEdit([
       { op: 'addBlankSlide', target: { slide: op.sourceIndex } },
       ...(op.before
@@ -753,6 +810,7 @@ export async function installWorkStudioSlidesHost(options: HostOptions): Promise
   }
 
   api.addSlideWithLayout = async (op: any) => {
+    await ensureOpened()
     const ops: any[] = [
       {
         op: 'addSlideWithLayout',
@@ -881,6 +939,7 @@ export async function installWorkStudioSlidesHost(options: HostOptions): Promise
     )
 
   api.addElement = async (op: any) => {
+    await ensureOpened()
     const baseWidthPx = opened.deck.size.cx / EMU_PER_PX_96
     const scale = (op.fitWidthPx || FIT_WIDTH) / baseWidthPx
     const toEmu = (px: number) => Math.round((px / scale) * EMU_PER_PX_96)
@@ -1847,6 +1906,7 @@ export async function installWorkStudioSlidesHost(options: HostOptions): Promise
   }
 
   api.pasteElements = async (op: any) => {
+    await ensureOpened()
     if (!elementClipboard?.length) {
       const external = await api.clipboardExternal()
       if (external?.kind === 'image') {
@@ -1903,6 +1963,7 @@ export async function installWorkStudioSlidesHost(options: HostOptions): Promise
   }
 
   api.duplicateElements = async (op: any) => {
+    await ensureOpened()
     const slide: any = opened.deck.slides[op.slideIndex]
     if (!slide) return null
     const items = (op.sourceIds as string[])
@@ -1983,6 +2044,7 @@ export async function installWorkStudioSlidesHost(options: HostOptions): Promise
     )
 
   api.deleteElements = async (op: any) => {
+    await ensureOpened()
     if (!op.sourceIds.length) return null
     return runEdit(
       op.sourceIds.map((id: string) => ({
@@ -2225,6 +2287,7 @@ export async function installWorkStudioSlidesHost(options: HostOptions): Promise
   }
 
   api.presenterStart = async () => {
+    await ensureOpened()
     if (pipWindow) return { audience: true }
     const pip = (window as any).documentPictureInPicture
     if (!pip?.requestWindow) return { audience: false }
@@ -2376,6 +2439,7 @@ export async function installWorkStudioSlidesHost(options: HostOptions): Promise
   }
 
   api.masterEnter = async () => {
+    await ensureOpened()
     const parts = listMasterParts(opened.archive)
     masterParsed.clear()
     masterItems = parts.flatMap((info) => {
@@ -2391,6 +2455,7 @@ export async function installWorkStudioSlidesHost(options: HostOptions): Promise
   }
 
   api.masterOpen = async (partPath: string) => {
+    await ensureOpened()
     const parsed = parseMasterPart(opened.archive, partPath)
     if (!parsed) return null
     masterPath = partPath
@@ -2400,6 +2465,7 @@ export async function installWorkStudioSlidesHost(options: HostOptions): Promise
   }
 
   api.masterClose = async () => {
+    await ensureOpened()
     masterPath = null
     masterSlide = null
     masterItems = []
@@ -2466,6 +2532,7 @@ export async function installWorkStudioSlidesHost(options: HostOptions): Promise
     runMasterEdit([{ op: 'deleteElement', target: { part: masterPath, el: op.sourceId } }])
 
   api.applyTxn = async (op: any) => {
+    await ensureOpened()
     const result = runPageTxn( {
       ops: op.ops,
       ...(op.isolation ? { isolation: op.isolation } : {}),
@@ -2559,6 +2626,7 @@ export async function installWorkStudioSlidesHost(options: HostOptions): Promise
       : null
 
   const context = () => {
+    if (!openedReady) return { version, docRev: String(docRev), ready: false }
     const ui = (window as any).__pptxProUi as
       | { getState?: () => { current?: number; selectedIds?: string[]; editing?: unknown } }
       | undefined
@@ -2579,13 +2647,15 @@ export async function installWorkStudioSlidesHost(options: HostOptions): Promise
     agentApply(batches, dryRun)
 
   /** 页面 live 读投影：agent 的只读工具在有页面时必须读这里（含未保存修改）。 */
-  const readLive = (params: Record<string, unknown>) =>
-    readMany(opened, {
+  const readLive = async (params: Record<string, unknown>) => {
+    await ensureOpened()
+    return readMany(opened, {
       name: options.name,
       version,
       docRev: String(docRev),
       ...params,
     })
+  }
 
   /** 命令目录（与执行点同一份 catalog；不读字节）。 */
   const guideLive = (params: Record<string, unknown>) =>
@@ -2596,8 +2666,10 @@ export async function installWorkStudioSlidesHost(options: HostOptions): Promise
     })
 
   /** 设计稿检查：审计 / 骨架读活的模型（含未保存修改）。 */
-  const checkLive = (params: Record<string, unknown>) =>
-    runCheck(params, async () => opened)
+  const checkLive = async (params: Record<string, unknown>) => {
+    await ensureOpened()
+    return runCheck(params, async () => opened)
+  }
 
   // 壳层动作（保存 / 另存 / 撤销）由页面注入；宿主没有这个通道时不注册。
   options.onMenuAction?.((id) => {
@@ -2639,6 +2711,7 @@ export async function installWorkStudioSlidesHost(options: HostOptions): Promise
   void lastReceipt
 
   return {
+    ready: () => ensureOpened(),
     getHash: () => version,
     getDocRev: () => docRev,
     getBytes: () => currentBytes,
@@ -2648,7 +2721,13 @@ export async function installWorkStudioSlidesHost(options: HostOptions): Promise
     check: checkLive,
     applyBatch: (commands: unknown[], dryRun = false) => agentApply([commands], dryRun),
     save,
-    undo: async () => undoModel(),
-    redo: async () => redoModel(),
+    undo: async () => {
+      await ensureOpened()
+      return undoModel()
+    },
+    redo: async () => {
+      await ensureOpened()
+      return redoModel()
+    },
   }
 }

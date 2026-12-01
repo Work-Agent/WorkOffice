@@ -3,7 +3,10 @@
 WorkStudio SDK 文档页插件：完整 GenOffice Slides 编辑器跑在 `plugin://pptx/content?ref=…` 页面里，
 引擎只做"校验 + 落盘"，助手写一律经页面队列。
 
-- **打开**：页面一次 `pptx.load` 拿整份字节（不分块、不流式）
+- **打开**：页面一次 `pptx.load` 拿整份字节（不分块、不流式）；先挂载编辑器壳，
+  首帧后再 `openPptx + buildSlides`，期间 `host.ready()` 等待解析完成再 attach/队列；
+  同一内容 hash 再次打开时，会把上次缓存的第一页预览显示在启动屏（localStorage，
+  容量有限，失败静默降级）
 - **保存**：页面 `savePptx(opened)` 产整份字节 → `pptx.save`（`baseHash` CAS + 包校验 + 写盘）
 - **助手写**：`pptx.apply` 只入队 → 页面 `runTxn`（一批一个 undo 步）→ 保存 → `ack`
 - **无页面**：`apply` 直接 `command.page-unavailable`；唯一例外是 `pptx.create`

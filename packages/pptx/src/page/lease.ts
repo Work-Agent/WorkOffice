@@ -54,7 +54,7 @@ export function installPageQueue(options: QueueOptions): PageQueue {
             ? await host.check(request.params)
             : request.what === 'guide'
               ? host.guide(request.params)
-              : host.read(request.params)
+              : await host.read(request.params)
         await ackOk(id, { data: text })
         return
       }
