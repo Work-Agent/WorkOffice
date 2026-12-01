@@ -32,6 +32,30 @@ test('guide / read / load', async () => {
   assert.equal(typeof loaded.hash, 'string')
 })
 
+test('guide：审阅 / 页面设置类动作已接线', async () => {
+  const guide = await workstudio.commands['docx.guide'].run({ group: 'actions' }, ctx)
+  for (const name of [
+    'add_comment',
+    'reply_comment',
+    'resolve_comment',
+    'delete_comment',
+    'insert_footnote',
+    'insert_endnote',
+    'delete_note',
+    'edit_note',
+    'set_header_footer',
+    'set_page_setup',
+    'insert_section_break',
+    'define_style',
+    'set_watermark',
+  ]) {
+    assert.match(guide, new RegExp(`^- ${name}\\b`, 'm'), `${name} 应出现在 actions 目录`)
+  }
+  const all = await workstudio.commands['docx.guide'].run({}, ctx)
+  assert.match(all, /actions=23/)
+  assert.match(all, /未接线（不进目录）：write_document, generate_mindmap/)
+})
+
 test('create：只创建空白 seed，目标存在拒绝', async () => {
   const target = new URL('../.test-created.docx', import.meta.url)
   const targetRef = pathToFileURL(fileURLToPath(target)).href

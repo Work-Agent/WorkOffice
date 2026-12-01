@@ -513,5 +513,5 @@ export const ACTION_COMMANDS: ActionCommand[] = [
 
 export const ACTION_NAMES = new Set(ACTION_COMMANDS.map((action) => action.name))
 
-/** 未接线：需要 App 会话内的 accessor（批注 / 脚注 / 页眉页脚 / 页面设置 / 样式 / 水印 / 文档生成）。 */
+/** 基础未接线列表；catalog.ts 会过滤掉已由 wired-actions.ts 接入 App accessor 的动作。 */
 export const UNAVAILABLE_ACTIONS = ["write_document","reply_comment","resolve_comment","insert_footnote","insert_endnote","delete_note","edit_note","add_comment","delete_comment","set_header_footer","set_page_setup","insert_section_break","define_style","set_watermark","generate_mindmap"] as const

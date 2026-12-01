@@ -137,17 +137,26 @@ export function installPageQueue(options: QueueOptions) {
     const snapshot = editor.getJSON()
     let applied = 0
     try {
-      const outcome = await applyCommandBatch(editor, request.commands, ctx)
+      const outcome = await applyCommandBatch(editor, request.commands, ctx, {
+        dryRun: request.dryRun,
+      })
       applied = outcome.applied
       if (request.dryRun) {
         editor.commands.setContent(snapshot)
         return { data: { applied, dryRun: true } }
       }
-      if (!outcome.mutated) return { receipt: host.lastReceipt() ?? { applied: 0 } as Receipt }
+      if (!outcome.mutated && !outcome.appStateMutated)
+        return { receipt: host.lastReceipt() ?? ({ applied: 0 } as Receipt) }
+      // 批注 / 脚注 / 页眉页脚 / 页面设置 / 样式 / 水印存在 React state 里：
+      // 等一次渲染，让 fileCtxRef.current 带上新的 accessor 结果再序列化。
+      if (outcome.appStateMutated) await new Promise<void>((resolve) => setTimeout(resolve, 0))
+      const liveCtx = ctxOf()
+      if (!liveCtx?.doc) throw new Error('command.page-unavailable: 文档已关闭')
       host.setOrigin('agent')
-      const ok = await save(ctx, false, true)
+      const ok = await save(liveCtx, false, true)
       if (!ok) throw new Error(`command.invalid: ${host.lastError() ?? '保存失败'}`)
-      return { receipt: host.lastReceipt() ?? { applied } as Receipt }
+      // save receipt 的 applied 只表示“一次 agent 保存”；这里回真实命令数。
+      return { receipt: { ...(host.lastReceipt() ?? {}), applied } as Receipt }
     } catch (error) {
       try {
         editor.commands.setContent(snapshot)

@@ -12,7 +12,7 @@
 
 | 包 | id | 页面 | 说明 |
 | --- | --- | --- | --- |
-| `@workstudio/plugin-docx` | `docx` | GenOffice Docs 编辑器 fork | 完整编辑器 + 块命令引擎：11 个命令（`guide` / `read` / `create` / `apply` / `load` / `save` + 租约 `attach` / `pending` / `report` / `detach` / `ack`）、41 条 op；有页面走编辑器事务，无页面走块级 XML 切片 |
+| `@workstudio/plugin-docx` | `docx` | GenOffice Docs 编辑器 fork | 完整编辑器 + 块命令引擎：11 个命令（`guide` / `read` / `create` / `apply` / `load` / `save` + 租约 `attach` / `pending` / `report` / `detach` / `ack`）、54 条 op（含批注 / 脚注 / 页眉页脚 / 页面设置 / 样式 / 水印）；有页面走编辑器事务，无页面走块级 XML 切片 |
 | `@workstudio/plugin-xlsx` | `xlsx` | GenOffice Sheets 页面层 + `__xlsxPlus` 桥 | 单工作簿、命令 + 租约令牌；wasm 流式打开，保存/另存/自动保存/恢复副本，agent 读与写 |
 | `@workstudio/plugin-pptx` | `pptx` | GenOffice Slides 编辑器 | 13 个命令；打开一次 `load`、保存一次 `save`，助手写经页面队列（无页面即拒） |
 | `@workstudio/plugin-pdf` | `pdf` | PDF.js 查看器 | 只读：`pdf.read` / `pdf.load` / `pdf.chunk` / `pdf.saveCopy`；渲染、大纲、搜索、打印、另存副本 |

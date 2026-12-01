@@ -4,13 +4,22 @@
 //
 //   blocks  (8)  块级结构 / 文本 / 格式 —— 有页面映射成 PM 事务，无页面走 XML 切片
 //   editor  (23) 编辑器 op 注册表 —— 需页面（apply_ops 的词汇）
-//   actions (10) 专用动作（HTML 片段 / 图表 / 修订）—— 需页面
+//   actions (23) 专用动作（HTML 片段 / 图表 / 修订 / 批注 / 脚注 / 页面设置…）—— 需页面
 //
 // 目录 = 可用面：没接线的动作不进目录（UNAVAILABLE_ACTIONS 只用于文档说明）。
 
 import { GROUPS, OP_INDEX } from '../shared/catalog'
 import { EDITOR_OPS } from './op-catalog.generated'
-import { ACTION_COMMANDS, UNAVAILABLE_ACTIONS } from './commands.generated'
+import { ACTION_COMMANDS as BASE_ACTIONS, UNAVAILABLE_ACTIONS as BASE_UNAVAILABLE } from './commands.generated'
+import { WIRED_ACTIONS } from './wired-actions'
+
+/** 基础动作 + 已接入 App accessor 的动作；目录即开关。 */
+export const ACTION_COMMANDS = [...BASE_ACTIONS, ...WIRED_ACTIONS]
+
+/** 仍未接线的动作（AI-only：write_document 需要模型流式写；generate_mindmap 需要聊天卡片渲染）。 */
+export const UNAVAILABLE_ACTIONS = BASE_UNAVAILABLE.filter(
+  (name) => !WIRED_ACTIONS.some((action) => action.name === name),
+)
 
 export const TARGET_SCHEMA = {
   type: 'object',

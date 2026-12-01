@@ -1,5 +1,7 @@
 /// <reference types="vite/client" />
 
+import type { AiDocAccess } from '../editor/ai/tools'
+
 export interface Receipt {
   ref: string
   hash: string
@@ -67,6 +69,8 @@ export type PageRequest = PageRequestApply | PageRequestRead
 export interface DocxBridge {
   getCtx(): unknown
   getEditor(): unknown
+  /** App 会话内的 Agent accessor（批注 / 脚注 / 页眉页脚 / 页面设置 / 样式 / 水印） */
+  agentAccess?(): AiDocAccess
   serialize(): Promise<Uint8Array | null>
   reload(bytes: Uint8Array, meta: { name: string; hash: string }): Promise<void>
   replaceDocument(bytes: Uint8Array): Promise<void>

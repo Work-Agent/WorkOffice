@@ -185,7 +185,8 @@ sequenceDiagram
         E-->>M: entry.request {commands, baseHash, docRev, dryRun}
         M-->>P: {ok:true, data:request}
         P->>P: editor.getJSON() 快照
-        P->>P: applyCommandBatch(editor, commands, ctx)  // blocks / editor / actions
+        P->>P: applyCommandBatch(editor, commands, ctx, { dryRun })  // blocks / editor / actions
+        P->>P: actions 的 accessor 来自 window.__docx.agentAccess()
         alt 执行失败（一条被拒）
             P->>P: editor.commands.setContent(快照)   // 整批回滚
             P->>M: invoke command('ack', {id, ok:false, payload:{error}})

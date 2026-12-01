@@ -35,7 +35,7 @@ skills/docx/SKILL.md          4 个助手命令与写入前提
 
 | 命令 | 可见 | 用途 |
 | --- | --- | --- |
-| `docx.guide` | 助手 | 41 条 op 的三级目录 |
+| `docx.guide` | 助手 | 54 条 op 的三级目录 |
 | `docx.read` | 助手 | `context/blocks/comments/notes/revisions/styles/audit` |
 | `docx.create` | 助手 | 创建空白 seed 文件；不写正文；目标必须不存在 |
 | `docx.apply` | 助手 | 命令批；`commands` 是 JSON 字符串；无页面拒绝 |

@@ -308,7 +308,7 @@ Agent → docx.apply(commands: JSON 字符串)
 | `src/page/env.d.ts` | 只保留 `window.workStudio` 与页面内部类型 |
 | `src/page/block-commands.ts` / `command-batch.ts` | 保留；补 `docRev`、`dryRun` 快照、`ack` |
 | `src/engine/read.ts` | 去掉旧 ABI 依赖；纯函数化 |
-| `src/tools/catalog.ts` | 保留 41 条目录；guide 加 `baseHash` / `docRev` |
+| `src/tools/catalog.ts` | 保留 54 条目录；guide 加 `baseHash` / `docRev` |
 | `skills/docx/SKILL.md` | 4 个助手命令、JSON 字符串、页面写 |
 
 ### 5.3 删除
@@ -389,7 +389,7 @@ Agent → docx.apply(commands: JSON 字符串)
 - `apply` JSON 解析；页面 blocks / editor / actions；`dryRun` 回滚；`read` live；`flush`；
 - `docRev` stale-index；`baseHash` stale；无页面拒绝。
 
-**退出**：页面打开时 41 条命令 parity；页面关闭时所有写失败且不落盘。
+**退出**：页面打开时 54 条命令 parity；页面关闭时所有写失败且不落盘。
 
 ### P4 — 清理、测试、打包（3–4 人日）
 

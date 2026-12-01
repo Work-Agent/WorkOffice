@@ -73,3 +73,30 @@ export function patchPendingSectPr(
   }
   return false
 }
+
+/**
+ * The section a break inserted after top-level block `afterBlock` closes: it
+ * owns the owner's blocks up to the break (by docxIndex), the owner keeps the
+ * rest. Modelled until a save re-reads the file.
+ */
+export function pendingSectionAt(
+  pmDoc: PmDocNode,
+  owner: SectionInfo,
+  afterBlock: number,
+  sectPrXml: string,
+): SectionInfo {
+  let lastDocx: number | null = null
+  for (let i = Math.min(afterBlock, pmDoc.childCount - 1); i >= 0; i--) {
+    const di = pmDoc.child(i).attrs?.docxIndex as number | null | undefined
+    if (di !== null && di !== undefined) {
+      lastDocx = di
+      break
+    }
+  }
+  return {
+    ...owner,
+    pendingBreak: true,
+    sectPrXml,
+    lastBlockIndex: lastDocx ?? owner.firstBlockIndex - 1,
+  }
+}

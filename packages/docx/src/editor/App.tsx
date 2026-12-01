@@ -1,5 +1,11 @@
 import { scriptFontHtml } from './editor/script-fonts'
-import { carryDocSeen } from './ai/tools'
+import {
+  carryDocSeen,
+  type AiCommentsAccess,
+  type AiDocAccess,
+  type AiDocExtras,
+  type AiHeaderFooterAccess,
+} from './ai/tools'
 import { DOC_CSS_COMMITTED_EVENT } from './editor/cjk-punct-shrink'
 import { justifyShrinkPluginKey } from './editor/justify-shrink'
 import {
@@ -97,7 +103,18 @@ import type { AiSettings, MenuCommand, OpenDocxResult } from '../shared/ipc'
 import { AI_PROVIDERS } from '../shared/ipc'
 import { ZoteroDocumentController } from './zotero/controller'
 const AI_REVISION_AUTHOR = 'AI Assistant'
-import { patchPendingSectPr, sectionIndexAtBlock } from './ai/pending-sections'
+import {
+  patchPendingSectPr,
+  pendingSectionAt,
+  sectionIndexAtBlock,
+} from './ai/pending-sections'
+import {
+  applyResolvedPageSetup,
+  describeSection,
+  type AiPageSetupAccess,
+} from './ai/page-setup'
+import { protectedNoteMarkBlock, type AiNotesAccess } from './ai/note-ops'
+import type { AiStyleInfo } from './ai/style-ops'
 import { applyHfText, hfEditText } from './editor/hf-text'
 import {
   insertHfField,
@@ -983,6 +1000,24 @@ export function App() {
       : null
     return pictureWatermarkPreviewImage(watermarkPicture, box)
   }, [watermarkDirty, watermarkPicture, sections, section])
+  /** 水印 store：文字 / 图片 / 清除都落到 save 使用的同一组 state。 */
+  const applyWatermark = useCallback((spec: WatermarkSpec | PictureWatermarkSpec | null) => {
+    if (spec && 'image' in spec) {
+      setWatermark(null)
+      setWatermarkStyle(null)
+      setWatermarkPicture(spec)
+    } else if (spec) {
+      const { text, ...style } = spec
+      setWatermark(text)
+      setWatermarkStyle(Object.keys(style).length > 0 ? style : null)
+      setWatermarkPicture(null)
+    } else {
+      setWatermark(null)
+      setWatermarkStyle(null)
+      setWatermarkPicture(null)
+    }
+    setWatermarkDirty(true)
+  }, [])
   const [inkAnnotations, setInkAnnotations] = useState<InkAnnotation[]>([])
   const [inksDirty, setInksDirty] = useState(false)
   const [inkTool, setInkTool] = useState<InkTool>('select')
@@ -1139,6 +1174,8 @@ export function App() {
     : 624
   const [, forceRender] = useReducer((x: number) => x + 1, 0)
   const dirtyRef = useRef(false)
+  /** Agent accessor：每次渲染后更新，页面桥 window.__docx.agentAccess() 读它 */
+  const aiAccessRef = useRef<AiDocAccess>({})
   // serializes save(): overlapping saves (Cmd+S vs autosave timer vs blur) would
   // otherwise race on the write + reparse + setContent sequence
   const saveInFlightRef = useRef(false)
@@ -2078,6 +2115,7 @@ export function App() {
   ;(window as unknown as { __docx?: unknown }).__docx = {
     getCtx: () => fileCtxRef.current,
     getEditor: () => fileCtxRef.current.editor,
+    agentAccess: () => aiAccessRef.current,
     serialize: () => buildDocBytes(fileCtxRef.current),
   }
 
@@ -2773,6 +2811,255 @@ export function App() {
     setInksDirty,
     setCompareResult,
   }
+
+  // ---- Agent accessors：页面队列把 App 状态交给 executeTool ----
+
+  // 一次 agent 批次内多个 note 调用之间没有 render：列表镜像保证新 id 立即可见。
+  const aiNotesMirror = useRef<Record<'footnote' | 'endnote', NoteInfo[] | null>>({
+    footnote: null,
+    endnote: null,
+  })
+  useEffect(() => {
+    aiNotesMirror.current = { footnote: null, endnote: null }
+  }, [footnotes, endnotes])
+
+  const aiCommentsAccess = useMemo<AiCommentsAccess>(
+    () => ({
+      list: () => reviewCtxRef.current.comments,
+      reply: (parentId, text) =>
+        replyToCommentImpl(reviewCtxRef.current, parentId, text, authorName()),
+      resolve: (id) => {
+        const ctx = reviewCtxRef.current
+        if (!ctx.comments.some((c) => c.id === id)) return false
+        resolveCommentImpl(ctx, id, true)
+        return true
+      },
+      add: (range, text, meta) =>
+        addCommentAtImpl(
+          reviewCtxRef.current,
+          range,
+          text,
+          meta.author ?? authorName(),
+          meta.initials,
+        ),
+      remove: (id) => {
+        const ctx = reviewCtxRef.current
+        if (!ctx.comments.some((c) => c.id === id)) return false
+        deleteCommentImpl(ctx, id)
+        return true
+      },
+    }),
+    [],
+  )
+
+  const aiNotesAccess = useMemo<AiNotesAccess>(() => {
+    const list = (kind: 'footnote' | 'endnote') =>
+      aiNotesMirror.current[kind] ??
+      (kind === 'footnote' ? reviewCtxRef.current.footnotes : reviewCtxRef.current.endnotes)
+    const commit = (kind: 'footnote' | 'endnote', next: NoteInfo[]) => {
+      aiNotesMirror.current[kind] = next
+      ;(kind === 'footnote' ? reviewCtxRef.current.setFootnotes : reviewCtxRef.current.setEndnotes)(
+        next,
+      )
+      reviewCtxRef.current.setNotesDirty(true)
+    }
+    return {
+      list,
+      add: (kind, text) => {
+        const id = nextNoteId(list(kind))
+        commit(kind, [...list(kind), { id, text }])
+        return id
+      },
+      remove: (kind, id) => {
+        const current = list(kind)
+        if (!current.some((n) => n.id === id)) return false
+        commit(
+          kind,
+          current.filter((n) => n.id !== id),
+        )
+        return true
+      },
+      replace: (kind, id, next) => {
+        const current = list(kind)
+        if (!current.some((n) => n.id === id)) return false
+        commit(
+          kind,
+          current.map((n) => (n.id === id ? next : n)),
+        )
+        return true
+      },
+      protectedMarkBlock: (kind, id) => {
+        const { editor: currentEditor, doc: currentDoc } = reviewCtxRef.current
+        if (!currentEditor || !currentDoc) return null
+        return protectedNoteMarkBlock(
+          currentEditor.state.doc,
+          (block) =>
+            typeof block.attrs.genXml === 'string'
+              ? block.attrs.genXml
+              : typeof block.attrs.docxIndex === 'number'
+                ? (currentDoc.parsed.blocks[block.attrs.docxIndex]?.originalXml ?? '')
+                : '',
+          kind,
+          id,
+        )
+      },
+    }
+  }, [])
+
+  // 页眉页脚的 accessor 读/写走和画布编辑相同的 commitHf；overlay 让同批次
+  // 的后续 set 读到前一次写入（React state 尚未 render）。
+  const aiHfCtx = {
+    overlay: new Map<string, HeaderFooter>(),
+    valueOf(kind: 'header' | 'footer', view: HfView): HeaderFooter | null {
+      const pending = this.overlay.get(`${kind}:${view}`)
+      if (pending) return pending
+      return hfValueAt(kind === 'header' ? 0 : lastSectionIdx, kind, view)
+    },
+    commit: commitHf,
+    titlePg,
+    evenOddHf,
+    multiHf,
+    locked: isProtected || readMode,
+  }
+  const aiHfCtxRef = useRef(aiHfCtx)
+  aiHfCtxRef.current = aiHfCtx
+  const aiHfAccess = useMemo<AiHeaderFooterAccess>(
+    () => ({
+      read: () => {
+        const ctx = aiHfCtxRef.current
+        const textOf = (kind: 'header' | 'footer', view: HfView) => {
+          const value = ctx.valueOf(kind, view)
+          return value ? hfEditText(value) : ''
+        }
+        return {
+          header: textOf('header', 'default'),
+          footer: textOf('footer', 'default'),
+          headerFirst: ctx.titlePg ? textOf('header', 'first') : null,
+          footerFirst: ctx.titlePg ? textOf('footer', 'first') : null,
+          headerEven: ctx.evenOddHf ? textOf('header', 'even') : null,
+          footerEven: ctx.evenOddHf ? textOf('footer', 'even') : null,
+          titlePg: ctx.titlePg,
+          evenOddHf: ctx.evenOddHf,
+          multiSection: ctx.multiHf,
+        }
+      },
+      set: (kind, view, text) => {
+        const ctx = aiHfCtxRef.current
+        if (ctx.locked) return 'the document is read-only; headers/footers cannot be edited'
+        if (view === 'first' && !ctx.titlePg) {
+          setTitlePg(true)
+          setTitlePgDirty(true)
+          ctx.titlePg = true
+        }
+        if (view === 'even' && !ctx.evenOddHf) {
+          setEvenOddHf(true)
+          setEvenOddHfDirty(true)
+          ctx.evenOddHf = true
+        }
+        const next = applyHfText(ctx.valueOf(kind, view), text)
+        ctx.commit(kind, next, view)
+        ctx.overlay.set(`${kind}:${view}`, next)
+        return null
+      },
+    }),
+    [],
+  )
+
+  // 页面设置 accessor：mirror 让同批次后续调用看到前一次 set/insertBreak 的结果。
+  const aiPageCtx = {
+    sections: sections.map((s) => ({ ...s })),
+    effective: sections.map((_s, i) => effectiveSectPrXml(i) ?? ''),
+    locked: isProtected || readMode,
+    isBlank: !doc,
+  }
+  const aiPageCtxRef = useRef(aiPageCtx)
+  aiPageCtxRef.current = aiPageCtx
+  const aiPageSetupAccess = useMemo<AiPageSetupAccess>(
+    () => ({
+      list: () => {
+        const ctx = aiPageCtxRef.current
+        if (!editor || ctx.isBlank || ctx.sections.length === 0) return []
+        const pmDoc = editor.state.doc
+        const ranges = ctx.sections.map(() => ({ first: -1, last: -1 }))
+        for (let i = 0; i < pmDoc.childCount; i++) {
+          const r = ranges[sectionIndexAtBlock(pmDoc, ctx.sections, i)]!
+          if (r.first < 0) r.first = i
+          r.last = i
+        }
+        return ctx.sections.map((sec, i) =>
+          describeSection(sec, i, Math.max(ranges[i]!.first, 0), Math.max(ranges[i]!.last, 0)),
+        )
+      },
+      current: (index) => aiPageCtxRef.current.sections[index],
+      set: (index, resolved) => {
+        const ctx = aiPageCtxRef.current
+        if (ctx.locked) return 'the document is read-only; the page setup cannot be changed'
+        const sec = ctx.sections[index]
+        if (!sec || !editor) return `section ${index} does not exist`
+        const nextXml = applyResolvedPageSetup(ctx.effective[index] ?? sec.sectPrXml, resolved)
+        const next: SectionInfo = {
+          ...sec,
+          settings: resolved.settings,
+          titlePg: resolved.titlePg ?? sec.titlePg,
+          ...(resolved.pgNum
+            ? { pageNumberStart: resolved.pgNum.start, pageNumberFmt: resolved.pgNum.fmt }
+            : {}),
+        }
+        if (sec.pendingBreak) {
+          if (!patchPendingSectPr(editor, ctx.sections, index, nextXml))
+            return `section ${index} was removed from the document`
+          next.sectPrXml = nextXml
+        }
+        ctx.sections[index] = next
+        ctx.effective[index] = nextXml
+        setSections((prev) => prev.map((s, i) => (i === index ? next : s)))
+        if (sec.pendingBreak) return null
+        if (ctx.sections.length <= 1 || index === ctx.sections.length - 1) {
+          setSection(resolved.settings)
+          setSectionDirty(true)
+          if (resolved.titlePg !== undefined) {
+            setTitlePg(resolved.titlePg)
+            setTitlePgDirty(true)
+          }
+          if (resolved.pgNum) setPgNumEdit(resolved.pgNum)
+        } else {
+          setSectionsDirty((d) => (d.includes(index) ? d : [...d, index]))
+          if (resolved.pgNum) setPgNumDirtySections((d) => (d.includes(index) ? d : [...d, index]))
+        }
+        return null
+      },
+      insertBreak: (type, afterBlockIndex) => {
+        const ctx = aiPageCtxRef.current
+        if (ctx.locked) return 'the document is read-only; a section break cannot be inserted'
+        if (!editor || ctx.isBlank) return 'no document is open'
+        const pmDoc = editor.state.doc
+        const ownerIdx = sectionIndexAtBlock(pmDoc, ctx.sections, Math.max(afterBlockIndex, 0))
+        const owner = ctx.sections[ownerIdx]
+        const copyXml = ctx.effective[ownerIdx]
+        insertSectionBreakRef.current(
+          type,
+          afterBlockIndex,
+          copyXml ? { sectPr: copyXml, sections: ctx.sections } : undefined,
+        )
+        if (!owner || !copyXml) return null
+        // insertSectionBreak committed the new section to state; the mirror follows
+        const created = pendingSectionAt(pmDoc, owner, afterBlockIndex, copyXml)
+        const remainderXml = applySectionStartType(copyXml, type)
+        const ownerNext: SectionInfo = {
+          ...owner,
+          firstBlockIndex: created.lastBlockIndex + 1,
+          startType: type,
+          ...(owner.pendingBreak ? { sectPrXml: remainderXml } : {}),
+        }
+        ctx.sections.splice(ownerIdx, 0, created)
+        ctx.sections[ownerIdx + 1] = ownerNext
+        ctx.effective.splice(ownerIdx, 0, copyXml)
+        ctx.effective[ownerIdx + 1] = remainderXml
+        return null
+      },
+    }),
+    [editor],
+  )
 
   const insertNote = useCallback((kind: 'footnote' | 'endnote') => {
     setNotePrompt({ kind })
@@ -5954,6 +6241,67 @@ export function App() {
     setStyleUpserts(next)
     return null
   }, [])
+
+  const aiDocExtras = useMemo<AiDocExtras>(
+    () => ({
+      styles: {
+        list: () => {
+          const ctx = fileCtxRef.current
+          const out = new Map<string, AiStyleInfo>()
+          for (const s of ctx.doc?.parsed.styles.values() ?? []) {
+            if (s.linkedCharShell) continue
+            out.set(s.styleId, {
+              styleId: s.styleId,
+              name: s.name,
+              type: s.type,
+              ...(s.basedOn ? { basedOn: s.basedOn } : {}),
+              ...(s.headingLevel ? { headingLevel: s.headingLevel } : {}),
+            })
+          }
+          const upserts = styleUpsertsRef.current
+          const parsed = (id: string) => ctx.doc?.parsed.styles.get(id)
+          for (const up of Object.values(upserts)) {
+            const cur = out.get(up.styleId)
+            const headingLevel = pendingHeadingLevel(up.styleId, (id) => upserts[id], parsed)
+            out.set(up.styleId, {
+              styleId: up.styleId,
+              name: up.name ?? cur?.name ?? up.styleId,
+              type: cur?.type ?? up.type ?? 'paragraph',
+              ...(up.basedOn === undefined
+                ? cur?.basedOn
+                  ? { basedOn: cur.basedOn }
+                  : {}
+                : up.basedOn
+                  ? { basedOn: up.basedOn }
+                  : {}),
+              ...(headingLevel ? { headingLevel } : {}),
+              pending: true,
+            })
+          }
+          return [...out.values()]
+        },
+        upsert: upsertStyleDef,
+      },
+      watermark: {
+        current: () => fileCtxRef.current.watermark,
+        set: (spec) => {
+          if (!fileCtxRef.current.doc) return 'no document is open'
+          applyWatermark(spec)
+          return null
+        },
+      },
+    }),
+    [upsertStyleDef, applyWatermark],
+  )
+
+  // 页面队列每次执行 action 时读取这组 accessor。
+  aiAccessRef.current = {
+    comments: aiCommentsAccess,
+    notes: aiNotesAccess,
+    hf: aiHfAccess,
+    pageSetup: aiPageSetupAccess,
+    extras: aiDocExtras,
+  }
 
   const ribbonActions = useStableCallbacks({
     allocateNumId: (kind: 'bullet' | 'ordered') => allocateListNumId(kind),

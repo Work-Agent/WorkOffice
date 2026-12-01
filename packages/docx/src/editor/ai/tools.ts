@@ -677,6 +677,15 @@ export interface AiDocExtras {
   watermark?: AiWatermarkAccess
 }
 
+/** App 会话内的全部 Agent accessor；页面桥通过 window.__docx.agentAccess() 暴露。 */
+export interface AiDocAccess {
+  comments?: AiCommentsAccess
+  hf?: AiHeaderFooterAccess
+  pageSetup?: AiPageSetupAccess
+  extras?: AiDocExtras
+  notes?: AiNotesAccess
+}
+
 export interface AiCommentsAccess {
   list(): CommentInfo[]
   /** false when the parent thread or its anchor no longer exists */

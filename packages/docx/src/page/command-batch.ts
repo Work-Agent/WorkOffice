@@ -26,9 +26,29 @@ interface Command {
   [key: string]: unknown
 }
 
+/** 修改 App 状态、需要页面 accessor 的动作：dryRun 时不执行（无法只预览不落地）。 */
+const APP_STATE_ACTIONS = new Set([
+  'reply_comment',
+  'resolve_comment',
+  'insert_footnote',
+  'insert_endnote',
+  'delete_note',
+  'edit_note',
+  'add_comment',
+  'delete_comment',
+  'set_header_footer',
+  'set_page_setup',
+  'insert_section_break',
+  'define_style',
+  'set_watermark',
+])
+
 export interface BatchResult {
   applied: number
+  /** PM 文档发生改变 */
   mutated: boolean
+  /** App 侧状态（批注 / 脚注 / 页眉页脚 / 页面设置 / 样式 / 水印）发生改变：需要等一次渲染再 save */
+  appStateMutated: boolean
   summary: string
 }
 
@@ -45,9 +65,10 @@ export async function applyCommandBatch(
   editor: Editor,
   raw: unknown,
   ctx: FileActionContext,
+  options?: { dryRun?: boolean },
 ): Promise<BatchResult> {
   if (!Array.isArray(raw)) throw new BlockCommandError('command.invalid', 'commands 必须是数组')
-  if (raw.length === 0) return { applied: 0, mutated: false, summary: '没有命令' }
+  if (raw.length === 0) return { applied: 0, mutated: false, appStateMutated: false, summary: '没有命令' }
   if (raw.length > MAX_COMMANDS)
     throw new BlockCommandError(
       'command.too-large',
@@ -69,15 +90,21 @@ export async function applyCommandBatch(
 
   const snapshot = editor.getJSON()
   const numIds = numIdsFor(ctx)
+  // 页面 accessor 同时供 editor op（applyStyle）和 actions 使用。
+  const access = window.__docx?.agentAccess?.()
   let applied = 0
   let mutated = false
+  let appStateMutated = false
   let pending: Array<Record<string, unknown>> = []
 
   const flushOps = (): void => {
     if (pending.length === 0) return
     const batch = pending
     pending = []
-    const outcome = executeOps(editor, batch)
+    const outcome = executeOps(editor, batch, {
+      numIds,
+      styles: access?.extras?.styles,
+    })
     if (!outcome.ok)
       throw new BlockCommandError(
         'command.invalid',
@@ -101,10 +128,24 @@ export async function applyCommandBatch(
       flushOps()
 
       if (group === 'actions') {
+        // dryRun 不能只预览 App 状态动作：跳过执行，避免留下半条批注/脚注。
+        if (options?.dryRun && APP_STATE_ACTIONS.has(String(command.op))) {
+          applied += 1
+          continue
+        }
         const outcome = await executeTool(
           editor,
           { id: 'docx-apply', name: String(command.op), input: { ...command } } as never,
           numIds,
+          undefined,
+          undefined,
+          null,
+          access?.comments,
+          access?.hf,
+          undefined,
+          access?.pageSetup,
+          access?.extras,
+          access?.notes,
         )
         if (outcome.isError)
           throw new BlockCommandError(
@@ -113,6 +154,9 @@ export async function applyCommandBatch(
           )
         applied += 1
         mutated ||= outcome.mutated
+        // 这些动作会改 App 状态（批注/脚注/页眉页脚/页面设置/样式/水印），
+        // 即使 PM doc 没变也要在渲染后 save。
+        appStateMutated = true
         continue
       }
 
@@ -132,5 +176,5 @@ export async function applyCommandBatch(
     throw error
   }
 
-  return { applied, mutated, summary: `applied=${applied}` }
+  return { applied, mutated, appStateMutated, summary: `applied=${applied}` }
 }

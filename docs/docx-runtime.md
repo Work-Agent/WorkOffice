@@ -162,12 +162,12 @@ Agent command docx.apply {
   → 页面 onUpdate → pending({id})
   → 页面 handleApply：
        1. editor.getJSON() 快照
-       2. applyCommandBatch(editor, commands, ctx)
+       2. applyCommandBatch(editor, commands, ctx, { dryRun })
           - blocks：PM 直接编辑
-          - editor：executeOps（一个事务）
-          - actions：executeTool
+          - editor：executeOps（一个事务；numIds / styles 来自 accessor）
+          - actions：executeTool（comments / notes / hf / pageSetup / extras 来自 window.__docx.agentAccess()）
        3. dryRun：恢复快照，ack；不写盘
-       4. 有变更：host.setOrigin('agent') → save(ctx,false,true)
+       4. 有变更（含仅 App 状态变更）：等一次渲染 → host.setOrigin('agent') → save(liveCtx,false,true)
             → 同人工保存的 docx.save
        5. ack({receipt})
   → 引擎 resolve → Agent 得到 applied / hash

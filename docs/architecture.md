@@ -541,7 +541,9 @@ AI 不是用 CSS 隐藏，而是从页面层删掉：
 - 读：有页面读 live 编辑器；无页面由 engine 按块级 XML 切片回答
   `context` / `blocks` / `comments` / `notes` / `revisions` / `styles` / `audit`；
   代价是拿不到“当前选区”，SKILL 里要求用块索引定位；
-- 目录 41 条 op：blocks 8 · editor 23 · actions 10；需要页面的 op 由页面代理执行；
+- 目录 54 条 op：blocks 8 · editor 23 · actions 23；需要页面的 op 由页面代理执行；
+  其中 13 个 action 通过 App accessor 接线（批注 / 脚注 / 页眉页脚 / 页面设置 / 样式 / 水印），
+  只有 `write_document` / `generate_mindmap` 两个 AI-only 动作仍未接线；
 - `create` 只产空白 seed，不写正文；目标已存在直接 `invalid`；
 - 保存时 `baseHash` 不一致返回 `command.stale`，外部修改不会被静默覆盖。
 
@@ -557,7 +559,7 @@ AI 不是用 CSS 隐藏，而是从页面层删掉：
 4. **保存映射必须完整**：XLSX 使用完整 `planCellEditsToXlsx` 参数，不能调用丢字段的旧包装。
 5. **一次手势一个撤销单元**：预览合并、保存后重开、id 刷新都要围绕这个原则。
 6. **AI 循环不进入页面**：模型调用与工具编排由 WorkStudio 助手承担；页面只提供
-   领域工具的执行体（`docx` 的 11 个命令 / 41 条 op + 页面代理），不挂聊天面板、
+   领域工具的执行体（`docx` 的 11 个命令 / 54 条 op + 页面代理），不挂聊天面板、
    不 import agent/provider 包。
 7. **renderer 的差异集中在 host adapter**：不要在每个组件里写 WorkStudio 分支。
 8. **typecheck 覆盖 renderer**：`src/editor` / `src/shared` 不能靠 `tsconfig` 排除来“通过”。
@@ -568,7 +570,7 @@ AI 不是用 CSS 隐藏，而是从页面层删掉：
 
 | 格式 | 已有 | 边界 |
 | --- | --- | --- |
-| DOCX（`docx`） | 打开、编辑、分页、Ribbon、审阅、保存 + 11 个命令 / 41 条 op + 无页面块命令 | 上游同步与部分 WorkStudio 系统命令仍待补；无页面无选区；批注/页脚/页面设置等 15 个动作未接线 |
+| DOCX（`docx`） | 打开、编辑、分页、Ribbon、审阅、保存 + 11 个命令 / 54 条 op + 无页面块命令 | 上游同步与部分 WorkStudio 系统命令仍待补；无页面无选区；仅 `write_document` / `generate_mindmap` 两个 AI-only 动作未接线 |
 | XLSX | Ribbon、网格、公式、选择、格式、查找、筛选、透视、图表、保存 | 大文件/公式流式仍按页面内加载策略处理 |
 | PPTX | Ribbon、画布、原位文本、变换、幻灯片/节、表格/图表、图片/媒体、动画、录音、母版、脱敏、放映、PDF、保存 | 观众窗口是 Document PiP；自动第二屏全屏/交换显示器受浏览器权限限制 |
 | PDF | 真字节渲染、大纲、缩略图、搜索、链接、打印、另存副本；`pdf.read` / `grep` 读元数据与页文本 | 只读；扫描件无文本层；打印是栅格；加密 PDF 的 agent 文本读取需页面解锁 |
