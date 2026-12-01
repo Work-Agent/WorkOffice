@@ -1,4 +1,5 @@
 import { parseDocx } from '@genoffice/docx-engine'
+import { repairHfVmlCanvasPictures } from './hf-vml-canvas'
 
 type Parsed = Awaited<ReturnType<typeof parseDocx>>
 
@@ -69,7 +70,9 @@ export async function parseDocxOffThread(
   const w = getWorker()
   if (!w) {
     parseStats.inline++
-    return parseDocx(bytes)
+    const parsed = await parseDocx(bytes)
+    repairHfVmlCanvasPictures(parsed, bytes)
+    return parsed
   }
   const whole = bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength
   const owned =
@@ -87,7 +90,10 @@ export async function parseDocxOffThread(
   // a lost buffer (worker crash) is the one case with nothing to retry on
   if (response.bytes.byteLength === 0) throw new Error(response.error)
   parseStats.inline++
-  return parseDocx(new Uint8Array(response.bytes))
+  const retryBytes = new Uint8Array(response.bytes)
+  const parsed = await parseDocx(retryBytes)
+  repairHfVmlCanvasPictures(parsed, retryBytes)
+  return parsed
 }
 if (typeof window !== 'undefined') {
   ;(window as unknown as Record<string, unknown>).__docsParseStats = parseStats
