@@ -71,7 +71,7 @@ dist/
 ## 打包 / 安装
 
 ```bash
-pnpm pack:pptx                              # release/pptx-0.3.2.zip (+ .sha256)
+pnpm pack:pptx                              # release/pptx-0.3.3.zip (+ .sha256)
 pnpm install:plugins --only pptx            # 复制到宿主插件目录（重启生效）
 ```
 

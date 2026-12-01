@@ -106,7 +106,7 @@ WorkStudio 新插件机制：
 `dist/build.json`：
 
 ```json
-{ "version": "0.3.2", "repoCommit": "<本仓库 HEAD>", "dirty": false,
+{ "version": "0.3.3", "repoCommit": "<本仓库 HEAD>", "dirty": false,
   "vendorCommit": "…", "vendorUsed": false,
   "distHash": "<dist 内容 sha256>", "builtAt": "…" }
 ```
@@ -121,11 +121,11 @@ WorkStudio 新插件机制：
 
 四个插件（`docx` / `xlsx` / `pptx` / `pdf`）共用**同一个版本**和**同一个 tag**：
 所有 `packages/*/package.json` 的 `version` 必须与根 `package.json` 一致，也要与 tag 一致
-（`v0.3.2` 或 `0.3.2`，短 tag `0.3` 也接受）。
+（`v0.3.3` 或 `0.3.3`，短 tag `0.3` 也接受）。
 
 ```bash
-git tag v0.3.2
-git push origin v0.3.2
+git tag v0.3.3
+git push origin v0.3.3
 ```
 
 `.github/workflows/release.yml` 会：
@@ -146,7 +146,7 @@ git push origin v0.3.2
 ```bash
 REGISTRY_DIR=../PluginRegistry \
 REPO_URL=https://github.com/Work-Agent/WorkOffice \
-RELEASE_BASE_URL=https://github.com/Work-Agent/WorkOffice/releases/download/v0.3.2 \
+RELEASE_BASE_URL=https://github.com/Work-Agent/WorkOffice/releases/download/v0.3.3 \
 node scripts/write-registry-entry.mjs            # 可加 --only docx,xlsx
 ```
 
