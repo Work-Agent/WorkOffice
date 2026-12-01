@@ -14,7 +14,7 @@
 //      引擎的 workbook session 也活在这个实例里，按 `(ref, version)` 过期由
 //      sessions.ts 负责。
 
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -96,6 +96,17 @@ async function loadWasmEngineWithReason(
   }
   if (cached?.key !== dir) cached = null
 
+  // WASI 的 preopen 在实例化时就打开目录，目录不存在直接 init 失败 —— 而宿主
+  // 的 `scope.tempDir`（`plugins/tmp/<id>`）默认不会预先创建（真实现场：
+  // WorkStudio 的 xlsx 一直因此降级到 TS 解析，页面永远拿不到引擎 meta）。
+  // 这里自己建；建不出来（权限/只读）再退回系统临时目录，绝不让它拖垮引擎。
+  let workDir = dir
+  try {
+    mkdirSync(dir, { recursive: true })
+  } catch {
+    workDir = tmpdir()
+  }
+
   let bytes: Uint8Array<ArrayBuffer>
   try {
     // 拷进自有 ArrayBuffer：Node 的 Buffer 是 ArrayBufferLike（可能是
@@ -121,7 +132,7 @@ async function loadWasmEngineWithReason(
   try {
     const wasi = new WASI({
       version: 'preview1',
-      preopens: { '/tmp': dir },
+      preopens: { '/tmp': workDir },
       env: { TMPDIR: '/tmp' },
       returnOnExit: false,
     })
@@ -150,12 +161,12 @@ async function loadWasmEngineWithReason(
       | (() => number)
       | undefined
     const engine: WasmEngine = {
-      tempDir: dir,
+      tempDir: workDir,
       protocolVersion: () => Number(protocolVersionFn?.() ?? 0),
       guestPath: (fileName) => `/tmp/${fileName}`,
       async writeTemp(fileName, content) {
-        const hostPath = join(dir, fileName)
-        await mkdir(dir, { recursive: true })
+        const hostPath = join(workDir, fileName)
+        await mkdir(workDir, { recursive: true })
         await writeFile(hostPath, content)
         return `/tmp/${fileName}`
       },

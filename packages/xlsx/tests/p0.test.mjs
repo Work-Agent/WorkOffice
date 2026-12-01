@@ -483,6 +483,37 @@ test('page formulas / recalc：引擎公式索引与侧车重算', async () => {
   await fs.rm(dir, { recursive: true, force: true })
 })
 
+test('wasm 引擎：宿主 scoped tempDir 不存在时自行创建（不再降级到 TS）', async () => {
+  const fs = await import('node:fs/promises')
+  const parent = await fs.mkdtemp(join(tmpdir(), 'xlsx-scope-'))
+  // 与 WorkStudio 的 `<userData>/plugins/tmp/<id>` 同形：父目录在，目标目录不在。
+  // 以前 WASI preopen 直接指向不存在的目录 → init 失败 → 整个会话静默走 TS 解析。
+  const probeDir = join(parent, 'plugins', 'tmp', 'xlsx')
+  await fs.mkdir(dirname(probeDir), { recursive: true })
+
+  workstudio.lifecycle.deactivate()
+  workstudio.lifecycle.activate({
+    pluginId: 'xlsx',
+    tempDir: probeDir,
+    dataDir: probeDir,
+    files: { resolveSave: () => join(probeDir, 'x.xlsx') },
+  })
+  try {
+    const meta = await call(seedRef, 'meta')
+    assert.equal(meta.source, 'wasm', `wasm 引擎应自行建出 tempDir（degraded: ${meta.degraded}）`)
+    assert.ok((await fs.stat(probeDir)).isDirectory())
+  } finally {
+    workstudio.lifecycle.deactivate()
+    workstudio.lifecycle.activate({
+      pluginId: 'xlsx',
+      tempDir,
+      dataDir: tempDir,
+      files: { resolveSave: () => join(tempDir, 'unused.xlsx') },
+    })
+    await fs.rm(parent, { recursive: true, force: true })
+  }
+})
+
 test('宿主参数校验：页面与 agent 的载荷都能通过', async () => {
   const fs = await import('node:fs/promises')
   const declared = JSON.parse(await fs.readFile(join(root, 'commands.json'), 'utf8')).commands
