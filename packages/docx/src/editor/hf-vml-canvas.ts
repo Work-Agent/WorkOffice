@@ -17,13 +17,18 @@
 // 时才动手 —— 上游修好后这段自动变成 no-op（可整段删除）。
 
 import { strFromU8, unzipSync } from 'fflate'
-import type { HfImage } from '@genoffice/docx-engine'
+import type { HfImage, HfParagraph } from '@genoffice/docx-engine'
 
 /** 用到的解析模型切片（不依赖整份 ParsedDocx 类型） */
 export interface HfCanvasHost {
-  hfParts?: Record<string, { images?: HfImage[] } | undefined>
+  hfParts?: Record<
+    string,
+    { images?: HfImage[]; paras?: HfParagraph[] } | undefined
+  >
   headerImages?: HfImage[] | null
   footerImages?: HfImage[] | null
+  headerParas?: HfParagraph[] | null
+  footerParas?: HfParagraph[] | null
 }
 
 const PT_TO_PX = 96 / 72
@@ -76,14 +81,50 @@ interface CanvasPicture {
   misread: { w: number; h: number }
   /** 正确盒子：画布坐标 × 画布缩放 */
   box: { w: number; h: number }
-  floating: boolean
+  /** 画布是绝对定位（position:absolute）还是行内画布 */
+  absolute: boolean
   x: number
   y: number
+  /** mso-position-*-relative: 锚定带（缺省 null = 保持引擎结果） */
+  hRel: HfImage['posHRel'] | null
+  vRel: HfImage['posVRel'] | null
 }
 
-/** 一个页眉/页脚 part 里所有「画布内的图片」，按 pict 出现顺序 */
-function canvasPicturesOf(partXml: string): CanvasPicture[] {
-  const out: CanvasPicture[] = []
+/** 画布内的一个 v:textbox：同样是「误读盒子 → 画布缩放后的盒子」 */
+interface CanvasBox {
+  misread: { w: number; h: number }
+  box: { w: number; h: number }
+  x: number
+  y: number
+  hRel: HfImage['posHRel'] | null
+  vRel: HfImage['posVRel'] | null
+}
+
+/** mso-position-*-relative → HfImage 的锚定带（与引擎 anchorRelH/V 同义） */
+function msoRelH(value: string | undefined): HfImage['posHRel'] | null {
+  if (!value) return null
+  if (value === 'page') return 'page'
+  if (value === 'leftMargin' || value === 'insideMargin') return 'leftMargin'
+  if (value === 'rightMargin' || value === 'outsideMargin') return 'rightMargin'
+  // char/text/column/line: 段落原点即正文栏左缘（模型里归到 margin 带）
+  return 'margin'
+}
+
+function msoRelV(value: string | undefined): HfImage['posVRel'] | null {
+  if (!value) return null
+  if (value === 'page') return 'page'
+  if (value === 'topMargin') return 'topMargin'
+  if (value === 'bottomMargin') return 'bottomMargin'
+  return 'paragraph'
+}
+
+/**
+ * 一个页眉/页脚 part 里所有「画布内内容」：图片（v:imagedata）和
+ * 文本框（v:textbox），按 pict 出现顺序。
+ */
+function canvasContentOf(partXml: string): { pics: CanvasPicture[]; boxes: CanvasBox[] } {
+  const pics: CanvasPicture[] = []
+  const boxes: CanvasBox[] = []
   for (const m of partXml.matchAll(PICT_RE)) {
     const pict = m[0]
     // 只有带 r:id 的 v:imagedata 才是图片（WPS 会给普通文本框写空 imagedata）
@@ -112,23 +153,44 @@ function canvasPicturesOf(partXml: string): CanvasPicture[] {
     const scaleY = canvasH / ch
     const box = { w: Math.round(unitW * scaleX), h: Math.round(unitH * scaleY) }
     if (readW === box.w && readH === box.h) continue
-    // 画布绝对定位：位置 = 画布外边距 + 子形状偏移（按画布缩放）
-    const floating = /position:\s*absolute/.test(groupStyle)
-    const x = floating
-      ? Math.round(
-          (lengthPx(styleProp(groupStyle, 'margin-left')) ?? 0) +
-            (canvasUnit(shapeStyle, 'left') ?? 0) * scaleX,
-        )
-      : 0
-    const y = floating
-      ? Math.round(
-          (lengthPx(styleProp(groupStyle, 'margin-top')) ?? 0) +
-            (canvasUnit(shapeStyle, 'top') ?? 0) * scaleY,
-        )
-      : 0
-    out.push({ misread: { w: readW, h: readH }, box, floating, x, y })
+    // 位置 = 画布外边距 + 子形状偏移（按画布缩放）；行内画布没有外边距
+    const absolute = /position:\s*absolute/.test(groupStyle)
+    const x = Math.round(
+      (absolute ? (lengthPx(styleProp(groupStyle, 'margin-left')) ?? 0) : 0) +
+        (canvasUnit(shapeStyle, 'left') ?? 0) * scaleX,
+    )
+    const y = Math.round(
+      (absolute ? (lengthPx(styleProp(groupStyle, 'margin-top')) ?? 0) : 0) +
+        (canvasUnit(shapeStyle, 'top') ?? 0) * scaleY,
+    )
+    const hRel = msoRelH(styleProp(groupStyle, 'mso-position-horizontal-relative'))
+    const vRel = msoRelV(styleProp(groupStyle, 'mso-position-vertical-relative'))
+    pics.push({ misread: { w: readW, h: readH }, box, absolute, x, y, hRel, vRel })
+    // 同一画布里的文本框：引擎也把它们的无单位尺寸当 pt（本例 1543×1174 画布单位
+    // 变成 2057×1565px 的盒子），盒子过大时条带只好把它当普通段落排进流里，
+    // 又给页眉加了高度、白字也没落进角标里。
+    for (const m of pict.matchAll(/<v:shape\b([^>]*)>([\s\S]*?)<\/v:shape>/g)) {
+      if (!/<w:txbxContent\b/.test(m[2] ?? '')) continue
+      const style = /style="([^"]*)"/.exec(m[1] ?? '')?.[1] ?? ''
+      const uw = canvasUnit(style, 'width')
+      const uh = canvasUnit(style, 'height')
+      if (uw == null || uh == null) continue
+      const readW = shapeDimPx(style, 'width')
+      const readH = shapeDimPx(style, 'height')
+      if (!readW || !readH) continue
+      const fixed = { w: Math.round(uw * scaleX), h: Math.round(uh * scaleY) }
+      if (fixed.w === readW && fixed.h === readH) continue
+      boxes.push({
+        misread: { w: readW, h: readH },
+        box: fixed,
+        x: Math.round((canvasUnit(style, 'left') ?? 0) * scaleX),
+        y: Math.round((canvasUnit(style, 'top') ?? 0) * scaleY),
+        hRel,
+        vRel,
+      })
+    }
   }
-  return out
+  return { pics, boxes }
 }
 
 /** word/_rels/document.xml.rels → rId 到 part 路径（hfParts 以 rId 为键） */
@@ -147,25 +209,28 @@ function partPathsByRid(relsXml: string): Map<string, string> {
 const matchesMisread = (image: HfImage, fix: CanvasPicture): boolean =>
   !image.watermark && image.widthPx === fix.misread.w && image.heightPx === fix.misread.h
 
-/** 把一处修正写到解析出来的图片上（其余字段如 crop/washout 保持引擎结果） */
+/**
+ * 把一处修正写到解析出来的图片上（其余字段如 crop/washout 保持引擎结果）。
+ *
+ * 画布里的图片一律按锚定图片处理：Word 把整块画布画在它的锚点上（行内画布
+ * 占的是所在段落那一行的高度），不额外增加页眉条高度；而我们的条带把图片
+ * 排成独立的一行，行内画布就会和「精确行高的那一段」重复计一次高度
+ * （本例 76 + 74.9，正文顶端被推低 86px）。
+ */
 function applyFix(image: HfImage, fix: CanvasPicture): void {
   image.widthPx = fix.box.w
   image.heightPx = fix.box.h
-  if (fix.floating) {
-    image.floating = true
-    image.posXPx = fix.x
-    image.posYPx = fix.y
-    return
+  image.floating = true
+  image.posXPx = fix.x
+  image.posYPx = fix.y
+  if (fix.hRel) {
+    image.posHRel = fix.hRel
+    delete image.posH
   }
-  // 内联画布：图片跟着页眉流走，不能浮到正文上
-  delete image.floating
-  delete image.behind
-  delete image.posXPx
-  delete image.posYPx
-  delete image.posH
-  delete image.posV
-  delete image.posHRel
-  delete image.posVRel
+  if (fix.vRel) {
+    image.posVRel = fix.vRel
+    delete image.posV
+  }
 }
 
 /** 两份图片序列是否来自同一个 part（同长度、同 dataUrl 顺序） */
@@ -187,12 +252,14 @@ export function repairHfVmlCanvasPictures(parsed: HfCanvasHost, bytes: Uint8Arra
     return // 加密/损坏的包交给正常错误路径
   }
   const fixesByPart = new Map<string, CanvasPicture[]>()
+  const boxesByPart = new Map<string, CanvasBox[]>()
   for (const [name, data] of Object.entries(entries)) {
     if (name === DOC_RELS) continue
-    const fixes = canvasPicturesOf(strFromU8(data))
-    if (fixes.length > 0) fixesByPart.set(name, fixes)
+    const { pics, boxes } = canvasContentOf(strFromU8(data))
+    if (pics.length > 0) fixesByPart.set(name, pics)
+    if (boxes.length > 0) boxesByPart.set(name, boxes)
   }
-  if (fixesByPart.size === 0) return
+  if (fixesByPart.size === 0 && boxesByPart.size === 0) return
   const pathByRid = partPathsByRid(strFromU8(entries[DOC_RELS] ?? new Uint8Array()))
 
   // 1) hfParts[rId].images：按 part 精确修，记下每个被修图片的下标
@@ -213,9 +280,29 @@ export function repairHfVmlCanvasPictures(parsed: HfCanvasHost, bytes: Uint8Arra
     }
     if (done.length > 0) repaired.push({ images, fixes: done })
   }
+  // 2) 画布文本框：把 box 尺寸/落点改回画布坐标（超大的盒子会让条带退回流内排版）
+  const paras: HfParagraph[] = [
+    ...(parsed.headerParas ?? []),
+    ...(parsed.footerParas ?? []),
+    ...Object.values(parsed.hfParts ?? {}).flatMap((part) => part?.paras ?? []),
+  ]
+  for (const boxes of boxesByPart.values()) {
+    for (const fix of boxes) {
+      for (const para of paras) {
+        const box = para.box
+        if (!box || box.widthPx !== fix.misread.w || box.heightPx !== fix.misread.h) continue
+        box.widthPx = fix.box.w
+        box.heightPx = fix.box.h
+        box.posXPx = fix.x
+        box.posYPx = fix.y
+        if (fix.hRel) box.posHRel = fix.hRel
+        if (fix.vRel) box.posVRel = fix.vRel
+      }
+    }
+  }
   if (repaired.length === 0) return
 
-  // 2) 默认页眉/页脚会被解析第二遍（headerImages/footerImages 是另一份对象）：
+  // 3) 默认页眉/页脚会被解析第二遍（headerImages/footerImages 是另一份对象）：
   //    找到它复制的那个 part，按下标镜像同样的修正
   for (const list of [parsed.headerImages, parsed.footerImages]) {
     if (!list?.length) continue

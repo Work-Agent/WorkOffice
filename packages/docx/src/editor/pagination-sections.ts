@@ -252,6 +252,8 @@ export function columnLayoutSpecs(
     section: number
     widthPx: number | undefined
     widestPx: number
+    /** region width (= every column + gap): widening a block must stay inside it */
+    regionWPx: number
     dx: number
     dy: number
     natural: boolean
@@ -265,6 +267,7 @@ export function columnLayoutSpecs(
         section: -1,
         widthPx: undefined,
         widestPx: 0,
+        regionWPx: 0,
         dx: 0,
         dy: 0,
         natural: true,
@@ -297,6 +300,7 @@ export function columnLayoutSpecs(
           section: region.section,
           widthPx,
           widestPx,
+          regionWPx: totalW,
           dx,
           dy,
           // untouched single-column region at its natural place: no decorations
@@ -325,8 +329,15 @@ export function columnLayoutSpecs(
         })
         continue
       }
-      if (widthPx !== undefined && isGutter(b.el, widthPx, col.widestPx)) widthPx = col.widestPx
-      else if (widthPx !== undefined) {
+      if (widthPx !== undefined && isGutter(b.el, widthPx, col.widestPx)) {
+        // Widen to the region's widest column so the text is not one glyph per
+        // line, but never past the region's right edge: PDF-converted layouts
+        // fake column positions with huge paragraph indents, and a block that
+        // lands in the last (narrow) column would paint off the page
+        // (Tesco 中国历险记: dx 482.7 + 476 > 741.5 px content width).
+        const room = col.regionWPx - col.dx
+        widthPx = Math.max(widthPx, Math.min(col.widestPx, room))
+      } else if (widthPx !== undefined) {
         const bottom = b.top + b.height - (b.footnoteExtraPx ?? 0) - (b.spaceAfterPx ?? 0)
         for (let j = k + 1; j < cols.length && cols[j].start < bottom - 0.5; j++) {
           const next = cols[j]
