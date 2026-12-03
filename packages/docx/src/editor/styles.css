@@ -4898,6 +4898,17 @@ th.cell-rev-del {
   transform: none;
 }
 
+/* Edge strips (first-page header / last-page footer) are siblings of the white
+   .doc-page canvas, which paints after them: with the auto z-index above, the
+   paper covers the whole strip — a header textbox then shows only its floating
+   picture, the text disappears. Word draws header/footer content above the
+   paper, so the edge strips keep their stacking context. Gap strips live
+   inside .doc-page widgets (above the paper already) and keep z-index:auto so
+   behindDoc boxes still paint under the body text. */
+.page-hf.page-hf-has-boxes:not(.page-gap-hf) {
+  z-index: 1;
+}
+
 .page-hf-textbox {
   position: absolute;
   display: flex;
