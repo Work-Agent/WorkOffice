@@ -15,9 +15,10 @@
  *   RELEASE_BASE_URL  覆盖 zip 下载前缀（可选，默认 <REPO_URL>/releases/download/<tag>）
  *
  * 一个插件一个文件；已有条目只改版本 / 哈希 / 描述，保留人工维护的
- * category / tags / icon（除非清单里的 icon 是首次写入）。
+ * category / tags 与图片 icon；旧的 lucide 名字会在插件提供 icon.svg 时升级。
  */
 
+import { existsSync, readFileSync } from 'node:fs'
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -142,6 +143,17 @@ for (const plugin of plugins) {
   }
 
   const meta = META[id] ?? {}
+  // “可安装”条目还没有插件目录：把包里的 icon.svg 内联成 data URL，
+  // 让未安装/可更新状态也能显示插件自己的图标。
+  const iconFile = join(root, 'packages', plugin.dir, 'src/page/public/icon.svg')
+  const embeddedIcon = existsSync(iconFile)
+    ? `data:image/svg+xml;base64,${readFileSync(iconFile).toString('base64')}`
+    : undefined
+  // 旧的 lucide 名字（table / list / eye…）让位给插件自带图标；
+  // 人工维护的图片 icon（data/https/plugin URL）保留。
+  const previousIsImage =
+    typeof previous.icon === 'string' &&
+    /^(data:image\/|https?:\/\/|plugin:\/\/)/i.test(previous.icon)
   const entry = {
     ...previous,
     id,
@@ -151,7 +163,12 @@ for (const plugin of plugins) {
     repo,
     source: `${sourceBase}/${zipName}`,
     sha256,
-    icon: previous.icon ?? ws.icon ?? 'file',
+    icon:
+      (previousIsImage ? previous.icon : undefined) ??
+      embeddedIcon ??
+      previous.icon ??
+      ws.icon ??
+      'file',
     category: previous.category ?? meta.category ?? '办公',
     tags: previous.tags ?? meta.tags ?? [id],
   }

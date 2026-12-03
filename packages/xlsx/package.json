@@ -12,7 +12,7 @@
   "workstudio": {
     "id": "xlsx",
     "label": "Excel 表格",
-    "icon": "table",
+    "icon": "icon.svg",
     "pages": {
       "content": "dist/page/index.html",
       "settings": "dist/page/settings/index.html"

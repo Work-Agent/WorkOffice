@@ -12,7 +12,7 @@
   "workstudio": {
     "id": "pdf",
     "label": "PDF 文档",
-    "icon": "eye",
+    "icon": "icon.svg",
     "pages": {
       "content": "dist/page/index.html",
       "settings": "dist/page/settings/index.html"

@@ -12,7 +12,7 @@
   "workstudio": {
     "id": "docx",
     "label": "Word 文档",
-    "icon": "file-text",
+    "icon": "icon.svg",
     "pages": {
       "content": "dist/page/index.html",
       "settings": "dist/page/settings/index.html"
