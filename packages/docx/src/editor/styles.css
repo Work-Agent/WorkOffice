@@ -6384,6 +6384,22 @@ body.docs-crop-active .doc-protected[data-doc-protected='image'] .doc-img-wrap {
   word-break: break-word;
 }
 
+/* Line-end tolerance for fixed-geometry text frames (VML/DML textboxes and the
+   header/footer strips). Word lays these lines out in twips at the authored
+   size, so a line that exactly fills the frame never flips with the view
+   scale. Our layout runs through CSS zoom, which re-lays out at the *zoomed*
+   scale: subpixel advance rounding on a short CJK + italic-Latin line widens
+   it by ~1.2% (probe 2026-12-03, Tesco header: text/frame 0.9853 at 100%,
+   0.9973 at 84%), which wraps a line Word fits and lets the fixed-height frame
+   clip it. Extend the line box by 1.5px at the inline end; the text itself does
+   not move and overflow past the frame edge is still clipped. Paragraphs with
+   a declared right indent keep their inline margin-right (inline wins), so the
+   tolerance only reaches frames that had no right indent. */
+.page-hf-textbox .page-hf-para,
+.doc-textbox .doc-textbox-para {
+  margin-inline-end: -1.5px;
+}
+
 /* numbering inside a textbox: marker resolved at parse time (data-marker), same hanging
    box geometry as .doc-li (margin-inline-start carries the text indent; --li-tab widens
    the box to the default tab stop when the level declares no hanging area) */
