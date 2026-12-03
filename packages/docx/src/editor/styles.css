@@ -6530,18 +6530,32 @@ body.docs-crop-active .doc-protected[data-doc-protected='image'] .doc-img-wrap {
    leading sits above, Chromium centres it), bottom-aligns atLeast lines
    (--doc-lead-top) and puts an exact baseline at 0.8 h (--doc-lead-exact); a
    typed grid centres like CSS; display-only, the line box keeps its height
-   (pagination-measure subtracts top) */
+   (pagination-measure subtracts top).
+
+   The multiple's share is |1-m|/2 x single in both directions for CJK runs:
+   above 1 the extra goes below the glyphs (glyphs ride up); below 1 the line
+   box shrinks under a glyph box that no longer fits, so the glyphs ride up too
+   (WPS/Word print of the 0.75-multiple 32pt title in Tesco 中国历险记.docx:
+   baseline at L - descent, (1-m)/2 x single above the CSS centre). The CJK
+   marker comes from the run text (extensions.ts); Latin faces keep the Word-
+   probed direction above. */
 .doc-page :is(p, h1, h2, h3, h4, h5, h6, .doc-li, .doc-textbox-para, .doc-protected-field) {
   --doc-lead-gap: calc(
     (1 - var(--doc-lead-grid, 0)) *
       (var(--doc-line-factor, 1.2) - var(--doc-font-box, var(--doc-line-factor, 1.2))) * 1em / 2
   );
   --doc-lead-exact: calc(0.3 * var(--doc-lh-cap) - var(--doc-font-skew) * 1em / 2);
+  /* multiple share: t = 1 - m. CJK runs negate it when t > 0 (m < 1), so a
+     compressed line rides up; m >= 1 and Latin runs keep the Word-probed t */
+  --doc-lead-mult-term: calc(
+    (1 - var(--doc-line-mult, 1)) -
+      2 * var(--doc-lead-cjk, 0) * max(0, 1 - var(--doc-line-mult, 1))
+  );
   --doc-lead-shift: var(
     --doc-lead-top,
     calc(
-      (1 - var(--doc-lead-grid, 0)) * (1 - var(--doc-line-mult, 1)) * var(--doc-line-factor, 1.2) *
-        1em / 2 + var(--doc-lead-gap)
+      (1 - var(--doc-lead-grid, 0)) * var(--doc-lead-mult-term) *
+        var(--doc-line-factor, 1.2) * 1em / 2 + var(--doc-lead-gap)
     )
   );
   position: relative;

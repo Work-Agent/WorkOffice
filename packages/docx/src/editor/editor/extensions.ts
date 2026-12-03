@@ -937,8 +937,11 @@ function blockAttrs(
     }
     const factor = paraLineFactor(node)
     styles.push(`--doc-line-factor:${factor}`)
-    // CJK lines follow the East Asian factor rule, their glyph rest is unprobed
-    if (textHasCjk(node.textContent)) styles.push('--doc-lead-gap:0px')
+    // CJK lines follow the East Asian factor rule; their glyph rest is unprobed
+    // by the Word probes above, so mark them: a compressed auto multiple
+    // (m < 1) rides up like the WPS/Word print of a magazine title
+    // (styles.css --doc-lead-shift; probe: Tesco 中国历险记.docx 32pt/0.75x)
+    if (textHasCjk(node.textContent)) styles.push('--doc-lead-gap:0px', '--doc-lead-cjk:1')
     const fam = paraDeclaredFontFamily(node)
     const cls = fam ? paraMixedFaceClass(node, factor) : eaStrutClass(node)
     if (fam) styles.push(`font-family:${fam}`, ...fontBoxCss(fam))
@@ -965,7 +968,7 @@ function blockAttrs(
         `font-family:${chain}`,
         ...fontBoxCss(chain),
       )
-      if (isCjkFontName(fam)) styles.push('--doc-lead-gap:0px')
+      if (isCjkFontName(fam)) styles.push('--doc-lead-gap:0px', '--doc-lead-cjk:1')
     } else if (!node.childCount || spaceOnly) {
       // a mark without its own w:rFonts lays the line with the inherited ascii
       // face (Word probe 2026-09-05), not the document's CJK root factor
@@ -6904,7 +6907,7 @@ export const TextboxParagraph = Node.create({
     const fontStyles: string[] = []
     if (node.textContent && !isSpaceOnlyParagraph(node)) {
       fontStyles.push(`--doc-line-factor:${paraLineFactor(node)}`)
-      if (textHasCjk(node.textContent)) fontStyles.push('--doc-lead-gap:0px')
+      if (textHasCjk(node.textContent)) fontStyles.push('--doc-lead-gap:0px', '--doc-lead-cjk:1')
       const fam = paraDeclaredFontFamily(node)
       if (fam) fontStyles.push(`font-family:${fam}`, ...fontBoxCss(fam))
       const csMixed = paraCsMixedClass(node)

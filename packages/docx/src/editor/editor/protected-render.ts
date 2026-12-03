@@ -30,6 +30,7 @@ import {
   fontKerningCss,
   strutFontCss,
   textHasComplexScript,
+  textHasCjk,
   textHasHangul,
   WORD_AUTO_SPACING_PT,
   SPACE_ONLY_RE,
@@ -2042,6 +2043,9 @@ export function renderTextboxSpec(box: TextboxDisplay, opts?: { inCell?: boolean
     const fontStyles: string[] = []
     if (text && !SPACE_ONLY_RE.test(text)) {
       fontStyles.push(`--doc-line-factor:${runsLineFactor(para.runs, text)}`)
+      // CJK paragraphs drop the Latin glyph-rest correction and ride a
+      // compressed auto multiple up (styles.css --doc-lead-shift)
+      if (textHasCjk(text)) fontStyles.push('--doc-lead-gap:0px', '--doc-lead-cjk:1')
       const fam = runsDeclaredFontFamily(para.runs)
       if (fam) fontStyles.push(`font-family:${fam}`)
       const strut = runStrutHalfPoints(para.runs)
