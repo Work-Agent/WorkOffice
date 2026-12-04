@@ -5,6 +5,8 @@
 > 性质：产品 / 设计 / 工程联合规划；本文定义变更边界、验收和顺序，代码在工作区中实现  
 > 状态：实现中（已提交，未合并；WorkStudio 侧未改）
 
+> **当前决策**：不做 pixel diff / Playwright；不套固定好页面样本；不把 GitHub Actions 当当前门禁。保留本地 build/test/verify/bench/render + 视觉评审 rubric。
+
 ---
 
 ## 目录
@@ -576,12 +578,9 @@ Final QA
    - 版式重复度；
    - 页数契约遵守率；
    - 生成时间/成本。
-4. **CI 门禁**：
-   - 渲染快照；
-   - 视觉 diff；
-   - 不允许新增溢出/重叠；
-   - 不允许新增字体回退；
-   - 对比度必须过阈值。
+4. **CI 门禁（暂缓）**：
+   - 当前只保留本地 script；GitHub Actions workflow 已删除；
+   - 渲染快照 / 视觉 diff / 字体回退检查等以后有稳定 CI 环境再接。
 
 ---
 
@@ -605,7 +604,7 @@ Final QA
 | 字体安全网 | 已加 `shared/fonts.ts`；版式文本走 `resolveFont`；check 报不安全字体 |
 | 结构 lint + 对比度 | 已加 `shared/rubric.ts`；文字量 / 段落数 / 字号层级 / 空文本 / 对比度（形状填充优先，图片上跳过） |
 | 对比度取色 | 已加 `shared/color.ts` + `readableText`：accent 在浅底对比不足时退回 ink/muted；preset 的 `mutedOnLight` 已加深到 ≥ 4.5:1 |
-| Benchmark 基线 | `benchmarks/run.mjs`：8/12/24 页；当前 0 warning，create 461–1274ms |
+| Benchmark 基线 | `benchmarks/run.mjs`：8/12/24 页；当前 0 warning，create 约 0.6–1.6s |
 | 视觉回归（可选） | `benchmarks/visual.mjs`：8/12/24 页版面骨架与 golden 对比；降级为结构 smoke，不作为生成质量指标；失败会写 `.actual/` 并指出首个差异行 |
 | 无头渲染 smoke | `benchmarks/render.mjs`：deck → 5 页 PNG + `review.md` / `review.json`（页面、rubric、输出 schema），不依赖 WorkStudio 页面；产物在 `benchmarks/.render/` |
 | 视觉评审 loop | Skill 已加 `## 视觉评审`：render PNG → 6 条 rubric → 结构化问题 → apply/重写 pages → 复评；不套固定页面样本 |
@@ -632,7 +631,7 @@ Final QA
 | 当前本地 `dist` | 已构建，包含本轮改动 |
 | WorkStudio 正式 profile | 已安装 `pptx 0.3.2`，不是当前版本 |
 | WorkStudio Dev profile | 已安装 `pptx 0.3.4`，但不是当前 `dist` |
-| `release/pptx-0.3.4.zip` | 旧包，不包含本轮改动 |
+| `release/pptx-0.3.4.zip` | 已重新打包（3.3 MB / 45 条目），但 `build.json` 记录 `dirty=true`，只能本地安装，不能发版 |
 | 真实 WorkStudio 端到端 | 未验证：`open → render → 视觉评审 → apply` 还没在应用里手动跑 |
 
 要使用当前版本，需要：
@@ -928,7 +927,7 @@ pnpm install:plugins --only pptx --profile "WorkStudio Dev"
 - [ ] 40+ 版式；
 - [ ] 3 套通用母版 + 示例；
 - [ ] 多方案 Art Direction；
-- [ ] CI 视觉回归；
+- [ ] 视觉回归/CI 门禁（按需；当前不做 pixel diff）
 - [ ] 页数契约测试；
 - [ ] 质量看板；
 - [ ] 文档与培训。
@@ -947,7 +946,8 @@ pnpm install:plugins --only pptx --profile "WorkStudio Dev"
 - [ ] 不承诺 from-scratch 替代品牌模板；
 - [ ] 不把 `ask` 做成插件命令；
 - [ ] 不在同一轮重复问；
-- [ ] 不用提问替代取数（`ls / read / ws --help` 能查到的不要问）。
+- [ ] 不用提问替代取数（`ls / read / ws --help` 能查到的不要问）；
+- [ ] 当前不做 pixel diff / Playwright；不做固定好页面样本；不把 GitHub Actions 当门禁。
 
 ---
 

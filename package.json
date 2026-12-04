@@ -1,7 +1,7 @@
 {
   "name": "workstudio-office-plugins",
   "private": true,
-  "version": "0.3.4",
+  "version": "0.3.5",
   "description": "WorkStudio Office 插件：自有 codec + GenOffice 页面层",
   "license": "Apache-2.0",
   "type": "module",
