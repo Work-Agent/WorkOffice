@@ -12,7 +12,8 @@
 import type { OpenedPptx } from '@genoffice/pptx-engine'
 import { elementDurableId, slideDurableId } from '@genoffice/pptx-engine/identity'
 import { auditSlideFindings, type AuditFinding } from '@genoffice/pipelines/slides/layout-audit'
-import { parseOutline, type OutlineIssue } from '@genoffice/pipelines/slides/outline'
+import type { OutlineIssue } from '@genoffice/pipelines/slides/outline'
+import { parseOutlineCompat } from './outline'
 import { parsePageSpecObject } from '@genoffice/pipelines/slides/page-spec'
 import {
   checkPageAgainstOutline,
@@ -26,7 +27,20 @@ import {
   type RenderSlide,
 } from '@genoffice/pptx-render'
 import { coded } from '../engine/abi'
+import { assetFindings } from './assets'
 import { expandDeck } from './design'
+import { cropRetention, type ImageSize } from './image-crop'
+import { rhythmFindings } from './rhythm'
+import { unsafeFontsOf } from './fonts'
+import {
+  checkDeckLength,
+  describeLength,
+  lengthOfOutline,
+  parseDeckLength,
+  type DeckLength,
+  type LengthFinding,
+} from './length'
+import { rubricFindings } from './rubric'
 import { presetColors, presetsGuide } from './styles'
 import {
   extractLayoutSkeleton,
@@ -48,6 +62,8 @@ export interface CheckParams {
   style?: unknown
   /** 列出可用风格预设 */
   styles?: unknown
+  /** 长度契约：页数 / 时长 / auto */
+  length?: unknown
   audit?: unknown
   skeleton?: unknown
   slide?: unknown
@@ -69,9 +85,16 @@ function clip(lines: string[]): string[] {
 }
 
 function outlineOf(raw: unknown) {
-  const parsed = parseOutline(typeof raw === 'string' ? raw : JSON.stringify(raw))
+  const parsed = parseOutlineCompat(typeof raw === 'string' ? raw : JSON.stringify(raw))
   if (!parsed.ok) throw coded('command.invalid', `outline 解析失败：${parsed.error}`)
   return parsed
+}
+
+function formatLengthFindings(findings: LengthFinding[], length: DeckLength): string[] {
+  if (findings.length === 0) return [`长度契约通过：${describeLength(length)}`]
+  return findings.map(
+    (finding) => `${finding.level === 'error' ? 'error' : 'warning'}: ${finding.message}`,
+  )
 }
 
 function formatOutlineIssues(issues: OutlineIssue[], pages: number): string[] {
@@ -97,6 +120,8 @@ function pagesBlock(raw: unknown, outlineRaw: unknown, styleInput: unknown): str
   if (input.pages.length === 0) throw coded('command.invalid', 'pages 是空的')
 
   const deck = expandDeck(input.pages, styleInput)
+  const assets = assetFindings(input.pages, deck.brand?.productImages ?? [])
+  const rhythm = rhythmFindings(input.pages)
   const rawPages = deck.pages
   const outline = outlineRaw === undefined ? null : outlineOf(outlineRaw)
   const entries = outline?.outline.pages ?? null
@@ -122,6 +147,18 @@ function pagesBlock(raw: unknown, outlineRaw: unknown, styleInput: unknown): str
       continue
     }
     const issues = [...parsed.warnings]
+    for (const finding of assets.filter((item) => item.page === index))
+      issues.push(`warning: ${finding.message}`)
+    for (const finding of rhythm.filter((item) => item.page === index))
+      issues.push(`warning: ${finding.message}`)
+    const unsafeFonts = unsafeFontsOf((parsed.spec as { elements?: never[] }).elements ?? [])
+    if (unsafeFonts.length > 0)
+      issues.push(
+        `warning: 字体不在安全清单 → ${unsafeFonts.join(' / ')}（PowerPoint 可能替换，换行会变）`,
+      )
+    const elements = (parsed.spec as { elements?: never[] }).elements ?? []
+    const background = (parsed.spec as { background?: string }).background
+    for (const finding of rubricFindings(elements, background)) issues.push(`warning: ${finding}`)
     if (entries) {
       const entry = entries[index]
       if (!entry) lines.push(`p${index} error: outline 里没有这一页`)
@@ -276,28 +313,76 @@ export function skeletonText(opened: OpenedPptx): string {
  * `loadOpened` 只在需要看文档（audit / skeleton）时才调用：只检查 outline 或
  * pages 时不必打开文件。
  */
+export type ImageDims = (url: string) => Promise<ImageSize | null>
+
+async function imageCropBlock(
+  raw: unknown,
+  styleInput: unknown,
+  imageDims: ImageDims,
+): Promise<string[]> {
+  const input = asPagesInput(raw)
+  if (!input) return []
+  const deck = expandDeck(input.pages, styleInput)
+  const lines: string[] = []
+  for (const [index, page] of deck.pages.entries()) {
+    const elements = Array.isArray(page['elements']) ? page['elements'] : []
+    for (const rawElement of elements) {
+      if (!rawElement || typeof rawElement !== 'object') continue
+      const element = rawElement as Record<string, unknown>
+      if (element['type'] !== 'image' || typeof element['url'] !== 'string') continue
+      const size = await imageDims(element['url'])
+      const kept = size
+        ? cropRetention(size, { w: Number(element['w']), h: Number(element['h']) })
+        : null
+      if (kept !== null && kept < 0.6)
+        lines.push(
+          `p${index} warning: 图片 ${String(element['url']).slice(0, 80)} 中心裁剪后只保留 ${Math.round(kept * 100)}%；盒子比例接近原图或先裁图`,
+        )
+    }
+  }
+  return lines
+}
+
 export async function runCheck(
   params: CheckParams,
   loadOpened: () => Promise<OpenedPptx>,
+  imageDims?: ImageDims,
 ): Promise<string> {
   const hasOutline = params.outline !== undefined
   const hasPages = params.pages !== undefined
   const wantsSkeleton = params.skeleton === true
   const wantsStyles = params.styles === true
-  // 没给 outline/pages 就是想审现有文件；给了就默认只做对账（audit 显式要才跑）。
+  const length = parseDeckLength(params.length) ?? (hasOutline ? lengthOfOutline(params.outline) : null)
+  const wantsLength = length !== null
+  // 没给 outline/pages 就是想审现有文件；给了就默认只做对账（audit 显式要跑）。
   const wantsAudit =
-    params.audit === true || (!hasOutline && !hasPages && !wantsSkeleton && !wantsStyles)
+    params.audit === true || (!hasOutline && !hasPages && !wantsSkeleton && !wantsStyles && !wantsLength)
+  const needsOpened = wantsAudit || wantsSkeleton || (wantsLength && !hasOutline && !hasPages)
 
   const blocks: string[] = []
   if (wantsStyles) blocks.push(presetsGuide())
   if (hasOutline) {
     const outline = outlineOf(params.outline)
     blocks.push(formatOutlineIssues(outline.issues, outline.outline.pages.length).join('\n'))
+    if (length) blocks.push(formatLengthFindings(checkDeckLength(outline.outline.pages.length, length), length).join('\n'))
   }
-  if (hasPages) blocks.push(pagesBlock(params.pages, params.outline, params.style).join('\n'))
+  if (hasPages) {
+    const pages = asPagesInput(params.pages)
+    blocks.push(pagesBlock(params.pages, params.outline, params.style).join('\n'))
+    if (length && pages)
+      blocks.push(formatLengthFindings(checkDeckLength(pages.pages.length, length), length).join('\n'))
+    if (imageDims) {
+      const crop = await imageCropBlock(params.pages, params.style, imageDims)
+      if (crop.length > 0) blocks.push(crop.join('\n'))
+    }
+  }
 
-  if (wantsAudit || wantsSkeleton) {
+  if (needsOpened) {
     const opened = await loadOpened()
+    if (wantsLength && !hasOutline && !hasPages && length)
+      blocks.push(
+        formatLengthFindings(checkDeckLength(opened.deck.slides.length, length), length).join('\n'),
+      )
     if (wantsAudit) {
       const only =
         typeof params.slide === 'number' && Number.isInteger(params.slide) ? params.slide : undefined

@@ -14,6 +14,8 @@ import type {
   SpecText,
 } from '@genoffice/pipelines/slides/page-spec'
 import type { StylePreset } from './styles'
+import { readableText } from './color'
+import { resolveFont } from './fonts'
 
 export const CANVAS_W = 1280
 export const CANVAS_H = 720
@@ -48,6 +50,16 @@ export interface DesignPage {
   /** 图片 URL / 本地路径 / data: URL（版式里有图位时用） */
   image?: string
   imageCaption?: string
+  /** 图片网格 / 多图版式：按顺序使用 */
+  images?: string[]
+  /** Brand Kit：封面/章节/结尾右上角的 logo。 */
+  logo?: string
+  /** Brand Kit：没有 page.image 时可作为图片位的后备。 */
+  productImages?: string[]
+  /** chart_with_insight 用原生 PowerPoint 图表（由 create 后处理写入）。 */
+  nativeChart?: boolean
+  /** data_table 用原生 PowerPoint 表格（由 create 后处理写入）。 */
+  nativeTable?: boolean
   /** 页级背景覆盖 */
   background?: string
   /** 页级预设覆盖 */
@@ -93,7 +105,7 @@ function para(
         sizePt: o.sizePt,
         color: o.color,
         ...(o.bold ? { bold: true } : {}),
-        ...(o.font ? { font: o.font } : {}),
+        font: resolveFont(content, o.font),
       },
     ],
     ...(o.align ? { align: o.align } : {}),
@@ -176,7 +188,11 @@ function card(
   if (item.value) {
     out.push(
       text(x + pad, cursor, w - pad * 2, Math.round(preset.scale.number * 1.5), [
-        para(item.value, { sizePt: preset.scale.number, bold: true, color: p.accent }),
+        para(item.value, {
+            sizePt: preset.scale.number,
+            bold: true,
+            color: readableText(p.accent, p.card, p.inkOnLight),
+          }),
       ]),
     )
     cursor += Math.round(preset.scale.number * 1.5) + 8
@@ -197,6 +213,15 @@ function card(
     )
   }
   return out
+}
+
+function numericValue(value?: string): number | null {
+  if (!value) return null
+  const cleaned = value.replace(/[,，\s]/g, '').replace(/^\+/, '')
+  const match = /^-?\d+(?:\.\d+)?/.exec(cleaned)
+  if (!match) return null
+  const n = Number(match[0])
+  return Number.isFinite(n) ? n : null
 }
 
 /** 标题区：眉标 + 页标题 + 强调线。 */
@@ -420,7 +445,7 @@ function kpiCardsRow(page: DesignPage, preset: StylePreset): SpecElement[] {
         para(item.value ?? item.title ?? '', {
           sizePt: preset.scale.number,
           bold: true,
-          color: p.accent,
+          color: readableText(p.accent, p.card, p.inkOnLight),
         }),
       ]),
     )
@@ -457,7 +482,7 @@ function heroBigNumber(page: DesignPage, preset: StylePreset): SpecElement[] {
       para(head?.value ?? head?.title ?? '', {
         sizePt: Math.max(preset.scale.number, 72),
         bold: true,
-        color: p.accent,
+        color: readableText(p.accent, p.bgContent, p.inkOnLight),
         font: preset.font.title,
       }),
     ], 'middle'),
@@ -501,7 +526,7 @@ function twoColumnComparison(page: DesignPage, preset: StylePreset): SpecElement
           para(item.value, {
             sizePt: preset.scale.number - 8,
             bold: true,
-            color: p.accent,
+            color: readableText(p.accent, i === 0 ? p.card : p.accentSoft, p.inkOnLight),
             align: 'right',
           }),
         ], 'middle'),
@@ -526,6 +551,361 @@ function twoColumnComparison(page: DesignPage, preset: StylePreset): SpecElement
         ),
       )
   })
+  out.push(...footnote(page, preset))
+  return out
+}
+
+/** 数据页：柱状图 + 右侧洞察。没有可解析的数值时退回 KPI 卡片。 */
+function chartWithInsight(page: DesignPage, preset: StylePreset): SpecElement[] {
+  const p = preset.palette
+  const items = (page.items ?? []).slice(0, 4)
+  const values = items.map((item) => numericValue(item.value ?? item.title))
+  if (items.length < 2 || values.some((value) => value === null))
+    return kpiCardsRow(page, preset)
+
+  const numbers = values as number[]
+  const max = Math.max(...numbers, 1)
+  const out: SpecElement[] = heading(page, preset)
+  const insight =
+    page.body ??
+    items
+      .map((item) => item.note ?? item.title)
+      .filter((line): line is string => Boolean(line))
+  if (page.nativeChart) {
+    if (insight.length > 0)
+      out.push(text(740, 220, 460, 340, bodyParagraphs({ body: insight }, preset, p.inkOnLight)))
+    out.push(...footnote(page, preset))
+    return out
+  }
+  if (numbers.some((value) => value < 0)) return kpiCardsRow(page, preset)
+  const baseline = 500
+  const plotW = 620
+  const plotH = 220
+  const n = items.length
+  const barW = Math.round((plotW - GAP * (n - 1)) / n)
+
+  out.push(rect(M, baseline, plotW, 2, p.border))
+  items.forEach((item, i) => {
+    const x = M + i * (barW + GAP)
+    const height = Math.max(8, Math.round((numbers[i]! / max) * plotH))
+    out.push(rect(x, baseline - height, barW, height, p.accent, { radius: Math.min(preset.radius, 8) }))
+    out.push(
+      text(x, baseline - height - 34, barW, 28, [
+        para(item.value ?? String(numbers[i]), {
+          sizePt: preset.scale.caption + 4,
+          bold: true,
+          color: readableText(p.accent, p.bgContent, p.inkOnLight, 4.5),
+          align: 'center',
+        }),
+      ]),
+    )
+    if (item.title)
+      out.push(
+        text(x, baseline + 12, barW, 32, [
+          para(item.title, {
+            sizePt: preset.scale.h2 - 4,
+            bold: true,
+            color: p.inkOnLight,
+            align: 'center',
+          }),
+        ]),
+      )
+    if (item.note)
+      out.push(
+        text(x, baseline + 46, barW, 80, [
+          para(item.note, {
+            sizePt: preset.scale.caption,
+            color: p.mutedOnLight,
+            align: 'center',
+            lineSpacingPct: 130,
+          }),
+        ]),
+      )
+  })
+
+  if (insight.length > 0)
+    out.push(text(740, 220, 460, 340, bodyParagraphs({ body: insight }, preset, p.inkOnLight)))
+  out.push(...footnote(page, preset))
+  return out
+}
+
+/** 章节页：大号章节号 + 标题 + 副标题。 */
+function sectionDivider(page: DesignPage, preset: StylePreset): SpecElement[] {
+  const p = preset.palette
+  const out: SpecElement[] = [rect(M, 120, 72, 10, p.accent)]
+  const number = page.items?.[0]?.value
+  if (number)
+    out.push(
+      text(M, 160, W, Math.round(preset.scale.cover * 1.5), [
+        para(number, {
+          sizePt: preset.scale.cover + 20,
+          bold: true,
+          color: p.accent,
+          font: preset.font.title,
+        }),
+      ]),
+    )
+  out.push(
+    text(M, 360, Math.min(W, 980), 160, [
+      para(page.title ?? '', {
+        sizePt: preset.scale.cover - 8,
+        bold: true,
+        color: p.ink,
+        font: preset.font.title,
+        lineSpacingPct: 108,
+      }),
+    ], 'bottom'),
+  )
+  if (page.subtitle)
+    out.push(
+      text(M, 550, Math.min(W, 900), 60, [
+        para(page.subtitle, { sizePt: preset.scale.h2, color: p.muted }),
+      ]),
+    )
+  if (page.kicker)
+    out.push(
+      text(M, 620, W, 28, [
+        para(page.kicker.toUpperCase(), { sizePt: preset.scale.caption + 2, color: p.muted }),
+      ]),
+    )
+  return out
+}
+
+/** 议程：编号 + 条目标题 + 说明。 */
+function agenda(page: DesignPage, preset: StylePreset): SpecElement[] {
+  const p = preset.palette
+  const items = (page.items ?? []).slice(0, 6)
+  if (items.length === 0) return titleAndBullets(page, preset)
+  const out: SpecElement[] = heading(page, preset)
+  const top = 210
+  const rowH = 62
+  items.forEach((item, i) => {
+    const y = top + i * rowH
+    out.push(
+      text(M, y, 70, 44, [
+        para(String(i + 1).padStart(2, '0'), {
+          sizePt: preset.scale.h2,
+          bold: true,
+          color: readableText(p.accent, p.bgContent, p.inkOnLight, 4.5),
+        }),
+      ], 'middle'),
+    )
+    out.push(
+      text(M + 82, y, W - 82, 44, [
+        para(item.title ?? '', {
+          sizePt: preset.scale.h2,
+          bold: true,
+          color: p.inkOnLight,
+        }),
+      ], 'middle'),
+    )
+    if (item.note)
+      out.push(
+        text(M + 460, y, W - 460, 44, [
+          para(item.note, { sizePt: preset.scale.body - 2, color: p.mutedOnLight }),
+        ], 'middle'),
+      )
+    if (i < items.length - 1) out.push(rect(M, y + rowH - 1, W, 1, p.border))
+  })
+  out.push(...footnote(page, preset))
+  return out
+}
+
+/** 引用页：大引号 + 引文 + 出处。 */
+function quote(page: DesignPage, preset: StylePreset): SpecElement[] {
+  const p = preset.palette
+  if (!page.title) return titleAndBullets(page, preset)
+  const out: SpecElement[] = [
+    text(M, 80, 120, 120, [
+      para('“', {
+        sizePt: 110,
+        bold: true,
+        color: readableText(p.accent, p.bgContent, p.mutedOnLight),
+        font: preset.font.title,
+      }),
+    ]),
+  ]
+  out.push(
+    text(M, 190, Math.min(W, 1020), 300, [
+      para(page.title, {
+        sizePt: preset.scale.cover - 12,
+        bold: false,
+        color: p.inkOnLight,
+        font: preset.font.title,
+        lineSpacingPct: 118,
+      }),
+    ], 'middle'),
+  )
+  if (page.subtitle)
+    out.push(
+      text(M, 520, Math.min(W, 900), 50, [
+        para(page.subtitle, { sizePt: preset.scale.h2, color: p.mutedOnLight }),
+      ]),
+    )
+  out.push(...footnote(page, preset))
+  return out
+}
+
+/** 图片网格：2–4 张图 + 图注；没有图时退回卡片网格。 */
+function imageGrid(page: DesignPage, preset: StylePreset): SpecElement[] {
+  const source = page.images?.length ? page.images : page.productImages ?? []
+  const images = source.filter(Boolean).slice(0, 4)
+  if (images.length === 0) return twoByTwoGrid(page, preset)
+  const out: SpecElement[] = heading(page, preset)
+  const n = images.length
+  const cols = n === 4 ? 2 : n
+  const rows = Math.ceil(n / cols)
+  const gap = 24
+  const cellW = Math.round((W - gap * (cols - 1)) / cols)
+  const cellH = Math.round((400 - gap * (rows - 1)) / rows)
+  images.forEach((url, i) => {
+    const x = M + (i % cols) * (cellW + gap)
+    const y = 220 + Math.floor(i / cols) * (cellH + gap)
+    const caption = page.items?.[i]?.title
+    out.push(...picture(x, y, cellW, cellH, url, caption))
+  })
+  out.push(...footnote(page, preset))
+  return out
+}
+
+/** 团队页：首字母 / 头像位 + 姓名 + 角色。 */
+function teamGrid(page: DesignPage, preset: StylePreset): SpecElement[] {
+  const p = preset.palette
+  const items = (page.items ?? []).slice(0, 4)
+  if (items.length === 0) return threeColumnCards(page, preset)
+  const out: SpecElement[] = heading(page, preset)
+  const n = items.length
+  const cols = n === 4 ? 2 : n
+  const rows = Math.ceil(n / cols)
+  const gap = 24
+  const cellW = Math.round((W - gap * (cols - 1)) / cols)
+  const cellH = Math.round((380 - gap * (rows - 1)) / rows)
+  items.forEach((item, i) => {
+    const x = M + (i % cols) * (cellW + gap)
+    const y = 220 + Math.floor(i / cols) * (cellH + gap)
+    out.push(rect(x, y, cellW, cellH, p.card, { radius: preset.radius, stroke: p.border, widthPt: 1 }))
+    const initial = (item.value ?? item.title ?? '?').trim().slice(0, 1)
+    out.push(rect(x + 28, y + 28, 64, 64, p.accentSoft, { radius: 32 }))
+    out.push(
+      text(x + 28, y + 28, 64, 64, [
+        para(initial, {
+          sizePt: preset.scale.h2,
+          bold: true,
+          color: readableText(p.accent, p.accentSoft, p.inkOnLight, 4.5),
+          align: 'center',
+        }),
+      ], 'middle'),
+    )
+    out.push(
+      text(x + 108, y + 34, cellW - 132, 36, [
+        para(item.title ?? '', { sizePt: preset.scale.h2 - 2, bold: true, color: p.inkOnLight }),
+      ]),
+    )
+    if (item.note)
+      out.push(
+        text(x + 108, y + 72, cellW - 132, 40, [
+          para(item.note, { sizePt: preset.scale.body - 2, color: p.mutedOnLight }),
+        ]),
+      )
+    if (item.value && item.value !== initial)
+      out.push(
+        text(x + 28, y + cellH - 56, cellW - 56, 32, [
+          para(item.value, { sizePt: preset.scale.caption, color: p.mutedOnLight }),
+        ]),
+      )
+  })
+  out.push(...footnote(page, preset))
+  return out
+}
+
+/** 数据表：三列表格（项目 / 数值 / 说明），用形状 + 文本摆，不依赖原生 table。 */
+function dataTable(page: DesignPage, preset: StylePreset): SpecElement[] {
+  const p = preset.palette
+  const rows = (page.items ?? []).slice(0, 8)
+  if (rows.length === 0) return kpiCardsRow(page, preset)
+  const body = Array.isArray(page.body) ? page.body : page.body ? [page.body] : []
+  const headers = [body[0] ?? '项目', body[1] ?? '数值', body[2] ?? '说明']
+  const out: SpecElement[] = heading(page, preset)
+  if (page.nativeTable) {
+    out.push(...footnote(page, preset))
+    return out
+  }
+  const top = 220
+  const headerH = 44
+  const rowH = 48
+  const tableH = headerH + rowH * rows.length
+  const col1 = Math.round(W * 0.42)
+  const col2 = Math.round(W * 0.22)
+  const col3 = W - col1 - col2
+  const xs = [M, M + col1, M + col1 + col2]
+  const ws = [col1, col2, col3]
+  const pad = 20
+
+  out.push(rect(M, top, W, headerH, p.accentSoft, { radius: Math.min(preset.radius, 6) }))
+  headers.forEach((header, i) => {
+    out.push(text(xs[i]! + pad, top, ws[i]! - pad * 2, headerH, [
+      para(header, { sizePt: preset.scale.body - 2, bold: true, color: p.inkOnLight }),
+    ], 'middle'))
+  })
+  rows.forEach((row, r) => {
+    const y = top + headerH + r * rowH
+    const rowBg = r % 2 === 0 ? p.card : p.bgContent
+    out.push(rect(M, y, W, rowH, rowBg))
+    out.push(rect(M, y + rowH - 1, W, 1, p.border))
+    const cells = [row.title ?? '', row.value ?? '', row.note ?? '']
+    cells.forEach((cell, i) => {
+      if (!cell) return
+      out.push(text(xs[i]! + pad, y, ws[i]! - pad * 2, rowH, [
+        para(cell, {
+          sizePt: i === 2 ? preset.scale.caption + 1 : preset.scale.body - 1,
+          bold: i === 1,
+          color: i === 1 ? readableText(p.accent, rowBg, p.inkOnLight, 4.5) : i === 2 ? p.mutedOnLight : p.inkOnLight,
+        }),
+      ], 'middle'))
+    })
+  })
+  out.push(rect(M, top + tableH, W, 2, p.inkOnLight))
+  out.push(...footnote(page, preset))
+  return out
+}
+
+/** 对比页：左右两块 + 中间箭头。 */
+function beforeAfter(page: DesignPage, preset: StylePreset): SpecElement[] {
+  const items = (page.items ?? []).slice(0, 2)
+  if (items.length < 2) return twoColumnComparison(page, preset)
+  const p = preset.palette
+  const out: SpecElement[] = heading(page, preset)
+  const gap = 56
+  const w = Math.round((W - gap) / 2)
+  const y = 220
+  const h = 320
+  items.forEach((item, i) => {
+    const x = i === 0 ? M : M + w + gap
+    const fill = i === 0 ? p.card : p.accentSoft
+    out.push(rect(x, y, w, h, fill, { radius: preset.radius, stroke: p.border, widthPt: 1 }))
+    out.push(
+      text(x + 28, y + 24, w - 56, 40, [
+        para(item.title ?? '', { sizePt: preset.scale.h2, bold: true, color: p.inkOnLight }),
+      ]),
+    )
+    if (item.value)
+      out.push(
+        text(x + 28, y + 78, w - 56, 70, [
+          para(item.value, {
+            sizePt: preset.scale.number,
+            bold: true,
+            color: readableText(p.accent, fill, p.inkOnLight),
+          }),
+        ]),
+      )
+    if (item.note)
+      out.push(
+        text(x + 28, y + 158, w - 56, h - 182, [
+          para(item.note, { sizePt: preset.scale.body - 1, color: p.mutedOnLight, lineSpacingPct: 135 }),
+        ]),
+      )
+  })
+  out.push(rect(M + w + 14, y + h / 2 - 18, 28, 36, p.accent, { radius: 6 }))
   out.push(...footnote(page, preset))
   return out
 }
@@ -561,7 +941,12 @@ function timelineHorizontal(page: DesignPage, preset: StylePreset): SpecElement[
     if (item.value)
       out.push(
         text(cx - 100, y - 78, 200, 56, [
-          para(item.value, { sizePt: preset.scale.number - 10, bold: true, color: p.accent, align: 'center' }),
+          para(item.value, {
+            sizePt: preset.scale.number - 10,
+            bold: true,
+            color: readableText(p.accent, p.bgContent, p.inkOnLight),
+            align: 'center',
+          }),
         ]),
       )
     if (item.title)
@@ -602,7 +987,15 @@ function leftTextRightImage(page: DesignPage, preset: StylePreset): SpecElement[
     out.push(text(M, y + 8, textW, 380, bodyParagraphs(page, preset, p.inkOnLight)))
   const item = page.items?.[0]
   if (item?.value)
-    out.push(text(M, 520, textW, 60, [para(item.value, { sizePt: preset.scale.number, bold: true, color: p.accent })]))
+    out.push(
+      text(M, 520, textW, 60, [
+        para(item.value, {
+          sizePt: preset.scale.number,
+          bold: true,
+          color: readableText(p.accent, p.bgContent, p.inkOnLight),
+        }),
+      ]),
+    )
   out.push(...footnote(page, preset))
   return out
 }
@@ -709,7 +1102,15 @@ export const LAYOUTS: Readonly<Record<string, Builder>> = {
   cover_full_image_overlay: coverFullImageOverlay,
   three_column_cards: threeColumnCards,
   kpi_cards_row: kpiCardsRow,
+  chart_with_insight: chartWithInsight,
   hero_big_number: heroBigNumber,
+  section_divider: sectionDivider,
+  data_table: dataTable,
+  agenda,
+  quote,
+  image_grid: imageGrid,
+  team_grid: teamGrid,
+  before_after: beforeAfter,
   two_column_comparison: twoColumnComparison,
   two_by_two_grid: twoByTwoGrid,
   timeline_horizontal: timelineHorizontal,
@@ -745,13 +1146,21 @@ export function buildLayoutElements(
   const requested = page.layout ?? ''
   let name = requested
   let fallback: string | undefined
-  if (NEEDS_IMAGE.has(name) && !page.image) {
+  let effective = page
+  if (NEEDS_IMAGE.has(name) && !effective.image && effective.productImages?.length)
+    effective = { ...effective, image: effective.productImages[0] }
+  if (NEEDS_IMAGE.has(name) && !effective.image) {
     name = FALLBACK[name] ?? 'hero_big_number'
     fallback = name
   }
   const builder = LAYOUTS[name]
   if (!builder) return null
-  const elements = builder(page, preset)
+  const elements = builder(effective, preset)
+  if (
+    effective.logo &&
+    (name.startsWith('cover_') || name.startsWith('closing_') || name === 'section_divider')
+  )
+    elements.push(...picture(CANVAS_W - M - 120, 40, 120, 44, effective.logo))
   return {
     elements,
     layout: name,

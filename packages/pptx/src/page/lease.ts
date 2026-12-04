@@ -49,6 +49,11 @@ export function installPageQueue(options: QueueOptions): PageQueue {
     }
     try {
       if (request.type === 'read') {
+        if (request.what === 'render') {
+          const rendered = await host.render(request.params)
+          await ackOk(id, { data: rendered })
+          return
+        }
         const text =
           request.what === 'check'
             ? await host.check(request.params)

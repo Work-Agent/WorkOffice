@@ -6,6 +6,7 @@
 
 import type { SpecElement } from '@genoffice/pipelines/slides/page-spec'
 import { buildLayoutElements, LAYOUT_NAMES, type DesignItem, type DesignPage } from './layouts'
+import { parseBrand, type BrandKit } from './brand'
 import {
   DEFAULT_PRESET,
   findPreset,
@@ -16,6 +17,8 @@ import {
 
 export interface StyleResolution {
   preset: StylePreset | null
+  /** Brand Kit：颜色/字体已合并进 preset，logo/产品图留给版式。 */
+  brand?: BrandKit
   /** 自定义 style.md 文本（只用来做调色板检查） */
   markdown?: string
   notes: string[]
@@ -64,13 +67,25 @@ export function resolveStyle(styleInput: unknown, hasHighLevel: boolean): StyleR
   if (typeof styleInput === 'object') {
     const obj = styleInput as Record<string, unknown>
     const name = typeof obj['preset'] === 'string' ? obj['preset'] : typeof obj['name'] === 'string' ? obj['name'] : DEFAULT_PRESET
-    const colors = obj['colors']
+    const brand = parseBrand(obj['brand'])
+    const explicit =
+      obj['colors'] && typeof obj['colors'] === 'object' && !Array.isArray(obj['colors'])
+        ? (obj['colors'] as Record<string, unknown>)
+        : {}
+    const colors = { ...(brand?.colors ?? {}), ...explicit }
+    const base = Object.keys(colors).length > 0 ? presetFromColors(name, colors) : findPreset(name)
     const preset =
-      colors && typeof colors === 'object'
-        ? presetFromColors(name, colors as Record<string, unknown>)
-        : findPreset(name)
+      base && brand?.fonts ? { ...base, font: { ...base.font, ...brand.fonts } } : base
+    if (brand)
+      notes.push(
+        `品牌 Kit：${brand.name ?? '自定义'}${brand.fonts ? '（字体已覆盖）' : ''}${brand.colors ? '（颜色已覆盖）' : ''}`,
+      )
     if (!preset) notes.push(`未知预设「${name}」，可用：${STYLE_PRESETS.map((p) => p.id).join(' / ')}`)
-    return { preset: preset ?? (hasHighLevel ? findPreset(DEFAULT_PRESET) : null), notes }
+    return {
+      preset: preset ?? (hasHighLevel ? findPreset(DEFAULT_PRESET) : null),
+      ...(brand ? { brand } : {}),
+      notes,
+    }
   }
   const preset = findPreset(styleInput)
   if (preset) return { preset, notes }
@@ -105,6 +120,8 @@ export interface ExpandedDeck {
   pages: Array<Record<string, unknown>>
   /** 展开时用的预设（调色板检查用） */
   preset: StylePreset | null
+  /** Brand Kit：logo / 产品图已经随页面带给版式。 */
+  brand?: BrandKit
   /** style.md 文本（没给预设时做调色板检查） */
   markdown?: string
   /** 有页面走了高层版式 */
@@ -127,21 +144,28 @@ export function expandDeck(rawPages: unknown[], styleInput: unknown): ExpandedDe
       continue
     }
     const requested = page.layout ?? autoLayout(page, index, pagesIn.length)
+    const pageWithBrand: DesignPage = {
+      ...page,
+      ...(style.brand?.logo && !page.logo ? { logo: style.brand.logo } : {}),
+      ...(style.brand?.productImages?.length && !page.productImages
+        ? { productImages: style.brand.productImages }
+        : {}),
+    }
     const preset = (page.style ? findPreset(page.style) : null) ?? style.preset
     if (!preset) {
       notes.push(`p${index}: 没有可用预设，无法展开版式 ${requested}`)
       pages.push({ ...page, elements: [] })
       continue
     }
-    const built = buildLayoutElements({ ...page, layout: requested }, preset)
+    const built = buildLayoutElements({ ...pageWithBrand, layout: requested }, preset)
     if (!built) {
       const fallbackLayout = autoLayout(page, index, pagesIn.length)
       notes.push(
         `p${index}: 未知版式「${requested}」，按「${fallbackLayout}」摆。可用：${LAYOUT_NAMES.join(' ')}`,
       )
-      const retry = buildLayoutElements({ ...page, layout: fallbackLayout }, preset)
+      const retry = buildLayoutElements({ ...pageWithBrand, layout: fallbackLayout }, preset)
       pages.push({
-        ...page,
+        ...pageWithBrand,
         title: page.title,
         type: page.type,
         layout: requested,
@@ -155,9 +179,9 @@ export function expandDeck(rawPages: unknown[], styleInput: unknown): ExpandedDe
         `p${index}: 版式「${built.fallback}」需要图片但没给 image，已改用「${built.layout}」`,
       )
     pages.push({
-      ...page,
-      title: page.title,
-      type: page.type,
+      ...pageWithBrand,
+      title: pageWithBrand.title,
+      type: pageWithBrand.type,
       layout: requested,
       background: page.background ?? backgroundFor(built.layout, preset),
       elements: built.elements,
@@ -167,6 +191,7 @@ export function expandDeck(rawPages: unknown[], styleInput: unknown): ExpandedDe
   return {
     pages,
     preset: style.preset,
+    ...(style.brand ? { brand: style.brand } : {}),
     ...(style.markdown !== undefined ? { markdown: style.markdown } : {}),
     highLevel,
     notes,
@@ -175,7 +200,10 @@ export function expandDeck(rawPages: unknown[], styleInput: unknown): ExpandedDe
 
 function backgroundFor(layout: string, preset: StylePreset): string {
   const dark =
-    layout.startsWith('cover_') || layout.startsWith('closing_') || layout === 'full_image_text_overlay'
+    layout.startsWith('cover_') ||
+    layout.startsWith('closing_') ||
+    layout === 'full_image_text_overlay' ||
+    layout === 'section_divider'
   // 极简黑白 / 杂志暖橙这两套的"深色页"其实是浅底，按预设自己的 bg 走就行。
   return dark ? preset.palette.bg : preset.palette.bgContent
 }

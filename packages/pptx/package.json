@@ -40,6 +40,9 @@
     "gen:catalog": "node scripts/gen-op-catalog.mjs",
     "typecheck": "tsc --noEmit",
     "test": "node --test tests/engine.test.mjs",
+    "bench": "node benchmarks/run.mjs",
+    "render": "node benchmarks/render.mjs",
+    "visual": "node benchmarks/visual.mjs",
     "verify": "node scripts/verify.mjs",
     "clean": "node -e \"const fs=require('node:fs');fs.rmSync('dist',{recursive:true,force:true});for(const f of ['commands.json','api.json','api.d.ts'])fs.rmSync(f,{force:true})\""
   },
@@ -60,6 +63,7 @@
     "@types/node": "^24.10.1",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
+    "@napi-rs/canvas": "^1.0.13",
     "@types/three": "^0.186.0",
     "@vitejs/plugin-react": "^5.2.0",
     "@work-studio/sdk": "^0.2.0",

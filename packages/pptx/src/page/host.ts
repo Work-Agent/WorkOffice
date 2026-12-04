@@ -44,6 +44,7 @@ import { guideText } from '../tools/catalog'
 import { PDFDocument } from 'pdf-lib'
 import { currentSettings, onSettingChange, saveSettings } from '../shared/settings-store'
 import { langFromSettings } from '../editor/lang'
+import { renderSlidesToPngBase64 } from '../editor/export-render'
 import { FIT_WIDTH } from '../shared/fit-width'
 
 interface HostOptions {
@@ -100,6 +101,72 @@ function buildSlides(opened: OpenedPptx, fitWidthPx: number): RenderSlide[] {
   )
 }
 
+function renderIndexes(raw: unknown, total: number): number[] {
+  if (raw === undefined || raw === null || raw === '') return Array.from({ length: total }, (_, i) => i)
+  let values: unknown[] = []
+  if (Array.isArray(raw)) values = raw
+  else if (typeof raw === 'number') values = [raw]
+  else if (typeof raw === 'string') {
+    const text = raw.trim()
+    if (!text) return Array.from({ length: total }, (_, i) => i)
+    if (text.startsWith('[')) {
+      try {
+        const parsed = JSON.parse(text) as unknown
+        if (Array.isArray(parsed)) values = parsed
+      } catch {
+        values = []
+      }
+    } else values = text.split(/[,\s]+/)
+  }
+  const out: number[] = []
+  for (const value of values) {
+    const index = Number(value)
+    if (!Number.isInteger(index) || index < 0 || index >= total) continue
+    if (!out.includes(index)) out.push(index)
+  }
+  return out
+}
+
+function collectImageUrls(value: unknown, out: Set<string>, seen: WeakSet<object>): void {
+  if (typeof value === 'string') {
+    if (/^data:image\//i.test(value)) out.add(value)
+    return
+  }
+  if (!value || typeof value !== 'object') return
+  if (seen.has(value)) return
+  seen.add(value)
+  if (Array.isArray(value)) {
+    for (const item of value) collectImageUrls(item, out, seen)
+    return
+  }
+  for (const item of Object.values(value as Record<string, unknown>)) collectImageUrls(item, out, seen)
+}
+
+function loadHtmlImage(src: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const image = new Image()
+    image.onload = () => resolve(image)
+    image.onerror = () => reject(new Error('image load failed'))
+    image.src = src
+  })
+}
+
+async function loadRenderImages(slides: RenderSlide[]): Promise<Map<string, HTMLImageElement>> {
+  const urls = new Set<string>()
+  const seen = new WeakSet<object>()
+  for (const slide of slides) collectImageUrls(slide, urls, seen)
+  const images = new Map<string, HTMLImageElement>()
+  await Promise.all(
+    [...urls].map(async (url) => {
+      try {
+        images.set(url, await loadHtmlImage(url))
+      } catch {
+        /* 缺图不阻断渲染：对应图片位会空着，rubric 会报 */
+      }
+    }),
+  )
+  return images
+}
 
 export interface SlidesHost {
   /** 等首次解析完成（壳可以先挂载，API 内部按需等待）。 */
@@ -111,6 +178,8 @@ export interface SlidesHost {
   read(params: Record<string, unknown>): Promise<unknown>
   guide(params: Record<string, unknown>): string
   check(params: Record<string, unknown>): Promise<string>
+  /** 页面侧把当前台面渲染成 PNG（供助手回看；需要页面打开）。 */
+  render(params: Record<string, unknown>): Promise<unknown>
   applyBatch(commands: unknown[], dryRun?: boolean): Promise<ApplyBatchResult>
   save(): Promise<{ ok: boolean; path?: string; error?: string; slides?: RenderSlide[] }>
   undo(): Promise<RenderSlide[] | null>
@@ -2657,6 +2726,26 @@ export function installWorkStudioSlidesHost(options: HostOptions): SlidesHost {
     })
   }
 
+  /** 页面侧渲染：只做当前台面的 PNG，不落盘；引擎负责写文件。 */
+  const renderLive = async (params: Record<string, unknown>) => {
+    await ensureOpened()
+    const indexes = renderIndexes(params['slides'], slides.length)
+    if (indexes.length === 0) return { pages: [] }
+    const selected = indexes.map((index) => slides[index]!)
+    const images = await loadRenderImages(selected)
+    const rawScale = Number(params['scale'])
+    const scale = Number.isFinite(rawScale) ? Math.min(2, Math.max(0.25, rawScale)) : 1
+    const pngs = await renderSlidesToPngBase64(selected, images, scale)
+    return {
+      pages: selected.map((slide, i) => ({
+        index: indexes[i]!,
+        pngBase64: pngs[i] ?? '',
+        width: slide.widthPx,
+        height: slide.heightPx,
+      })),
+    }
+  }
+
   /** 命令目录（与执行点同一份 catalog；不读字节）。 */
   const guideLive = (params: Record<string, unknown>) =>
     guideText({
@@ -2719,6 +2808,7 @@ export function installWorkStudioSlidesHost(options: HostOptions): SlidesHost {
     read: readLive,
     guide: guideLive,
     check: checkLive,
+    render: renderLive,
     applyBatch: (commands: unknown[], dryRun = false) => agentApply([commands], dryRun),
     save,
     undo: async () => {

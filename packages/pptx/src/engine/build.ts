@@ -17,19 +17,38 @@ import {
 } from '@genoffice/pipelines/slides/deck-spec'
 import type { BuildPageDeps } from '@genoffice/pipelines/slides/page-spec'
 import { HeuristicMetrics, imageSizeFromBytes } from '@genoffice/pptx-render'
+import { openPptx, savePptx } from '@genoffice/pptx-engine'
+import { runTxn } from '@genoffice/pptx-ops'
 import { coded, messageOf } from './abi'
 import { fetchSpecImage, type FetchedImage } from './images'
 import { asPagesInput } from '../shared/check'
+import { assetPlanOf, type AssetPlanPage } from '../shared/asset-plan'
 import { expandDeck } from '../shared/design'
 
 /** 字体度量：CLI 侧同样用启发式；真实字体索引只有页面宿主有。 */
 const METRICS = new HeuristicMetrics()
+
+export interface NativeChartSpec {
+  page: number
+  title?: string
+  categories: string[]
+  values: number[]
+}
+
+export interface NativeTableSpec {
+  page: number
+  headers: [string, string, string]
+  rows: Array<[string, string, string]>
+}
 
 export interface DesignDeck {
   spec: DeckSpec
   issues: DeckPageIssue[]
   /** 展开时的提示（未知版式 / 需要图但没给图 / 自定义 style.md 不影响配色） */
   notes: string[]
+  nativeCharts: NativeChartSpec[]
+  nativeTables: NativeTableSpec[]
+  assetPlan: AssetPlanPage[]
 }
 
 export interface BuiltDesignDeck {
@@ -38,6 +57,60 @@ export interface BuiltDesignDeck {
   issues: DeckPageIssue[]
   imageFailures: Array<{ page: number; url: string }>
   imageWarnings: Array<{ page: number; message: string }>
+  nativeCharts: NativeChartSpec[]
+  nativeTables: NativeTableSpec[]
+}
+
+function numericValue(value: unknown): number | null {
+  const n = Number(String(value ?? '').replace(/[,，%+\s]/g, ''))
+  return Number.isFinite(n) ? n : null
+}
+
+/** 从展开后的高层页面提取 native chart 数据；只认 chart_with_insight + nativeChart。 */
+function nativeChartsOf(pages: Array<Record<string, unknown>>): NativeChartSpec[] {
+  const out: NativeChartSpec[] = []
+  pages.forEach((page, index) => {
+    if (page['nativeChart'] !== true || page['layout'] !== 'chart_with_insight') return
+    const items = Array.isArray(page['items']) ? page['items'] : []
+    const values = items.map((item) =>
+      numericValue((item as Record<string, unknown>)['value'] ?? (item as Record<string, unknown>)['title']),
+    )
+    if (items.length < 2 || values.some((value) => value === null)) return
+    out.push({
+      page: index,
+      ...(typeof page['title'] === 'string' ? { title: page['title'] } : {}),
+      categories: items.map((item, i) => {
+        const title = (item as Record<string, unknown>)['title']
+        return typeof title === 'string' && title.trim() ? title : `${i + 1}`
+      }),
+      values: values as number[],
+    })
+  })
+  return out
+}
+
+/** 从展开后的页面提取 native table 数据；只认 data_table + nativeTable。 */
+function nativeTablesOf(pages: Array<Record<string, unknown>>): NativeTableSpec[] {
+  const out: NativeTableSpec[] = []
+  pages.forEach((page, index) => {
+    if (page['nativeTable'] !== true || page['layout'] !== 'data_table') return
+    const items = Array.isArray(page['items']) ? page['items'] : []
+    if (items.length === 0) return
+    const body = Array.isArray(page['body']) ? page['body'] : page['body'] ? [page['body']] : []
+    const text = (value: unknown, fallback: string): string =>
+      typeof value === 'string' && value.trim() ? value : fallback
+    const headers: [string, string, string] = [
+      text(body[0], '项目'),
+      text(body[1], '数值'),
+      text(body[2], '说明'),
+    ]
+    const rows = items.slice(0, 8).map((item): [string, string, string] => {
+      const row = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>
+      return [text(row['title'], ''), text(row['value'], ''), text(row['note'], '')]
+    })
+    out.push({ page: index, headers, rows })
+  })
+  return out
 }
 
 /** 解析 + 逐页校验；失败直接抛 `command.invalid`（计划阶段就能回绝）。 */
@@ -55,7 +128,14 @@ export function parseDesignDeck(rawPages: unknown, styleInput?: unknown): Design
   if (!parsed.ok) throw coded('command.invalid', parsed.error)
   if (parsed.spec.pages.length > MAX_DECK_PAGES)
     throw coded('command.too-large', `页数 ${parsed.spec.pages.length} 超过上限 ${MAX_DECK_PAGES}`)
-  return { spec: parsed.spec, issues: parsed.issues, notes: expanded.notes }
+  return {
+    spec: parsed.spec,
+    issues: parsed.issues,
+    notes: expanded.notes,
+    nativeCharts: nativeChartsOf(expanded.pages),
+    nativeTables: nativeTablesOf(expanded.pages),
+    assetPlan: assetPlanOf(expanded.pages, expanded.brand?.productImages ?? []),
+  }
 }
 
 /** 构建字节；图片下载失败不阻断整份 deck（按页记录）。 */
@@ -79,7 +159,108 @@ export async function buildDesignDeck(
     issues: deck.issues,
     imageFailures: built.imageFailures,
     imageWarnings: built.imageWarnings,
+    nativeCharts: deck.nativeCharts,
+    nativeTables: deck.nativeTables,
   }
+}
+
+/** 设计稿建完后，把 nativeChart 页面替换成真正的 PowerPoint 图表。 */
+export async function applyNativeCharts(
+  bytes: Uint8Array,
+  charts: NativeChartSpec[],
+): Promise<Uint8Array> {
+  if (charts.length === 0) return bytes
+  const opened = await openPptx(bytes)
+  const px = 9525
+  for (const chart of charts) {
+    const result = runTxn(opened, {
+      ops: [
+        {
+          op: 'addChart',
+          target: { slide: chart.page },
+          kind: 'bar',
+          ...(chart.title ? { title: chart.title } : {}),
+          categories: chart.categories,
+          series: [{ name: chart.title ?? '数据', values: chart.values }],
+          offset: { x: 80 * px, y: 220 * px, cx: 620 * px, cy: 300 * px },
+        },
+      ],
+    })
+    if (!result.applied)
+      throw coded(
+        'command.invalid',
+        `page ${chart.page}: 原生图表失败 — ${(result.failures ?? []).map((f) => f.error).join('; ')}`,
+      )
+  }
+  return savePptx(opened)
+}
+
+/** 设计稿建完后，把 nativeTable 页面替换成真正的 PowerPoint 表格。 */
+export async function applyNativeTables(
+  bytes: Uint8Array,
+  tables: NativeTableSpec[],
+): Promise<Uint8Array> {
+  if (tables.length === 0) return bytes
+  const opened = await openPptx(bytes)
+  const px = 9525
+  for (const table of tables) {
+    const rows = table.rows.length + 1
+    const tableH = 44 + table.rows.length * 48
+    const top = 220 + Math.max(0, (380 - tableH) / 2)
+    const added = runTxn(opened, {
+      ops: [
+        {
+          op: 'addTable',
+          target: { slide: table.page },
+          rows,
+          cols: 3,
+          offset: { x: 80 * px, y: top * px, cx: 1120 * px, cy: tableH * px },
+        },
+      ],
+    })
+    const tableId = (added.records?.[0] as { created?: string[] } | undefined)?.created?.[0]
+    if (!added.applied || !tableId)
+      throw coded(
+        'command.invalid',
+        `page ${table.page}: 原生表格创建失败 — ${(added.failures ?? []).map((f) => f.error).join('; ')}`,
+      )
+
+    const cells: any[] = []
+    const cell = (row: number, col: number, text: string, header: boolean): void => {
+      cells.push({
+        op: 'setTableCell',
+        target: { slide: table.page, el: tableId },
+        row,
+        col,
+        paragraphs: [
+          {
+            runs: [
+              {
+                text,
+                bold: header,
+                ...(header ? { fontSize: 13 } : { fontSize: 12 }),
+                fontFamily: 'Microsoft YaHei',
+              },
+            ],
+          },
+        ],
+      })
+    }
+    table.headers.forEach((text, col) => cell(0, col, text, true))
+    table.rows.forEach((row, i) => row.forEach((text, col) => cell(i + 1, col, text, false)))
+    cells.push({
+      op: 'setTableStyle',
+      target: { slide: table.page, el: tableId },
+      styleName: 'zebraGray',
+    })
+    const filled = runTxn(opened, { ops: cells })
+    if (!filled.applied)
+      throw coded(
+        'command.invalid',
+        `page ${table.page}: 原生表格写入失败 — ${(filled.failures ?? []).map((f) => f.error).join('; ')}`,
+      )
+  }
+  return savePptx(opened)
 }
 
 /** 校验结果的紧凑文本：计划阶段 / dryRun 都回给模型看。 */

@@ -167,6 +167,9 @@ importers:
         specifier: ^0.186.1
         version: 0.186.1
     devDependencies:
+      '@napi-rs/canvas':
+        specifier: ^1.0.13
+        version: 1.0.13
       '@types/node':
         specifier: ^24.10.1
         version: 24.19.2
@@ -2552,7 +2555,6 @@ snapshots:
       '@napi-rs/canvas-linux-x64-musl': 1.0.13
       '@napi-rs/canvas-win32-arm64-msvc': 1.0.13
       '@napi-rs/canvas-win32-x64-msvc': 1.0.13
-    optional: true
 
   '@napi-rs/lzma-linux-x64-gnu@1.5.1':
     optional: true

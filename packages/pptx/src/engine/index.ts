@@ -19,12 +19,22 @@ import { openPptx, savePptx, type OpenedPptx } from '@genoffice/pptx-engine'
 import { runTxn } from '@genoffice/pptx-ops'
 import { messageOf } from './abi'
 import { buildCreateOps } from './create'
-import { baseDirOfRef } from './images'
-import { buildDesignDeck, formatPageIssues, parseDesignDeck } from './build'
+import { baseDirOfRef, fetchSpecImage } from './images'
+import { imageSizeFromBytes } from '@genoffice/pptx-render'
+import {
+  applyNativeCharts,
+  applyNativeTables,
+  buildDesignDeck,
+  formatPageIssues,
+  parseDesignDeck,
+} from './build'
 import { deckSummary, textOfElement } from '../shared/deck'
 import { normalizeOps } from '../shared/ops'
 import { normalizeSettings } from '../shared/settings'
-import { runCheck, type CheckParams } from '../shared/check'
+import { describeLength, firstLengthError, parseDeckLength } from '../shared/length'
+import { asPagesInput, runCheck, type CheckParams } from '../shared/check'
+import { assetPlanOf } from '../shared/asset-plan'
+import { resolveStyle } from '../shared/design'
 import { readMany } from '../shared/read'
 import { MAX_FILE_BYTES } from '../shared/runtime'
 import { DeckSpecError, normalizeSpec } from '../shared/spec'
@@ -116,6 +126,11 @@ function nameOf(ref: string): string {
   } catch {
     return base || 'presentation.pptx'
   }
+}
+
+function renderBaseOf(ref: string): string {
+  const path = ref.split(/[?#]/, 1)[0] ?? ref
+  return path.replace(/\.(pptx|pptm|potx)$/i, '')
 }
 
 function sha256Hex(bytes: Uint8Array): string {
@@ -420,6 +435,7 @@ const commands: Record<string, PluginCommand> = {
       pages: { type: 'string' },
       style: { type: 'string' },
       styles: { type: 'boolean' },
+      length: { type: 'string' },
       audit: { type: 'boolean' },
       skeleton: { type: 'boolean' },
       slide: { type: 'number' },
@@ -438,7 +454,85 @@ const commands: Record<string, PluginCommand> = {
         })
       }
       const { opened } = await openFromDisk(ctx, ref)
-      return runCheck(params, async () => opened)
+      const baseDir = baseDirOfRef(ref)
+      const cache = new Map()
+      return runCheck(params, async () => opened, async (url) => {
+        // 网络图片不在 check 里拉取（慢且可能超时）；本地/相对/data 才量尺寸。
+        if (/^https?:\/\//i.test(url)) return null
+        const fetched = await fetchSpecImage(url, cache, undefined, baseDir)
+        if (!fetched) return null
+        const size = imageSizeFromBytes(fetched.bytes)
+        return size ? { w: size.w, h: size.h } : null
+      })
+    },
+  },
+
+  'pptx.assets': {
+    summary: '素材计划：每页需要什么图、已有/缺失、有没有图注',
+    args: {
+      ref: { type: 'string', required: true },
+      pages: { type: 'string' },
+      style: { type: 'string' },
+    },
+    expose: { agent: true },
+    run: async (input: Record<string, unknown>) => {
+      const ref = refOf(input)
+      const inputPages = asPagesInput(parseMaybeJson(input['pages']))
+      if (!inputPages)
+        fail('command.invalid', 'pages 必须是页面数组、{pages:[…]} 或单个页面对象')
+      const style = parseMaybeJson(input['style'])
+      const brandImages = resolveStyle(style, true).brand?.productImages ?? []
+      return { ref, pages: assetPlanOf(inputPages.pages, brandImages) }
+    },
+  },
+
+  'pptx.render': {
+    summary: '渲染页面为 PNG（需页面已打开）；文件写在 deck 同目录',
+    args: {
+      ref: { type: 'string', required: true },
+      slides: { type: 'string' },
+      scale: { type: 'number' },
+    },
+    expose: { agent: true },
+    run: async (input: Record<string, unknown>, ctx: PluginContext) => {
+      const ref = refOf(input)
+      currentCtx = ctx
+      requireLease(ref)
+      const params: Record<string, unknown> = {}
+      if (input['slides'] !== undefined) params['slides'] = input['slides']
+      if (typeof input['scale'] === 'number') params['scale'] = input['scale']
+      const result = await requestPage<{
+        pages?: Array<{ index: number; pngBase64: string; width: number; height: number }>
+      }>(ref, { type: 'read', id: randomUUID(), what: 'render', params })
+      const pages: Array<{
+        index: number
+        path: string
+        width: number
+        height: number
+        bytes: number
+      }> = []
+      for (const page of result.pages ?? []) {
+        if (!page.pngBase64) continue
+        const bytes = new Uint8Array(Buffer.from(page.pngBase64, 'base64'))
+        const path = `${renderBaseOf(ref)}-p${page.index + 1}.png`
+        await ctx.fs.write(path, bytes)
+        ctx.changed(path, 'structure')
+        pages.push({
+          index: page.index,
+          path,
+          width: page.width,
+          height: page.height,
+          bytes: bytes.byteLength,
+        })
+      }
+      return {
+        ref,
+        pages,
+        note:
+          pages.length > 0
+            ? `已写出 ${pages.length} 张 PNG（同目录 -pN.png）；先看封面和正文页，再决定修哪页`
+            : '没有可渲染页面',
+      }
     },
   },
 
@@ -452,6 +546,8 @@ const commands: Record<string, PluginCommand> = {
       content: { type: 'string' },
       theme: { type: 'string' },
       size: { type: 'string' },
+      length: { type: 'string' },
+      strictAssets: { type: 'boolean' },
     },
     expose: { agent: true },
     run: async (input: Record<string, unknown>, ctx: PluginContext) => {
@@ -468,15 +564,36 @@ const commands: Record<string, PluginCommand> = {
         params['size'] = normalizeSettings(defaults).newDocument.size
       }
       const style = parseMaybeJson(input['style'])
+      const length = parseDeckLength(input['length'])
       const notes: string[] = []
       let bytes: Uint8Array
 
       if (params['pages'] !== undefined) {
         const deck = parseDesignDeck(params['pages'], style === undefined ? undefined : style)
+        if (length) {
+          const problem = firstLengthError(deck.spec.pages.length, length)
+          if (problem) fail('command.invalid', problem)
+          notes.push(`长度契约：${describeLength(length)}（${deck.spec.pages.length} 页）`)
+        }
+        const missingAssets = deck.assetPlan.filter((page) => page.missing)
+        if (missingAssets.length > 0) {
+          const message = `缺图页：${missingAssets.map((page) => `p${page.page}(${page.layout})`).join(' / ')}`
+          if (input['strictAssets'] === true) fail('command.invalid', message)
+          notes.push(message)
+        }
         notes.push(...formatPageIssues(deck.issues))
         const baseDir = baseDirOfRef(ref)
         const built = await buildDesignDeck(deck, { ...(baseDir ? { baseDir } : {}) })
-        bytes = built.bytes
+        bytes = await applyNativeCharts(built.bytes, built.nativeCharts)
+        bytes = await applyNativeTables(bytes, built.nativeTables)
+        if (built.nativeCharts.length > 0)
+          notes.push(
+            `原生图表：${built.nativeCharts.map((chart) => `p${chart.page}`).join(' / ')}`,
+          )
+        if (built.nativeTables.length > 0)
+          notes.push(
+            `原生表格：${built.nativeTables.map((table) => `p${table.page}`).join(' / ')}`,
+          )
         notes.push(...built.imageFailures.map((f) => `page ${f.page}: 图片取不到，已跳过 — ${f.url}`))
         notes.push(...built.imageWarnings.map((w) => `page ${w.page}: ${w.message}`))
       } else {
@@ -486,6 +603,12 @@ const commands: Record<string, PluginCommand> = {
         } catch (error) {
           if (error instanceof DeckSpecError) fail('command.invalid', error.message)
           throw error
+        }
+        if (length) {
+          const count = Math.max(1, spec.slides.length)
+          const problem = firstLengthError(count, length)
+          if (problem) fail('command.invalid', problem)
+          notes.push(`长度契约：${describeLength(length)}（${count} 页）`)
         }
         const opened = await openPptx(seedBytes())
         const { setup, content } = buildCreateOps(opened, spec)
@@ -809,7 +932,7 @@ function commandsOf(input: Record<string, unknown>): unknown[] {
 
 function checkParamsOf(input: Record<string, unknown>): CheckParams {
   const params: Record<string, unknown> = {}
-  for (const key of ['outline', 'pages', 'style']) {
+  for (const key of ['outline', 'pages', 'style', 'length']) {
     const value = parseMaybeJson(input[key])
     if (value !== undefined) params[key] = value
   }

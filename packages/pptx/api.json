@@ -80,6 +80,9 @@
         "styles": {
           "type": "boolean"
         },
+        "length": {
+          "type": "string"
+        },
         "audit": {
           "type": "boolean"
         },
@@ -87,6 +90,36 @@
           "type": "boolean"
         },
         "slide": {
+          "type": "number"
+        }
+      }
+    },
+    {
+      "name": "pptx.assets",
+      "args": {
+        "ref": {
+          "type": "string",
+          "required": true
+        },
+        "pages": {
+          "type": "string"
+        },
+        "style": {
+          "type": "string"
+        }
+      }
+    },
+    {
+      "name": "pptx.render",
+      "args": {
+        "ref": {
+          "type": "string",
+          "required": true
+        },
+        "slides": {
+          "type": "string"
+        },
+        "scale": {
           "type": "number"
         }
       }
@@ -115,6 +148,12 @@
         },
         "size": {
           "type": "string"
+        },
+        "length": {
+          "type": "string"
+        },
+        "strictAssets": {
+          "type": "boolean"
         }
       }
     },

@@ -78,6 +78,9 @@
         "styles": {
           "type": "boolean"
         },
+        "length": {
+          "type": "string"
+        },
         "audit": {
           "type": "boolean"
         },
@@ -85,6 +88,38 @@
           "type": "boolean"
         },
         "slide": {
+          "type": "number"
+        }
+      }
+    },
+    {
+      "name": "pptx.assets",
+      "summary": "素材计划：每页需要什么图、已有/缺失、有没有图注",
+      "args": {
+        "ref": {
+          "type": "string",
+          "required": true
+        },
+        "pages": {
+          "type": "string"
+        },
+        "style": {
+          "type": "string"
+        }
+      }
+    },
+    {
+      "name": "pptx.render",
+      "summary": "渲染页面为 PNG（需页面已打开）；文件写在 deck 同目录",
+      "args": {
+        "ref": {
+          "type": "string",
+          "required": true
+        },
+        "slides": {
+          "type": "string"
+        },
+        "scale": {
           "type": "number"
         }
       }
@@ -114,6 +149,12 @@
         },
         "size": {
           "type": "string"
+        },
+        "length": {
+          "type": "string"
+        },
+        "strictAssets": {
+          "type": "boolean"
         }
       }
     },

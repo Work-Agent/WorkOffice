@@ -1,0 +1,17 @@
+版面骨架（canvas 1280×720 px）——把它抄进 style.md，下一次按这些固定盒位生成，标题/品牌图/装饰就不会逐页漂移。
+
+Template chrome for cover pages (extracted from the saved template — keep exactly, on every cover page):
+- background: #0E1A2B
+- title box: x=80 y=180 w=1120 h=260, font 64pt, color #FFFFFF — put this page's title text in exactly this box
+Content layout below the chrome is yours; adapt the chosen layout variant so the pinned chrome still fits.
+
+Template chrome for content pages (extracted from the saved template — keep exactly, on every content page):
+- background: #FFFFFF
+- title box: x=80 y=80 w=1120 h=70, font 44pt, color #0E1A2B — put this page's title text in exactly this box
+- template accent shape 1: x=80 y=124 w=220 h=3, fill #FFB000 — reproduce on every page
+Content layout below the chrome is yours; adapt the chosen layout variant so the pinned chrome still fits.
+
+Template chrome for closing pages (extracted from the saved template — keep exactly, on every closing page):
+- background: #0E1A2B
+- title box: x=0 y=260 w=1280 h=160, font 64pt, color #FFFFFF — put this page's title text in exactly this box
+Content layout below the chrome is yours; adapt the chosen layout variant so the pinned chrome still fits.

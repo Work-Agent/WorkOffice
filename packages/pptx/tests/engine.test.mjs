@@ -48,6 +48,15 @@ test('无页面 apply 直接拒绝', async () => {
   }
 })
 
+test('无页面 render 直接拒绝', async () => {
+  const harness = harnessWithSeed()
+  try {
+    await assert.rejects(() => harness.run('render', { ref: REF }), /command\.page-unavailable/)
+  } finally {
+    harness.stop()
+  }
+})
+
 test('非演示文稿扩展名拒绝', async () => {
   const harness = harnessWithSeed()
   try {
@@ -189,7 +198,7 @@ test('助手不能调页面命令', async () => {
     for (const action of ['load', 'save', 'attach', 'ack', 'report', 'detach', 'pending']) {
       assert.notEqual(contribution.commands[`pptx.${action}`]?.expose?.agent, true, action)
     }
-    for (const action of ['guide', 'read', 'check', 'create', 'apply']) {
+    for (const action of ['guide', 'read', 'check', 'render', 'create', 'apply']) {
       assert.equal(contribution.commands[`pptx.${action}`]?.expose?.agent, true, action)
     }
   } finally {
@@ -205,6 +214,517 @@ test('detach 后写被拒', async () => {
     await assert.rejects(
       () => harness.run('apply', { ref: REF, commands: [{ op: 'addElement' }] }),
       /command\.page-unavailable/,
+    )
+  } finally {
+    harness.stop()
+  }
+})
+
+test('check 长度契约：页数不符报 error', async () => {
+  const harness = harnessWithSeed()
+  try {
+    const out = await harness.run('check', {
+      ref: REF,
+      pages: JSON.stringify([{ layout: 'cover_typography_hero', title: '封面' }]),
+      length: '2',
+    })
+    assert.match(String(out), /长度契约/)
+    assert.match(String(out), /error/)
+  } finally {
+    harness.stop()
+  }
+})
+
+test('check 长度契约：页数符合时通过', async () => {
+  const harness = harnessWithSeed()
+  try {
+    const out = await harness.run('check', {
+      ref: REF,
+      pages: JSON.stringify([{ layout: 'cover_typography_hero', title: '封面' }]),
+      length: '1',
+    })
+    assert.match(String(out), /长度契约通过/)
+  } finally {
+    harness.stop()
+  }
+})
+
+test('create 长度契约拒绝页数不符', async () => {
+  const harness = harnessWithSeed()
+  try {
+    await assert.rejects(
+      () =>
+        harness.run('create', {
+          ref: 'file:///work/len.pptx',
+          pages: JSON.stringify([{ layout: 'cover_typography_hero', title: '封面' }]),
+          length: '2',
+        }),
+      /不符合长度契约/,
+    )
+  } finally {
+    harness.stop()
+  }
+})
+
+test('check 提示不在安全清单的字体', async () => {
+  const harness = harnessWithSeed()
+  try {
+    const out = await harness.run('check', {
+      ref: REF,
+      pages: JSON.stringify([
+        {
+          background: '#FFFFFF',
+          elements: [
+            {
+              type: 'text',
+              x: 40,
+              y: 40,
+              w: 600,
+              h: 100,
+              paragraphs: [
+                { runs: [{ text: 'Hello', sizePt: 24, color: '#111111', font: 'Comic Sans MS' }] },
+              ],
+            },
+          ],
+        },
+      ]),
+    })
+    assert.match(String(out), /字体不在安全清单/)
+  } finally {
+    harness.stop()
+  }
+})
+
+test('create chart_with_insight 版式', async () => {
+  const harness = harnessWithSeed()
+  try {
+    await harness.run('create', {
+      ref: 'file:///work/chart.pptx',
+      pages: JSON.stringify([
+        {
+          layout: 'chart_with_insight',
+          type: 'data',
+          title: '成本结构变化',
+          items: [
+            { value: '+31%', title: '燃油', note: '2024 vs 2022' },
+            { value: '+18%', title: '人力', note: '2024 vs 2022' },
+            { value: '-22%', title: '即期运价', note: '2024 vs 2022' },
+          ],
+          body: ['燃油和人力是主要成本来源'],
+          footnote: '来源：公司年报 2024',
+        },
+      ]),
+    })
+    const xml = slideXmlOf(harness.files.get('file:///work/chart.pptx'))
+    assert.match(xml, /成本结构变化/)
+    assert.match(xml, /燃油/)
+    assert.match(xml, /<a:prstGeom prst="rect"/)
+  } finally {
+    harness.stop()
+  }
+})
+
+test('outline 接受插件新增版式', async () => {
+  const harness = harnessWithSeed()
+  try {
+    const outline = {
+      topic: '新版式',
+      core_hook: '章节、议程、引用都应该能过 outline 校验',
+      pages: [
+        {
+          title: '章节一',
+          type: 'cover',
+          layout: 'section_divider',
+          brief: '大号章节号 + 章节标题 + 一句副标题，说明这一章讲什么。',
+          image_queries: [],
+        },
+        {
+          title: '议程',
+          type: 'content',
+          layout: 'agenda',
+          brief: '三到五个议程条目，每条标题 + 一句说明，覆盖本次汇报的范围。',
+          image_queries: [],
+        },
+        {
+          title: '一句引用',
+          type: 'content',
+          layout: 'quote',
+          brief: '一句来自客户或管理层的引用，下面标注出处，不要放无关装饰。',
+          image_queries: [],
+        },
+      ],
+    }
+    const out = await harness.run('check', { ref: REF, outline: JSON.stringify(outline) })
+    assert.doesNotMatch(String(out), /not a .* variant/)
+    assert.match(String(out), /outline 检查/)
+  } finally {
+    harness.stop()
+  }
+})
+
+test('create 新增版式（section/agenda/quote/team/before-after）', async () => {
+  const harness = harnessWithSeed()
+  try {
+    await harness.run('create', {
+      ref: 'file:///work/layouts.pptx',
+      pages: JSON.stringify([
+        {
+          layout: 'section_divider',
+          type: 'cover',
+          title: '第一章',
+          subtitle: '从哪里来，到哪里去',
+          items: [{ value: '01' }],
+        },
+        {
+          layout: 'agenda',
+          type: 'content',
+          title: '今天讲什么',
+          items: [
+            { title: '背景', note: '为什么现在做' },
+            { title: '方案', note: '怎么做' },
+            { title: '下一步', note: '谁在什么时候做什么' },
+          ],
+        },
+        {
+          layout: 'quote',
+          type: 'content',
+          title: '真正的成本不在账单上，而在错过的窗口里。',
+          subtitle: '区域负责人，2024',
+        },
+        {
+          layout: 'team_grid',
+          type: 'content',
+          title: '项目团队',
+          items: [
+            { title: '张三', note: '产品' },
+            { title: '李四', note: '设计' },
+            { title: '王五', note: '工程' },
+          ],
+        },
+        {
+          layout: 'before_after',
+          type: 'content',
+          title: '改造前后',
+          items: [
+            { title: '之前', value: '3 天', note: '手工汇总，重复劳动' },
+            { title: '之后', value: '4 小时', note: '自动汇总，异常可追' },
+          ],
+        },
+      ]),
+    })
+    const bytes = harness.files.get('file:///work/layouts.pptx')
+    assert.equal(slidePathsOf(bytes).length, 5)
+    assert.match(slideXmlOf(bytes, 1), /第一章/)
+    assert.match(slideXmlOf(bytes, 2), /今天讲什么/)
+    assert.match(slideXmlOf(bytes, 3), /真正的成本/)
+    assert.match(slideXmlOf(bytes, 4), /项目团队/)
+    assert.match(slideXmlOf(bytes, 5), /改造前后/)
+  } finally {
+    harness.stop()
+  }
+})
+
+test('create data_table 版式', async () => {
+  const harness = harnessWithSeed()
+  try {
+    await harness.run('create', {
+      ref: 'file:///work/table.pptx',
+      pages: JSON.stringify([
+        {
+          layout: 'data_table',
+          type: 'data',
+          title: '成本结构',
+          body: ['项目', '金额', '说明'],
+          items: [
+            { title: '燃油', value: '+31%', note: '2024 vs 2022' },
+            { title: '人力', value: '+18%', note: '2024 vs 2022' },
+          ],
+        },
+      ]),
+    })
+    const xml = slideXmlOf(harness.files.get('file:///work/table.pptx'))
+    assert.match(xml, /成本结构/)
+    assert.match(xml, /燃油/)
+    assert.match(xml, /说明/)
+  } finally {
+    harness.stop()
+  }
+})
+
+test('check 图片版式缺图时给素材 warning', async () => {
+  const harness = harnessWithSeed()
+  try {
+    const out = await harness.run('check', {
+      ref: REF,
+      pages: JSON.stringify([
+        {
+          layout: 'image_grid',
+          type: 'content',
+          title: '现场',
+          images: ['https://example.com/a.jpg'],
+        },
+      ]),
+    })
+    assert.match(String(out), /素材|图片|image_grid/)
+  } finally {
+    harness.stop()
+  }
+})
+
+test('create 支持 Brand Kit 颜色/字体覆盖', async () => {
+  const harness = harnessWithSeed()
+  try {
+    await harness.run('create', {
+      ref: 'file:///work/brand.pptx',
+      pages: JSON.stringify([
+        {
+          layout: 'cover_dark_minimal',
+          type: 'cover',
+          title: 'Brand check',
+          subtitle: 'Brand Kit',
+        },
+      ]),
+      style: JSON.stringify({
+        preset: 'minimal-mono',
+        brand: {
+          name: 'Acme',
+          colors: { accent: '#E4572E' },
+          fonts: { title: 'Georgia' },
+        },
+      }),
+    })
+    const xml = slideXmlOf(harness.files.get('file:///work/brand.pptx'))
+    assert.match(xml, /E4572E/)
+    assert.match(xml, /Georgia/)
+  } finally {
+    harness.stop()
+  }
+})
+
+test('Brand Kit 的 logo / 产品图接入版式', async () => {
+  const harness = harnessWithSeed()
+  const png =
+    'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/p9sAAAAASUVORK5CYII='
+  try {
+    await harness.run('create', {
+      ref: 'file:///work/brand-assets.pptx',
+      pages: JSON.stringify([
+        {
+          layout: 'cover_split_image',
+          type: 'cover',
+          title: 'Brand assets',
+          subtitle: 'logo + product image',
+        },
+      ]),
+      style: JSON.stringify({
+        preset: 'consulting-navy',
+        brand: { name: 'Acme', logo: png, productImages: [png] },
+      }),
+    })
+    const xml = slideXmlOf(harness.files.get('file:///work/brand-assets.pptx'))
+    assert.ok((xml.match(/<p:pic>/g) ?? []).length >= 2)
+  } finally {
+    harness.stop()
+  }
+})
+
+test('check 对比度不足时给 warning', async () => {
+  const harness = harnessWithSeed()
+  try {
+    const out = await harness.run('check', {
+      ref: REF,
+      pages: JSON.stringify([
+        {
+          background: '#FFFFFF',
+          elements: [
+            {
+              type: 'text',
+              x: 80,
+              y: 80,
+              w: 600,
+              h: 80,
+              paragraphs: [
+                { runs: [{ text: '看不清', sizePt: 18, color: '#FFFFFF' }] },
+              ],
+            },
+          ],
+        },
+      ]),
+    })
+    assert.match(String(out), /对比度不足/)
+  } finally {
+    harness.stop()
+  }
+})
+
+test('check 连续同版式给节奏 warning', async () => {
+  const harness = harnessWithSeed()
+  try {
+    const page = {
+      layout: 'three_column_cards',
+      type: 'content',
+      title: '三栏',
+      items: [{ title: 'A' }, { title: 'B' }, { title: 'C' }],
+    }
+    const out = await harness.run('check', {
+      ref: REF,
+      pages: JSON.stringify([page, page, page]),
+    })
+    assert.match(String(out), /连续出现 3 页/)
+  } finally {
+    harness.stop()
+  }
+})
+
+test('check 纯项目符号过多给节奏 warning', async () => {
+  const harness = harnessWithSeed()
+  try {
+    const out = await harness.run('check', {
+      ref: REF,
+      pages: JSON.stringify([
+        {
+          layout: 'title_and_bullets',
+          type: 'content',
+          title: '清单',
+          body: ['一', '二', '三', '四', '五'],
+        },
+      ]),
+    })
+    assert.match(String(out), /纯项目符号页/)
+  } finally {
+    harness.stop()
+  }
+})
+
+test('create 原生 chart_with_insight', async () => {
+  const harness = harnessWithSeed()
+  try {
+    await harness.run('create', {
+      ref: 'file:///work/native-chart.pptx',
+      pages: JSON.stringify([
+        {
+          layout: 'chart_with_insight',
+          type: 'data',
+          title: '成本结构变化',
+          nativeChart: true,
+          items: [
+            { value: '+31%', title: '燃油', note: '2024 vs 2022' },
+            { value: '+18%', title: '人力', note: '2024 vs 2022' },
+          ],
+          body: ['燃油和人力是主要成本来源'],
+        },
+      ]),
+    })
+    const xml = slideXmlOf(harness.files.get('file:///work/native-chart.pptx'))
+    assert.match(xml, /graphicFrame|chart/)
+  } finally {
+    harness.stop()
+  }
+})
+
+test('create 原生 data_table', async () => {
+  const harness = harnessWithSeed()
+  try {
+    await harness.run('create', {
+      ref: 'file:///work/native-table.pptx',
+      pages: JSON.stringify([
+        {
+          layout: 'data_table',
+          type: 'data',
+          title: '成本结构',
+          nativeTable: true,
+          body: ['项目', '金额', '说明'],
+          items: [
+            { title: '燃油', value: '+31%', note: '2024 vs 2022' },
+            { title: '人力', value: '+18%', note: '2024 vs 2022' },
+          ],
+        },
+      ]),
+    })
+    const xml = slideXmlOf(harness.files.get('file:///work/native-table.pptx'))
+    assert.match(xml, /graphicFrame/)
+    assert.match(xml, /燃油/)
+    assert.match(xml, /说明/)
+  } finally {
+    harness.stop()
+  }
+})
+
+test('check 图片中心裁剪过多给 warning', async () => {
+  const harness = harnessWithSeed()
+  const png =
+    'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/p9sAAAAASUVORK5CYII='
+  try {
+    const out = await harness.run('check', {
+      ref: REF,
+      pages: JSON.stringify([
+        {
+          elements: [
+            { type: 'image', x: 80, y: 80, w: 600, h: 100, url: png },
+          ],
+        },
+      ]),
+    })
+    assert.match(String(out), /中心裁剪/)
+  } finally {
+    harness.stop()
+  }
+})
+
+test('assets 返回每页素材计划', async () => {
+  const harness = harnessWithSeed()
+  const png =
+    'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/p9sAAAAASUVORK5CYII='
+  try {
+    const missing = await harness.run('assets', {
+      ref: REF,
+      pages: JSON.stringify([{ layout: 'image_grid', type: 'content', title: '现场' }]),
+    })
+    assert.equal(missing.pages[0].requiresImage, true)
+    assert.equal(missing.pages[0].missing, true)
+
+    const filled = await harness.run('assets', {
+      ref: REF,
+      pages: JSON.stringify([{ layout: 'image_grid', type: 'content', title: '现场' }]),
+      style: JSON.stringify({ preset: 'consulting-navy', brand: { productImages: [png] } }),
+    })
+    assert.equal(filled.pages[0].missing, false)
+  } finally {
+    harness.stop()
+  }
+})
+
+test('check 3 条纯文字给视觉焦点 warning', async () => {
+  const harness = harnessWithSeed()
+  try {
+    const out = await harness.run('check', {
+      ref: REF,
+      pages: JSON.stringify([
+        {
+          layout: 'title_and_bullets',
+          type: 'content',
+          title: '三条信息',
+          body: ['一', '二', '三'],
+        },
+      ]),
+    })
+    assert.match(String(out), /视觉焦点/)
+  } finally {
+    harness.stop()
+  }
+})
+
+test('create strictAssets 拒绝缺图页', async () => {
+  const harness = harnessWithSeed()
+  try {
+    await assert.rejects(
+      () =>
+        harness.run('create', {
+          ref: 'file:///work/strict-assets.pptx',
+          strictAssets: true,
+          pages: JSON.stringify([{ layout: 'image_grid', type: 'content', title: '现场' }]),
+        }),
+      /缺图页/,
     )
   } finally {
     harness.stop()

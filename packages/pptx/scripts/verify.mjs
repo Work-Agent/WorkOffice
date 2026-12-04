@@ -61,9 +61,9 @@ for (const name of Object.keys(dynamic))
   if (!staticNames.has(name)) fail(`commands.json 缺少 ${name}`)
 for (const name of staticNames)
   if (!(name in dynamic)) fail(`静态命令没有实现：${name}`)
-if (Object.keys(dynamic).length !== 13) fail(`命令数应为 13（当前 ${Object.keys(dynamic).length}）`)
+if (Object.keys(dynamic).length !== 15) fail(`命令数应为 15（当前 ${Object.keys(dynamic).length}）`)
 
-const AGENT = ['guide', 'read', 'check', 'create', 'apply']
+const AGENT = ['guide', 'read', 'check', 'assets', 'render', 'create', 'apply']
 const PAGE = ['load', 'save', 'saveAs', 'attach', 'pending', 'report', 'detach', 'ack']
 for (const action of AGENT) {
   const command = dynamic[`pptx.${action}`]
