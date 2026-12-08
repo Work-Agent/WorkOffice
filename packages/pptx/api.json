@@ -91,6 +91,9 @@
         },
         "slide": {
           "type": "number"
+        },
+        "deliver": {
+          "type": "boolean"
         }
       }
     },
@@ -105,6 +108,12 @@
           "type": "string"
         },
         "style": {
+          "type": "string"
+        },
+        "visual": {
+          "type": "string"
+        },
+        "pick": {
           "type": "string"
         }
       }
@@ -121,6 +130,72 @@
         },
         "scale": {
           "type": "number"
+        },
+        "out": {
+          "type": "string"
+        }
+      }
+    },
+    {
+      "name": "pptx.review",
+      "args": {
+        "ref": {
+          "type": "string",
+          "required": true
+        },
+        "verdicts": {
+          "type": "string"
+        },
+        "round": {
+          "type": "number"
+        }
+      }
+    },
+    {
+      "name": "pptx.insertImage",
+      "args": {
+        "ref": {
+          "type": "string",
+          "required": true
+        },
+        "slide": {
+          "type": "number"
+        },
+        "image": {
+          "type": "string",
+          "required": true
+        },
+        "box": {
+          "type": "string"
+        },
+        "fit": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "descr": {
+          "type": "string"
+        }
+      }
+    },
+    {
+      "name": "pptx.replaceImage",
+      "args": {
+        "ref": {
+          "type": "string",
+          "required": true
+        },
+        "slide": {
+          "type": "number"
+        },
+        "element": {
+          "type": "string",
+          "required": true
+        },
+        "image": {
+          "type": "string",
+          "required": true
         }
       }
     },

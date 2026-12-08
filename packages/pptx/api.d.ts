@@ -5,6 +5,9 @@ export interface PluginApi {
     "pptx.check": { input: Record<string, unknown>; output: unknown };
     "pptx.assets": { input: Record<string, unknown>; output: unknown };
     "pptx.render": { input: Record<string, unknown>; output: unknown };
+    "pptx.review": { input: Record<string, unknown>; output: unknown };
+    "pptx.insertImage": { input: Record<string, unknown>; output: unknown };
+    "pptx.replaceImage": { input: Record<string, unknown>; output: unknown };
     "pptx.create": { input: Record<string, unknown>; output: unknown };
     "pptx.apply": { input: Record<string, unknown>; output: unknown };
     "pptx.load": { input: Record<string, unknown>; output: unknown };

@@ -52,6 +52,8 @@ export interface DesignPage {
   imageCaption?: string
   /** 图片网格 / 多图版式：按顺序使用 */
   images?: string[]
+  /** 素材检索词：页面级，供 sources 阶段生成候选（不写就不检索） */
+  imageQueries?: string[]
   /** Brand Kit：封面/章节/结尾右上角的 logo。 */
   logo?: string
   /** Brand Kit：没有 page.image 时可作为图片位的后备。 */

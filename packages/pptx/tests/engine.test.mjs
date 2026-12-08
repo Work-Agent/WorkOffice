@@ -1,7 +1,14 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
-import { createHarness, loadEngine, applyOnPageBytes, slidePathsOf, slideXmlOf } from './harness.mjs'
+import {
+  createHarness,
+  loadEngine,
+  applyOnPageBytes,
+  slidePathsOf,
+  slideXmlOf,
+  waitForRequest,
+} from './harness.mjs'
 
 const seed = new Uint8Array(await readFile(new URL('../dist/seed.pptx', import.meta.url)))
 const contribution = await loadEngine()
@@ -29,6 +36,12 @@ test('read/check 不需要页面', async () => {
   try {
     const read = await harness.run('read', { ref: REF, what: 'context' })
     assert.match(String(read).toLowerCase(), /slide/)
+    // what 必须穿透到 readMany：丢了就永远回 context，模型拿不到 e_* 与框位。
+    const slides = await harness.run('read', { ref: REF, what: 'slides' })
+    assert.match(String(slides), /^\[0\] s_\d+ .* elements=\d+ hidden=/m)
+    const slide = await harness.run('read', { ref: REF, what: 'slide', slide: 0 })
+    assert.match(String(slide), /^slide 0 s_\d+ path=/m)
+    assert.match(String(slide), /^elements:$/m)
     const audit = await harness.run('check', { ref: REF, audit: true })
     assert.match(String(audit), /几何审计/)
   } finally {
@@ -726,6 +739,165 @@ test('create strictAssets 拒绝缺图页', async () => {
         }),
       /缺图页/,
     )
+  } finally {
+    harness.stop()
+  }
+})
+
+// ─── 状态机：素材来源与视觉评审 ───────────────────────────────────────
+
+const PAGES_ONE_IMAGE = JSON.stringify([
+  {
+    layout: 'cover_full_image_overlay',
+    type: 'cover',
+    title: '第十六届中国航展',
+    image: 'https://example.com/j35a.jpg',
+    imageCaption: '图源：example.com',
+    imageQueries: ['第十六届中国航展 歼-35A'],
+  },
+])
+
+test('assets 记录 visual 与 picks，未确认的 pick 被拒', async () => {
+  const harness = harnessWithSeed()
+  const ref = 'file:///work/assets-state.pptx'
+  try {
+    await assert.rejects(
+      () =>
+        harness.run('assets', {
+          ref,
+          pages: PAGES_ONE_IMAGE,
+          pick: JSON.stringify([{ page: 0, image: 'https://example.com/a.jpg' }]),
+        }),
+      /asset\.unconfirmed/,
+    )
+
+    const plan = await harness.run('assets', {
+      ref,
+      pages: PAGES_ONE_IMAGE,
+      visual: 'web',
+      pick: JSON.stringify([
+        {
+          page: 0,
+          image: 'https://example.com/a.jpg',
+          caption: '图源：example.com',
+          query: '第十六届中国航展 歼-35A',
+          domain: 'example.com',
+          visionApproved: true,
+        },
+      ]),
+    })
+    assert.equal(plan.visual, 'web')
+    assert.equal(plan.assets.length, 1)
+    assert.deepEqual(plan.pages[0].queries, ['第十六届中国航展 歼-35A'])
+    // 计划本身要知道这一页需不需要图
+    assert.equal(plan.pages[0].requiresImage, true)
+    // 状态写在隐藏目录，不进资源树
+    assert.match(plan.statePath, /\/\.workstudio\/tmp\/pptx\/[0-9a-f]{8}\/build\.json$/)
+  } finally {
+    harness.stop()
+  }
+})
+
+test('create 在 visual=web 时拒绝未确认的图片 URL', async () => {
+  const harness = harnessWithSeed()
+  const ref = 'file:///work/unverified.pptx'
+  try {
+    await harness.run('assets', { ref, pages: PAGES_ONE_IMAGE, visual: 'web' })
+    await assert.rejects(
+      () => harness.run('create', { ref, pages: PAGES_ONE_IMAGE, style: 'tech-dark' }),
+      /asset\.unverified/,
+    )
+  } finally {
+    harness.stop()
+  }
+})
+
+test('check --deliver 没有渲染就拒绝', async () => {
+  const harness = harnessWithSeed()
+  try {
+    await assert.rejects(() => harness.run('check', { ref: REF, deliver: true }), /visual\.not-rendered/)
+  } finally {
+    harness.stop()
+  }
+})
+
+test('review 没有渲染就拒绝', async () => {
+  const harness = harnessWithSeed()
+  try {
+    await assert.rejects(
+      () => harness.run('review', { ref: REF, verdicts: JSON.stringify([{ page: 0, severity: 'ok' }]) }),
+      /visual\.not-rendered/,
+    )
+  } finally {
+    harness.stop()
+  }
+})
+
+// ─── 插图：上游 addPicture op 存在，命令只是替它取字节 ──────────────────
+
+const TINY_PNG =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg=='
+
+test('insertImage 把图片字节写成 addPicture op 并落盘', async () => {
+  const harness = harnessWithSeed()
+  try {
+    const attached = await harness.run('attach', { ref: REF, pageId: 'p1' })
+    const from = harness.events.length
+    const promise = harness.run('insertImage', {
+      ref: REF,
+      slide: 0,
+      image: `data:image/png;base64,${TINY_PNG}`,
+      box: JSON.stringify({ x: 914400, y: 914400, cx: 2000000, cy: 1125000 }),
+    })
+    promise.catch(() => undefined)
+
+    const id = await waitForRequest(harness.events, from)
+    const request = await harness.pending(id)
+    assert.equal(request.type, 'apply')
+    const op = request.commands[0]
+    assert.equal(op.op, 'addPicture')
+    assert.equal(op.ext, 'png')
+    assert.ok(String(op.bytes).length > 0, '命令应把字节交给 op')
+
+    const edited = await applyOnPageBytes(harness.files.get(REF), request.commands)
+    assert.equal(edited.ok, true, edited.error)
+    await harness.run('save', { ref: REF, pageId: 'p1', baseHash: attached.hash, bytes: edited.bytes })
+    await harness.ack(id, true, { hash: attached.hash, size: edited.bytes.byteLength })
+
+    const result = await promise
+    assert.equal(result.slide, 0)
+    assert.ok(result.bytes > 0)
+    assert.match(slideXmlOf(harness.files.get(REF), 1), /<p:pic>/)
+  } finally {
+    harness.stop()
+  }
+})
+
+test('insertImage 拒绝非图片内容', async () => {
+  const harness = harnessWithSeed()
+  try {
+    await harness.run('attach', { ref: REF, pageId: 'p1' })
+    await assert.rejects(
+      () =>
+        harness.run('insertImage', {
+          ref: REF,
+          slide: 0,
+          image: 'data:image/png;base64,aGVsbG8=',
+        }),
+      /读不出图片尺寸|不是图片/,
+    )
+  } finally {
+    harness.stop()
+  }
+})
+
+test('insert 组目录不透传隐藏 op（addPicture / 不存在的 insert_web_image）', async () => {
+  const harness = harnessWithSeed()
+  try {
+    const guide = await harness.run('guide', { ref: REF, group: 'insert' })
+    assert.doesNotMatch(guide, /insert_web_image/)
+    assert.doesNotMatch(guide, /### addPicture/)
+    assert.match(guide, /### addTable/)
   } finally {
     harness.stop()
   }

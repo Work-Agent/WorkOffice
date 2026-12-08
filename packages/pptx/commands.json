@@ -89,12 +89,15 @@
         },
         "slide": {
           "type": "number"
+        },
+        "deliver": {
+          "type": "boolean"
         }
       }
     },
     {
       "name": "pptx.assets",
-      "summary": "素材计划：每页需要什么图、已有/缺失、有没有图注",
+      "summary": "素材计划与入选记录：每页需要什么图、查询词、已确认的候选",
       "args": {
         "ref": {
           "type": "string",
@@ -104,6 +107,12 @@
           "type": "string"
         },
         "style": {
+          "type": "string"
+        },
+        "visual": {
+          "type": "string"
+        },
+        "pick": {
           "type": "string"
         }
       }
@@ -121,6 +130,75 @@
         },
         "scale": {
           "type": "number"
+        },
+        "out": {
+          "type": "string"
+        }
+      }
+    },
+    {
+      "name": "pptx.review",
+      "summary": "提交视觉评审回执（需先 render 当前版本）",
+      "args": {
+        "ref": {
+          "type": "string",
+          "required": true
+        },
+        "verdicts": {
+          "type": "string"
+        },
+        "round": {
+          "type": "number"
+        }
+      }
+    },
+    {
+      "name": "pptx.insertImage",
+      "summary": "插入图片（URL / file:// / data URL）：字节由插件解析，不需要手写 base64",
+      "args": {
+        "ref": {
+          "type": "string",
+          "required": true
+        },
+        "slide": {
+          "type": "number"
+        },
+        "image": {
+          "type": "string",
+          "required": true
+        },
+        "box": {
+          "type": "string"
+        },
+        "fit": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "descr": {
+          "type": "string"
+        }
+      }
+    },
+    {
+      "name": "pptx.replaceImage",
+      "summary": "替换图片元素的内容（URL / file:// / data URL）",
+      "args": {
+        "ref": {
+          "type": "string",
+          "required": true
+        },
+        "slide": {
+          "type": "number"
+        },
+        "element": {
+          "type": "string",
+          "required": true
+        },
+        "image": {
+          "type": "string",
+          "required": true
         }
       }
     },

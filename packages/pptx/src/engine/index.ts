@@ -8,6 +8,7 @@
 
 import { createHash, randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import {
   definePlugin,
@@ -19,7 +20,26 @@ import { openPptx, savePptx, type OpenedPptx } from '@genoffice/pptx-engine'
 import { runTxn } from '@genoffice/pptx-ops'
 import { messageOf } from './abi'
 import { buildCreateOps } from './create'
-import { baseDirOfRef, fetchSpecImage } from './images'
+import {
+  MAX_IMAGE_BYTES,
+  baseDirOfRef,
+  fetchSpecImage,
+  imageExtOf,
+  type FetchedImage,
+} from './images'
+import {
+  deliverGate,
+  imageSourcesOf,
+  loadState,
+  missingAssets as missingPicks,
+  planOf,
+  renderGate,
+  saveState,
+  statePathOf,
+  unverifiedImages,
+  type PickedAsset,
+  type ReviewVerdict,
+} from './build-state'
 import { imageSizeFromBytes } from '@genoffice/pptx-render'
 import {
   applyNativeCharts,
@@ -133,6 +153,22 @@ function renderBaseOf(ref: string): string {
   return path.replace(/\.(pptx|pptm|potx)$/i, '')
 }
 
+/** 渲染目录：默认落在 deck 同目录的隐藏目录，不进资源树、不挤占 deck 目录。 */
+function renderDirOf(ref: string, out?: string): string {
+  const path = ref.split(/[?#]/, 1)[0] ?? ref
+  if (out === 'beside') return `${renderBaseOf(ref)}-render`
+  if (out && (out.includes('://') || /^[a-zA-Z]:[\\/]/.test(out) || out.startsWith('/')))
+    return out.replace(/\/+$/, '')
+  const dir = path.slice(0, path.lastIndexOf('/') + 1)
+  const hash = createHash('sha256').update(path).digest('hex').slice(0, 8)
+  return `${dir}.workstudio/tmp/pptx/${hash}`
+}
+
+/** 渲染产物文件名：按页码补零，排序即页序。 */
+function renderNameOf(index: number): string {
+  return `p${String(index + 1).padStart(2, '0')}.png`
+}
+
 function sha256Hex(bytes: Uint8Array): string {
   return createHash('sha256').update(bytes).digest('hex')
 }
@@ -204,6 +240,194 @@ function liveLease(ref: string): Lease | null {
     return null
   }
   return lease
+}
+
+const VISUAL_SOURCES = new Set(['web', 'stock', 'ai', 'graphic', 'provided'])
+
+function visualOf(value: unknown): PickedVisual | undefined {
+  const text = textOf(value).trim().toLowerCase()
+  if (!text) return undefined
+  if (!VISUAL_SOURCES.has(text))
+    fail(
+      'command.invalid',
+      `visual 只能是 web / stock / ai / graphic / provided，收到：${text}`,
+    )
+  return text as PickedVisual
+}
+
+type PickedVisual = 'web' | 'stock' | 'ai' | 'graphic' | 'provided'
+
+/** 入选素材：只接受明确确认过的条目，字段缺失就报错。 */
+function picksOf(value: unknown): PickedAsset[] {
+  if (value === undefined) return []
+  if (!Array.isArray(value)) fail('command.invalid', 'pick 必须是数组')
+  return value.map((raw, index) => {
+    const item = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {}
+    const page = Number(item['page'])
+    const image = textOf(item['image']).trim()
+    if (!Number.isInteger(page) || page < 0)
+      fail('command.invalid', `pick[${index}].page 必须是 0-based 页码`)
+    if (!image) fail('command.invalid', `pick[${index}].image 不能为空`)
+    return {
+      page,
+      image,
+      visionApproved: item['visionApproved'] === true,
+      pickedAt: Date.now(),
+      ...(textOf(item['caption']) ? { caption: textOf(item['caption']) } : {}),
+      ...(textOf(item['query']) ? { query: textOf(item['query']) } : {}),
+      ...(textOf(item['domain']) ? { domain: textOf(item['domain']) } : {}),
+      ...(textOf(item['pageUrl']) ? { pageUrl: textOf(item['pageUrl']) } : {}),
+    }
+  })
+}
+
+function verdictsOf(value: unknown): ReviewVerdict[] {
+  if (!Array.isArray(value)) fail('command.invalid', 'verdicts 必须是数组')
+  return value.map((raw, index) => {
+    const item = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {}
+    const page = Number(item['page'])
+    const severity = textOf(item['severity']).trim() as ReviewVerdict['severity']
+    if (!Number.isInteger(page) || page < 0)
+      fail('command.invalid', `verdicts[${index}].page 必须是 0-based 页码`)
+    if (!['ok', 'blocking', 'polish'].includes(severity))
+      fail('command.invalid', `verdicts[${index}].severity 只能是 ok / blocking / polish`)
+    return {
+      page,
+      severity,
+      ...(textOf(item['issue']) ? { issue: textOf(item['issue']) } : {}),
+      ...(item['fix'] && typeof item['fix'] === 'object'
+        ? { fix: item['fix'] as Record<string, unknown> }
+        : {}),
+    }
+  })
+}
+
+/** 图片字节：URL / data URL / 本地文件（file://、绝对、相对 deck 目录）统一入口。 */
+async function resolveImageBytes(
+  ctx: PluginContext,
+  ref: string,
+  spec: string,
+): Promise<{ bytes: Uint8Array; ext: string }> {
+  if (spec.startsWith('data:')) {
+    const match = /^data:image\/([a-z0-9.+-]+);base64,(.*)$/is.exec(spec)
+    if (!match) fail('command.invalid', '只支持 data:image/…;base64,… 形式的 data URL')
+    const bytes = new Uint8Array(Buffer.from(match[2]!, 'base64'))
+    if (bytes.byteLength > MAX_IMAGE_BYTES)
+      fail('command.too-large', `图片超过 ${MAX_IMAGE_BYTES / 1024 / 1024}MB`)
+    const ext = imageExtOf(bytes) ?? match[1]!.toLowerCase().replace(/^jpeg$/, 'jpg')
+    return { bytes, ext }
+  }
+  if (/^https?:\/\//i.test(spec)) {
+    const cache = new Map<string, Promise<FetchedImage | null>>()
+    const fetched = await fetchSpecImage(spec, cache, undefined, baseDirOfRef(ref))
+    if (!fetched) fail('resource.not-found', `图片取不到（网络/防盗链/非图片）：${spec}`)
+    return fetched
+  }
+  // 本地：先按 ref 读，再按 deck 目录解析相对路径。
+  const direct = await ctx.fs.read(spec).catch(() => null)
+  const baseDir = baseDirOfRef(ref)
+  const relative =
+    direct ?? (baseDir ? await ctx.fs.read(pathToFileURL(join(baseDir, spec)).toString()).catch(() => null) : null)
+  const bytes = direct ?? relative
+  if (!bytes) fail('resource.not-found', `图片不存在：${spec}`)
+  if (bytes.byteLength > MAX_IMAGE_BYTES)
+    fail('command.too-large', `图片超过 ${MAX_IMAGE_BYTES / 1024 / 1024}MB`)
+  const ext = imageExtOf(bytes)
+  if (!ext) fail('command.invalid', '文件不是图片（png/jpg/gif/webp/bmp）')
+  return { bytes, ext }
+}
+
+function slideIndexOf(value: unknown): number | string {
+  if (typeof value === 'number' && Number.isFinite(value)) return Math.max(0, Math.round(value))
+  const text = textOf(value).trim()
+  if (!text) return 0
+  if (/^\d+$/.test(text)) return Number(text)
+  return text
+}
+
+/**
+ * 插入位置：不传 box 就居中占 80% 画布；`fit=contain` 时按图片比例收一档，
+ * 避免默认就把图拉变形（`fill` 保持原框）。
+ */
+async function imageOffsetOf(
+  ctx: PluginContext,
+  ref: string,
+  bytes: Uint8Array,
+  box: unknown,
+  fit: string,
+): Promise<Record<string, number>> {
+  const image = imageSizeFromBytes(bytes)
+  if (!image) fail('command.invalid', '读不出图片尺寸：文件可能损坏')
+  const aspect = image.w / image.h
+
+  const raw =
+    box && typeof box === 'object' && !Array.isArray(box)
+      ? (box as Record<string, unknown>)
+      : undefined
+  const numeric = raw
+    ? ['x', 'y', 'cx', 'cy'].every((key) => typeof raw[key] === 'number')
+    : false;
+
+  if (raw && !numeric) {
+    // 带单位后缀的框交给 op 自己归一化；这里不改比例。
+    return raw as unknown as Record<string, number>
+  }
+
+  let frame = numeric
+    ? {
+        x: Number(raw!['x']),
+        y: Number(raw!['y']),
+        cx: Number(raw!['cx']),
+        cy: Number(raw!['cy']),
+      }
+    : await defaultFrame(ctx, ref); 
+
+  if (fit !== 'fill') {
+    const byHeight = { cx: Math.round(frame.cy * aspect), cy: frame.cy }
+    const fitted =
+      byHeight.cx <= frame.cx
+        ? byHeight
+        : { cx: frame.cx, cy: Math.round(frame.cx / aspect) }
+    frame = {
+      x: frame.x + Math.round((frame.cx - fitted.cx) / 2),
+      y: frame.y + Math.round((frame.cy - fitted.cy) / 2),
+      ...fitted,
+    }
+  }
+  return frame
+}
+
+/** 默认框：画布 80%，居中。 */
+async function defaultFrame(
+  ctx: PluginContext,
+  ref: string,
+): Promise<{ x: number; y: number; cx: number; cy: number }> {
+  const fallback = { x: 1219200, y: 685800, cx: 9753600, cy: 5486400 }
+  const bytes = await readRef(ctx, ref).catch(() => null)
+  if (!bytes) return fallback
+  try {
+    const opened = await openPptx(bytes)
+    const size = opened.archive.readPresentation().size
+    if (!size?.cx || !size.cy) return fallback
+    const cx = Math.round(size.cx * 0.8)
+    const cy = Math.round(size.cy * 0.8)
+    return {
+      x: Math.round((size.cx - cx) / 2),
+      y: Math.round((size.cy - cy) / 2),
+      cx,
+      cy,
+    }
+  } catch {
+    return fallback
+  }
+}
+
+/** 当前字节的 hash：有活页面就用租约，否则读盘算。 */
+async function deckHashOf(ctx: PluginContext, ref: string): Promise<string> {
+  const lease = liveLease(ref)
+  if (lease) return lease.hash
+  const bytes = await readRef(ctx, ref)
+  return sha256Hex(bytes)
 }
 
 function requireLease(ref: string): Lease {
@@ -280,7 +504,8 @@ async function readText(
     return requestPage<string>(ref, { type: 'read', id: randomUUID(), what, params })
   }
   const { opened, hash } = await openFromDisk(ctx, ref)
-  return readMany(opened, { ...params, name: nameOf(ref), version: hash })
+  // what 必须一起传下去：readMany 靠它选投影，丢了就永远回 context。
+  return readMany(opened, { what, ...params, name: nameOf(ref), version: hash })
 }
 
 // ─── 资源适配器 ─────────────────────────────────────────────────────
@@ -439,11 +664,34 @@ const commands: Record<string, PluginCommand> = {
       audit: { type: 'boolean' },
       skeleton: { type: 'boolean' },
       slide: { type: 'number' },
+      /** 交付前卡口：渲染 + 评审回执都得匹配当前字节 */
+      deliver: { type: 'boolean' },
     },
     expose: { agent: true },
     run: async (input: Record<string, unknown>, ctx: PluginContext) => {
       const ref = refOf(input)
       currentCtx = ctx
+      if (input['deliver'] === true) {
+        const hash = await deckHashOf(ctx, ref)
+        const state = await loadState(ctx, ref)
+        const blocked = deliverGate(state, hash)
+        if (blocked) fail(blocked.code, blocked.message)
+        const images = imageSourcesOf(state)
+        return {
+          ref,
+          deckHash: hash,
+          visual: state.visual ?? null,
+          rendered: state.render?.pages.length ?? 0,
+          round: state.review?.round ?? 0,
+          verdicts: state.review?.verdicts ?? [],
+          images,
+          // 交付时把"哪张图哪来的"直接给出去，不让它回头猜。
+          note:
+            images.length > 0
+              ? `几何审计与视觉评审都有回执；${images.length} 张素材带出处（见 images）：图注写"图源：<站点>《标题》"`
+              : '几何审计与视觉评审都有回执，可以交付',
+        }
+      }
       const params = checkParamsOf(input)
       if (liveLease(ref)) {
         return requestPage<string>(ref, {
@@ -468,21 +716,51 @@ const commands: Record<string, PluginCommand> = {
   },
 
   'pptx.assets': {
-    summary: '素材计划：每页需要什么图、已有/缺失、有没有图注',
+    summary: '素材计划与入选记录：每页需要什么图、查询词、已确认的候选',
     args: {
       ref: { type: 'string', required: true },
       pages: { type: 'string' },
       style: { type: 'string' },
+      /** 主视觉来源：首轮定下来，create 会核对 */
+      visual: { type: 'string' },
+      /** 入选素材：[{page,image,caption,query,domain,pageUrl}]，必须 visionApproved */
+      pick: { type: 'string' },
     },
     expose: { agent: true },
-    run: async (input: Record<string, unknown>) => {
+    run: async (input: Record<string, unknown>, ctx: PluginContext) => {
       const ref = refOf(input)
+      currentCtx = ctx
       const inputPages = asPagesInput(parseMaybeJson(input['pages']))
       if (!inputPages)
         fail('command.invalid', 'pages 必须是页面数组、{pages:[…]} 或单个页面对象')
       const style = parseMaybeJson(input['style'])
       const brandImages = resolveStyle(style, true).brand?.productImages ?? []
-      return { ref, pages: assetPlanOf(inputPages.pages, brandImages) }
+      const plan = assetPlanOf(inputPages.pages, brandImages)
+
+      const visual = visualOf(input['visual'])
+      const picks = picksOf(parseMaybeJson(input['pick']))
+      const state = await loadState(ctx, ref)
+      if (visual) state.visual = visual
+      state.pages = planOf(inputPages.pages)
+      for (const pick of picks) {
+        if (!pick.visionApproved)
+          fail(
+            'asset.unconfirmed',
+            `第 ${pick.page + 1} 页的素材没有经过视觉确认：先用 web_image_search / browser_extract 拿候选，read 看过再 pick；看不到图就用无图版式`,
+          )
+        state.assets = state.assets.filter(
+          (asset) => !(asset.page === pick.page && asset.image === pick.image),
+        )
+        state.assets.push(pick)
+      }
+      const saved = await saveState(ctx, ref, state)
+      return {
+        ref,
+        visual: saved.visual ?? null,
+        pages: plan,
+        assets: saved.assets,
+        statePath: statePathOf(ref),
+      }
     },
   },
 
@@ -492,21 +770,25 @@ const commands: Record<string, PluginCommand> = {
       ref: { type: 'string', required: true },
       slides: { type: 'string' },
       scale: { type: 'number' },
+      /** tmp（默认）→ 工作区隐藏目录；beside → deck 旁的 -render/；也可给显式目录 ref */
+      out: { type: 'string' },
     },
     expose: { agent: true },
     run: async (input: Record<string, unknown>, ctx: PluginContext) => {
       const ref = refOf(input)
       currentCtx = ctx
-      requireLease(ref)
+      const lease = requireLease(ref)
       const params: Record<string, unknown> = {}
       if (input['slides'] !== undefined) params['slides'] = input['slides']
       if (typeof input['scale'] === 'number') params['scale'] = input['scale']
       const result = await requestPage<{
         pages?: Array<{ index: number; pngBase64: string; width: number; height: number }>
       }>(ref, { type: 'read', id: randomUUID(), what: 'render', params })
+      const out = textOf(input['out'])
+      const dir = renderDirOf(ref, out || undefined)
       const pages: Array<{
         index: number
-        path: string
+        ref: string
         width: number
         height: number
         bytes: number
@@ -514,24 +796,189 @@ const commands: Record<string, PluginCommand> = {
       for (const page of result.pages ?? []) {
         if (!page.pngBase64) continue
         const bytes = new Uint8Array(Buffer.from(page.pngBase64, 'base64'))
-        const path = `${renderBaseOf(ref)}-p${page.index + 1}.png`
+        const path = `${dir}/${renderNameOf(page.index)}`
         await ctx.fs.write(path, bytes)
-        ctx.changed(path, 'structure')
         pages.push({
           index: page.index,
-          path,
+          ref: path,
           width: page.width,
           height: page.height,
           bytes: bytes.byteLength,
         })
       }
+      // 临时产物不调 ctx.changed()：它们不该出现在资源树里。
+      const saved = await loadState(ctx, ref)
+      saved.render = {
+        deckHash: lease.hash,
+        at: Date.now(),
+        pages: pages.map((page) => ({
+          index: page.index,
+          ref: page.ref,
+          width: page.width,
+          height: page.height,
+          bytes: page.bytes,
+        })),
+      }
+      // 字节变了（apply 之后）旧评审作废；同一版本重渲染保留回执。
+      if (saved.review && saved.review.deckHash !== lease.hash) saved.review = undefined
+      await saveState(ctx, ref, saved)
       return {
         ref,
+        dir,
+        deckHash: lease.hash,
         pages,
         note:
           pages.length > 0
-            ? `已写出 ${pages.length} 张 PNG（同目录 -pN.png）；先看封面和正文页，再决定修哪页`
+            ? `已写出 ${pages.length} 张 PNG 到 ${dir}；用 read 看封面、一页正文、一页数据、结尾，再决定修哪页`
             : '没有可渲染页面',
+      }
+    },
+  },
+
+  'pptx.review': {
+    summary: '提交视觉评审回执（需先 render 当前版本）',
+    args: {
+      ref: { type: 'string', required: true },
+      /** [{page,severity,issue,fix}]，page 为 0-based，须覆盖渲染过的页 */
+      verdicts: { type: 'string' },
+      round: { type: 'number' },
+    },
+    expose: { agent: true },
+    run: async (input: Record<string, unknown>, ctx: PluginContext) => {
+      const ref = refOf(input)
+      currentCtx = ctx
+      const deckHash = await deckHashOf(ctx, ref)
+      const state = await loadState(ctx, ref)
+      const blocked = renderGate(state, deckHash)
+      if (blocked) fail(blocked.code, blocked.message)
+
+      const verdicts = verdictsOf(parseMaybeJson(input['verdicts']))
+      if (verdicts.length === 0)
+        fail(
+          'command.invalid',
+          'verdicts 为空：至少给出每张渲染页的结论（severity: ok / blocking / polish）',
+        )
+      const round = Math.max(
+        1,
+        Math.min(Number(input['round']) || (state.review?.round ?? 0) + 1, 3),
+      )
+      state.review = { deckHash, round, at: Date.now(), verdicts }
+      await saveState(ctx, ref, state)
+      const blocking = verdicts.filter((verdict) => verdict.severity === 'blocking')
+      return {
+        ref,
+        deckHash,
+        round,
+        blocking: blocking.length,
+        verdicts,
+        next:
+          blocking.length > 0
+            ? '按 fix 用 pptx.apply 修，然后重新 render + review（最多两轮）'
+            : '评审通过：可用 pptx.check --deliver 收尾',
+      }
+    },
+  },
+
+  /**
+   * 插图：字节由插件侧解析（URL / file:// / data URL），只把 ops 交给页面。
+   *
+   * 上游 `addPicture` op 真实存在，但被标成 aiCallable:false（bytes 是 1MB 级
+   * base64，不该进模型上下文）；这条命令就是它的入口，模型只给地址。
+   */
+  'pptx.insertImage': {
+    summary: '插入图片（URL / file:// / data URL）：字节由插件解析，不需要手写 base64',
+    args: {
+      ref: { type: 'string', required: true },
+      slide: { type: 'number' },
+      image: { type: 'string', required: true },
+      /** {x,y,cx,cy}，数字为 EMU，也接受 "px"/"cm"/"in" 后缀；缺省居中 */
+      box: { type: 'string' },
+      /** contain（默认，保持比例内接）| fill（填满，可能变形） */
+      fit: { type: 'string' },
+      name: { type: 'string' },
+      descr: { type: 'string' },
+    },
+    expose: { agent: true },
+    run: async (input: Record<string, unknown>, ctx: PluginContext) => {
+      const ref = refOf(input)
+      currentCtx = ctx
+      const lease = requireLease(ref)
+      const spec = textOf(input['image']).trim()
+      if (!spec) fail('command.invalid', 'image 不能为空（URL / file:// / data URL）')
+      const image = await resolveImageBytes(ctx, ref, spec)
+      const slide = slideIndexOf(input['slide'])
+      const offset = await imageOffsetOf(
+        ctx,
+        ref,
+        image.bytes,
+        parseMaybeJson(input['box']),
+        textOf(input['fit']) || 'contain',
+      )
+      const op: Record<string, unknown> = {
+        op: 'addPicture',
+        target: { slide },
+        bytes: Buffer.from(image.bytes).toString('base64'),
+        ext: image.ext,
+        offset,
+        ...(textOf(input['name']) ? { name: textOf(input['name']) } : {}),
+        ...(textOf(input['descr']) ? { descr: textOf(input['descr']) } : {}),
+      }
+      const receipt = await requestPage<Receipt | null>(ref, {
+        type: 'apply',
+        id: randomUUID(),
+        commands: [op],
+        docRev: lease.docRev,
+      })
+      return {
+        ref,
+        slide,
+        offset,
+        ext: image.ext,
+        bytes: image.bytes.byteLength,
+        hash: receipt?.hash,
+        note: '已写入页面；元素 id 用 pptx.read --what slides 查，需要微调用 pptx.apply',
+      }
+    },
+  },
+
+  /** 换图：把已有图片元素的字节换掉，位置/裁切保持不变。 */
+  'pptx.replaceImage': {
+    summary: '替换图片元素的内容（URL / file:// / data URL）',
+    args: {
+      ref: { type: 'string', required: true },
+      slide: { type: 'number' },
+      element: { type: 'string', required: true },
+      image: { type: 'string', required: true },
+    },
+    expose: { agent: true },
+    run: async (input: Record<string, unknown>, ctx: PluginContext) => {
+      const ref = refOf(input)
+      currentCtx = ctx
+      const lease = requireLease(ref)
+      const el = textOf(input['element']).trim()
+      if (!el) fail('command.invalid', 'element 不能为空（e_* 或 pptx.read 给的 id）')
+      const spec = textOf(input['image']).trim()
+      if (!spec) fail('command.invalid', 'image 不能为空（URL / file:// / data URL）')
+      const image = await resolveImageBytes(ctx, ref, spec)
+      const receipt = await requestPage<Receipt | null>(ref, {
+        type: 'apply',
+        id: randomUUID(),
+        commands: [
+          {
+            op: 'replacePicture',
+            target: { slide: slideIndexOf(input['slide']), el },
+            bytes: Buffer.from(image.bytes).toString('base64'),
+            ext: image.ext,
+          },
+        ],
+        docRev: lease.docRev,
+      })
+      return {
+        ref,
+        element: el,
+        ext: image.ext,
+        bytes: image.bytes.byteLength,
+        hash: receipt?.hash,
       }
     },
   },
@@ -580,6 +1027,22 @@ const commands: Record<string, PluginCommand> = {
           const message = `缺图页：${missingAssets.map((page) => `p${page.page}(${page.layout})`).join(' / ')}`
           if (input['strictAssets'] === true) fail('command.invalid', message)
           notes.push(message)
+        }
+        // 素材闸：没记录来源就提醒；web/stock 下页面里的图必须在 picks 里。
+        const state = await loadState(ctx, ref)
+        if (!state.visual) notes.push('未记录主视觉来源：建议先 pptx.assets --visual …')
+        if (state.visual && state.visual !== 'provided') {
+          // 用输入页判：spec 可能把 image 展开成别的形状，校验要看原始字段。
+          const gatePages =
+            asPagesInput(parseMaybeJson(params['pages']))?.pages ??
+            deck.spec.pages
+          const unverified = unverifiedImages(state, gatePages)
+          if (unverified) fail(unverified.code, unverified.message)
+        }
+        const unpicked = missingPicks(state)
+        if (unpicked) {
+          if (input['strictAssets'] === true) fail(unpicked.code, unpicked.message)
+          notes.push(unpicked.message)
         }
         notes.push(...formatPageIssues(deck.issues))
         const baseDir = baseDirOfRef(ref)

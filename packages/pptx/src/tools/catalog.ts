@@ -92,9 +92,31 @@ export function allOps(): string[] {
   return [...Object.keys(OP_DOCS).filter(isAiCallable), ...Object.keys(CUSTOM_DOCS)]
 }
 
+/**
+ * 组目录只保留对模型开放的 op。
+ *
+ * 上游 insert.md 里有 `addPicture`（标 aiCallable:false，写着"改用 insert_web_image"），
+ * 而 insert_web_image 在插件里并不存在 —— 原文透传会让模型以为"插不了图"从而放弃。
+ * 图片入口是命令 `pptx.insertImage` / `pptx.replaceImage`，不在这张 op 表里。
+ */
+function visibleGroupGuide(group: Group): string {
+  const raw = OP_GUIDES[group] ?? `# ${group}\n\n(no guide)`
+  const parts = raw.split(/^(?=### )/m)
+  const head = parts[0] && !parts[0].startsWith('### ') ? parts.shift()! : ''
+  return (
+    head +
+    parts
+      .filter((part) => {
+        const name = /^### (\S+)/.exec(part)?.[1]
+        return name ? isAiCallable(name) : false
+      })
+      .join('')
+  )
+}
+
 export function groupGuide(group: Group): string {
   if (group === 'chart') return CHART_GUIDE
-  return OP_GUIDES[group] ?? `# ${group}\n\n(no guide)`
+  return visibleGroupGuide(group)
 }
 
 export function groupSummary(group: Group): string {

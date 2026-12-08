@@ -1,9 +1,9 @@
 ---
 name: pptx
-description: 编辑与新建工作区里的 .pptx（PowerPoint 演示文稿）。七个命令：pptx.guide / pptx.read / pptx.check / pptx.assets / pptx.render / pptx.create / pptx.apply。编辑只发生在已打开的页面里；禁止用 write/edit 改 .pptx。
+description: 编辑与新建工作区里的 .pptx（PowerPoint 演示文稿）。十个命令：pptx.guide / pptx.read / pptx.check / pptx.assets / pptx.render / pptx.review / pptx.insertImage / pptx.replaceImage / pptx.create / pptx.apply。编辑只发生在已打开的页面里；禁止用 write/edit 改 .pptx。
 ---
 
-## 七个命令（`command` 工具或 `bash`）
+## 命令（`bash` 里写成 `ws pptx/pptx <action> <ref> --arg value`）
 
 | 命令 | 用途 |
 | --- | --- |
@@ -11,7 +11,10 @@ description: 编辑与新建工作区里的 .pptx（PowerPoint 演示文稿）�
 | `pptx.read {ref, what, slide?, query?}` | 读：`context` / `outline` / `slides` / `slide` / `notes` / `comments` / `charts` / `tables` / `theme` / `audit` / `find` |
 | `pptx.check {ref, styles? \| outline? \| pages? \| length? \| audit? \| skeleton?}` | 检查，不产字节：风格清单 / outline 校验 / pages 对账 / 长度契约 / 几何审计 / 版面骨架 |
 | `pptx.assets {ref, pages, style?}` | 素材计划：每页需要什么图、已有/缺失、有没有图注 |
-| `pptx.render {ref, slides?, scale?}` | 页面已打开时，把页面渲染成 PNG，写在 deck 同目录 `-pN.png`；先看再修 |
+| `pptx.render {ref, slides?, scale?, out?}` | 页面已打开时，把页面渲染成 PNG（默认落 `.workstudio/tmp/pptx/<hash>/pNN.png`）；先看再修 |
+| `pptx.review {ref, verdicts, round?}` | 视觉评审回执，绑定当前 deck 版本 |
+| `pptx.insertImage {ref, slide?, image, box?, fit?, name?, descr?}` | 往页面插图：`image` 收 URL / `file://` / 相对 deck 目录的路径 / data URL，字节由插件取，**不要自己写 base64** |
+| `pptx.replaceImage {ref, slide?, element, image}` | 换掉已有图片元素的字节，位置与裁切不变 |
 | `pptx.create {ref, pages?, slides?, style?, content?, size?, length?}` | **新建**：`ref` 必须尚不存在。`pages` = 设计稿（推荐） |
 | `pptx.apply {ref, commands, baseHash?, docRev?, dryRun?}` | 提交一批命令（≤200），**文件必须已在页面里打开**；一条被拒 = 整批回滚 |
 
@@ -20,7 +23,12 @@ description: 编辑与新建工作区里的 .pptx（PowerPoint 演示文稿）�
 ```text
 ws pptx/pptx guide file:///w/a.pptx
 ws pptx/pptx apply file:///w/a.pptx --commands '[{"op":"setText","target":{"slide":0,"el":"e_3"},"text":"新文案"}]'
+ws pptx/pptx insertImage file:///w/a.pptx --slide 1 --image "https://…/a.jpg" \
+  --box '{"x":0,"y":0,"cx":10692000,"cy":7308000}' --fit contain
 ```
+
+宿主如果把插件命令直接挂成工具，名字会是 `pptx_insertImage` 这种下划线形式；
+**这个宿主没有那种工具时，就用上面的 `ws` 写法**——两条路是同一个命令。
 
 **编辑只在已打开的页面里发生**：`pptx.apply` 见到 `command.page-unavailable` 时，
 先用宿主的 `open(ref)` 工具把文件打开（与点侧栏同一入口），再重发同一批命令。
@@ -94,7 +102,7 @@ brief 出现 `XX%`/`TBD`/`lorem`、**连续两页同版式**。先改到 0 error
 - `items` 的数量决定栏数（2 / 3 / 4 项都支持）；`items[].value` 是**大数字**，`items[].title` 是卡片标题，`items[].note` 是说明（可多行）
 - 文字类页面用 `body`（字符串数组，每项一条项目符号）
 - 不要为了"信息全"把 8 条挤进一页：一页一个结论，多的拆页
-- 需要图就传 `image`（见下节），版式会用它
+- 需要图就传 `image`（见下节），版式会用它；想让它按页检索，就在页面里给 `imageQueries: ["检索词"]`（camelCase，和 `image` 同级）——`pptx_assets` 会把它们当 `queries` 回给你
 
 ### 第 3.5 步：先看素材计划
 
@@ -102,18 +110,71 @@ brief 出现 `XX%`/`TBD`/`lorem`、**连续两页同版式**。先改到 0 error
 pptx_assets({ ref, pages, style: "consulting-navy" })
 ```
 
-返回每页 `requiresImage / images / missing / warnings`。`missing: true` 的页要么补
-`image` / `images`，要么改用无图版式；不要带着缺图直接 create。
+返回每页 `requiresImage / images / missing / hasCaption / queries / warnings`。
+`queries` 来自页面上的 `imageQueries`；`missing: true` 且有 queries 的页，按下面的顺序找图：
+
+```text
+web_search({ query })                 # 1. 先找文章页（topic 类主题用 site 限定到权威站）
+browser_open / browser_extract        # 2. 从文章里抽图：alt 当图注，pageUrl 当来源
+web_image_search({ query, site })     # 3. 文章里抽不到才用图片搜索
+read(<候选缩略图>)                    # 4. 看候选 → 选定后看全尺寸
+```
+
+结果里带 `★` 的是设置里的偏好站点（权威媒体/官网），优先从它们的文章取图；
+没有 `★` 也能用，只是图注里要把站点写清楚。
+
+三者都拿不到就**改用无图版式**，不要带着缺图 create，更不要编 URL。
+
+### 第 3.6 步：往已有 deck 里插图（模板/改稿场景）
+
+**能插。** 图片走两条路，都不需要你手写 base64（`ref` 必须已在页面里打开）：
+
+```text
+# bash / ws 写法
+ws pptx/pptx insertImage file:///w/a.pptx --slide 0 --image "https://…/a.jpg" \
+  --box '{"x":"0px","y":"0px","cx":"1280px","cy":"480px"}' --fit contain
+ws pptx/pptx replaceImage file:///w/a.pptx --slide 2 --element e_ab12 --image "assets/p02.jpg"
+
+# 宿主义把命令挂成工具时（没有这种工具就只能用上面两行）
+pptx_insertImage({ ref, slide: 0, image: "https://…/a.jpg",
+                   box: { x: "0px", y: "0px", cx: "1280px", cy: "480px" }, fit: "contain" })
+pptx_replaceImage({ ref, slide: 2, element: "e_ab12", image: "assets/p02.jpg" })
+```
+
+- `image` 接受 **URL / `file://` / 相对 deck 目录的路径 / data URL**；网络图由插件下载（带 SSRF 与 20MB 限制）。
+- `box` 的数字是 EMU，也可以写 `"640px"`、`"5cm"`；**不传就居中占画布 80%**。
+- `fit: "contain"`（默认）按图片比例内接、不拉伸；`fit: "fill"` 直接填满框（可能变形）。
+- 元素 id 用 `pptx_read({ what: "slides" })` 取；插入后要微调位置/裁切用 `pptx_apply`（`setTransform` / `setPictureSrcRect`）。
+
+**不要**试图用 `addPicture` op 直接塞 base64：它被标成不适合模型（1MB 级 base64），所以不在 op 目录里。
+也不要因为 insert 组里看不到图片 op 就下结论"插不了图"——入口就是上面这两条命令。
 
 ### 第 4 步：先 check 再 create
 
 ```text
+pptx_assets({ ref, pages, style })                  # 素材计划：queries / missing
+pptx_assets({ ref, pages, visual: "web", pick: [...] })  # 记下入选素材（visionApproved: true）
 pptx_check({ pages, outline, style: "consulting-navy", length: "12" })
 pptx_create({ ref, pages, style: "consulting-navy", length: "12" })
-open(ref)                                                  # render/apply 需要页面
-pptx_render({ ref })                                       # 每页 PNG，写在 deck 同目录
+open(ref)                                                  # render 需要页面
+pptx_render({ ref })                                       # PNG 落 .workstudio/tmp/pptx/<hash>/
+read(<render 返回的 page.ref>)                               # 真看图：封面/正文/数据/结尾
 pptx_check({ audit: true })                                # 几何审计
+pptx_review({ ref, verdicts: [...] })                      # 视觉评审回执（绑定当前版本）
+pptx_apply({ ref, commands: [...] })                       # 有阻断项时：版本变 → 回 render 重评
+pptx_check({ ref, deliver: true })                         # 无回执 / 回执过期 → 拒绝
 ```
+
+四个卡口（不是建议，是命令行里硬编的）：
+
+- `visual` 没定 + 有图版式 → `create` 记 warning，`strictAssets: true` 时直接拒；
+- `visual` 是 `web`/`stock` 时，页面里的图必须来自 `assets --pick`，否则 `create` 报 `asset.unverified`；
+- `pick` 里 `visionApproved` 不是 `true` → `assets` 报 `asset.unconfirmed`；
+- 没 render 就 `review` → `visual.not-rendered`；apply 后没重评就 `check --deliver` → `visual.stale-review`。
+
+渲染产物**不落在 deck 旁边**：默认写进工作区隐藏目录 `.workstudio/tmp/pptx/<8位hash>/pNN.png`
+（`out: "beside"` 才写到 deck 旁的 `-render/`）。这些文件不进资源树，也不该用 `open` 打开。
+`read` 一个 PNG 会得到图像本身（视觉模型）；用返回的 `pages[].ref` 去读，不要拼路径。
 
 `length` 是长度契约：可以传 `"12"`、`"10-14"`、`"15分钟"`，或
 `{ mode: "pages", targetPages: 12 }`。用户指定页数时必须传；`create` 会拒绝
@@ -145,16 +206,23 @@ pptx_check({ audit: true })                                # 几何审计
    - 是否有明确视觉焦点（图/图表/大数字/色块）；
    - 图片/图表是否与结论相关、裁切是否合理；
    - 版式是否有节奏，不像连续复制。
-3. 输出问题清单，不要只写“感觉不好”：
+3. 输出问题清单，不要只写“感觉不好”，并用 `pptx_review` 提交：
 
 ```json
-{
-  "page": 2,
-  "severity": "blocking | polish",
-  "issue": "三栏卡片数字和说明挤在一起",
-  "fix": { "kind": "geometry | text | color | structure", "op": "setTransform" }
-}
+pptx_review({ ref, round: 1, verdicts: [
+  { "page": 2, "severity": "blocking", "issue": "三栏卡片数字和说明挤在一起",
+    "fix": { "kind": "geometry", "op": "setTransform" } },
+  { "page": 0, "severity": "ok" }
+] })
 ```
+
+- `page` 是 0-based，**必须覆盖本次渲染过的每一页**；
+- `severity`: `ok` / `polish` / `blocking`；
+- 回执绑定当前 deck 版本：`apply` 之后字节变了，就必须重新 `render` + `review`；
+- 最后用 `pptx_check({ ref, deliver: true })` 收尾：没回执、回执过期、还有 `blocking`、
+  渲染页没覆盖全，或网络素材缺出处（`asset.provenance`），都会被直接拒，并告诉你缺什么。
+- 交付时 `deliver` 会回 `images: [{page, image, domain, pageUrl, query, caption}]`：
+  **回复里的图注就按它写**（`图源：<站点>《标题》`），不要自己重新描述图片来源。
 
 4. `fix.kind` 决定路径：
    - `geometry` / `text` / `color`：用 `pptx_apply` 微调；
@@ -350,7 +418,7 @@ run `{text, sizePt?, bold?, italic?, color?, font?}`。
 | --- | --- | --- | --- |
 | 用户没说长度 | 这份 deck 你想要多长？ | `short` → 6–8 页 → 约 10 分钟 · `medium` → 10–14 页 → 约 15–20 分钟 · `long` → 18–24 页 → 约 30 分钟 · `custom` → 自定义 → 输入页数或时长 | 结构/版式/密度不匹配 |
 | 工作区没有模板且用户没提 | 有没有品牌母版/模板？ | `existing` → 有 `.pptx` 模板 → 用 copy · `brand-kit` → 有品牌资产无母版 → Brand Kit · `none` → 没有 → 内置预设 · `draft` → 先做草稿 → 文字稿 | 用错路径，品牌不一致 |
-| 没有可用素材且页面计划需要图 | 图片和数据素材怎么处理？ | `provided` → 用户提供 · `generate` → 生成/公开素材 · `no-image` → 不用图 → 文字/图形 · `decide` → 你决定 → 用默认值 | 页面退回纯文字或假图 |
+| 没有可用素材且页面计划需要图 | **主视觉图片用哪种方式获取？**（首轮就问，与长度/气质同一张卡） | `web` → 网络真实图片 → 先检索文章再抽图，带出处 · `ai` → AI 生成 → 需宿主配图像模型，没有就退回图形 · `graphic` → 纯图形设计 → 图表/大数字/色块 · `provided` → 我自己提供 → 放进工作区后按路径引用 | 最后才问 → 已建好的 deck 只能返工；或模型开始凭记忆编图片 URL |
 | 场景不明确 | 想要什么气质？ | `consulting` → 克制可信 · `product` → 科技暗色 · `editorial` → 温暖叙事 · `minimal` → 极简 · `brand` → 按品牌 VI | 风格与场合不匹配 |
 
 ### 3. 默认值（用户跳过 / 没提及时用）
@@ -359,11 +427,19 @@ run `{text, sizePt?, bold?, italic?, color?, font?}`。
 | --- | --- | --- |
 | `length` | 汇报 10–12 页；路演 6–8 页；培训 18–24 页 | 场景默认，回复里说明 |
 | `template` | 无品牌模板时用 `consulting-navy` + from-scratch | 最稳的通用风格 |
-| `materials` | 品牌/本地资产优先；没有就不用图，用文字/色块/形状 | 不用假照片 |
+| `materials` | 默认 `graphic`：不靠照片，先立住版式；用户选了 `web`/`ai` 再补图 | 不返工，不摆灰图 |
 | `tone` | 按场景推断，默认 `consulting` | 不打断用户 |
 | `density` | `normal` | 可读性优先 |
 
-### 4. 不要问
+### 4. 硬规则（违反任何一条，宁可交付无图版式）
+
+1. **图片 URL 只能来自两处**：`web_image_search` / `browser_extract` 的候选，或用户明确给的路径。不得凭记忆写 `https://images.unsplash.com/photo-…` 这类地址——你无法确认它指向什么。
+2. **有图页必须真的看过**：先看候选缩略图选图，再看全尺寸确认（水印/模糊/裁切）。工具回 `visionAvailable=false`（当前模型无视觉）时，**不得**把候选放进有图页，直接改无图版式并说明。
+3. **看图用 `read`，不要用文字猜**：`browser_read` 的 markdown、`alt` 文本只能当筛选线索，不能当“已确认”。
+4. **`check --audit` 通过不等于检查通过**：没 render、没看图，就只能说“已完成，未做视觉核对”。
+5. **图注必须带来源**（`图源：<站点>《标题》`）；网图只适用于内部使用。
+
+### 5. 不要问
 
 - 文件名、保存位置：从工作区与用户这句话推断。
 - 命令怎么调：`ws --help` 与命令描述里已有。
