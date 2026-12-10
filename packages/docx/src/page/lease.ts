@@ -11,6 +11,7 @@ import type { FileActionContext } from '../editor/file-actions'
 import { buildDocBytes, save } from '../editor/file-actions'
 import { findDocxBlocks, readMany } from '../engine/read'
 import { TRACK_IGNORE } from '../editor/editor/revisions'
+import { isPhasedContentPending } from '../editor/phased-content'
 import { applyCommandBatch } from './command-batch'
 import type { DocxHost } from './host'
 import type { PageRequest, Receipt } from './env'
@@ -64,6 +65,7 @@ export function installPageQueue(options: QueueOptions) {
   let attached: Editor | null = null
   let reportTimer: ReturnType<typeof setTimeout> | null = null
   let closed = false
+  let initialLocator = options.locator?.startsWith('docx:block:') ? options.locator : null
 
   const report = (): void => {
     if (reportTimer) return
@@ -106,18 +108,21 @@ export function installPageQueue(options: QueueOptions) {
       docRev++
       report()
     })
-    if (options.locator?.startsWith('docx:block:')) {
-      try {
-        locate(editor, options.locator)
-      } catch (error) {
-        console.warn('[docx] 定位失败：', coded(error).message)
-      }
-    }
   }
 
   const poll = setInterval(() => {
     const editor = editorOf()
-    if (editor) attachEditor(editor)
+    if (!editor) return
+    attachEditor(editor)
+    // 编辑器先挂载空白文档，正文及分块加载完成后才能按原文下标定位。
+    if (!initialLocator || ctxOf()?.doc?.filePath !== ref || isPhasedContentPending()) return
+    const locator = initialLocator
+    initialLocator = null
+    try {
+      locate(editor, locator)
+    } catch (error) {
+      console.warn('[docx] 定位失败：', coded(error).message)
+    }
   }, 200)
 
   // 心跳：更新 pageId 的 lastSeen，供诊断；租约本身不按时间失效。
