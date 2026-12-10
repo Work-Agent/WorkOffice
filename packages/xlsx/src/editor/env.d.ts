@@ -19,6 +19,7 @@ export interface XlsxBoot {
     version: string
     size?: number
     sheets: SheetLike[]
+    restoredFromRecovery?: boolean
   }
   epoch: number
   bytes?: Uint8Array

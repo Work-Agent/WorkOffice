@@ -386,6 +386,7 @@ export function App() {
   /** Theme body default font (fallback for the font box when the selection has no text element) */
   const [defaultFont, setDefaultFont] = useState<string | null>(null)
   const [current, setCurrent] = useState(0)
+  const initialSlide = useRef(window.__pptxProBoot?.slideIndex ?? 0)
   const [slideSelRaw, setSelectedSlides] = useState<number[]>([0])
   const [selectedIds, setSelectedIds] = useState<string[]>([])
   /** Group being edited from inside (double-click to enter, click outside/Esc to exit); the selection may contain its children */
@@ -401,13 +402,21 @@ export function App() {
 
   // WorkStudio agent 桥：只暴露选区 / 当前页，不暴露可写模型。
   useEffect(() => {
-    ;(window as any).__pptxProUi = {
+    window.__pptxProUi = {
       getState: () => ({ current, selectedIds, editing, slides }),
+      selectSlide: (index) => {
+        if (editing || editingCell || index < 0 || index >= slides.length) return false
+        setCurrent(index)
+        setSelectedSlides([index])
+        setSelectedIds([])
+        setEnteredGroupId(null)
+        return true
+      },
     }
     return () => {
-      delete (window as any).__pptxProUi
+      delete window.__pptxProUi
     }
-  }, [current, selectedIds, editing, slides])
+  }, [current, selectedIds, editing, editingCell, slides])
   // Armed shape draw mode (ribbon gallery pick); null = normal selection behavior
   const [drawKind, setDrawKind] = useState<InsertKind | null>(null)
   /** Latest-state bundle for the extracted action modules; refreshed every render (see action-context.ts). */
@@ -893,8 +902,10 @@ export function App() {
       setSlides(result.slides)
       setDefaultFont(result.defaultFont ?? null)
       setPath(result.path)
-      setCurrent(0)
-      setSelectedSlides([0])
+      const index = initialSlide.current < result.slides.length ? initialSlide.current : 0
+      initialSlide.current = 0
+      setCurrent(index)
+      setSelectedSlides([index])
       setSelectedIds([])
       setEditing(null)
       setDirty(false)
@@ -1053,8 +1064,16 @@ export function App() {
     window.addEventListener('keydown', onSaveKey, true)
     return () => window.removeEventListener('keydown', onSaveKey, true)
   }, [save, saveAs])
-  const exportImages = useCallback(() => fileActions.exportImages(ctxRef.current), [])
-  const exportPdf = useCallback(() => void fileActions.exportPdf(ctxRef.current), [])
+  const exportImages = useCallback(async () => {
+    const loaded = await imageLoaderRef.current?.whenSettled()
+    const ctx = ctxRef.current
+    await fileActions.exportImages(loaded ? { ...ctx, images: loaded } : ctx)
+  }, [])
+  const exportPdf = useCallback(async () => {
+    const loaded = await imageLoaderRef.current?.whenSettled()
+    const ctx = ctxRef.current
+    await fileActions.exportPdf(loaded ? { ...ctx, images: loaded } : ctx)
+  }, [])
 
   // Headless export mode (--headless-export): this renderer lives in a hidden
   // window whose only job is to run the File menu's PDF export against a path
@@ -2217,8 +2236,8 @@ export function App() {
   ])
 
   // Load images (dataUrl → HTMLImageElement): picture elements + picture fills + background images
-  // (recursing into group children and decoration nodes). Walk all pages so thumbnails get
-  // background images/pictures of non-current pages (otherwise unvisited pages' thumbnails are blank).
+  // Prioritize the current slide and its neighbours. Thumbnails load from the same
+  // queue without sending the whole deck to the image decoder at once.
   useEffect(() => {
     if (slides.length === 0) return
     const urls = new Set<string>()
@@ -2251,9 +2270,18 @@ export function App() {
         }
       }
     }
-    for (const s of slides) {
+    const collect = (s: RenderSlide): void => {
       addFillUrl(s.background)
       walk(s.nodes)
+    }
+    const first = slides[current]
+    if (first) collect(first)
+    for (const i of [current + 1, current - 1]) {
+      const nearby = slides[i]
+      if (nearby) collect(nearby)
+    }
+    for (let i = 0; i < slides.length; i++) {
+      if (Math.abs(i - current) > 1) collect(slides[i]!)
     }
     if (!imageLoaderRef.current) {
       imageLoaderRef.current = createImageLoader((entries) => {
@@ -2265,7 +2293,7 @@ export function App() {
       })
     }
     imageLoaderRef.current.load(urls)
-  }, [slides])
+  }, [slides, current])
   // Dispose on unmount and clear the ref so a remount (e.g. React Strict Mode's
   // dev double-mount) lazily recreates a fresh loader instead of reusing a disposed one.
   useEffect(

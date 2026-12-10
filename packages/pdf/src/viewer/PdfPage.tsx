@@ -7,6 +7,8 @@ import { geomDispSize, geomOfPage, pdfRectToCss } from './geometry'
 import { scheduleAfterPaint } from './idle'
 import { cacheKeyForDoc, getCachedPage, putCachedPage } from './page-cache'
 import { LinkLayer } from './components/LinkLayer'
+import { OcrTextLayer } from './components/OcrTextLayer'
+import type { OcrPage } from '../shared/ocr-text'
 import { MAX_PAGE_RENDER_PIXELS } from './view-config'
 
 interface RenderHandle {
@@ -27,6 +29,7 @@ export const PdfPage = memo(function PdfPage({
   viewRotation,
   visible,
   highlights,
+  ocr,
   onGeom,
   registerEl,
   onGoToDest,
@@ -39,6 +42,7 @@ export const PdfPage = memo(function PdfPage({
   viewRotation: number
   visible: boolean
   highlights?: [number, number, number, number][]
+  ocr?: OcrPage | undefined
   onGeom: (pageNo: number, geom: PageGeom) => void
   registerEl: (pageNo: number, el: HTMLElement | null) => void
   onGoToDest: (dest: unknown) => void
@@ -162,6 +166,7 @@ export const PdfPage = memo(function PdfPage({
       }}
       className="pdf-page"
       data-page={pageNo}
+      data-ocr={ocr ? true : undefined}
       style={
         {
           width,
@@ -173,6 +178,7 @@ export const PdfPage = memo(function PdfPage({
       }
     >
       <div ref={contentRef} className="pdf-page-content" />
+      {visible && ocr && <OcrTextLayer page={ocr} geom={geom} scale={scale} />}
       {visible && (
         <LinkLayer
           doc={doc}

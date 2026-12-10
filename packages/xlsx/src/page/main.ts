@@ -10,7 +10,7 @@
 
 import '@work-studio/sdk/global'
 
-import { installAgent } from './agent'
+import { installAgent, locateCell } from './agent'
 import { createBridge, setHostTheme, type EditorBridge } from './bridge'
 import { Channel, PageError } from './channel'
 import { askDraft } from './draft'
@@ -69,7 +69,13 @@ function applySettingsToEditor(settings: XlsxSettings): void {
 }
 
 async function boot(): Promise<void> {
-  const ref = new URLSearchParams(location.search).get('ref') ?? ''
+  const params = new URLSearchParams(location.search)
+  const ref = params.get('ref') ?? ''
+  const locator = params.get('locator')
+  const locate = (): void => {
+    if (!locator || locator === 'xlsx:file') return
+    void locateCell(locator).catch((error) => console.warn('[xlsx] 定位失败：', error.message))
+  }
   if (!ref) {
     showError('缺少 ?ref=：请从工作区打开一个 .xlsx 文件。')
     return
@@ -116,12 +122,17 @@ async function boot(): Promise<void> {
       container.className = ''
       window.__xlsxBoot = {
         sessionId: ref,
-        data: { name: status.name, ref, version: status.hash, size: draft.byteLength, sheets: sheets as never },
+        data: {
+          name: status.name, ref, version: status.hash, size: draft.byteLength,
+          sheets: sheets as never, restoredFromRecovery: true,
+        },
         epoch: 0,
         bytes: draft,
       }
       await import('@sheets/main')
       installAgent(channel, bridge)
+      locate()
+      keepPageLease(channel, bridge)
       return
     }
 
@@ -190,14 +201,9 @@ async function boot(): Promise<void> {
 
     await import('@sheets/main')
     installAgent(channel, bridge)
+    locate()
 
-    const beat = setInterval(() => {
-      void channel.report({ hash: bridge.hash(), dirty: false, docRev: 0 }).catch(() => undefined)
-    }, 15_000)
-    window.addEventListener('pagehide', () => {
-      clearInterval(beat)
-      channel.detach()
-    })
+    keepPageLease(channel, bridge)
   } catch (error) {
     const message =
       error instanceof PageError
@@ -207,6 +213,16 @@ async function boot(): Promise<void> {
           : String(error)
     showError(`打开失败：${message}`)
   }
+}
+
+function keepPageLease(channel: Channel, bridge: EditorBridge): void {
+  const beat = setInterval(() => {
+    void channel.report({ hash: bridge.hash() }).catch(() => undefined)
+  }, 15_000)
+  window.addEventListener('pagehide', () => {
+    clearInterval(beat)
+    channel.detach()
+  }, { once: true })
 }
 
 void boot()

@@ -76,7 +76,7 @@ function main() {
 
   if (mode !== 'build') {
     // 下载路径：命中内容寻址缓存时不联网，所以 auto 的日常成本≈一次 sha256。
-    const ok = run('fetch-wasm.mjs', mode === 'auto' ? ['--quiet'] : requireWasm ? ['--require'] : [])
+    const ok = run('fetch-wasm.mjs', mode === 'auto' ? ['--require', '--quiet'] : ['--require'])
     if (ok && existsSync(artifact)) return done('fetch')
     if (mode === 'fetch')
       throw new Error('固定产物不可用（wasm.lock.json 的 url / 缓存 / --file 都没拿到）')

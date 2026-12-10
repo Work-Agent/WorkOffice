@@ -19,6 +19,7 @@ export interface QueueOptions {
 }
 
 export interface PageQueue {
+  ready: Promise<unknown>
   /** 处理一条请求（attach 返回的 pending 也用它）。 */
   handle(id: string): Promise<void>
   stop(): void
@@ -34,7 +35,7 @@ export function installPageQueue(options: QueueOptions): PageQueue {
       .catch(() => undefined)
   }, HEARTBEAT_MS)
 
-  const off = channel.onRequest((id) => {
+  const { off, ready } = channel.onRequest(ref, (id) => {
     void handle(id)
   })
 
@@ -49,6 +50,19 @@ export function installPageQueue(options: QueueOptions): PageQueue {
     }
     try {
       if (request.type === 'read') {
+        if (request.what === 'locate') {
+          const { slide, docRev } = request.params
+          if (typeof docRev === 'number' && docRev !== host.getDocRev()) {
+            await ackFail(id, { code: 'command.stale-index', message: '幻灯片已变化，请重新查找' })
+            return
+          }
+          if (typeof slide !== 'number' || !window.__pptxProUi?.selectSlide(slide)) {
+            await ackFail(id, { code: 'command.invalid', message: '请先结束当前文本编辑，或重新查找幻灯片' })
+            return
+          }
+          await ackOk(id, { data: { located: true } })
+          return
+        }
         if (request.what === 'render') {
           const rendered = await host.render(request.params)
           await ackOk(id, { data: rendered })
@@ -119,6 +133,7 @@ export function installPageQueue(options: QueueOptions): PageQueue {
 
   return {
     handle,
+    ready,
     stop(): void {
       if (stopped) return
       stopped = true

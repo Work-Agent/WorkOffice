@@ -1,3 +1,4 @@
+import { slideTarget } from '../shared/slide-location'
 // ─── 页面入口 ─────────────────────────────────────────────────────────
 //
 // 1. `?ref=` → pptx.load 一次拿整份字节（没有分块、没有会话 id）
@@ -61,7 +62,9 @@ function applySettingsToEditor(settings: PptxSettings): void {
 }
 
 async function boot(): Promise<void> {
-  const ref = new URLSearchParams(location.search).get('ref')
+  const params = new URLSearchParams(location.search)
+  const ref = params.get('ref')
+  const slideIndex = slideTarget(params.get('locator') ?? '')
   if (!ref) {
     fail('缺少文件地址：请从工作区打开演示文稿')
     return
@@ -106,6 +109,7 @@ async function boot(): Promise<void> {
     pageId,
     hash: loaded.hash,
     bytes: loaded.bytes,
+    ...(slideIndex !== null ? { slideIndex } : {}),
   }
 
   // ── 保存 / 另存 / 上报：全部落到页面通道 ─────────────────────────
@@ -198,10 +202,12 @@ async function boot(): Promise<void> {
   // ── 租约 + 请求队列 ───────────────────────────────────────────────
   let queue: ReturnType<typeof installPageQueue> | null = null
   try {
-    const attached = await channel.attach({ ref: loaded.ref, pageId })
     queue = installPageQueue({ ref: loaded.ref, pageId, host })
+    await queue.ready
+    const attached = await channel.attach({ ref: loaded.ref, pageId })
     for (const request of attached.pending) void queue.handle(request.id)
   } catch (error) {
+    queue?.stop()
     fail(`页面登记失败：${messageOf(error)}`)
     return
   }

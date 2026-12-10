@@ -14,7 +14,7 @@ export function SearchBar({
   results,
   index,
   total,
-  contextOf,
+  notice,
   onNext,
   onPrev,
   onSelect,
@@ -32,7 +32,7 @@ export function SearchBar({
   results: SearchMatch[]
   index: number
   total: number
-  contextOf: (match: SearchMatch) => string
+  notice: string
   onNext: () => void
   onPrev: () => void
   onSelect: (match: SearchMatch, index: number) => void
@@ -81,7 +81,7 @@ export function SearchBar({
             : query
               ? total > 0
                 ? `${index + 1} / ${total}`
-                : t('noResults')
+                : notice ? '' : t('noResults')
               : ''}
         </span>
         <button
@@ -114,6 +114,9 @@ export function SearchBar({
           <CloseIcon />
         </button>
       </div>
+      {!indexing && query && notice && (
+        <div className="pdf-search-notice" role="status">{notice}</div>
+      )}
       {query && results.length > 0 && (
         <ol className="pdf-search-results">
           {results.slice(0, 200).map((match, matchIndex) => (
@@ -124,7 +127,7 @@ export function SearchBar({
                 onClick={() => onSelect(match, matchIndex)}
               >
                 <span className="pdf-search-page">p.{match.pageIndex + 1}</span>
-                <span className="pdf-search-context">{contextOf(match)}</span>
+                <span className="pdf-search-context">{match.context}</span>
               </button>
             </li>
           ))}

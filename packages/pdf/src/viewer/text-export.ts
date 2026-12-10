@@ -5,9 +5,11 @@
 // 只读：不写回 PDF，也不碰宿主文件 token。
 
 import type { PDFDocumentProxy } from 'pdfjs-dist'
+import { markdownTable } from '../shared/format'
 import { buildDocumentLayout, buildPageLayout } from '../shared/layout'
 import { pageEntryOf } from '../shared/layout/page-entry'
 import type { PageLayout, RawTextItem } from '../shared/text-types'
+import type { OcrPage } from '../shared/ocr-text'
 
 const MAX_EXPORT_PAGES = 2000
 
@@ -16,10 +18,13 @@ export interface ExtractedDocument {
   text: string
   markdown: string
   truncated: boolean
+  failedPages: number[]
+  textless: number
 }
 
 function plainTextOf(pages: PageLayout[]): string {
   return pages
+    .filter((page) => page.blocks.some((block) => block.text.trim()))
     .map((page) => {
       const body = page.blocks
         .map((block) => block.text)
@@ -41,7 +46,7 @@ function markdownOf(pages: PageLayout[]): string {
       } else if (block.type === 'list') {
         lines.push(`- ${block.text}`)
       } else if (block.type === 'table') {
-        lines.push(block.text)
+        lines.push(markdownTable(block.text))
       } else if (block.type === 'header' || block.type === 'footer') {
         lines.push(`_${block.type}: ${block.text}_`)
       } else if (block.type === 'figure') {
@@ -56,36 +61,47 @@ function markdownOf(pages: PageLayout[]): string {
 
 export async function extractDocument(
   doc: PDFDocumentProxy,
-  onProgress?: (done: number, total: number) => void,
+  ocrPages: ReadonlyMap<number, OcrPage>,
 ): Promise<ExtractedDocument> {
   const total = Math.min(doc.numPages, MAX_EXPORT_PAGES)
   const pages: PageLayout[] = []
+  const failedPages: number[] = []
   for (let pageNo = 1; pageNo <= total; pageNo += 1) {
-    const page = await doc.getPage(pageNo)
-    try {
-      const view = page.view
-      const width = Math.max(0, view[2]! - view[0]!)
-      const height = Math.max(0, view[3]! - view[1]!)
-      const content = await page.getTextContent()
-      pages.push(
-        buildPageLayout(
-          pageEntryOf(content.items as unknown as RawTextItem[]),
-          pageNo,
-          width,
-          height,
-        ),
-      )
-    } finally {
-      page.cleanup()
+    const ocr = ocrPages.get(pageNo)
+    if (ocr) {
+      pages.push(ocr.layout)
+      continue
     }
-    onProgress?.(pageNo, total)
+    try {
+      const page = await doc.getPage(pageNo)
+      try {
+        const view = page.view
+        const width = Math.max(0, view[2]! - view[0]!)
+        const height = Math.max(0, view[3]! - view[1]!)
+        const content = await page.getTextContent()
+        pages.push(
+          buildPageLayout(
+            pageEntryOf(content.items as unknown as RawTextItem[]),
+            pageNo,
+            width,
+            height,
+          ),
+        )
+      } finally {
+        page.cleanup()
+      }
+    } catch {
+      failedPages.push(pageNo)
+    }
   }
   const decorated = buildDocumentLayout(pages)
   return {
     pages: decorated,
     text: plainTextOf(decorated),
     markdown: markdownOf(decorated),
-    truncated: doc.numPages > total,
+    truncated: doc.numPages > total || failedPages.length > 0,
+    failedPages,
+    textless: pages.filter((page) => !page.blocks.some((block) => block.text.trim())).length,
   }
 }
 

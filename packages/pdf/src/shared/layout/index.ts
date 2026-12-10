@@ -76,12 +76,14 @@ export function buildPageLayout(
     .slice(0, 4)
 
   const blocks: Block[] = []
-  for (const table of tables) {
-    blocks.push({ type: 'table', text: table.text, bbox: table.bbox })
-  }
+  const pendingTables = [...tables].sort((a, b) => b.bbox[3] - a.bbox[3])
   for (const block of geometryBlocks) {
     const bbox = block.rect
     if (overlapsTable(bbox, tables)) continue
+    while (pendingTables[0] && pendingTables[0].bbox[3] > bbox[3]) {
+      const table = pendingTables.shift()!
+      blocks.push({ type: 'table', text: table.text, bbox: table.bbox })
+    }
     const text = block.lines.map((line) => line.text).join(' ').trim()
     if (!text) continue
     const level = headingLevel(block.fontSize, body, tiers)
@@ -100,6 +102,9 @@ export function buildPageLayout(
     })
   }
 
+  for (const table of pendingTables) {
+    blocks.push({ type: 'table', text: table.text, bbox: table.bbox })
+  }
   // 无文本层：给一个 figure 块，让 agent 知道「这页要 OCR」
   if (blocks.length === 0) {
     blocks.push({

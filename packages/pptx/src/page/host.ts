@@ -2730,13 +2730,16 @@ export function installWorkStudioSlidesHost(options: HostOptions): SlidesHost {
   const renderLive = async (params: Record<string, unknown>) => {
     await ensureOpened()
     const indexes = renderIndexes(params['slides'], slides.length)
-    if (indexes.length === 0) return { pages: [] }
+    const savedHash = dirty ? null : version
+    const revision = docRev
+    if (indexes.length === 0) return { pages: [], savedHash }
     const selected = indexes.map((index) => slides[index]!)
     const images = await loadRenderImages(selected)
     const rawScale = Number(params['scale'])
     const scale = Number.isFinite(rawScale) ? Math.min(2, Math.max(0.25, rawScale)) : 1
     const pngs = await renderSlidesToPngBase64(selected, images, scale)
     return {
+      savedHash: revision === docRev && !dirty && version === savedHash ? savedHash : null,
       pages: selected.map((slide, i) => ({
         index: indexes[i]!,
         pngBase64: pngs[i] ?? '',

@@ -236,7 +236,7 @@ packages/pdf/
 - `encrypted: true` 时 `text/find` 回
   `command.page-unavailable: 该 PDF 受密码保护，文本抽取需要页面解锁`；
 - 没有可抽取文本时返回 `text: '(no extractable text)'`，不抛错；
-- 扫描件 OCR 不在本期范围（见 §11）。
+- 查看器对无文字的扫描页提供离线 OCR，识别结果可搜索、选择、复制和导出。
 
 ### 4.3 `pdf.load` / `pdf.chunk`
 
@@ -796,7 +796,7 @@ pdf.apply { ref, ops, baseHash? }
 ### P3（远期，不在本期）
 
 - 表单填写 / 注释：PDF.js 只读渲染，保存注释需要额外的写入层；
-- OCR（扫描件）——已立方案，见 [`pdf-text-extraction.md`](./pdf-text-extraction.md) §6；
+- OCR 写回 PDF、跨文件 OCR 索引；
 - 宿主 vector print（当前是栅格）；
 - 标签标题显示文件名（需要宿主 `ViewRecord.title` 支持）。
 
@@ -815,7 +815,7 @@ pdf.apply { ref, ops, baseHash? }
 | PDF.js 可能 transfer 字节 | `boot.bytes` 之后不可用 | 另存 / 重载 / 重试都重新取字节 |
 | 标准字体数据在 Node 不可 fetch | 抽文本有 warning | 不影响文本；可忽略或后续内置字体度量 |
 | 加密 PDF | 文本不可读 | 页面解锁；agent 读回明确错误 |
-| 扫描件 | 无文本层 | `context.textLayer=absent`；`ocr:true` 先用外部命令 / 系统 tesseract，缺失时回 `pdf.ocr-unavailable`（模型与 helper 不进 zip） |
+| 扫描件 | 无文本层 | 查看器选页后离线识别；`context.textLayer=absent`；`pdf.read {ocr:true}` 通过外部命令 / 系统 tesseract 获取文字，缺失时返回 `pdf.ocr-unavailable` |
 | 标签标题固定为插件 label | 多个 PDF 标签都叫“PDF 文档” | 宿主缺口；不影响功能，后续可加页面改标题命令 |
 | 打印是栅格 | 文字不可选、矢量细节损失 | 现有行为；vector print 需宿主能力 |
 | 包体积 +4 MB 左右 | 安装包变大 | `text.js` + `pdf.worker.mjs` 只在需要时加载；可接受 |

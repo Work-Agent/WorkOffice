@@ -17,7 +17,7 @@ description: 读写工作区里的单个 .xlsx（Excel 工作簿）。四个命�
 - `xlsx.create` 可以建 `.csv`（只接受一张表）；多表请求会被拒。
 - 公式会保存成当前值（CSV 没有公式），算完再写。
 
-## 四个命令
+## 助手命令
 
 | 命令 | 用途 |
 | --- | --- |
@@ -29,6 +29,8 @@ description: 读写工作区里的单个 .xlsx（Excel 工作簿）。四个命�
 **读结果首行是令牌**：`hash=… size=…`（有页面时还有 `docRev` / `structureEpoch`）。
 写批里含 A1 坐标 / 结构类命令要 `structureEpoch`，内容型命令（fill/copy/sort/find）要 `docRev`：
 **从最近一次 `read` 的首行取**（有页面时才有这两个值），写成功后的回执里会带新的令牌。
+
+文件正文 `grep` 会返回命中的单元格。`xlsx.read find` 返回 `hits` 和覆盖范围或截断状态。对已打开的工作簿用 `xlsx.locate` 传入该次结果的 `locator`，有页面 `structureEpoch` 时一并传入。跨表汇报时区分磁盘结果与打开页的当前编辑数据。
 
 ## 读版式与格式
 

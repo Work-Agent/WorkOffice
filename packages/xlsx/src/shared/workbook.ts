@@ -25,6 +25,7 @@ import type {
 } from '@genoffice/xlsx-gateway/domain/workbook.types'
 import { parseWorkbook as parseSheetLikeWorkbook } from './xlsx-parse'
 import type { CellStyle } from './sheet-types'
+import { normalizeSearchText } from '../../../../shared/search'
 
 export interface WorkbookView {
   snapshot: ImportedXlsx['snapshot']
@@ -380,7 +381,8 @@ export function findCells(
   options: { sheet?: string; regex?: boolean; matchCase?: boolean; limit?: number } = {},
 ): { hits: FindHit[]; truncated: boolean } {
   const limit = Math.max(1, Math.min(2_000, options.limit ?? 200))
-  const needle = options.matchCase ? query : query.toLowerCase()
+  const needle = normalizeSearchText(query, options.matchCase)
+  if (!options.regex && !needle) return { hits: [], truncated: false }
   let matcher: ((text: string) => boolean) | null = null
   if (options.regex) {
     try {
@@ -394,12 +396,13 @@ export function findCells(
   const sheets = options.sheet ? [view.byName.get(options.sheet)].filter(Boolean) : view.sheets
   for (const sheet of sheets as WorksheetState[]) {
     for (const [address, cell] of Object.entries(sheet.cells)) {
-      const text = cellText(cell)
-      if (!text) continue
-      const matched = matcher
+      const value = cellText(cell.formula ? { value: cell.value } : cell)
+      const matches = (text: string) => matcher
         ? matcher(text)
-        : (options.matchCase ? text : text.toLowerCase()).includes(needle)
-      if (!matched) continue
+        : normalizeSearchText(text, options.matchCase).includes(needle)
+      const text = value && matches(value) ? value : cell.formula && matches(cell.formula) ? cell.formula : ''
+      if (!text) continue
+      if (hits.length >= limit) return { hits, truncated: true }
       hits.push({
         sheet: sheet.name,
         address,
@@ -407,7 +410,6 @@ export function findCells(
         ...(cell.formula ? { formula: cell.formula } : {}),
         text,
       })
-      if (hits.length >= limit) return { hits, truncated: true }
     }
   }
   return { hits, truncated: false }

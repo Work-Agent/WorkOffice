@@ -73,43 +73,71 @@ export function createImageLoader(apply: ApplyImages, batchSize = 16, delayMs = 
     apply(entries)
   }
 
-  return {
-    /** urls still decoding — 0 means every image the deck asked for has settled */
-    pending(): number {
-      return loading.size
-    },
-    load(urls: Iterable<string>) {
-      for (const u of urls) {
-        if (loaded.has(u) || loading.has(u) || failed.has(u)) continue
-        loading.add(u)
-        const img = new Image()
-        const done = (ok: boolean) => {
-          loading.delete(u)
-          if (ok) {
-            loaded.set(u, img)
-            if (!disposed) buf.set(u, img)
-          } else failed.add(u)
-          if (buf.size >= batchSize || loading.size === 0) flush()
-          else if (!timer && buf.size > 0) timer = setTimeout(flush, delayMs)
-        }
-        img.onload = () => done(true)
-        img.onerror = () => done(false)
-        if (METAFILE_RE.test(u)) {
-          void rasterizeMetafile(u)
-            .then((png) => {
-              if (png) img.src = png
-              else done(false)
-            })
-            .catch(() => done(false))
-        } else {
-          img.src = u
+  const queued = new Set<string>()
+  const waiters = new Set<() => void>()
+  const maxConcurrent = 6
+
+  function pump(): void {
+    while (!disposed && loading.size < maxConcurrent && queued.size > 0) {
+      const url = queued.values().next().value!
+      queued.delete(url)
+      loading.add(url)
+      const img = new Image()
+      const done = (ok: boolean) => {
+        loading.delete(url)
+        if (disposed) return
+        if (ok) {
+          loaded.set(url, img)
+          buf.set(url, img)
+        } else failed.add(url)
+        if (buf.size >= batchSize || (ok && loaded.size === 1)) flush()
+        else if (!timer && buf.size > 0) timer = setTimeout(flush, delayMs)
+        pump()
+        if (loading.size === 0 && queued.size === 0) {
+          flush()
+          for (const resolve of waiters) resolve()
+          waiters.clear()
         }
       }
+      img.onload = () => done(true)
+      img.onerror = () => done(false)
+      if (METAFILE_RE.test(url)) {
+        void rasterizeMetafile(url).then((png) => {
+          if (png) img.src = png
+          else done(false)
+        }).catch(() => done(false))
+      } else {
+        img.src = url
+      }
+    }
+  }
+
+  return {
+    pending(): number {
+      return loading.size + queued.size
     },
-    // Only guards setState after unmount; in-flight loads keep filling `loaded`
+    async whenSettled(): Promise<Map<string, HTMLImageElement>> {
+      if (!disposed && (loading.size > 0 || queued.size > 0)) {
+        await new Promise<void>((resolve) => waiters.add(resolve))
+      }
+      return new Map(loaded)
+    },
+    load(urls: Iterable<string>) {
+      const next = new Set<string>()
+      for (const url of urls) {
+        if (!loaded.has(url) && !loading.has(url) && !failed.has(url)) next.add(url)
+      }
+      for (const url of queued) next.add(url)
+      queued.clear()
+      for (const url of next) queued.add(url)
+      pump()
+    },
     dispose() {
       disposed = true
       if (timer) clearTimeout(timer)
+      queued.clear()
+      for (const resolve of waiters) resolve()
+      waiters.clear()
     },
   }
 }

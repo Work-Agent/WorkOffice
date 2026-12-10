@@ -30,7 +30,26 @@ async function call<T>(action: string, input?: unknown): Promise<T> {
 }
 
 export const channel = {
-  load: (ref: string) => call<LoadResult>('load', { ref }),
+  async load(ref: string): Promise<LoadResult> {
+    type Part = LoadResult & { transferId?: string; next?: number }
+    const first = await call<Part>('load', { ref, chunked: true })
+    const id = first.transferId
+    if (!id) return first
+    const bytes = new Uint8Array(first.size)
+    let offset = 0
+    let piece = first
+    for (;;) {
+      const next = offset + piece.bytes.byteLength
+      if (piece.transferId !== id || piece.hash !== first.hash || piece.size !== first.size ||
+          piece.next !== next || next <= offset || next > first.size) {
+        throw new Error('演示文稿加载数据不完整，请重新打开')
+      }
+      bytes.set(piece.bytes, offset)
+      if (next === first.size) return { ref: first.ref, name: first.name, hash: first.hash, size: first.size, bytes }
+      offset = next
+      piece = await call<Part>('load', { ref, transferId: id, offset })
+    }
+  },
 
   save: (input: { ref: string; pageId: string; bytes: Uint8Array; baseHash: string }) =>
     call<SaveReceipt>('save', input),
@@ -68,16 +87,16 @@ export const channel = {
   },
 
   /** 订阅插件事件（助手请求）。 */
-  onRequest(handler: (id: string, type: string) => void): () => void {
-    void window.workStudio.subscribe(DOMAIN, 'events')
-    return window.workStudio.onUpdate((update: DomainUpdate) => {
+  onRequest(ref: string, handler: (id: string) => void) {
+    const off = window.workStudio.onUpdate((update: DomainUpdate) => {
       if (update.type !== 'event') return
       if (update.domain !== DOMAIN || update.resource !== 'events') return
       if (update.event !== 'request') return
-      const data = update.data as { id?: unknown; type?: unknown } | undefined
-      if (typeof data?.id !== 'string') return
-      handler(data.id, typeof data.type === 'string' ? data.type : 'apply')
+      const data = update.data as { id?: unknown; ref?: unknown } | undefined
+      if (data?.ref !== ref || typeof data.id !== 'string') return
+      handler(data.id)
     })
+    return { off, ready: window.workStudio.subscribe(DOMAIN, 'events') }
   },
 
   /** 主题：订阅 shell/appearance，并给出当前值。 */

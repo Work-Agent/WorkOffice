@@ -36,6 +36,7 @@ export interface XlsxPageData {
   }
   /** 源 CSV 没有数据行：页面显示空表提示。 */
   emptyCsv?: boolean
+  restoredFromRecovery?: boolean
 }
 
 export interface XlsxProReceipt {
@@ -218,7 +219,14 @@ function fileFromMeta(meta: any, options: HostOptions, sha256: string): any {
     name: meta?.name ?? options.data.name,
     sha256,
     entryCount: Number(meta?.entryCount ?? 0),
-    sheets: Array.isArray(meta?.sheets) ? meta.sheets : [],
+    // Match the upstream metadata schema's default when an older WASM artifact
+    // omits sparkline groups.
+    sheets: Array.isArray(meta?.sheets)
+      ? meta.sheets.map((sheet: Record<string, unknown>) => ({
+          ...sheet,
+          sparklines: Array.isArray(sheet.sparklines) ? sheet.sparklines : [],
+        }))
+      : [],
     activeTab: Number(meta?.activeTab ?? 0),
     styles: Array.isArray(meta?.styles) && meta.styles.length > 0 ? meta.styles : [{ ...DEFAULT_STYLE }],
     dxfStyles: meta?.dxfStyles ?? [],
@@ -354,6 +362,7 @@ function buildWorkbookFile(options: HostOptions, sha256: string): any {
       options.data.emptyCsv,
     ),
     readOnly: false,
+    restoredFromRecovery: options.data.restoredFromRecovery === true,
   }
 }
 
@@ -488,7 +497,9 @@ export async function installWorkStudioHost(options: HostOptions): Promise<void>
     const choice = await needBridge().pickSaveFile(options.data.name || 'workbook.xlsx')
     if (!choice) return { canceled: true, file: currentFile, touchedEntries: [] }
 
-    const saved = await saveWorkbookEditsToBytes(await ensureBytes(true), request, currentFile)
+    const saved = await saveWorkbookEditsToBytes(
+      await ensureBytes(!options.data.restoredFromRecovery), request, currentFile,
+    )
     const receipt = await needBridge().saveAs(saved.bytes, choice.token)
     currentHash = String(receipt.hash)
     version = currentHash
@@ -497,6 +508,7 @@ export async function installWorkStudioHost(options: HostOptions): Promise<void>
     options.data.ref = receipt.ref
     options.data.size = receipt.size
     options.data.version = currentHash
+    options.data.restoredFromRecovery = false
     try {
       options.data.sheets = parseWorkbook(currentBytes)
     } catch (error) {
@@ -838,7 +850,7 @@ export async function installWorkStudioHost(options: HostOptions): Promise<void>
         return saveCsvText(request)
       const plan = planWorkbookSave(request, currentFile)
       const decision = shouldUseSavePlan(plan, { mode: request?.mode ?? 'save' })
-      if (decision.usePlan) return saveViaPlan(plan, decision)
+      if (decision.usePlan && !options.data.restoredFromRecovery) return saveViaPlan(plan, decision)
       const saved = await saveWorkbookEditsToBytes(await ensureBytes(), request, currentFile)
       let receipt: XlsxProReceipt
       try {
@@ -855,6 +867,7 @@ export async function installWorkStudioHost(options: HostOptions): Promise<void>
       version = currentHash
       lastReceipt = receipt
       currentBytes = saved.bytes
+      options.data.restoredFromRecovery = false
       // 保存后文件长度会变：把新体积写回页面数据，分块读取据此判"截断"。
       options.data.size = saved.bytes.byteLength
       // Ctrl+S 后页面会 reopen 同一个 session；host 的 range 读取仍从
@@ -876,6 +889,7 @@ export async function installWorkStudioHost(options: HostOptions): Promise<void>
       rangeReads.clear()
       if (origin === 'page') options.onDirty(false)
       options.onReceipt?.(receipt)
+      await needBridge().clearDraft()
       return {
         canceled: false,
         file: currentFile,
@@ -900,7 +914,7 @@ export async function installWorkStudioHost(options: HostOptions): Promise<void>
     },
     writeWorkbookRecovery: async (payload: unknown) => {
       try {
-        return await needBridge().draft(payload)
+        return await needBridge().draft(planWorkbookSave(takeStagedEdits(payload), currentFile))
       } catch (error) {
         console.warn('[xlsx] 恢复副本写入失败', error)
         return { ok: false }
@@ -918,11 +932,13 @@ export async function installWorkStudioHost(options: HostOptions): Promise<void>
       const content = typeof request['content'] === 'string' ? request['content'] : ''
       // 空文本 = 页面自己已经放弃（空表由序列化方决定要不要导），别拿它去盖一个已有文件。
       if (!content) return { canceled: true }
-      // 公式在 CSV 里没有载体（只写当前值）。fork 在写盘前用主进程对话框问
-      // “要不要改存 xlsx”；本宿主没有模态对话框面，于是照写、不拦截 ——
-      // 已知缺口与理由见 docs/xlsx-csv.md §C1。
+      // CSV only stores the current result of a formula.
       if (request['hasFormulas'] === true) {
-        console.info('[xlsx] CSV 导出：公式只保留当前值')
+        const zh = /^zh/i.test(navigator.language)
+        const proceed = window.confirm(zh
+          ? 'CSV 只保留公式的当前值。继续导出？'
+          : 'CSV preserves only the current values of formulas. Export anyway?')
+        if (!proceed) return { canceled: true }
       }
       const receipt = await needBridge().exportCsv({ name: csvNameOf(request), content })
       // 取消 = 用户在对话框里点了取消：不是错误，页面会显示“已取消”。

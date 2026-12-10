@@ -30,12 +30,16 @@
           "enum": [
             "context",
             "blocks",
+            "find",
             "comments",
             "notes",
             "revisions",
             "styles",
             "audit"
           ]
+        },
+        "query": {
+          "type": "string"
         },
         "startBlockIndex": {
           "type": "number"
@@ -45,6 +49,25 @@
         },
         "offset": {
           "type": "number"
+        }
+      }
+    },
+    {
+      "name": "docx.locate",
+      "args": {
+        "ref": {
+          "type": "string",
+          "required": true
+        },
+        "locator": {
+          "type": "string",
+          "required": true
+        },
+        "docRev": {
+          "type": "number"
+        },
+        "query": {
+          "type": "string"
         }
       }
     },
@@ -66,6 +89,9 @@
           "type": "number"
         },
         "dryRun": {
+          "type": "boolean"
+        },
+        "trackChanges": {
           "type": "boolean"
         }
       }

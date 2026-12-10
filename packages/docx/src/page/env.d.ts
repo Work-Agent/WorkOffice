@@ -55,6 +55,7 @@ export interface PageRequestApply {
   baseHash?: string
   docRev?: number
   dryRun?: boolean
+  trackChanges?: boolean
 }
 
 export interface PageRequestRead {
@@ -64,7 +65,13 @@ export interface PageRequestRead {
   params: Record<string, unknown>
 }
 
-export type PageRequest = PageRequestApply | PageRequestRead
+export type PageRequest = PageRequestApply | PageRequestRead | {
+  type: 'locate'
+  id: string
+  locator: string
+  docRev?: number
+  query?: string
+}
 
 export interface DocxBridge {
   getCtx(): unknown

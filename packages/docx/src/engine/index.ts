@@ -6,6 +6,7 @@
 // 该文件在宿主主进程求值：允许使用 Node 内置模块；不得 import 编辑器模块。
 
 import { randomUUID } from 'node:crypto'
+import { searchProjection, type SearchProjectionOptions } from '../../../../shared/search-projection'
 import { readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
@@ -14,7 +15,7 @@ import { parseDocxBytes, tierFor } from '../shared/document'
 import { blockHash, sha256Hex } from '../shared/sha256'
 import type { ModelBlock } from '../shared/types'
 import { buildCommandGuide } from '../tools/catalog'
-import { isDocxPackage, readMany } from './read'
+import { findDocxBlocks, isDocxPackage, readMany } from './read'
 import { applyNewDocumentDefaults } from './section-defaults'
 
 // SDK 的 definePlugin 只做恒等返回；这里不引运行时依赖，保证插件自包含。
@@ -65,7 +66,7 @@ interface ResourceItem {
 }
 
 interface ResourceAdapter {
-  read(ref: string, options?: { limit?: number; offset?: number }): Promise<ResourceItem[]>
+  read(ref: string, options?: SearchProjectionOptions): Promise<ResourceItem[]>
   grep(ref: string, query: string): Promise<ResourceItem[]>
   open?(ref: string, locator?: string): Promise<{ ref: string; locator?: string } | null>
 }
@@ -85,12 +86,15 @@ type PageRequest =
       baseHash?: string
       docRev?: number
       dryRun?: boolean
+      trackChanges?: boolean
     }
   | { type: 'read'; id: string; what: string; params: Record<string, unknown> }
+  | { type: 'locate'; id: string; locator: string; docRev?: number; query?: string }
 
 type PageRequestInput =
   | (Omit<Extract<PageRequest, { type: 'apply' }>, 'id'> & { id?: string })
   | (Omit<Extract<PageRequest, { type: 'read' }>, 'id'> & { id?: string })
+  | (Omit<Extract<PageRequest, { type: 'locate' }>, 'id'> & { id?: string })
 
 interface PendingRequest {
   ref: string
@@ -176,10 +180,17 @@ function parseBytes(bytes: Uint8Array): ReturnType<typeof parseDocxBytes> {
   }
 }
 
-async function readItems(ref: string, options?: { limit?: number; offset?: number }): Promise<ResourceItem[]> {
+async function readItems(ref: string, options?: SearchProjectionOptions): Promise<ResourceItem[]> {
   const bytes = await readFileBytes(ref)
   const parsed = parseBytes(bytes)
   const visible = parsed.blocks.filter((block) => !block.hidden)
+  if (options?.searchIndex) {
+    const segments = visible.flatMap((block) => block.docxIndex === null ? [] : [{
+      locator: 'docx:block:' + block.docxIndex,
+      text: block.text,
+    }])
+    return [{ locator: 'docx:doc', ...searchProjection(segments) }]
+  }
   const meta: ResourceItem = {
     locator: 'docx:doc',
     name: nameOf(ref),
@@ -197,12 +208,10 @@ async function readItems(ref: string, options?: { limit?: number; offset?: numbe
 
 async function grepBlocks(ref: string, query: string): Promise<ResourceItem[]> {
   const bytes = await readFileBytes(ref)
-  const parsed = parseBytes(bytes)
-  const needle = query.toLowerCase()
-  return parsed.blocks
-    .filter((block) => !block.hidden && block.text.toLowerCase().includes(needle))
-    .slice(0, 200)
-    .map((block) => ({ ...itemOf(block), snippet: block.text.slice(0, 240) }))
+  const result = findDocxBlocks(bytes, ref, query)
+  return result.truncated
+    ? [...result.hits, { ref, locator: 'docx:doc', type: 'note', truncated: true, text: '仅返回前 200 个段落匹配' }]
+    : result.hits
 }
 
 function leaseOf(ref: string): PageLease | null {
@@ -255,7 +264,7 @@ function requestPage(
       reject(new Error('command.page-unavailable: 页面在 30 秒内没有响应'))
     }, REQUEST_TIMEOUT_MS)
     pending.set(id, { ref, request: full, resolve, reject, timer })
-    current.events.emit('request', { id, type: full.type })
+    current.events.emit('request', { id, ref, type: full.type })
   })
 }
 
@@ -331,10 +340,11 @@ const commands: Record<string, CommandDecl> = {
   },
 
   'docx.read': {
-    summary: '读 Word 文档：context / blocks / comments / notes / revisions / styles / audit',
+    summary: '读 Word 文档：context / blocks / find / comments / notes / revisions / styles / audit',
     args: {
       ref: { type: 'string', required: true },
-      what: { enum: ['context', 'blocks', 'comments', 'notes', 'revisions', 'styles', 'audit'] },
+      what: { enum: ['context', 'blocks', 'find', 'comments', 'notes', 'revisions', 'styles', 'audit'] },
+      query: { type: 'string' },
       startBlockIndex: { type: 'number' },
       endBlockIndex: { type: 'number' },
       offset: { type: 'number' },
@@ -347,9 +357,12 @@ const commands: Record<string, CommandDecl> = {
         startBlockIndex: input['startBlockIndex'],
         endBlockIndex: input['endBlockIndex'],
         offset: input['offset'],
+        query: textOf(input['query']),
       }
+      if (params.what === 'find' && !params.query.trim()) fail('command.invalid', 'find 需要 query')
       if (leaseOf(ref)) {
         const data = await requestPage(ref, { type: 'read', what: params.what, params })
+        if (params.what === 'find') return data
         if (typeof data === 'string') return data
         if (data && typeof data === 'object') {
           const value = data as { text?: unknown; hash?: unknown; docRev?: unknown }
@@ -359,8 +372,26 @@ const commands: Record<string, CommandDecl> = {
         return JSON.stringify(data ?? '')
       }
       const bytes = await ctx.fs.read(ref)
+      if (params.what === 'find') return { source: 'disk', hash: hashOf(bytes), ...findDocxBlocks(bytes, ref, params.query) }
       return `hash=${hashOf(bytes)} docRev=-\n${readMany(bytes, params)}`
     },
+  },
+
+  'docx.locate': {
+    summary: '在已打开的 Word 文档中定位段落或表格，不重载页面',
+    args: {
+      ref: { type: 'string', required: true },
+      locator: { type: 'string', required: true },
+      docRev: { type: 'number' },
+      query: { type: 'string' },
+    },
+    expose: { agent: true },
+    run: async (input) => requestPage(refOf(input), {
+      type: 'locate',
+      locator: textOf(input['locator']),
+      docRev: typeof input['docRev'] === 'number' ? input['docRev'] : undefined,
+      query: textOf(input['query']),
+    }),
   },
 
   'docx.apply': {
@@ -371,20 +402,24 @@ const commands: Record<string, CommandDecl> = {
       baseHash: { type: 'string' },
       docRev: { type: 'number' },
       dryRun: { type: 'boolean' },
+      trackChanges: { type: 'boolean' },
     },
     expose: { agent: true },
     run: async (input) => {
       const ref = refOf(input)
       const commandsValue = parseCommands(input['commands'])
       const lease = requireLease(ref)
+      if (input['trackChanges'] === true && typeof input['docRev'] !== 'number')
+        fail('command.stale-index', '保留修订的操作需要当前 docRev，请先读取打开的文档')
       if (typeof input['docRev'] === 'number' && input['docRev'] !== lease.docRev)
         fail('command.stale-index', `页面基线已变（docRev ${input['docRev']} → ${lease.docRev}）`)
       const receipt = await requestPage(ref, {
         type: 'apply',
         commands: commandsValue,
         baseHash: typeof input['baseHash'] === 'string' ? input['baseHash'] : undefined,
-        docRev: lease.docRev,
+        docRev: typeof input['docRev'] === 'number' ? input['docRev'] : undefined,
         dryRun: input['dryRun'] === true,
+        trackChanges: input['trackChanges'] === true,
       })
       return receipt ?? { applied: commandsValue.length }
     },

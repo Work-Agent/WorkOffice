@@ -1,0 +1,29 @@
+{
+  "id": "search",
+  "resources": [],
+  "events": false,
+  "commands": [
+    {
+      "name": "search.query",
+      "args": {
+        "ref": {
+          "type": "string",
+          "required": true
+        },
+        "query": {
+          "type": "string",
+          "required": true
+        },
+        "limit": {
+          "type": "number"
+        },
+        "wait": {
+          "type": "boolean"
+        },
+        "revision": {
+          "type": "string"
+        }
+      }
+    }
+  ]
+}

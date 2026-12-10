@@ -18,6 +18,8 @@ import {
 import { projectModel, type ProjectMeta } from '../shared/project'
 import { paragraphTextOf, tableSizeOf } from '../shared/xml-ops'
 import type { ModelBlock } from '../shared/types'
+import { literalSearchRanges, normalizeSearchText, searchSnippet } from '../../../../shared/search'
+import { blockHash } from '../shared/sha256'
 function coded(code: string, message: string): Error {
   const error = new Error(`${code}: ${message}`) as Error & { code: string }
   error.code = code
@@ -329,4 +331,28 @@ export function audit(parsed: ParsedDocx): string {
     `空段落=${empty} 正文字符=${parsed.textLength} tier=${tierFor(parsed.weight)}`,
     headings.length > 0 ? `标题：\n${headings.join('\n')}` : '标题：（无）',
   ].join('\n')
+}
+
+export function findDocxBlocks(bytes: Uint8Array, ref: string, query: string, limit = 200) {
+  const needle = normalizeSearchText(query)
+  const hits: Array<{
+    ref: string; locator: string; index: number; type: string; text: string; snippet: string; hash: string
+  }> = []
+  if (!needle) return { hits, truncated: false }
+  for (const block of parse(bytes).blocks) {
+    if (block.hidden || block.docxIndex === null) continue
+    const match = literalSearchRanges(block.text, needle).next().value
+    if (!match) continue
+    if (hits.length >= limit) return { hits, truncated: true }
+    hits.push({
+      ref,
+      locator: 'docx:block:' + block.docxIndex,
+      index: block.docxIndex,
+      type: block.kind,
+      text: block.text,
+      snippet: searchSnippet(block.text, match.start, match.end),
+      hash: blockHash(block.xml),
+    })
+  }
+  return { hits, truncated: false }
 }

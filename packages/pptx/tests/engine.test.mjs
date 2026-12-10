@@ -1,6 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import {
   createHarness,
   loadEngine,
@@ -19,6 +22,87 @@ function harnessWithSeed() {
   harness.files.set(REF, seed)
   return harness
 }
+
+test('resource search finds full-width model codes before the presentation is opened', async () => {
+  const folder = await mkdtemp(join(tmpdir(), 'workoffice-pptx-grep-'))
+  try {
+    const edited = await applyOnPageBytes(seed, [{
+      op: 'addElement',
+      target: { slide: 0 },
+      kind: 'textbox',
+      offset: { x: 1000000, y: 1000000, cx: 3000000, cy: 1000000 },
+      paragraphs: [{ runs: [{ text: '设备型号：ＱＬ－８２０' }] }],
+    }])
+    assert.equal(edited.ok, true, edited.error)
+    const file = join(folder, '验收 报告.pptx')
+    await writeFile(file, edited.bytes)
+    const ref = pathToFileURL(file).href
+    const adapter = contribution.resources.pptx
+    assert.equal((await adapter.read(ref))[0].kind, 'deck')
+    const hits = await adapter.grep(ref, 'QL-820')
+    assert.equal(hits.length, 1)
+    assert.equal(hits[0].locator, ref + '#s:0')
+    assert.match(hits[0].snippet, /ＱＬ－８２０/)
+    assert.deepEqual(await adapter.grep(ref, 'QL820'), [])
+    assert.ok((await adapter.read(ref, { searchIndex: true }))[0].segments.some(
+      (segment) => segment.locator === ref + '#s:0' && segment.text.includes('ＱＬ－８２０'),
+    ))
+    await writeFile(file, seed)
+    assert.deepEqual(await adapter.grep(ref, 'QL-820'), [])
+  } finally {
+    await rm(folder, { recursive: true, force: true })
+  }
+})
+
+
+test('create copies an existing template byte-for-byte and rejects an existing destination', async () => {
+  const harness = harnessWithSeed()
+  try {
+    const copy = REF.replace(/\.pptx$/, '-copy.pptx')
+    const result = await harness.run('create', { ref: copy, templateRef: REF })
+    assert.equal(result.templateRef, REF)
+    assert.ok(result.slides >= 1)
+    const original = await harness.run('load', { ref: REF })
+    const copied = await harness.run('load', { ref: copy })
+    assert.equal(copied.hash, original.hash)
+    assert.deepEqual(copied.bytes, original.bytes)
+    await assert.rejects(harness.run('create', { ref: copy, templateRef: REF }), /resource\.exists/)
+  } finally {
+    harness.stop()
+  }
+})
+
+test('large loads send independent pieces from one snapshot without changing the inline load contract', async () => {
+  const harness = harnessWithSeed()
+  try {
+    const bytes = new Uint8Array(9 * 1024 * 1024 + 13)
+    bytes.set(seed)
+    bytes[bytes.length - 1] = 43
+    harness.files.set(REF, bytes)
+    const inline = await harness.run('load', { ref: REF })
+    assert.deepEqual(inline.bytes, bytes)
+    const first = await harness.run('load', { ref: REF, chunked: true })
+    const result = new Uint8Array(first.size)
+    const { transferId } = first
+    assert.ok(transferId && first.next < bytes.length)
+    // A file overwritten mid-transfer must not mix bytes from two versions.
+    harness.files.set(REF, seed)
+    let part = first
+    let offset = 0
+    for (;;) {
+      assert.equal(part.hash, inline.hash)
+      assert.equal(part.bytes.buffer.byteLength, part.bytes.byteLength)
+      result.set(part.bytes, offset)
+      offset = part.next
+      if (offset === result.length) break
+      part = await harness.run('load', { ref: REF, transferId, offset })
+    }
+    assert.deepEqual(result, bytes)
+    await assert.rejects(harness.run('load', { ref: REF, transferId, offset: 0 }), /command\.stale/)
+  } finally {
+    harness.stop()
+  }
+})
 
 test('guide 列出七个分组', async () => {
   const harness = harnessWithSeed()

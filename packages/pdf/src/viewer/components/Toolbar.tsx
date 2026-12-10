@@ -27,6 +27,7 @@ export interface ToolbarProps {
   fit: FitMode
   sidebar: 'thumbs' | 'outline' | null
   searching: boolean
+  ocrRunning: boolean
   busy: boolean
   t: (key: string, vars?: Record<string, string | number>) => string
   onGoTo: (page: number) => void
@@ -37,6 +38,7 @@ export interface ToolbarProps {
   onRotate: () => void
   onSidebar: (mode: 'thumbs' | 'outline') => void
   onSearch: () => void
+  onOcr: () => void
   onPrint: () => void
   onSaveCopy: () => void
   canSaveCopy: boolean
@@ -182,6 +184,16 @@ export function Toolbar(props: ToolbarProps) {
           title={t('search')}
         >
           <SearchIcon />
+        </button>
+        <button
+          type="button"
+          className="pdf-btn pdf-btn-text"
+          onClick={props.onOcr}
+          disabled={props.busy || props.ocrRunning}
+          aria-label={t('ocr')}
+          title={t('ocr')}
+        >
+          OCR
         </button>
         <button
           type="button"

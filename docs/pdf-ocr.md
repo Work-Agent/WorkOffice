@@ -1,63 +1,32 @@
-# PDF OCR：不随包的可选引擎
+# PDF OCR
 
-> 对象：`packages/pdf`（0.3.8+）
->
-> 结论：**OCR 引擎与模型不进插件 zip。** 运行时优先调用用户提供的外部 OCR
-> 命令，其次调用系统 `tesseract` + 系统 PDF 光栅化器；都没有时
-> `pdf.read {ocr:true}` 明确返回 `pdf.ocr-unavailable`，默认文本层路径完全不受影响。
+## 1. 查看器离线识别
 
----
+在 PDF 工具栏打开「扫描件文字识别（OCR）」，默认选择当前页，可一次指定最多 20 页。支持简体中文和英文。已有文字层的页沿用原有文字，扫描页通过 PDF.js 在查看器中渲染，由随插件分发的 Tesseract WebAssembly Worker 识别。模型和引擎从插件资源加载，页图和识别结果留在查看器中。
 
-## 1. 为什么不让模型进包
+| 操作 | 行为 |
+| --- | --- |
+| 搜索 | 使用与原生文字相同的搜索框，命中可定位和高亮至原页 |
+| 复制 | 在页内选中文字，或使用工具栏的「复制全文」 |
+| 导出 | TXT 和 Markdown 按原页码包含已识别文字 |
+| 取消 | 停止当前任务，保留已经完成的页 |
+| 清除 | 关闭或重载文档时清除识别结果。PDF 源文件保持只读 |
 
-| 方案 | 体积 / 平台 | 结论 |
-| --- | --- | --- |
-| 随 zip 带 ONNX 模型 + native runtime | 每平台数十 MB，还要处理 ABI / GPU | 否 |
-| 随 zip 带 pdfium wasm + 系统 OCR helper | 每个平台一份预编译 helper，签名/公证复杂 | 暂不做 |
-| **外部命令 / 系统工具** | 0 字节随包，按用户环境安装 | **本期** |
-| 云端 OCR API | 需要密钥、联网、隐私评估 | 可以用外部命令自行接 |
+识别仅覆盖所选范围内没有文字层的页。扫描表格按文字输出，搜索、导出会提示没有可提取文字的页。
 
-插件只保留 **OCR 接口 + 门控 + 与文本层同构的排版**；识别能力由运行环境提供。
+插件只分发指定的浏览器 Worker、WebAssembly、两种语言模型和许可文件。命令行程序、其他模型及 PyMuPDF / Poppler / Ghostscript 适配器由使用方环境提供。构建检查会拒绝未声明的 OCR 模型和原生组件。
 
----
+## 2. 助手离线识别
 
-## 1.5 商用发版红线
+激活 PDF 技能后，助手可在打开查看器前调用 `pdf.read` 的 `ocr:true`。PDFium WebAssembly 在文本 Worker 内渲染扫描页，Tesseract 使用与查看器共用的简体中文、英文模型识别。已有文字层的页使用原文。识别过程从插件包加载引擎和模型，可离线运行。
 
-**任何 AGPL / GPL 组件都不进入 WorkStudio 的商用发行物。**
+`find` 返回原页的词框和 `locator`。将 `locator` 交给助手的 `open` 工具即可打开并高亮原文。坐标采用 PDF 用户空间，可随查看器缩放或旋转。扫描表格在内置引擎中按文字输出，PDF 源文件始终只读。
 
-| 组件 | 许可 | 能否随商用包分发 |
-| --- | --- | --- |
-| PyMuPDF / MuPDF | AGPL-3.0 或商业 | **否**（除非购买商业许可） |
-| Poppler（`pdftoppm`） | GPL | **否** |
-| Ghostscript（`gs`） | AGPL / 商业 | **否** |
-| Tesseract | Apache-2.0 | 可以，保留 NOTICE |
-| Leptonica | BSD-2-Clause | 可以，保留 NOTICE |
-| PDF.js | Apache-2.0 | 可以 |
-| Windows.Media.Ocr / Windows.Data.Pdf | 操作系统组件 | 可以（走系统 API） |
-| macOS Vision / PDFKit | 操作系统组件 | 可以 |
-| tessdata `*.traineddata` | 需逐个核对来源 | 核对后再定 |
+按栏名查找设备编号时，`find` 使用 `ocr:true`、`mode:"field"` 和 `query:"设备编号"`。同行读出编号时返回 `field.value` 和编号定位。读到栏名但未读出编号时返回 `field.status:"unrecognized"`、提示「未能识别，需人工核对」和栏名定位。
 
-因此：
+显式设置 `WORKSTUDIO_PDF_OCR_CMD` 时，助手沿用该部署的自定义引擎。缺少内置资源时可使用系统 OCR。`context.ocrEngine` 区分所选引擎。
 
-- `scripts/ocr-adapter-tesseract.py` 与 `.cache/ocr-venv` 是**本地测试资产**，
-  使用 PyMuPDF，**不得进入 zip / 安装包 / 商用镜像**；
-- 插件调用用户自行安装的 GPL 工具（`pdftoppm` / `gs`）属于用户环境选择，
-  但产品**不得替用户安装、捆绑或静默下载**这些工具；
-- 商用首选顺序：
-  1. 宿主系统 OCR：Windows.Media.Ocr + Windows.Data.Pdf；macOS Vision + PDFKit；
-  2. 纯宽松许可组件包：Tesseract + Leptonica + PDF.js/PDFium 光栅化；
-  3. 外部命令：企业自接 PaddleOCR / 云 OCR；
-  4. 本地 PyMuPDF 适配器：仅开发调试。
-
-`pnpm verify:pdf` 已加了一道产物门禁：`dist/` 里出现
-`.exe / .dll / .so / .dylib / .traineddata / .onnx / .py / .cmd` 等
-直接失败，防止 OCR 组件被误打进插件包。
-
----
-
-## 2. 两条可选路径
-
-### 2.1 外部命令（推荐给 PaddleOCR / 云 OCR / 自研模型）
+### 2.1 外部命令适配器
 
 设置环境变量：
 
@@ -108,7 +77,6 @@ process.stdin.on('end', async () => {
 
 > **商用注意**：下面这些系统工具只用于用户自行安装 / 开发调试。
 > WorkStudio 商用包不得捆绑、随包安装或静默下载 Poppler / Ghostscript。
-> 商业发行优先走系统 OCR（Windows.Media.Ocr / macOS Vision）。
 
 安装示例：
 
@@ -138,7 +106,7 @@ export WORKSTUDIO_PDF_OCR_LANGS='chi_sim+eng'
 
 ---
 
-## 3. 契约：OCR 走同一套 `pdf.read`
+## 3. `pdf.read` OCR 契约
 
 ```jsonc
 { "what": "text",   "page": 3, "ocr": true }
@@ -155,7 +123,7 @@ export WORKSTUDIO_PDF_OCR_LANGS='chi_sim+eng'
 | `blocks`/`tables` | 默认 5 页、上限 20 页 | `PageLayout.source="ocr"` + `confidence` + `warnings` |
 | `find` | 必须给 `page` 或 `fromPage`；页窗 ≤ 20 | 命中带 `source:"ocr"`、`confidence`、bbox |
 
-门控（不过门不抛错，返回 `figure` + `warnings`）：
+外部和系统引擎的门控（不过门返回 `figure` 和 `warnings`）：
 
 | 门 | 阈值 |
 | --- | --- |
@@ -169,9 +137,9 @@ export WORKSTUDIO_PDF_OCR_LANGS='chi_sim+eng'
 
 | code | 场景 |
 | --- | --- |
-| `pdf.ocr-unavailable` | 外部命令未配置 / 系统工具缺失 |
-| `pdf.ocr-budget` | `find` 没给页窗或页窗 > 20 |
-| `pdf.ocr-failed` | 单页外部命令崩溃 / 超时 / 空结果 |
+| `pdf.ocr-unavailable` | 缺少可用 OCR 引擎，或显式配置无效 |
+| `pdf.ocr-budget` | `find` 未指定页码或页窗起点 |
+| `pdf.ocr-failed` | 单页识别失败 |
 
 ---
 
@@ -196,7 +164,7 @@ pnpm test:pdf        # 含外部 OCR 命令的协议测试
 pnpm verify:pdf
 ```
 
-无 OCR 环境时：
+缺少内置资源和备用引擎时：
 
 ```text
 pdf.read {what:"context"}        → ocrAvailable=false
@@ -213,7 +181,7 @@ pdf.read {what:"text",ocr:true}  → pdf.ocr-unavailable
 
 ---
 
-## 6. 后续可加（不在本期）
+## 6. 扩展方向
 
 - 常驻 OCR worker 池 / 模型缓存；
 - `dataDir/ocr-models/` 按需下载（Linux ONNX / RapidOCR）；

@@ -15,15 +15,18 @@
 //   --shared-only  只构建 dist/shared（测试用）
 
 import { execFileSync } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, rmSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { build } from 'esbuild'
 import { writeBuildInfo as writeBuildInfoFile } from '../../../scripts/build-info.mjs'
+import { ocrAssets, ocrNotices, pdfiumAssets } from './ocr-assets.mjs'
 
 const pkgRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const repoRoot = resolve(pkgRoot, '../..')
 const vendor = join(repoRoot, 'vendor/genoffice')
+const require = createRequire(import.meta.url)
 
 /**
  * GenOffice 源码解析（与 vite / tsconfig 同一份映射）：
@@ -101,6 +104,33 @@ function copyPdfjsAssets(targetPage) {
   console.log(`copied pdfjs assets → ${out}`)
 }
 
+function copyPageAssets(targetPage) {
+  copyPdfjsAssets(targetPage)
+  copyOcrAssets(targetPage)
+}
+
+function copyOcrAssets(targetPage) {
+  const out = join(targetPage, 'assets', 'ocr')
+  rmSync(out, { recursive: true, force: true })
+  mkdirSync(out, { recursive: true })
+  for (const [pkg, input, output] of ocrAssets) {
+    const root = dirname(require.resolve(`${pkg}/package.json`))
+    cpSync(join(root, input), join(out, output))
+  }
+  for (const [input, output] of ocrNotices) {
+    cpSync(join(pkgRoot, 'scripts', input), join(out, output))
+  }
+  // The viewer loads this glue as a classic worker script. Node loads the same file as CommonJS.
+  writeFileSync(join(out, 'package.json'), '{"type":"commonjs"}\n')
+}
+
+function copyPdfiumAssets() {
+  const root = dirname(dirname(require.resolve('@embedpdf/pdfium/pdfium.wasm')))
+  const out = join(pkgRoot, 'dist/ocr')
+  mkdirSync(out, { recursive: true })
+  for (const [input, output] of pdfiumAssets) cpSync(join(root, input), join(out, output))
+}
+
 function copyPdfjsWorker() {
   const dist = resolvePdfjsDist()
   mkdirSync(join(pkgRoot, 'dist'), { recursive: true })
@@ -129,6 +159,8 @@ async function buildEngine() {
     plugins: [genofficeSource()],
   })
   copyPdfjsWorker()
+  if (engineOnly) copyOcrAssets(join(pkgRoot, 'dist/page'))
+  copyPdfiumAssets()
   console.log('built dist/engine.js + dist/text.js')
   const generator = await import(
     `${pathToFileURL(join(pkgRoot, 'scripts/gen-commands.mjs')).href}?v=${Date.now()}`
@@ -147,6 +179,7 @@ async function buildShared() {
     'text-fold': 'src/shared/text-fold.ts',
     geometry: 'src/viewer/geometry.ts',
     search: 'src/viewer/search.ts',
+    'ocr-text': 'src/shared/ocr-text.ts',
     'page-cache': 'src/viewer/page-cache.ts',
   }
   const outdir = join(pkgRoot, 'dist/shared')
@@ -199,6 +232,10 @@ function assertDist() {
     'dist/page/assets/pdfjs/standard_fonts',
     'dist/page/assets/pdfjs/wasm',
     'dist/page/assets/pdfjs/iccs',
+    ...ocrAssets.map(([, , name]) => `dist/page/assets/ocr/${name}`),
+    ...ocrNotices.map(([, name]) => `dist/page/assets/ocr/${name}`),
+    'dist/page/assets/ocr/package.json',
+    ...pdfiumAssets.map(([, name]) => `dist/ocr/${name}`),
     'commands.json',
   ]
   for (const file of required) {
@@ -215,7 +252,7 @@ function assertDist() {
 
 async function main() {
   if (assetsOnly) {
-    copyPdfjsAssets(join(pkgRoot, 'src/page'))
+    copyPageAssets(join(pkgRoot, 'src/page'))
     return
   }
   if (sharedOnly) {
@@ -230,7 +267,7 @@ async function main() {
   if (engineOnly) return
   if (!pageOnly) await buildShared()
   buildPage()
-  copyPdfjsAssets(join(pkgRoot, 'dist/page'))
+  copyPageAssets(join(pkgRoot, 'dist/page'))
   writeBuildInfo()
   assertDist()
   console.log('pdf build complete')

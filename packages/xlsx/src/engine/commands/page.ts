@@ -9,7 +9,7 @@
 //   wasm 不可用 → `meta` 只给薄清单，页面回退到 `open/chunk` 整份字节。
 
 import { randomUUID } from 'node:crypto'
-import { mkdir, open, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, open, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { basename, dirname, extname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
@@ -364,14 +364,9 @@ async function saveOp(
     const baseline = await baselineOf(file)
 
     // 先重算，再把 stale 缓存值和新写的公式值一起交给 gateway（顺序不能反）。
-    let formulaValues = request.formulaValues ?? []
-    try {
-      const recalculated = await recalcFormulaValues(baseline, request)
-      notices = recalculated.notices
-      if (recalculated.formulaValues) formulaValues = recalculated.formulaValues
-    } catch (error) {
-      notices = [`recalc-failed:${error instanceof Error ? error.message.slice(0, 160) : String(error)}`]
-    }
+    const recalculated = await formulaValuesForSave(baseline, request)
+    notices = recalculated.notices
+    const { formulaValues } = recalculated
 
     const plan = await planSaveRequest(baseline, { ...request, formulaValues })
     const engine = await loadWasmEngine(getScope().tempDir)
@@ -511,6 +506,17 @@ function recoveryPath(ref: string): string {
   return join(getScope().dataDir, 'recovery', `${key}.xlsx`)
 }
 
+async function formulaValuesForSave(baseline: Uint8Array, request: XlsxSaveRequest) {
+  const existing = request.formulaValues ?? []
+  try {
+    const result = await recalcFormulaValues(baseline, request)
+    return { formulaValues: result.formulaValues ?? existing, notices: result.notices }
+  } catch (error) {
+    const reason = error instanceof Error ? error.message.slice(0, 160) : String(error)
+    return { formulaValues: existing, notices: [`recalc-failed:${reason}`] }
+  }
+}
+
 async function settleOp(op: string, file: XlsxFile, input: AnyRecord, args: AnyRecord): Promise<unknown> {
   const token = String(input.token ?? args.token ?? '')
   if (op === 'detach') {
@@ -547,24 +553,37 @@ async function settleOp(op: string, file: XlsxFile, input: AnyRecord, args: AnyR
   }
 
   if (op === 'draft' || op === 'draftClear') {
-    verifyLease(file.ref, token)
-    const draftPath = recoveryPath(file.ref)
-    if (op === 'draftClear') {
-      await rm(draftPath, { force: true })
-      return { ok: true }
-    }
-    const provided = asBytes(args.bytes)
-    const bytes = provided ?? (await (async () => {
-      const request = (args.request ?? null) as XlsxSaveRequest | null
-      if (!request) invalid('draft 需要 bytes 或 request')
-      const baseline = await baselineOf(file)
-      return (await bytesOfSaveRequest(baseline, request)).bytes
-    })())
-    checkBytes(bytes)
-    await mkdir(dirname(draftPath), { recursive: true })
-    await writeFile(draftPath, bytes)
-    const info = await stat(draftPath)
-    return { ok: true, at: info.mtimeMs, size: info.size }
+    return withLock(file.ref, async () => {
+      verifyLease(file.ref, token)
+      const draftPath = recoveryPath(file.ref)
+      if (op === 'draftClear') {
+        await rm(draftPath, { force: true })
+        return { ok: true }
+      }
+      if (typeof args.baseHash === 'string' && await hashOfFile(await assertXlsxFile(file.ref)) !== args.baseHash) {
+        stale('磁盘文件已改变，保留已有恢复副本')
+      }
+      const provided = asBytes(args.bytes)
+      const bytes = provided ?? (await (async () => {
+        const request = (args.request ?? null) as XlsxSaveRequest | null
+        if (!request) invalid('draft 需要 bytes 或 request')
+        const baseline = await baselineOf(file)
+        const { formulaValues } = await formulaValuesForSave(baseline, request)
+        return (await bytesOfSaveRequest(baseline, { ...request, formulaValues })).bytes
+      })())
+      checkBytes(bytes)
+      await mkdir(dirname(draftPath), { recursive: true })
+      const pending = `${draftPath}.${randomUUID()}.tmp`
+      try {
+        await writeFile(pending, bytes, { flag: 'wx' })
+        verifyLease(file.ref, token)
+        await rename(pending, draftPath)
+      } finally {
+        await rm(pending, { force: true }).catch(() => undefined)
+      }
+      const info = await stat(draftPath)
+      return { ok: true, at: info.mtimeMs, size: info.size }
+    })
   }
   const lease = reportLease(file.ref, {
     token,

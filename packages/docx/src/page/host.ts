@@ -189,8 +189,8 @@ export function installDocxHost(input: DocxHostInput) {
     saveDocxAs: async () => ({ ok: false, error: '另存为由宿主文件管理处理' }),
     saveDocxNew: async () => ({ ok: false, error: '新建由宿主文件管理处理' }),
     saveDocxTo: async () => ({ ok: false, error: '指定路径保存由宿主文件管理处理' }),
-    writeRecoveryCopy: async () => ({ ok: true }),
-    setDocPassword: async () => ({ ok: true }),
+    writeRecoveryCopy: async () => ({ ok: false, error: '当前插件不支持写入恢复副本' }),
+    setDocPassword: async () => ({ ok: false, error: '当前插件不支持设置打开密码' }),
     docPasswordIntentRevision: async () => 0,
     discardDocPasswordIntents: async () => ({ ok: true }),
 

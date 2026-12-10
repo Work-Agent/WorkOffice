@@ -52,6 +52,7 @@ function errorOf(error: WorkerError | undefined): Error {
 }
 
 function runWorker<T>(task: TextTask, timeoutMs = TIMEOUT_MS): Promise<T> {
+  const deadline = task.kind === 'ocr' ? 30_000 + 5_000 * task.maxPages : timeoutMs
   return new Promise<T>((resolve, reject) => {
     let worker: Worker
     try {
@@ -73,7 +74,7 @@ function runWorker<T>(task: TextTask, timeoutMs = TIMEOUT_MS): Promise<T> {
     }
     const timer = setTimeout(() => {
       finish(() => reject(new Error('command.timeout: PDF 文本抽取超时')))
-    }, timeoutMs)
+    }, deadline)
 
     worker.once(
       'message',
@@ -124,6 +125,7 @@ export function windowText(
   window: TextWindow,
   chars = PER_PAGE_CHARS,
   password?: string,
+  withPositions = false,
 ): Promise<TextResult> {
   return runWorker<TextResult>({
     kind: 'text',
@@ -133,6 +135,7 @@ export function windowText(
     maxPages: window.maxPages,
     maxChars: chars,
     perPageChars: chars,
+    withPositions,
     ...(password ? { password } : {}),
   })
 }
@@ -230,7 +233,7 @@ export function ocrFindInPdf(
   window: { page?: number; fromPage?: number; maxPages: number },
   query: {
     text: string
-    mode?: 'literal' | 'regex'
+    mode?: 'literal' | 'regex' | 'field'
     caseSensitive?: boolean
     wholeWord?: boolean
     maxPerPage?: number

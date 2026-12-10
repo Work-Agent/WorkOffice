@@ -1,3 +1,4 @@
+import { parseRange } from '@genoffice/xlsx-gateway/domain/cell-address'
 import { focusWorksheet } from './sheet-focus'
 import {
   activateFormulaClosure,
@@ -170,7 +171,7 @@ import {
 import { moveOutlineEntries, shiftOutlineEntries } from './outline-model'
 import type { ApplyOutcome, ChangePlan } from '@genoffice/xlsx-gateway/domain/workbook.types'
 import type { ActiveSheetInfo } from './workbook-types'
-import { selectWorkbookRange } from './workbook-search'
+import { findWorkbookCells, selectWorkbookRange } from './workbook-search'
 import type {
   MenuAction,
   RecoveryPromptPayload,
@@ -584,6 +585,7 @@ export function App({
     [setAutoSaveRaw],
   )
   const saveGateRef = useRef(createSaveGate())
+  const scheduleRecoveryRef = useRef<() => void>(() => {})
   // AutoSave tick (docs/slides parity): every N seconds (plugin setting) and on
   // window blur, flush pending edits of the open workbook. The journal is read at
   // tick time so the interval stays stable; demo mode has no backing file and is skipped.
@@ -648,9 +650,22 @@ export function App({
         return
       void handleSaveRef.current('recovery')
     }
+    let queued: number | undefined
+    scheduleRecoveryRef.current = () => {
+      window.clearTimeout(queued)
+      const fileBytes = lazyWorkbookRef.current?.file.fileBytes ?? 0
+      queued = window.setTimeout(tick, fileBytes > 5 * 1024 * 1024 ? 30_000 : 2_000)
+    }
     const id = window.setInterval(tick, 30_000)
-    return () => window.clearInterval(id)
+    return () => {
+      scheduleRecoveryRef.current = () => {}
+      window.clearTimeout(queued)
+      window.clearInterval(id)
+    }
   }, [])
+  useEffect(() => {
+    if (pendingEdits > 0) scheduleRecoveryRef.current()
+  }, [pendingEdits])
   const [recoveryPrompt, setRecoveryPrompt] = useState<RecoveryPromptPayload | null>(null)
   useEffect(
     () => window.desktopApi?.onRecoveryPrompt?.((prompt) => setRecoveryPrompt(prompt)) ?? undefined,
@@ -1419,6 +1434,7 @@ export function App({
       () => {
         editingCellRef.current = false
         syncCellEditorPending()
+        scheduleRecoveryRef.current()
       },
     )
     const sheetDisposable = runtime.univerAPI.addEvent(
@@ -3598,6 +3614,17 @@ export function App({
       sheets: () => handlers.current?.sheets() ?? [],
       focusSheet: (sheetId: string, address?: string) =>
         handlers.current?.focusSheet(sheetId, address),
+      findCells: (sheetId: string | undefined, maxResults: number, test: (text: string) => boolean) =>
+        findWorkbookCells(readContext(), {
+          query: '', regex: false, errorsOnly: false, lookIn: 'both', sheetId, maxResults,
+        }, test),
+      selectRange: async (sheetId: string, range: string) => {
+        const bounds = parseRange(range)
+        const rows = bounds.endRow - bounds.startRow + 1
+        const columns = bounds.endColumn - bounds.startColumn + 1
+        if (rows * columns > 10_000) return { ok: false, error: '定位区域超过 10,000 个单元格' }
+        return selectWorkbookRange(readContext(), sheetId, bounds, setMessage)
+      },
       applyOps: async (ops: unknown[], dryRun: boolean) =>
         (await handlers.current?.applyOps(ops as never, dryRun)) ?? {
           ok: false,

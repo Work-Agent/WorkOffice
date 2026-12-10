@@ -53,15 +53,22 @@ export interface ExtractResult {
 
 export type BBoxQuality = 'item' | 'approx' | null
 
+export type IdentifierField =
+  | { status: 'recognized'; value: string }
+  | { status: 'unrecognized'; message: '未能识别，需人工核对' }
+
 export interface FindHit {
   page: number
   bbox: Rect | null
   bboxQuality: BBoxQuality
+  rects: Rect[]
+  locator: string
   before: string
   after: string
   match: string
   source: 'text-layer' | 'ocr'
   confidence?: number
+  field?: IdentifierField
 }
 
 /** PDF.js TextItem 的最小形状（只取版面需要的字段）。 */

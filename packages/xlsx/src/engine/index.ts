@@ -18,9 +18,12 @@ import { resetHashes } from './hash'
 import { resetSessions } from './sessions'
 import { resetWasmEngine } from './wasm'
 import { resetViews } from './read'
-import { xlsxResource } from './resource'
+import { xlsxResource, xlsxResourcesWorker } from './resource'
 import { clearScope, setScope } from './scope'
-import { bindNotifier, resetLeases } from './state'
+import { bindNotifier, enqueue, resetLeases } from './state'
+import { assertXlsxFile } from './ref'
+import { cellTarget } from '../shared/search-location'
+import { CommandError } from './errors'
 
 const REF = { type: 'string', required: true } as const
 
@@ -63,6 +66,23 @@ export const workstudio = definePlugin({
       },
       expose: { agent: true },
       run: (input) => read(input as Record<string, unknown>),
+    },
+
+    'xlsx.locate': {
+      summary: '在已打开的工作簿内选中查找结果（不重载页面）。传入查找结果中的 locator。',
+      args: {
+        ref: REF,
+        locator: { type: 'string', required: true },
+        structureEpoch: { type: 'number' },
+      },
+      expose: { agent: true },
+      run: async (input) => {
+        if (!cellTarget(String(input['locator']))) throw new CommandError('command.invalid', '无效的单元格位置')
+        const file = await assertXlsxFile(String(input['ref']))
+        const payload = await enqueue(file.ref, { type: 'locate', params: input })
+        if (payload.error) throw new CommandError(payload.error.code, payload.error.message)
+        return payload.data
+      },
     },
 
     'xlsx.create': {
@@ -148,6 +168,7 @@ export const workstudio = definePlugin({
       })
     },
     deactivate() {
+      xlsxResourcesWorker.close()
       resetLeases()
       resetViews()
       resetHashes()

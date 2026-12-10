@@ -59,6 +59,23 @@
       }
     },
     {
+      "name": "pptx.locate",
+      "summary": "在已打开的演示文稿中跳转到搜索命中页，不重载页面",
+      "args": {
+        "ref": {
+          "type": "string",
+          "required": true
+        },
+        "locator": {
+          "type": "string",
+          "required": true
+        },
+        "docRev": {
+          "type": "number"
+        }
+      }
+    },
+    {
       "name": "pptx.check",
       "summary": "写前检查：outline / pages 断言或对现有文件跑几何审计",
       "args": {
@@ -92,6 +109,9 @@
         },
         "deliver": {
           "type": "boolean"
+        },
+        "requiredSlides": {
+          "type": "string"
         }
       }
     },
@@ -204,11 +224,14 @@
     },
     {
       "name": "pptx.create",
-      "summary": "新建演示文稿（目标必须不存在）：设计稿 pages 或文字稿 slides",
+      "summary": "新建演示文稿：从原有模板复制（templateRef）或从设计稿、文字稿创建",
       "args": {
         "ref": {
           "type": "string",
           "required": true
+        },
+        "templateRef": {
+          "type": "string"
         },
         "pages": {
           "type": "string"
@@ -257,11 +280,20 @@
     },
     {
       "name": "pptx.load",
-      "summary": "页面加载：一次返回整份字节",
+      "summary": "页面加载：可分块读取大型演示文稿",
       "args": {
         "ref": {
           "type": "string",
           "required": true
+        },
+        "chunked": {
+          "type": "boolean"
+        },
+        "transferId": {
+          "type": "string"
+        },
+        "offset": {
+          "type": "number"
         }
       }
     },

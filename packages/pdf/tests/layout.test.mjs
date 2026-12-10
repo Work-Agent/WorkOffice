@@ -51,3 +51,24 @@ test('an empty page becomes an image-only figure block', () => {
   assert.equal(result.blocks[0].type, 'figure')
   assert.deepEqual(result.blocks[0].bbox, [0, 0, 595, 842])
 })
+
+test('two-column specifications stay between the heading and body in export order', () => {
+  const result = page([
+    item('规格说明', 60, 780, 22),
+    ...[['参数', '值'], ['型号', 'TL-410'], ['防护等级', 'IP67']].flatMap(([a, b], row) => [
+      item(a, 60, 720 - row * 19, 12), item(b, 240, 720 - row * 19, 12),
+    ]),
+    item('交付以实物为准。', 60, 620, 12),
+  ])
+  assert.deepEqual(result.blocks.map((block) => block.type), ['heading', 'table', 'para'])
+  assert.equal(result.blocks[1].text, '参数\t值\n型号\tTL-410\n防护等级\tIP67')
+})
+
+test('aligned two-column prose stays prose', () => {
+  const result = page([
+    ...['第一段正文内容。', '第二段正文内容。', '第三段正文内容。'].flatMap((text, row) => [
+      item(text, 50, 720 - row * 20, 12), item('此处是另一栏的完整段落。', 300, 720 - row * 20, 12),
+    ]),
+  ])
+  assert.equal(result.blocks.some((block) => block.type === 'table'), false)
+})

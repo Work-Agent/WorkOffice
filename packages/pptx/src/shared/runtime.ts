@@ -6,6 +6,7 @@
 // 因此 P0 的实际上限是 64 MB，而不是 200 MB。
 
 export const MAX_FILE_BYTES = 64 * 1024 * 1024
+export const LOAD_SLICE_BYTES = 2 * 1024 * 1024
 export const MAX_COMMIT_BYTES = 64 * 1024 * 1024
 export const MAX_CACHE_MODELS = 2
 export const MAX_CACHE_BYTES = 512 * 1024 * 1024

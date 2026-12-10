@@ -5,7 +5,7 @@ description: 编辑工作区里已打开的 .docx（Word 文档）。四个命�
 
 # Word 文档
 
-## 四个命令
+## 助手命令
 
 | 命令 | 用途 |
 | --- | --- |
@@ -28,6 +28,8 @@ description: 编辑工作区里已打开的 .docx（Word 文档）。四个命�
   }
 }
 ```
+
+用 `docx.read` 的 `what: "find"` 获取段落命中。打开中的文档用 `docx.locate`，传 `locator` 和该次查找的 `docRev`。修改合同条款时，先读取当前版本，再调用 `docx.apply` 并传 `trackChanges: true` 和 `docRev`。保存后用 `what: "revisions"` 核对修订。
 
 ## 新建文档流程
 

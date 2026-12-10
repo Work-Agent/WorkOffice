@@ -1,6 +1,6 @@
 {
   "name": "@workstudio/plugin-pdf",
-  "version": "0.3.9",
+  "version": "0.3.10",
   "description": "PDF 只读查看器：PDF.js 真字节渲染 + WorkStudio SDK 资源读 / 页面命令",
   "author": "work-studio",
   "license": "Apache-2.0",
@@ -48,12 +48,17 @@
     "react-dom": "^19.2.8"
   },
   "devDependencies": {
+    "@embedpdf/pdfium": "2.15.1",
+    "@tesseract.js-data/chi_sim": "1.0.0",
+    "@tesseract.js-data/eng": "1.0.0",
     "@types/node": "^24.10.1",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^5.2.0",
     "@work-studio/sdk": "^0.2.0",
     "esbuild": "^0.27.3",
+    "tesseract.js": "6.0.1",
+    "tesseract.js-core": "6.1.2",
     "typescript": "^5.9.3",
     "vite": "^7.3.1"
   }

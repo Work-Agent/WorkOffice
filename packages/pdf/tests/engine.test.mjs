@@ -189,7 +189,75 @@ test('load / chunk / read / saveCopy round-trip', async () => {
 })
 
 
-test('OCR uses an external command without bundling models', async () => {
+test('offline OCR finds a scan before opening the viewer and returns a word-level highlight', async () => {
+  const previous = process.env.WORKSTUDIO_PDF_OCR_CMD
+  delete process.env.WORKSTUDIO_PDF_OCR_CMD
+  const dir = await mkdtemp(join(tmpdir(), 'pdf-offline-ocr-'))
+  try {
+    const sample = new URL('./fixtures/ocr-acceptance.pdf', import.meta.url)
+    const fixture = await readFile(sample)
+    const ref = sample.href
+    const read = (input) => engine.workstudio.commands['pdf.read'].run({ ref, ...input }, contextFor())
+    const info = await read({ what: 'context' })
+    assert.match(info, /textLayer=absent/)
+    assert.match(info, /ocrAvailable=true\nocrEngine=tesseract-wasm/)
+    assert.match(await read({ what: 'text', page: 1, ocr: true }), /设备编号: TL-410/)
+    const found = await read({ what: 'find', page: 1, query: 'TL-410', ocr: true })
+    assert.equal(found.hits.length, 1)
+    const hit = found.hits[0]
+    assert.equal(hit.source, 'ocr')
+    assert.equal(hit.match, 'TL-410')
+    assert.match(hit.before, /设备编号:/)
+    assert.equal(hit.rects.length, 1)
+    assert.match(hit.locator, /^pdf:page:1@[\d.,]+$/)
+    assert.ok(hit.bbox[2] - hit.bbox[0] < 200)
+    assert.deepEqual(await engine.workstudio.resources.pdf.open(ref, hit.locator), { ref, locator: hit.locator })
+
+    const cropped = await PDFDocument.load(fixture)
+    cropped.getPage(0).setCropBox(32, 24, 700, 330)
+    cropped.addPage([800, 400])
+    const croppedFile = join(dir, 'cropped.pdf')
+    await writeFile(croppedFile, await cropped.save())
+    const comparison = await read({ ref: pathToFileURL(croppedFile).href, what: 'find', fromPage: 1, query: 'TL-410', ocr: true })
+    assert.equal(comparison.scanned, 2)
+    assert.equal(comparison.failedPages, undefined)
+    assert.equal(comparison.hits.length, 1)
+    assert.ok(hit.bbox.every((value, index) => Math.abs(comparison.hits[0].bbox[index] - value) < 4))
+    assert.deepEqual(await readFile(sample), fixture)
+  } finally {
+    if (previous !== undefined) process.env.WORKSTUDIO_PDF_OCR_CMD = previous
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('OCR field search keeps a highlight for a label whose identifier is too blurry to read', async () => {
+  const previous = process.env.WORKSTUDIO_PDF_OCR_CMD
+  delete process.env.WORKSTUDIO_PDF_OCR_CMD
+  const ref = new URL('./fixtures/ocr-blurred-acceptance.pdf', import.meta.url).href
+  const read = (input) => engine.workstudio.commands['pdf.read'].run({ ref, ...input }, contextFor())
+  try {
+    const options = { what: 'find', fromPage: 1, query: '设备编号', ocr: true }
+    const found = await read({ ...options, mode: 'field' })
+    const labels = await read(options)
+    assert.equal(found.scanned, 3)
+    assert.equal(found.complete, true)
+    assert.deepEqual(found.hits.map(({ page, field }) => ({ page, field })), [
+      { page: 2, field: { status: 'recognized', value: 'BK-716' } },
+      { page: 3, field: { status: 'unrecognized', message: '未能识别，需人工核对' } },
+    ])
+    assert.equal(found.hits[0].match, 'BK-716')
+    const unreadable = found.hits[1]
+    assert.equal(unreadable.match, '设备编号')
+    assert.ok(unreadable.rects.length > 0)
+    assert.match(unreadable.locator, /^pdf:page:3@/)
+    assert.equal(unreadable.locator, labels.hits.find(({ page }) => page === 3).locator)
+    assert.deepEqual(await engine.workstudio.resources.pdf.open(ref, unreadable.locator), { ref, locator: unreadable.locator })
+  } finally {
+    if (previous !== undefined) process.env.WORKSTUDIO_PDF_OCR_CMD = previous
+  }
+})
+
+test('an explicitly configured OCR command still overrides the bundled engine', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'pdf-ocr-'))
   const script = join(dir, 'fake-ocr.mjs')
   await writeFile(

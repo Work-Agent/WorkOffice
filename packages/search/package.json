@@ -1,0 +1,27 @@
+{
+  "name": "@workstudio/plugin-search",
+  "version": "0.3.10",
+  "description": "工作区全文搜索，包含 Office 正文与原文定位",
+  "author": "work-studio",
+  "license": "Apache-2.0",
+  "private": true,
+  "type": "module",
+  "exports": { "./workstudio": "./dist/engine.js" },
+  "workstudio": {
+    "id": "search",
+    "label": "工作区内容搜索",
+    "pages": { "content": "dist/page/index.html" },
+    "skills": ["skills/search"]
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test tests/*.test.mjs",
+    "verify": "node build.mjs && tsc --noEmit && node --test tests/*.test.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^24.10.1",
+    "@work-studio/sdk": "^0.2.0",
+    "esbuild": "^0.27.3"
+  }
+}

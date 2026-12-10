@@ -8,8 +8,11 @@
 
 import { createHash, randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
+import { open } from 'node:fs/promises'
 import { join } from 'node:path'
-import { pathToFileURL } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { searchProjection, type SearchProjectionOptions } from '../../../../shared/search-projection'
+import { resourceWorker } from '../../../../shared/resource-worker'
 import {
   definePlugin,
   type PluginCommand,
@@ -49,14 +52,15 @@ import {
   parseDesignDeck,
 } from './build'
 import { deckSummary, textOfElement } from '../shared/deck'
+import { slideTarget } from '../shared/slide-location'
 import { normalizeOps } from '../shared/ops'
 import { normalizeSettings } from '../shared/settings'
 import { describeLength, firstLengthError, parseDeckLength } from '../shared/length'
 import { asPagesInput, runCheck, type CheckParams } from '../shared/check'
 import { assetPlanOf } from '../shared/asset-plan'
 import { resolveStyle } from '../shared/design'
-import { readMany } from '../shared/read'
-import { MAX_FILE_BYTES } from '../shared/runtime'
+import { readMany, slideMatches } from '../shared/read'
+import { LOAD_SLICE_BYTES, MAX_FILE_BYTES } from '../shared/runtime'
 import { DeckSpecError, normalizeSpec } from '../shared/spec'
 import { allOps, guideText, isKnownOp } from '../tools/catalog'
 
@@ -64,6 +68,38 @@ import { allOps, guideText, isKnownOp } from '../tools/catalog'
 
 /** 页面一次 load / save 的上限；超过就拒绝，不分块。 */
 const MAX_PAGE_BYTES = MAX_FILE_BYTES
+const LOAD_INLINE_BYTES = 8 * 1024 * 1024
+const LOAD_IDLE_MS = 30_000
+const loadTransfers = new Map<string, {
+  ref: string
+  hash: string
+  bytes: Uint8Array
+  expiry: ReturnType<typeof setTimeout>
+}>()
+
+function finishLoadTransfer(id: string): void {
+  const entry = loadTransfers.get(id)
+  if (entry) clearTimeout(entry.expiry)
+  loadTransfers.delete(id)
+}
+
+function loadSlice(id: string, ref: string, offset: number) {
+  const entry = loadTransfers.get(id)
+  if (!entry || entry.ref !== ref) fail('command.stale', '加载会话已过期，请重新打开')
+  if (!Number.isSafeInteger(offset) || offset < 0 || offset >= entry.bytes.byteLength)
+    fail('command.invalid', '加载偏移量无效')
+  const size = entry.bytes.byteLength
+  const next = Math.min(size, offset + LOAD_SLICE_BYTES)
+  // Send a standalone buffer so the host only clones this range.
+  const bytes = new Uint8Array(entry.bytes.subarray(offset, next))
+  if (next >= size) finishLoadTransfer(id)
+  else {
+    clearTimeout(entry.expiry)
+    entry.expiry = setTimeout(() => finishLoadTransfer(id), LOAD_IDLE_MS)
+    entry.expiry.unref()
+  }
+  return { ref, name: nameOf(ref), hash: entry.hash, size, bytes, transferId: id, next }
+}
 const MAX_COMMANDS = 200
 const LEASE_TTL_MS = 5 * 60_000
 const REQUEST_TIMEOUT_MS = 30_000
@@ -422,12 +458,9 @@ async function defaultFrame(
   }
 }
 
-/** 当前字节的 hash：有活页面就用租约，否则读盘算。 */
+/** 交付评审必须对应磁盘上的字节，外部编辑不会及时刷新页面租约。 */
 async function deckHashOf(ctx: PluginContext, ref: string): Promise<string> {
-  const lease = liveLease(ref)
-  if (lease) return lease.hash
-  const bytes = await readRef(ctx, ref)
-  return sha256Hex(bytes)
+  return sha256Hex(await readRef(ctx, ref))
 }
 
 function requireLease(ref: string): Lease {
@@ -470,7 +503,7 @@ function requestPage<T>(ref: string, request: PageRequest): Promise<T> {
       reject,
       timer,
     })
-    scope?.events.emit('request', { id: request.id, type: request.type })
+    scope?.events.emit('request', { id: request.id, ref, type: request.type })
   })
 }
 
@@ -511,6 +544,35 @@ async function readText(
 
 // ─── 资源适配器 ─────────────────────────────────────────────────────
 
+let localResource: { ref: string; fingerprint: string; opened: OpenedPptx } | undefined
+
+async function openLocalResource(ref: string): Promise<OpenedPptx> {
+  refOf({ ref })
+  const url = new URL(ref)
+  if (url.protocol !== 'file:') fail('command.invalid', '演示文稿资源必须是本地文件')
+  const file = await open(fileURLToPath(url), 'r')
+  try {
+    const info = await file.stat()
+    if (!info.isFile()) fail('resource.not-found', '演示文稿资源必须是普通文件')
+    const { size } = info
+    if (size > MAX_PAGE_BYTES) fail('command.too-large', `文件超过 ${MAX_PAGE_BYTES} 字节上限`)
+    const fingerprint = `${info.dev}:${info.ino}:${size}:${info.mtimeMs}:${info.ctimeMs}`
+    if (localResource?.ref === ref && localResource.fingerprint === fingerprint) return localResource.opened
+    const buffer = Buffer.alloc(size)
+    let offset = 0
+    while (offset < size) {
+      const { bytesRead } = await file.read({ buffer, offset })
+      if (!bytesRead) fail('command.invalid', '读取期间演示文稿发生变化')
+      offset += bytesRead
+    }
+    const opened = await guardPackage(buffer)
+    localResource = { ref, fingerprint, opened }
+    return opened
+  } finally {
+    await file.close()
+  }
+}
+
 function slideItems(ref: string, opened: OpenedPptx, limit: number): ResourceItem[] {
   const summary = deckSummary(opened)
   const items: ResourceItem[] = [
@@ -545,41 +607,61 @@ function slideItems(ref: string, opened: OpenedPptx, limit: number): ResourceIte
   return items
 }
 
+type ResourceRequest =
+  | { type: 'index'; ref: string }
+  | { type: 'read'; ref: string; limit?: number }
+  | { type: 'grep'; ref: string; query: string }
+
+function* searchableSlides(ref: string, opened: OpenedPptx) {
+  for (const [index, slide] of opened.deck.slides.entries()) {
+    const locator = ref + '#s:' + index
+    for (const element of slide.elements) yield { locator, text: textOfElement(element) }
+  }
+}
+
+const pptxResourcesWorker = resourceWorker<ResourceRequest, ResourceItem[]>(import.meta.url, async (input) => {
+  const { ref } = input
+  const opened = await openLocalResource(ref)
+  if (input.type === 'index') {
+    return [{ locator: ref + '#deck', ...searchProjection(searchableSlides(ref, opened)) }]
+  }
+  if (input.type === 'read') {
+    return slideItems(ref, opened, Math.max(1, Math.min(input.limit ?? 40, 200)))
+  }
+  const { query } = input
+  const summary = deckSummary(opened)
+  const hits: ResourceItem[] = []
+  const seen = new Set<number>()
+  for (const match of slideMatches(opened, query)) {
+    if (seen.has(match.index)) continue
+    if (hits.length >= 50) {
+      hits.push({ ref, locator: ref + '#deck', type: 'note', truncated: true, text: '仅返回前 50 个命中页' })
+      break
+    }
+    seen.add(match.index)
+    hits.push({
+      ref,
+      locator: ref + '#s:' + match.index,
+      kind: 'slide',
+      index: match.index,
+      title: summary.slides[match.index]?.title,
+      snippet: match.snippet,
+    })
+  }
+  return hits
+})
+
 const resources = {
   pptx: {
     // 不认领目录：结构一律为空，内容按单文件给。
     ls: async () => [],
     find: async () => [],
-    read: async (ref: string, options?: { limit?: number }) => {
-      const ctx = currentCtx
-      if (!ctx) fail('command.page-unavailable', '插件未激活')
-      const { opened } = await openFromDisk(ctx, refOf({ ref }))
-      return slideItems(ref, opened, Math.max(1, Math.min(options?.limit ?? 40, 200)))
-    },
-    grep: async (ref: string, query: string) => {
-      const ctx = currentCtx
-      if (!ctx) fail('command.page-unavailable', '插件未激活')
-      const needle = query.trim().toLowerCase()
-      if (!needle) return []
-      const { opened } = await openFromDisk(ctx, refOf({ ref }))
-      const summary = deckSummary(opened)
-      const hits: ResourceItem[] = []
-      for (const slide of summary.slides) {
-        const model = opened.deck.slides[slide.index]
-        const text = (model?.elements ?? []).map((element) => textOfElement(element)).join(' / ')
-        const at = text.toLowerCase().indexOf(needle)
-        if (at < 0) continue
-        hits.push({
-          locator: `${ref}#s:${slide.index}`,
-          kind: 'slide',
-          index: slide.index,
-          title: slide.title,
-          snippet: text.slice(Math.max(0, at - 60), at + needle.length + 120),
-        })
-        if (hits.length >= 50) break
-      }
-      return hits
-    },
+    read: (ref: string, options?: SearchProjectionOptions) => pptxResourcesWorker.request(
+      options?.searchIndex ? { type: 'index', ref } : { type: 'read', ref, limit: options?.limit },
+    ),
+    grep: (ref: string, query: string) => query.trim()
+      ? pptxResourcesWorker.request({ type: 'grep', ref, query })
+      : Promise.resolve([]),
     open: async (ref: string, locator?: string) => ({
       ref,
       ...(locator ? { locator } : {}),
@@ -594,7 +676,6 @@ const resources = {
 }
 
 /** 资源适配器拿不到命令上下文，这里保留一份最近一次的引用。 */
-let currentCtx: PluginContext | null = null
 
 // ─── 命令 ───────────────────────────────────────────────────────────
 
@@ -644,11 +725,36 @@ const commands: Record<string, PluginCommand> = {
     expose: { agent: true },
     run: async (input: Record<string, unknown>, ctx: PluginContext) => {
       const ref = refOf(input)
-      currentCtx = ctx
       return readText(ctx, ref, textOf(input['what']) || 'context', {
         ...(input['slide'] !== undefined ? { slide: input['slide'] } : {}),
         ...(typeof input['query'] === 'string' ? { query: input['query'] } : {}),
         ...(input['limit'] !== undefined ? { limit: input['limit'] } : {}),
+      })
+    },
+  },
+
+  'pptx.locate': {
+    summary: '在已打开的演示文稿中跳转到搜索命中页，不重载页面',
+    args: {
+      ref: { type: 'string', required: true },
+      locator: { type: 'string', required: true },
+      docRev: { type: 'number' },
+    },
+    expose: { agent: true },
+    run: async (input: Record<string, unknown>) => {
+      const ref = refOf(input)
+      requireLease(ref)
+      const locator = textOf(input['locator'])
+      const slide = slideTarget(locator)
+      if (slide === null) fail('command.invalid', '无效的幻灯片位置')
+      const marker = locator.lastIndexOf('#s:')
+      if (marker > 0 && refOf({ ref: locator.slice(0, marker) }) !== ref)
+        fail('command.invalid', '幻灯片位置属于另一份演示文稿')
+      return requestPage<{ located: boolean }>(ref, {
+        type: 'read',
+        id: randomUUID(),
+        what: 'locate',
+        params: { slide, docRev: input['docRev'] },
       })
     },
   },
@@ -667,16 +773,24 @@ const commands: Record<string, PluginCommand> = {
       slide: { type: 'number' },
       /** 交付前卡口：渲染 + 评审回执都得匹配当前字节 */
       deliver: { type: 'boolean' },
+      requiredSlides: { type: 'string' },
     },
     expose: { agent: true },
     run: async (input: Record<string, unknown>, ctx: PluginContext) => {
       const ref = refOf(input)
-      currentCtx = ctx
       if (input['deliver'] === true) {
         const hash = await deckHashOf(ctx, ref)
         const state = await loadState(ctx, ref)
         const blocked = deliverGate(state, hash)
         if (blocked) fail(blocked.code, blocked.message)
+        if (input['requiredSlides'] !== undefined) {
+          const required = textOf(input['requiredSlides']).trim()
+          if (!/^\d+(?:[\s,]+\d+)*$/.test(required))
+            fail('command.invalid', 'requiredSlides 需要从 0 开始的幻灯片页索引，以逗号分隔')
+          const reviewed = new Set(state.render?.pages.map((page) => page.index))
+          const missing = required.split(/[\s,]+/).map(Number).filter((index) => !reviewed.has(index))
+          if (missing.length) fail('visual.partial-review', '尚未渲染并评审修改页：' + missing.join(', '))
+        }
         const images = imageSourcesOf(state)
         return {
           ref,
@@ -730,7 +844,6 @@ const commands: Record<string, PluginCommand> = {
     expose: { agent: true },
     run: async (input: Record<string, unknown>, ctx: PluginContext) => {
       const ref = refOf(input)
-      currentCtx = ctx
       const inputPages = asPagesInput(parseMaybeJson(input['pages']))
       if (!inputPages)
         fail('command.invalid', 'pages 必须是页面数组、{pages:[…]} 或单个页面对象')
@@ -777,13 +890,13 @@ const commands: Record<string, PluginCommand> = {
     expose: { agent: true },
     run: async (input: Record<string, unknown>, ctx: PluginContext) => {
       const ref = refOf(input)
-      currentCtx = ctx
-      const lease = requireLease(ref)
+      requireLease(ref)
       const params: Record<string, unknown> = {}
       if (input['slides'] !== undefined) params['slides'] = input['slides']
       if (typeof input['scale'] === 'number') params['scale'] = input['scale']
       const result = await requestPage<{
         pages?: Array<{ index: number; pngBase64: string; width: number; height: number }>
+        savedHash: string | null
       }>(ref, { type: 'read', id: randomUUID(), what: 'render', params })
       const out = textOf(input['out'])
       const dir = renderDirOf(ref, out || undefined)
@@ -809,27 +922,30 @@ const commands: Record<string, PluginCommand> = {
       }
       // 临时产物不调 ctx.changed()：它们不该出现在资源树里。
       const saved = await loadState(ctx, ref)
-      saved.render = {
-        deckHash: lease.hash,
-        at: Date.now(),
-        pages: pages.map((page) => ({
-          index: page.index,
-          ref: page.ref,
-          width: page.width,
-          height: page.height,
-          bytes: page.bytes,
-        })),
+      const savedHash = result.savedHash
+      const matchingFile = savedHash !== null && savedHash === await deckHashOf(ctx, ref)
+      if (matchingFile && pages.length) {
+        saved.render = {
+          deckHash: savedHash,
+          at: Date.now(),
+          pages,
+        }
+        if (saved.review && saved.review.deckHash !== savedHash) saved.review = undefined
+      } else {
+        // Preview files may overwrite prior render files of the same deck. Invalidate their receipts.
+        saved.render = undefined
+        saved.review = undefined
       }
-      // 字节变了（apply 之后）旧评审作废；同一版本重渲染保留回执。
-      if (saved.review && saved.review.deckHash !== lease.hash) saved.review = undefined
       await saveState(ctx, ref, saved)
       return {
         ref,
         dir,
-        deckHash: lease.hash,
+        deckHash: matchingFile ? savedHash : null,
         pages,
         note:
-          pages.length > 0
+          pages.length > 0 && !matchingFile
+            ? '当前为未保存或已变化的预览，请保存并重新渲染后评审'
+            : pages.length > 0
             ? `已写出 ${pages.length} 张 PNG 到 ${dir}；用 read 看封面、一页正文、一页数据、结尾，再决定修哪页`
             : '没有可渲染页面',
       }
@@ -847,7 +963,6 @@ const commands: Record<string, PluginCommand> = {
     expose: { agent: true },
     run: async (input: Record<string, unknown>, ctx: PluginContext) => {
       const ref = refOf(input)
-      currentCtx = ctx
       const deckHash = await deckHashOf(ctx, ref)
       const state = await loadState(ctx, ref)
       const blocked = renderGate(state, deckHash)
@@ -902,7 +1017,6 @@ const commands: Record<string, PluginCommand> = {
     expose: { agent: true },
     run: async (input: Record<string, unknown>, ctx: PluginContext) => {
       const ref = refOf(input)
-      currentCtx = ctx
       const lease = requireLease(ref)
       const spec = textOf(input['image']).trim()
       if (!spec) fail('command.invalid', 'image 不能为空（URL / file:// / data URL）')
@@ -954,7 +1068,6 @@ const commands: Record<string, PluginCommand> = {
     expose: { agent: true },
     run: async (input: Record<string, unknown>, ctx: PluginContext) => {
       const ref = refOf(input)
-      currentCtx = ctx
       const lease = requireLease(ref)
       const el = textOf(input['element']).trim()
       if (!el) fail('command.invalid', 'element 不能为空（e_* 或 pptx.read 给的 id）')
@@ -985,9 +1098,10 @@ const commands: Record<string, PluginCommand> = {
   },
 
   'pptx.create': {
-    summary: '新建演示文稿（目标必须不存在）：设计稿 pages 或文字稿 slides',
+    summary: '新建演示文稿：从原有模板复制（templateRef）或从设计稿、文字稿创建',
     args: {
       ref: { type: 'string', required: true },
+      templateRef: { type: 'string' },
       pages: { type: 'string' },
       slides: { type: 'string' },
       style: { type: 'string' },
@@ -1000,10 +1114,22 @@ const commands: Record<string, PluginCommand> = {
     expose: { agent: true },
     run: async (input: Record<string, unknown>, ctx: PluginContext) => {
       const ref = refOf(input)
-      currentCtx = ctx
       const existing = await ctx.fs.read(ref).catch(() => null)
       if (existing && existing.byteLength > 0)
         fail('resource.exists', '目标已存在；修改已有演示文稿请用 pptx.apply')
+
+      const templateRef = textOf(input['templateRef']).trim()
+      if (templateRef) {
+        const template = refOf({ ref: templateRef })
+        if (template === ref || existing) fail('resource.exists', '副本目标必须是新的文件')
+        if (['pages', 'slides', 'content', 'theme', 'style', 'size'].some((key) => input[key] !== undefined))
+          fail('command.invalid', '从模板复制后在已打开页面使用 pptx.apply 修改内容')
+        const bytes = await readRef(ctx, template)
+        const opened = await guardPackage(bytes)
+        await ctx.fs.write(ref, bytes)
+        ctx.changed(ref, 'structure')
+        return { ref, templateRef: template, size: bytes.byteLength, hash: sha256Hex(bytes), slides: opened.deck.slides.length }
+      }
 
       const params = jsonInput(input, ['pages', 'slides', 'theme', 'content', 'size'])
       // 没有显式 size 时用插件设置里的新建尺寸（16:9 / 4:3）。
@@ -1116,7 +1242,6 @@ const commands: Record<string, PluginCommand> = {
     expose: { agent: true },
     run: async (input: Record<string, unknown>, ctx: PluginContext) => {
       const ref = refOf(input)
-      currentCtx = ctx
       const lease = requireLease(ref)
       const commands = commandsOf(input)
       if (commands.length === 0) fail('command.invalid', 'commands 为空')
@@ -1157,18 +1282,33 @@ const commands: Record<string, PluginCommand> = {
   },
 
   'pptx.load': {
-    summary: '页面加载：一次返回整份字节',
-    args: { ref: { type: 'string', required: true } },
+    summary: '页面加载：可分块读取大型演示文稿',
+    args: {
+      ref: { type: 'string', required: true },
+      chunked: { type: 'boolean' },
+      transferId: { type: 'string' },
+      offset: { type: 'number' },
+    },
     expose: { agent: false },
     run: async (input: Record<string, unknown>, ctx: PluginContext) => {
       const ref = refOf(input)
-      currentCtx = ctx
+      const transferId = textOf(input.transferId)
+      if (transferId) return loadSlice(transferId, ref, Number(input.offset))
       const bytes = await readRef(ctx, ref)
+      const hash = sha256Hex(bytes)
+      if (input.chunked === true && bytes.byteLength > LOAD_INLINE_BYTES) {
+        if (loadTransfers.size >= 3) finishLoadTransfer(loadTransfers.keys().next().value!)
+        const id = randomUUID()
+        const expiry = setTimeout(() => finishLoadTransfer(id), LOAD_IDLE_MS)
+        expiry.unref()
+        loadTransfers.set(id, { ref, bytes, hash, expiry })
+        return loadSlice(id, ref, 0)
+      }
       return {
         ref,
         name: nameOf(ref),
         size: bytes.byteLength,
-        hash: sha256Hex(bytes),
+        hash,
         bytes,
       }
     },
@@ -1184,7 +1324,6 @@ const commands: Record<string, PluginCommand> = {
     expose: { agent: false },
     run: async (input: Record<string, unknown>, ctx: PluginContext) => {
       const ref = refOf(input)
-      currentCtx = ctx
       const pageId = textOf(input['pageId'])
       if (!pageId) fail('command.invalid', '缺少 pageId')
       const lease = requireLease(ref)
@@ -1219,7 +1358,6 @@ const commands: Record<string, PluginCommand> = {
     expose: { agent: false },
     run: async (input: Record<string, unknown>, ctx: PluginContext) => {
       refOf(input)
-      currentCtx = ctx
       if (!scope) fail('command.page-unavailable', '插件未激活')
       const bytes = toBytes(input)
       guardSize(bytes, '提交')
@@ -1251,7 +1389,6 @@ const commands: Record<string, PluginCommand> = {
     expose: { agent: false },
     run: async (input: Record<string, unknown>, ctx: PluginContext) => {
       const ref = refOf(input)
-      currentCtx = ctx
       const pageId = textOf(input['pageId'])
       if (!pageId) fail('command.invalid', '缺少 pageId')
       const existing = leases.get(ref)
@@ -1440,6 +1577,8 @@ export const workstudio = definePlugin({
       value.log.info(`pptx: ${Object.keys(commands).length} commands, ${allOps().length} ops`)
     },
     deactivate(): void {
+      pptxResourcesWorker.close()
+      for (const id of loadTransfers.keys()) finishLoadTransfer(id)
       for (const entry of pending.values()) {
         clearTimeout(entry.timer)
         entry.reject(new Error('command.page-unavailable: 插件已停用'))
@@ -1447,7 +1586,6 @@ export const workstudio = definePlugin({
       pending.clear()
       leases.clear()
       locks.clear()
-      currentCtx = null
       scope = null
     },
   },

@@ -22,6 +22,7 @@ import { hashOfFile, sha256Hex, rememberHash } from './hash'
 import { wasmMeta } from './wasm-read'
 import { wasmUnavailableReason } from './wasm'
 import { invalid, notFound } from './errors'
+import { cellLocator } from '../shared/search-location'
 import type { XlsxFile } from './ref'
 import { isCsvPath, tierOf } from './ref'
 
@@ -242,7 +243,14 @@ export async function projectRead(
     })
     const lines = [`# find ${query}`, `hits=${result.hits.length}${result.truncated ? ' (truncated)' : ''}`]
     for (const hit of result.hits) lines.push(`${hit.sheet}!${hit.address}\t${hit.text}`)
-    return { text: lines.join('\n') }
+    return {
+      text: lines.join('\n'),
+      data: {
+        source: 'disk',
+        truncated: result.truncated,
+        hits: result.hits.map((hit) => ({ ...hit, ref: file.ref, locator: cellLocator(hit.sheet, hit.address) })),
+      },
+    }
   }
   const bytes = await baselineOf(file)
   return { text: await auditText(bytes, entry.view) }

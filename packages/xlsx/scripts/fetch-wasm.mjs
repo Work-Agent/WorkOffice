@@ -33,6 +33,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { unzipSync } from 'fflate'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const lockPath = join(root, 'wasm.lock.json')
@@ -70,6 +71,22 @@ class Missing extends Error {}
 
 function sha256(bytes) {
   return createHash('sha256').update(bytes).digest('hex')
+}
+
+function engineBytes(bytes, lock) {
+  // A released plugin ZIP can be the source of the engine. The cache and dist
+  // still contain the raw WASM and its own pinned size and SHA-256.
+  if (!lock.zipEntry || bytes[0] !== 0x50 || bytes[1] !== 0x4b) return bytes
+  try {
+    const entries = unzipSync(bytes, {
+      filter: (entry) => entry.name === lock.zipEntry && entry.originalSize <= MAX_BYTES,
+    })
+    const engine = entries[lock.zipEntry]
+    if (engine) return engine
+  } catch (error) {
+    throw new Missing(`读取发布包失败：${error instanceof Error ? error.message : String(error)}`)
+  }
+  throw new Missing(`发布包缺少 ${lock.zipEntry} 或文件超过上限`)
 }
 
 async function readLock() {
@@ -127,7 +144,7 @@ async function download(url) {
     try {
       const response = await fetch(url, {
         redirect: 'follow',
-        signal: AbortSignal.timeout(120_000),
+        signal: AbortSignal.timeout(240_000),
         headers: { 'user-agent': 'workstudio-plugin-xlsx/fetch-wasm' },
       })
       if (!response.ok) {
@@ -219,12 +236,13 @@ async function main() {
   }
 
   const resolved = await resolveBytes(lock)
-  const info = inspect(resolved.bytes, { sha256: lock.sha256, size: lock.size })
+  const bytes = engineBytes(resolved.bytes, lock)
+  const info = inspect(bytes, { sha256: lock.sha256, size: lock.size })
   if (resolved.source.type !== 'cache') {
     await mkdir(cacheDir, { recursive: true })
     await writeFile(join(cacheDir, `${info.sha256}.wasm`), resolved.bytes)
   }
-  return publish(resolved.bytes, info, resolved.source, lock)
+  return publish(bytes, info, resolved.source, lock)
 }
 
 async function publish(bytes, info, source, lock) {

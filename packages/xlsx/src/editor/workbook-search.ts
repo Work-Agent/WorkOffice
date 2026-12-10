@@ -12,6 +12,7 @@ import { findSheetCellsInFile, sidecarFindAvailable } from './sidecar-find'
 import { ensureLazyRangeLoaded, readSheetRangeMapped } from './univer-sync'
 import type { LazyWorkbookState } from './univer-state'
 import { netAxisDelta } from './view-transform'
+import { focusWorksheet } from './sheet-focus'
 import type {
   FindCellsMatch,
   FindCellsOptions,
@@ -42,6 +43,7 @@ function cellValueText(value: Exclude<CellScalar, null>): string {
 
 function buildMatcher(
   options: FindCellsOptions,
+  literalMatcher?: (text: string) => boolean,
 ): { ok: true; test: Matcher } | { ok: false; error: string } {
   if (options.errorsOnly) {
     return {
@@ -63,7 +65,7 @@ function buildMatcher(
     matchText = (text) => pattern.test(text)
   } else {
     const needle = options.query.toLowerCase()
-    matchText = (text) => text.toLowerCase().includes(needle)
+    matchText = literalMatcher ?? ((text) => text.toLowerCase().includes(needle))
   }
   return {
     ok: true,
@@ -84,14 +86,15 @@ function buildMatcher(
 export async function findWorkbookCells(
   ctx: WorkbookReadContext,
   options: FindCellsOptions,
+  literalMatcher?: (text: string) => boolean,
 ): Promise<FindCellsOutcome> {
-  const matcher = buildMatcher(options)
+  const matcher = buildMatcher(options, literalMatcher)
   if (!matcher.ok) {
     return { matches: [], truncated: false, incompleteSheets: [], error: matcher.error }
   }
   const state = ctx.lazyWorkbookRef.current
   return state
-    ? findInLazyWorkbook(ctx, state, options, matcher.test)
+    ? findInLazyWorkbook(ctx, state, options, matcher.test, !literalMatcher)
     : findInDemoWorkbook(ctx, options, matcher.test)
 }
 
@@ -145,6 +148,7 @@ async function findInLazyWorkbook(
   state: LazyWorkbookState,
   options: FindCellsOptions,
   test: Matcher,
+  useSidecar: boolean,
 ): Promise<FindCellsOutcome> {
   const workbook = ctx.univerRef.current?.univerAPI.getActiveWorkbook()
   if (!workbook) {
@@ -213,7 +217,7 @@ async function findInLazyWorkbook(
     if (!meta || meta.rowCount <= 0 || meta.columnCount <= 0) continue
     let sheetIncomplete = false
     let viaSidecar = false
-    if (!options.regex && !options.errorsOnly && sidecarFindAvailable()) {
+    if (useSidecar && !options.regex && !options.errorsOnly && sidecarFindAvailable()) {
       try {
         const outcome = await findSheetCellsInFile(
           state,
@@ -319,12 +323,35 @@ export async function selectWorkbookRange(
   const runtime = ctx.univerRef.current
   const workbook = runtime?.univerAPI.getActiveWorkbook()
   if (!runtime || !workbook) return { ok: false, error: 'No workbook is currently open.' }
+  const api = runtime.univerAPI
+  const rendered = api.Enum.LifecycleStages.Rendered
+  if (api.getCurrentLifecycleStage() < rendered) {
+    // The workbook model opens before Univer registers its scroll controller.
+    const ready = await new Promise<boolean>((resolve) => {
+      const subscription = api.addEvent(api.Event.LifeCycleChanged, ({ stage }) => {
+        if (stage < rendered) return
+        clearTimeout(timer)
+        subscription.dispose()
+        resolve(true)
+      })
+      const timer = setTimeout(() => {
+        subscription.dispose()
+        resolve(false)
+      }, 5_000)
+    })
+    if (!ready) return { ok: false, error: '工作簿视图尚未完成加载，请重试定位' }
+  }
+  if (api.getActiveWorkbook()?.getId() !== workbook.getId()) {
+    return { ok: false, error: '工作簿已切换，请重新查找' }
+  }
   const worksheet = sheetId ? workbook.getSheetBySheetId(sheetId) : workbook.getActiveSheet()
   if (!worksheet) return { ok: false, error: `Unknown sheet: ${sheetId}` }
   try {
-    if (worksheet.getSheetId() !== workbook.getActiveSheet()?.getSheetId()) {
-      workbook.setActiveSheet(worksheet)
-    }
+    focusWorksheet(worksheet, () => {
+      if (worksheet.getSheetId() !== workbook.getActiveSheet()?.getSheetId()) {
+        workbook.setActiveSheet(worksheet)
+      }
+    })
     if (ctx.lazyWorkbookRef.current) {
       // Best-effort: selection works on not-yet-streamed cells too, but
       // loading the range means the user sees data, not an empty grid
@@ -336,14 +363,13 @@ export async function selectWorkbookRange(
         setMessage,
       )
     }
-    worksheet
-      .getRange(
-        bounds.startRow,
-        bounds.startColumn,
-        bounds.endRow - bounds.startRow + 1,
-        bounds.endColumn - bounds.startColumn + 1,
-      )
-      .activate()
+    const range = worksheet.getRange(
+      bounds.startRow,
+      bounds.startColumn,
+      bounds.endRow - bounds.startRow + 1,
+      bounds.endColumn - bounds.startColumn + 1,
+    )
+    workbook.setActiveRange(range)
     worksheet.scrollToCell(bounds.startRow, bounds.startColumn)
     return { ok: true, sheetName: worksheet.getSheetName() }
   } catch (error) {

@@ -1,7 +1,7 @@
 // ─── 阶段一表格识别：文本坐标聚类 ───────────────────────────────────
 //
-// 不做矢量网格，只用文本项的左边界与行基线：连续 ≥3 行、每行 ≥3 项、
-// 列边界在行间一致，才接受为表格；否则交回段落路径。
+// 用文本项的左边界与行基线识别规则网格。两列时还需有参数表的内容证据，
+// 避免把齐头排版的两栏正文当成表格。
 // 被表格覆盖的段落块在 buildPageLayout 里丢弃，避免正文重复。
 
 import type { PageEntry } from '../vendor'
@@ -16,7 +16,7 @@ export interface DetectedTable {
 type Cell = { text: string; x: number; y: number; w: number; h: number }
 
 const MIN_ROWS = 3
-const MIN_ITEMS_PER_ROW = 3
+const MIN_ITEMS_PER_ROW = 2
 const MIN_COLUMNS = 2
 const ROW_TOL = 0.35
 const COL_TOL = 0.6
@@ -71,6 +71,9 @@ export function detectTables(entry: PageEntry): DetectedTable[] {
     run = []
   }
   for (const row of rows) {
+    const previous = run.at(-1)?.[0]
+    const first = row[0]!
+    if (previous && previous.y - first.y > Math.max(previous.h, first.h) * 4) flush()
     if (row.length >= MIN_ITEMS_PER_ROW) run.push(row)
     else flush()
   }
@@ -85,17 +88,18 @@ function tableOfRows(rows: Cell[][]): DetectedTable | null {
 
   // 列：按左边界聚类，容差 0.6 个字高
   const starts = rows.flat().map((cell) => cell.x).sort((a, b) => a - b)
-  const centers: number[] = []
+  const clusters: number[][] = []
   for (const x of starts) {
-    const last = centers[centers.length - 1]
-    if (last === undefined || x - last > fs * COL_TOL) centers.push(x)
+    const cluster = clusters.at(-1)
+    if (cluster && x - cluster[0]! <= fs * COL_TOL) cluster.push(x)
+    else clusters.push([x])
   }
+  const centers = clusters.filter((cluster) => cluster.length >= 2).map(median)
   if (centers.length < MIN_COLUMNS) return null
 
   const grid: string[][] = []
   for (const row of rows) {
     const line = new Array<string>(centers.length).fill('')
-    let covered = 0
     for (const cell of [...row].sort((a, b) => a.x - b.x)) {
       let best = 0
       let bestDistance = Infinity
@@ -106,13 +110,14 @@ function tableOfRows(rows: Cell[][]): DetectedTable | null {
           best = i
         }
       }
-      if (bestDistance > fs * COL_TOL) continue
+      if (bestDistance > fs * COL_TOL) return null
       line[best] = `${line[best]} ${cell.text}`.trim()
-      covered += 1
     }
-    if (covered / centers.length < MIN_ROW_COVERAGE) return null
+    if (line.filter(Boolean).length / centers.length < MIN_ROW_COVERAGE) return null
     grid.push(line)
   }
+
+  if (centers.length === 2 && !isKeyValueTable(grid)) return null
 
   const all = rows.flat()
   const bbox: Rect = [
@@ -126,4 +131,17 @@ function tableOfRows(rows: Cell[][]): DetectedTable | null {
     text: grid.map((line) => line.join('\t')).join('\n'),
     rows: grid,
   }
+}
+
+function isKeyValueTable(rows: string[][]): boolean {
+  const [label = '', value = ''] = rows[0] ?? []
+  if (/^(参数|项目|指标|规格|名称|属性|parameter|item|attribute|property|specification)$/iu.test(label) &&
+      /^(值|参数值|内容|要求|说明|规格|value|detail|requirement|specification)$/iu.test(value)) return true
+
+  const pairs = rows.filter(([key = '', entry = '']) =>
+    key.length > 0 && key.length <= 18 &&
+    !/^[•◦▪▸-]|^\d+[.)、]|[。！？!?；;]/u.test(key) &&
+    /\d/u.test(entry) && entry.length <= 26 && !/[。！？!?；;]/u.test(entry),
+  ).length
+  return pairs >= Math.ceil(rows.length * 0.75)
 }

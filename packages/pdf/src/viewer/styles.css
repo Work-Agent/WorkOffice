@@ -201,6 +201,59 @@ button {
   border-bottom-color: var(--pdf-warn-border);
 }
 
+.pdf-ocr-dialog {
+  box-sizing: border-box;
+  width: min(360px, calc(100% - 32px));
+  padding: 20px;
+  color: var(--pdf-text);
+  background: var(--pdf-surface);
+  border: 1px solid var(--pdf-border);
+  border-radius: 8px;
+  box-shadow: var(--pdf-shadow);
+}
+
+.pdf-ocr-dialog::backdrop {
+  background: rgb(15 23 42 / 45%);
+}
+
+.pdf-ocr-dialog h2 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.pdf-ocr-dialog p {
+  color: var(--pdf-muted);
+  margin: 8px 0 14px;
+}
+
+.pdf-ocr-range,
+.pdf-ocr-actions {
+  display: flex;
+  gap: 12px;
+}
+
+.pdf-ocr-range label {
+  display: grid;
+  flex: 1;
+  gap: 4px;
+  min-width: 0;
+}
+
+.pdf-ocr-range input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 6px;
+  color: var(--pdf-text);
+  background: var(--pdf-surface-2);
+  border: 1px solid var(--pdf-border);
+  border-radius: 4px;
+}
+
+.pdf-ocr-actions {
+  justify-content: flex-end;
+  margin-top: 16px;
+}
+
 .pdf-banner-close {
   margin-left: auto;
   border: 0;
@@ -266,6 +319,11 @@ button {
   color: var(--pdf-muted);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+.pdf-search-notice {
+  color: var(--pdf-muted);
+  margin-top: 6px;
 }
 
 .pdf-search-results {
@@ -518,6 +576,33 @@ button {
   z-index: -1;
   cursor: default;
   user-select: none;
+}
+
+.pdf-page[data-ocr] .textLayer {
+  display: none;
+}
+
+.pdf-ocr-text {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  overflow: hidden;
+  color: transparent;
+  cursor: text;
+  user-select: text;
+  forced-color-adjust: none;
+}
+
+.pdf-ocr-text span {
+  position: absolute;
+  line-height: 1;
+  font-family: sans-serif;
+  white-space: pre;
+}
+
+.pdf-ocr-text ::selection {
+  color: transparent;
+  background: var(--pdf-accent-weak);
 }
 
 .pdf-link-layer {

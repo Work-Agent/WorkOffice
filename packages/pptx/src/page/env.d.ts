@@ -67,9 +67,11 @@ export interface PptxProBoot {
   pageId: string
   hash: string
   bytes: Uint8Array
+  slideIndex?: number
 }
 
 export interface PptxProUi {
+  selectSlide(index: number): boolean
   getState(): {
     current: number
     selectedIds: string[]

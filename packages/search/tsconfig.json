@@ -1,0 +1,10 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "baseUrl": ".",
+    "paths": {
+      "@genoffice/ui/find-text": ["../../vendor/genoffice/packages/ui/src/find-text.ts"]
+    }
+  },
+  "include": ["src/**/*.ts", "../pdf/src/shared/vendor-modules.d.ts"]
+}

@@ -15,10 +15,14 @@
 | `@workstudio/plugin-docx` | `docx` | GenOffice Docs 编辑器 fork | 完整编辑器 + 块命令引擎：11 个命令（`guide` / `read` / `create` / `apply` / `load` / `save` + 租约 `attach` / `pending` / `report` / `detach` / `ack`）、54 条 op（含批注 / 脚注 / 页眉页脚 / 页面设置 / 样式 / 水印）；有页面走编辑器事务，无页面走块级 XML 切片 |
 | `@workstudio/plugin-xlsx` | `xlsx` | GenOffice Sheets 页面层 + `__xlsxPlus` 桥 | 单工作簿、命令 + 租约令牌；wasm 流式打开，保存/另存/自动保存/恢复副本，agent 读与写 |
 | `@workstudio/plugin-pptx` | `pptx` | GenOffice Slides 编辑器 | 13 个命令；打开一次 `load`、保存一次 `save`，助手写经页面队列（无页面即拒） |
-| `@workstudio/plugin-pdf` | `pdf` | PDF.js 查看器 + GenOffice 版面重建 | 只读：`pdf.read`（context / outline / pages / text / blocks / tables / find，可选 `ocr:true`）、`pdf.load` / `pdf.chunk` / `pdf.saveCopy`；渲染、大纲、搜索、打印、复制全文 / 导出 TXT / Markdown、另存副本；OCR 走系统/外部引擎，模型不进包 |
+| `@workstudio/plugin-pdf` | `pdf` | PDF.js 查看器 + GenOffice 版面重建 | 只读：`pdf.read`（context / outline / pages / text / blocks / tables / find，可选 `ocr:true`）、`pdf.load` / `pdf.chunk` / `pdf.saveCopy`；渲染、大纲、搜索、打印、复制全文、导出 TXT / Markdown、另存副本；查看器内置中英文离线 OCR |
 
 > 四个插件都用 `claims` 认领扩展名并设 `priority: 100`：`docx/docm/dotx`、`xlsx/xlsm/xltx`、
 > `pptx/pptm/potx`、`pdf`。同一扩展名只能有一个插件生效。
+
+配套的 `search` 插件通过 WorkStudio 的「搜索文件内容」检索普通文本和四种 Office 格式。
+首次搜索构建本地内存索引，后续只重新读取变化的文件。结果使用已保存内容，点击可定位原文。
+扫描 PDF 的 OCR 由 PDF 插件按需执行。助手启用 `search` 技能后共用同一索引。
 
 > 插件入口统一是 `definePlugin`（`export const workstudio = ...`），不注册 codec / presenter /
 > sidecar，也没有 `ura.page` / `window.extension`。旧 URA 代际与历史 `*-pro` 包已删除，
@@ -53,8 +57,8 @@ renderer fork 的页面层，`workstudio-host.ts` 是唯一的宿主适配层。
 
 ```bash
 pnpm setup          # sparse checkout GenOffice + 安装依赖
-pnpm typecheck      # docx / xlsx / pptx / pdf（含 renderer 与 engine）
-pnpm build          # 四个插件的 engine + 页面 bundle
+pnpm typecheck      # 四个文档插件和搜索插件
+pnpm build          # 插件的 engine + 页面 bundle
 pnpm test           # 各包 tests/
 pnpm verify         # 清单 / 产物 / 静态命令 / 旧面残留
 ```
@@ -119,7 +123,7 @@ WorkStudio 新插件机制：
 
 ## 发布
 
-四个插件（`docx` / `xlsx` / `pptx` / `pdf`）共用**同一个版本**和**同一个 tag**：
+四个文档插件和 `search` 共用**同一个版本**和**同一个 tag**：
 所有 `packages/*/package.json` 的 `version` 必须与根 `package.json` 一致，也要与 tag 一致
 （`v0.3.7` 或 `0.3.7`，短 tag `0.3` 也接受）。
 
@@ -167,7 +171,7 @@ node scripts/write-registry-entry.mjs            # 可加 --only docx,xlsx
 
 ## 插件设置页
 
-每个插件都声明 `workstudio.pages.settings`（`dist/page/settings/index.html`），
+四个文档插件都声明 `workstudio.pages.settings`（`dist/page/settings/index.html`），
 宿主在「设置 → 插件」里给出配置入口，页面地址是 `plugin://<id>/settings`：
 
 | 插件 | 入口 | 设置项 |
@@ -189,8 +193,7 @@ node scripts/write-registry-entry.mjs            # 可加 --only docx,xlsx
 - DOCX 仍需定期同步 GenOffice Docs 上游，并补齐部分 WorkStudio 系统命令；
 - PPTX 观众窗口是独立的 Document PiP 窗口，可手动拖到第二显示器；自动全屏/交换显示器需要宿主提供 screen API；
 - XLSX：`xlsx` 走 wasm 流式打开（`meta + range`），无 wasm 时回退整份字节（≤64 MB）；页面关闭不弹保存确认，依赖自动保存与恢复副本。
-- PDF：OCR 不随包；用系统 `tesseract` + `pdftoppm`/`mutool`/`gs`，或设置
-  `WORKSTUDIO_PDF_OCR_CMD` 接外部 OCR。方案与协议见 [`docs/pdf-ocr.md`](./docs/pdf-ocr.md)。
+- PDF：查看器和助手均支持离线 OCR。`pdf.read {ocr:true, what:"find"}` 返回可打开并高亮的原文位置。引擎配置与协议见 [`docs/pdf-ocr.md`](./docs/pdf-ocr.md)。
 - XLSX：认领 `xlsx / xlsm / xltx`，以及独立一条 priority 90 的 `csv`。`.csv` 可双击打开、编辑、保存回同一个文件（引擎把 CSV 物化成临时 XLSX 基线，保存时按源方言写回文本：分隔符 / 行尾 / BOM 原样保留）；不支持多表、格式、合并、对象——这类 op 整批拒绝并提示另存为 `.xlsx`。方案与验收见 [`docs/xlsx-csv.md`](./docs/xlsx-csv.md)。
 
 ## 许可

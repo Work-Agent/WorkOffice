@@ -15,3 +15,12 @@ export function truncate(text: string, max: number): string {
   if (text.length <= max) return text
   return `${text.slice(0, Math.max(0, max - 1))}…`
 }
+
+export function markdownTable(text: string): string {
+  const rows = text.split('\n').map((row) => row.split('\t'))
+  const columns = rows[0]?.length ?? 0
+  if (columns < 2) return text
+  const line = (row: string[]) =>
+    '| ' + row.map((cell) => cell.replace(/\\/g, '\\\\').replace(/\|/g, '\\|')).join(' | ') + ' |'
+  return [line(rows[0]!), line(Array<string>(columns).fill('---')), ...rows.slice(1).map(line)].join('\n')
+}

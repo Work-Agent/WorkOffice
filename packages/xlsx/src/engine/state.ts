@@ -112,7 +112,7 @@ export function leaseList(): Lease[] {
 
 // ─── 请求队列 ─────────────────────────────────────────────────────────
 
-export type PageRequestType = 'apply' | 'read'
+export type PageRequestType = 'apply' | 'read' | 'locate'
 
 export interface PageRequest {
   id: string

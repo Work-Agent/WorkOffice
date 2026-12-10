@@ -2,6 +2,7 @@ export interface PluginApi {
   commands: {
     "pptx.guide": { input: Record<string, unknown>; output: unknown };
     "pptx.read": { input: Record<string, unknown>; output: unknown };
+    "pptx.locate": { input: Record<string, unknown>; output: unknown };
     "pptx.check": { input: Record<string, unknown>; output: unknown };
     "pptx.assets": { input: Record<string, unknown>; output: unknown };
     "pptx.render": { input: Record<string, unknown>; output: unknown };

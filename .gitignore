@@ -159,6 +159,7 @@ packages/xlsx-pro/build/
 
 # PDF 插件 dev / build 期间生成的 pdfjs 静态资源
 packages/pdf/src/page/assets/pdfjs/
+packages/pdf/src/page/assets/ocr/
 
 # 视觉回归失败时写出的 actual 快照
 packages/pptx/benchmarks/.actual/

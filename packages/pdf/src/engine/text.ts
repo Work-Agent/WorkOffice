@@ -17,10 +17,16 @@ import { getDocument, type PDFDocumentProxy } from 'pdfjs-dist/legacy/build/pdf.
 import { buildDocumentLayout, buildPageLayout } from '../shared/layout'
 import { pageEntryOf } from '../shared/layout/page-entry'
 import { ocrPage } from './ocr'
-import { foldCase } from '../shared/text-fold'
+import { hasOfflineOcr, OFFLINE_OCR } from './ocr/assets'
+import { resolveOcr } from './ocr/engine'
+import { openOfflineOcr } from './ocr/offline'
+import { normalizeSearchText, wholeWordAt } from '../../../../shared/search'
+import { matchRects, searchPage } from '../shared/match'
+import { searchLocator } from '../shared/locator'
 import type {
   ExtractResult,
   FindHit,
+  IdentifierField,
   PageLayout,
   Rect,
   RawTextItem,
@@ -29,6 +35,7 @@ import type {
 export interface TextPage {
   page: number
   text: string
+  positions?: ReturnType<typeof pageEntryOf>['items']
 }
 
 export interface TextResult {
@@ -65,6 +72,8 @@ export interface PagesResult {
 export interface FindResult {
   pageCount: number
   hits: FindHit[]
+  failedPages?: number[]
+  textlessPages?: number[]
   scanned: number
   total: number
   complete: boolean
@@ -86,6 +95,7 @@ export type TextTask =
       maxPages: number
       maxChars: number
       perPageChars: number
+      withPositions?: boolean
       fromPage?: number
       password?: string
     }
@@ -126,7 +136,7 @@ export type TextTask =
       cursorWhat?: 'blocks' | 'tables'
       langs?: string[]
       query?: string
-      findMode?: 'literal' | 'regex'
+      findMode?: 'literal' | 'regex' | 'field'
       caseSensitive?: boolean
       wholeWord?: boolean
       maxPerPage?: number
@@ -163,8 +173,10 @@ async function withDocument<T>(
   path: string,
   run: (doc: PDFDocumentProxy) => Promise<T>,
   password?: string,
+  bytes?: Uint8Array,
 ): Promise<T> {
-  const data = new Uint8Array(await readFile(path))
+  // PDF.js may transfer its buffer. OCR renders the same immutable snapshot.
+  const data = new Uint8Array(bytes ?? await readFile(path))
   const loading = getDocument({
     data,
     useSystemFonts: false,
@@ -239,6 +251,7 @@ async function extractText(
     maxPages: number
     maxChars: number
     perPageChars: number
+    withPositions?: boolean
     fromPage?: number
     password?: string
   },
@@ -263,8 +276,15 @@ async function extractText(
         }
         const remaining = Math.max(1, Math.min(options.perPageChars, options.maxChars - chars))
         const items = await textItemsOf(doc, pageNo)
-        const result = pageTextOfItems(items, remaining)
-        pages.push({ page: pageNo, text: result.text })
+        const entry = options.withPositions ? pageEntryOf(items) : undefined
+        const result = entry
+          ? { text: entry.text.slice(0, remaining), truncated: entry.text.length > remaining }
+          : pageTextOfItems(items, remaining)
+        pages.push({
+          page: pageNo,
+          text: result.text,
+          ...(entry ? { positions: entry.items.filter((item) => item.start < remaining) } : {}),
+        })
         chars += result.text.length
         if (result.truncated) truncated = true
       }
@@ -380,12 +400,21 @@ async function findInTask(
       )
       const hits: FindHit[] = []
       const perPage = Math.max(1, Math.min(options.maxPerPage ?? options.limit, options.limit))
+      const failedPages: number[] = []
+      const textlessPages: number[] = []
       let scanned = 0
       for (const pageNo of targets) {
         if (hits.length >= options.limit) break
-        scanned += 1
-        const items = await textItemsOf(doc, pageNo)
+        let items: RawTextItem[]
+        try {
+          items = await textItemsOf(doc, pageNo)
+        } catch {
+          failedPages.push(pageNo)
+          continue
+        }
+        scanned++
         const entry = pageEntryOf(items)
+        if (!entry.text.trim()) textlessPages.push(pageNo)
         hits.push(
           ...findInEntry(entry, pageNo, options.query, {
             mode: options.mode,
@@ -400,7 +429,9 @@ async function findInTask(
         hits,
         scanned,
         total,
-        complete: complete && hits.length < options.limit,
+        complete: complete && scanned === targets.length && hits.length < options.limit,
+        ...(failedPages.length ? { failedPages } : {}),
+        ...(textlessPages.length ? { textlessPages } : {}),
       }
     },
     options.password,
@@ -412,7 +443,7 @@ function findInEntry(
   page: number,
   query: string,
   options: {
-    mode?: 'literal' | 'regex'
+    mode?: 'literal' | 'regex' | 'field'
     caseSensitive?: boolean
     wholeWord?: boolean
     limit: number
@@ -422,26 +453,20 @@ function findInEntry(
 ): FindHit[] {
   if (!query) return []
   const hits: FindHit[] = []
-  const push = (start: number, end: number, match: string): void => {
-    const overlapping = entry.items.filter((item) => item.end > start && item.start < end)
-    const rects = overlapping
-      .map((item): Rect => {
-        const len = Math.max(1, item.end - item.start)
-        const lo = (Math.max(start, item.start) - item.start) / len
-        const hi = (Math.min(end, item.end) - item.start) / len
-        return [item.x + item.w * lo, item.y, item.x + item.w * hi, item.y + item.h]
-      })
-      .filter((rect) => rect[2] - rect[0] > 0.01)
+  const push = (start: number, end: number, rects: Rect[], field?: IdentifierField): void => {
     const bbox = rects.length === 0 ? null : unionRect(rects)
     hits.push({
       page,
       bbox,
-      bboxQuality: bbox ? (overlapping.length === 1 ? 'item' : 'approx') : null,
+      bboxQuality: bbox ? (rects.length === 1 ? 'item' : 'approx') : null,
+      rects,
+      locator: searchLocator(page, rects),
       before: entry.text.slice(Math.max(0, start - CONTEXT_BEFORE), start).replace(/\s+/g, ' '),
       after: entry.text.slice(end, end + CONTEXT_AFTER).replace(/\s+/g, ' '),
-      match,
+      match: entry.text.slice(start, end),
       source: options.source ?? 'text-layer',
       ...(options.confidence !== undefined ? { confidence: options.confidence } : {}),
+      ...(field ? { field } : {}),
     })
   }
 
@@ -457,39 +482,37 @@ function findInEntry(
       const start = match.index ?? 0
       const text = match[0] ?? ''
       if (!text) continue
-      if (options.wholeWord && !wholeWordOk(entry.text, start, text.length)) continue
-      push(start, start + text.length, text)
+      const end = start + text.length
+      if (options.wholeWord && !wholeWordAt(entry.text, start, end)) continue
+      push(start, end, matchRects(entry, start, end))
     }
     return hits
   }
 
-  const hay = options.caseSensitive ? entry.text : entry.lower
-  const needle = options.caseSensitive ? query : foldCase(query)
-  if (!needle) return []
-  let from = 0
-  while (hits.length < options.limit) {
-    const start = hay.indexOf(needle, from)
-    if (start < 0) break
-    if (options.wholeWord && !wholeWordOk(entry.text, start, needle.length)) {
-      from = start + 1
+  const needle = normalizeSearchText(query, options.caseSensitive)
+  for (const hit of searchPage(entry, needle, !!options.caseSensitive, !!options.wholeWord)) {
+    if (hits.length >= options.limit) break
+    if (options.mode === 'field') {
+      const lineStart = entry.text.lastIndexOf('\n', hit.start - 1) + 1
+      if (entry.text.slice(lineStart, hit.start).trim()) continue
+      const lineEnd = entry.text.indexOf('\n', hit.end)
+      const tail = entry.text.slice(hit.end, lineEnd === -1 ? undefined : lineEnd)
+      // Read only the first token on the label line. The next line may be another field.
+      const parts = /^\s*([:：])?[\s"'“”‘’]*([^\s"'“”‘’]+)?/u.exec(tail)
+      const token = parts?.[2] ?? ''
+      const value = normalizeSearchText(token, true)
+      if (parts && /\d/.test(value) && /^[A-Z0-9](?:[A-Z0-9._/-]*[A-Z0-9])?$/i.test(value)) {
+        const end = hit.end + parts[0].length
+        const start = end - token.length
+        push(start, end, matchRects(entry, start, end), { status: 'recognized', value })
+      } else if (parts?.[1] || !tail.trim()) {
+        push(hit.start, hit.end, hit.rects, { status: 'unrecognized', message: '未能识别，需人工核对' })
+      }
       continue
     }
-    push(start, start + needle.length, entry.text.slice(start, start + needle.length))
-    from = start + Math.max(1, needle.length)
+    push(hit.start, hit.end, hit.rects)
   }
   return hits
-}
-
-const CJK_RE =
-  /[\u1100-\u11FF\u2E80-\u318F\u31A0-\u31BF\u3400-\u4DBF\u4E00-\u9FFF\uA960-\uA97F\uAC00-\uD7AF\uF900-\uFAFF\uFE30-\uFE4F\uFF00-\uFFEF\u{20000}-\u{2FA1F}]/u
-
-function wholeWordOk(text: string, start: number, length: number): boolean {
-  const wordChar = (ch: string | undefined): boolean =>
-    !!ch && !CJK_RE.test(ch) && /[\p{L}\p{N}_]/u.test(ch)
-  return (
-    (!wordChar(text[start - 1]) || !wordChar(text[start])) &&
-    (!wordChar(text[start + length]) || !wordChar(text[start + length - 1]))
-  )
 }
 
 function unionRect(rects: readonly Rect[]): Rect {
@@ -526,43 +549,38 @@ async function probeTextLayer(
   )
 }
 
-async function pageSizeOf(
-  doc: PDFDocumentProxy,
-  pageNo: number,
-): Promise<{ width: number; height: number }> {
-  const page = await doc.getPage(pageNo)
-  try {
-    const view = page.view
-    return {
-      width: Math.max(0, view[2]! - view[0]!),
-      height: Math.max(0, view[3]! - view[1]!),
-    }
-  } finally {
-    page.cleanup()
-  }
-}
-
-async function runOcr(
-  path: string,
-  pageNo: number,
-  width: number,
-  height: number,
-  options: { password?: string; langs?: string[] },
-) {
-  return ocrPage({
-    pdfPath: path,
-    page: pageNo,
-    widthPt: width,
-    heightPt: height,
-    langs: options.langs ?? [],
-    ...(options.password ? { password: options.password } : {}),
-  })
-}
-
 async function ocrTask(task: Extract<TextTask, { kind: 'ocr' }>): Promise<unknown> {
-  return withDocument(
-    task.path,
-    async (doc) => {
+  const dist = new URL('./', import.meta.url)
+  const useOffline = resolveOcr(hasOfflineOcr(dist)).availability.engine === OFFLINE_OCR
+  const bytes = useOffline ? await readFile(task.path) : undefined
+  let session: Awaited<ReturnType<typeof openOfflineOcr>> | undefined
+  const readPage = async (doc: PDFDocumentProxy, pageNo: number) => {
+    const page = await doc.getPage(pageNo)
+    try {
+      const [x1, y1, x2, y2] = page.view as [number, number, number, number]
+      const width = x2 - x1
+      const height = y2 - y1
+      if (!bytes) {
+        return ocrPage({ pdfPath: task.path, page: pageNo, widthPt: width, heightPt: height,
+          langs: task.langs ?? [], ...(task.password ? { password: task.password } : {}) })
+      }
+      const content = await page.getTextContent()
+      const entry = pageEntryOf(content.items as unknown as RawTextItem[])
+      if (entry.text.trim()) {
+        return { entry, layout: buildPageLayout(entry, pageNo, width, height), confidence: undefined, warnings: [] }
+      }
+      try {
+        session ??= await openOfflineOcr(dist, bytes, task.password)
+        return session.recognize(pageNo, width, height)
+      } catch (error) {
+        throw new Error(`pdf.ocr-failed: ${messageOf(error)}`)
+      }
+    } finally {
+      page.cleanup()
+    }
+  }
+  try {
+    return await withDocument(task.path, async (doc) => {
       const pageCount = doc.numPages
       const start = Math.max(1, Math.trunc(task.page ?? task.fromPage ?? 1))
       const maxPages = Math.max(1, task.maxPages)
@@ -578,51 +596,51 @@ async function ocrTask(task: Extract<TextTask, { kind: 'ocr' }>): Promise<unknow
           throw new Error('command.invalid: OCR text 只支持单页')
         }
         const pageNo = targets[0]!
-        const size = await pageSizeOf(doc, pageNo)
-        const ocr = await runOcr(task.path, pageNo, size.width, size.height, task)
-        const text = ocr.layout.blocks
-          .map((block) => block.text)
-          .filter(Boolean)
-          .join('\n')
+        const recognized = await readPage(doc, pageNo)
+        const text = recognized.entry.text.trim()
         return {
           pageCount,
           pages: [{ page: pageNo, text }],
           scanned: 1,
           total: 1,
           complete: true,
-          source: 'ocr',
-          confidence: ocr.confidence,
-          ...(ocr.warnings.length > 0 ? { warning: ocr.warnings.join(',') } : {}),
+          source: recognized.layout.source,
+          confidence: recognized.confidence,
+          ...(recognized.warnings.length > 0 ? { warning: recognized.warnings.join(',') } : {}),
         }
       }
 
       const hits: FindHit[] = []
+      const hitLimit = task.limit ?? 10
+      const failedPages: number[] = []
       for (const pageNo of targets) {
-        const size = await pageSizeOf(doc, pageNo)
+        if (task.what === 'find' && hits.length >= hitLimit) break
         let ocr
         try {
-          ocr = await runOcr(task.path, pageNo, size.width, size.height, task)
+          ocr = await readPage(doc, pageNo)
         } catch (error) {
           if (task.what === 'find') {
+            failedPages.push(pageNo)
             warnings.push(`ocr-failed:p${pageNo}`)
             continue
           }
           throw error
         }
-        confidence += ocr.confidence
-        confidenceWeight += 1
+        if (ocr.confidence !== undefined) {
+          confidence += ocr.confidence
+          confidenceWeight += 1
+        }
         layouts.push(ocr.layout)
         warnings.push(...ocr.warnings)
         if (task.what === 'find') {
-          const entry = pageEntryOf(ocr.items)
           hits.push(
-            ...findInEntry(entry, pageNo, task.query ?? '', {
+            ...findInEntry(ocr.entry, pageNo, task.query ?? '', {
               mode: task.findMode,
               caseSensitive: task.caseSensitive,
               wholeWord: task.wholeWord,
-              limit: Math.min(task.maxPerPage ?? task.limit ?? 10, task.limit ?? 10),
-              source: 'ocr',
-              confidence: ocr.confidence,
+              limit: Math.min(task.maxPerPage ?? hitLimit, hitLimit - hits.length),
+              source: ocr.layout.source,
+              ...(ocr.confidence !== undefined ? { confidence: ocr.confidence } : {}),
             }),
           )
         }
@@ -632,9 +650,10 @@ async function ocrTask(task: Extract<TextTask, { kind: 'ocr' }>): Promise<unknow
         return {
           pageCount,
           hits,
-          scanned: targets.length,
+          scanned: layouts.length,
           total: targets.length,
-          complete: end >= pageCount,
+          complete: end >= pageCount && layouts.length === targets.length && hits.length < hitLimit,
+          ...(failedPages.length ? { failedPages } : {}),
           warnings,
         }
       }
@@ -656,9 +675,10 @@ async function ocrTask(task: Extract<TextTask, { kind: 'ocr' }>): Promise<unknow
         source: 'ocr',
         ...(confidenceWeight > 0 ? { confidence: confidence / confidenceWeight } : {}),
       } satisfies ExtractResult & { source: 'ocr'; confidence?: number }
-    },
-    task.password,
-  )
+    }, task.password, bytes)
+  } finally {
+    session?.close()
+  }
 }
 
 async function pageOfDest(doc: PDFDocumentProxy, dest: unknown): Promise<number | null> {
@@ -748,14 +768,7 @@ async function extractPages(path: string, limit: number, password?: string): Pro
 export async function handleTask(task: TextTask): Promise<unknown> {
   switch (task.kind) {
     case 'text':
-      return extractText(task.path, {
-        pages: task.pages,
-        maxPages: task.maxPages,
-        maxChars: task.maxChars,
-        perPageChars: task.perPageChars,
-        fromPage: task.fromPage,
-        password: task.password,
-      })
+      return extractText(task.path, task)
     case 'layout':
       return extractLayout(task.path, {
         page: task.page,

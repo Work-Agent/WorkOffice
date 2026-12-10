@@ -2205,6 +2205,7 @@ export function App() {
     if (result.openPassword !== undefined) {
       const cur = fileCtxRef.current.doc
       const res = await window.desktop.setDocPassword(cur?.filePath ?? null, result.openPassword)
+      if (!res.ok) showToast('当前插件不支持设置打开密码', 'error')
       if (res.ok) {
         setDoc((d) => (d ? { ...d, encrypted: !!result.openPassword } : d))
         // the on-disk file only changes on the next save

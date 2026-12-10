@@ -1,6 +1,6 @@
 ---
 name: pdf
-description: 读取工作区里的 PDF（只读）。read 取元数据，grep 查页文本，pdf.read 读大纲 / 文本 / 结构化版面 / 表格 / 查找，open 用查看器定位到页。禁止用 write/edit 改 .pdf。
+description: 读取工作区里的 PDF（只读）。pdf.read 读文本、表格并对扫描页做离线 OCR。使用查找结果中的 locator 打开 PDF 并高亮原文。
 ---
 
 # PDF 文档（只读）
@@ -15,7 +15,7 @@ PDF 插件只读：没有编辑命令，也不要尝试 `write` / `edit` 改 `.p
 | --- | --- |
 | `read <ref>` | 元数据：name / size / pageCount / title / author / hash |
 | `grep <ref> <query>` | 页文本检索，返回 `pdf:page:N`、片段与扫描覆盖提示 |
-| `command pdf/read {ref, what, ...}` | `context` / `outline` / `pages` / `text` / `blocks` / `tables` / `find` |
+| `ws pdf/pdf read <ref> [--what ...]` | `context` / `outline` / `pages` / `text` / `blocks` / `tables` / `find` |
 
 ## `pdf.read` 的 what
 
@@ -35,34 +35,38 @@ PDF 插件只读：没有编辑命令，也不要尝试 `write` / `edit` 改 `.p
   没读完时把 `nextCursor` 原样传给下一次请求，不要自己猜页码。
 - `find` 的 `limit` 是**命中条数**，不是页数。没扫完时 `complete:false`，
   以 `scanned / total` 判断覆盖，不要把“没搜到”当成“不存在”。
-- `find` 支持 `mode:"regex"`；`caseSensitive` / `wholeWord` 默认都关闭。
+- `find` 支持 `mode:"regex"`，OCR 另支持 `mode:"field"` 按栏名找编号；`caseSensitive` / `wholeWord` 默认都关闭。
 - `cursor` 只在 `blocks` / `tables` 续读时使用；文件变化会回 `command.stale`。
 
-```json
-{ "domain": "pdf", "action": "read", "input": { "ref": "file:///w/报告.pdf", "what": "blocks", "page": 3, "format": "md" } }
+```bash
+ws pdf/pdf read <ref> --what blocks --page 3 --format md
 ```
 
 ## 扫描件与加密
 
 - `context.textLayer` 为 `absent` 时说明前几页没有文本层。
-- OCR 不随插件 zip 分发，运行时优先用外部命令 `WORKSTUDIO_PDF_OCR_CMD`，
-  其次用系统 `tesseract` + `pdftoppm`/`mutool`/`gs`。`context.ocrAvailable`
-  为 `false` 时 `ocr:true` 会明确返回 `pdf.ocr-unavailable`；不要反复重试，
-  告知用户安装 OCR 或改作图片处理。
+- `pdf.read --ocr true` 可在 PDF 打开前离线识别简体中文和英文。已有文字层的页优先使用原文。配置了 `WORKSTUDIO_PDF_OCR_CMD` 时沿用该部署的外部引擎。`context` 的 `ocrEngine=tesseract-wasm` 表示使用内置离线引擎。
+- 找扫描验收单的设备编号时，先用 `context` 确认页数，再用下面的 `mode:field` 按栏名查找。它检查与栏名同行的编号，返回 `field.status` 和原文位置。继续查询未覆盖的页窗。
+
+```bash
+ws pdf/pdf read <ref> --what find --ocr true --fromPage 1 --mode field --query '设备编号'
+```
+
+- `field.status=recognized` 时可报告 `field.value`。`field.status=unrecognized` 时，用「第 N 页 · 设备编号：未能识别，需人工核对」报告，已打开时可补一句已高亮栏名。整页置信度不代表该栏的识别状态。对该栏只报告工具返回的识别状态，避免在正文或总结中改写成「空缺」「空白」「未填写」，也不要推测编号内容。
+- 用户要求打开原文时，先调用 `open`，原样传入对应结果的 `locator`，再回复。有需人工核对的编号时，优先打开首个待核对的编号栏，其余位置可以在回复中注明页码。若用户明确要求分别打开多个位置，每次等 `open` 返回后再打开下一处，最后停在待核对栏。若连栏名都未识别，只能报告覆盖范围内没有找到可定位的编号栏。
+- `ocrAvailable=false` 表示 OCR 资源不可用。提示检查插件安装，避免反复重试。
 - OCR 抽取：`text` 单页；`blocks`/`tables` 最多 20 页（默认 5）；
   `find` 必须给 `page` 或 `fromPage`，页窗最多 20 页，全本 OCR 检索需要索引，
   本期不做，超出会回 `pdf.ocr-budget`。
-- OCR 结果 `source:"ocr"`，带 `confidence` / `warnings`；低置信度或
-  非文档页会返回 `figure` 块和 `ocr-rejected:*` 警告。
-- 加密 PDF：查看器可输入密码打开；agent 读取会回 `pdf.encrypted`。
+- OCR 命中带 `source:"ocr"` 和 `confidence`。核对 `warnings`、`failedPages` 与覆盖页码，低置信度时提示用户看高亮原文核对。
+- 加密 PDF：查看器可输入密码打开；助手遇到 `pdf.encrypted` 时可在取得授权后传打开密码重试。
   不要猜测密码，也不要一次尝试多组密码；让用户先解锁或提供明确授权。
 
 ## 打开与定位
 
 - `open(ref)` 打开查看器；
 - `open(ref, "pdf:page:12")` 打开并跳到第 12 页；
-- `pdf.read` / `grep` 的 bbox locator 形如 `pdf:page:2@60,760,180,778`，
-  只用于高亮引用；搜索插件的投影 locator 固定是 `pdf:page:N`。
+- `pdf.read find` 的命中携带精确 `locator`，如 `pdf:page:2@60,760,180,778`，跨行可包含多个矩形。`grep` 保留页级 `locator`，精确位置在 `matchLocator`。核对 `complete`、失败页与缺少文字层的页，再决定是否继续查找。
 - 资源面板点击 PDF 也走同一入口。
 
 ## 边界

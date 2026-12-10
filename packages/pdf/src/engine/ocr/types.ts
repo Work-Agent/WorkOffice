@@ -1,10 +1,6 @@
 // ─── OCR 引擎接口 ────────────────────────────────────────────────────
 //
-// OCR 不随插件 zip 分发：模型 / native helper 体积大且按平台分叉。
-// 运行时按顺序解析：
-//   1. 外部命令 WORKSTUDIO_PDF_OCR_CMD（自定义 PaddleOCR / 云 OCR 适配器）
-//   2. 系统 tesseract + 系统 PDF 光栅化器（pdftoppm / mutool / gs）
-//   3. 都没有 → compact(null)，pdf.read 回 pdf.ocr-unavailable
+// 外部 OCR 与系统命令适配器使用行级框。随包的离线引擎直接生成词级 PDF 坐标。
 //
 // 外部命令协议：
 //   stdin  : { pdfPath, page, widthPt, heightPt, langs, ...(password?) }

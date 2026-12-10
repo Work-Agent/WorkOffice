@@ -28,6 +28,7 @@ import {
   textOfElement,
 } from './deck'
 import { coded, messageOf } from '../engine/abi'
+import { literalSearchRanges, normalizeSearchText, searchSnippet } from '../../../../shared/search'
 
 const MAX_SLIDES = 200
 const MAX_ELEMENTS = 300
@@ -223,17 +224,24 @@ export function audit(opened: OpenedPptx): string {
   ].join('\n')
 }
 
-export function find(opened: OpenedPptx, query: string, limit = 50): string {
-  const needle = query.toLowerCase()
-  const hits: string[] = []
+export function* slideMatches(opened: OpenedPptx, query: string) {
+  const needle = normalizeSearchText(query)
+  if (!needle) return
   for (const [index, slide] of opened.deck.slides.entries()) {
     for (const el of slide.elements) {
       const text = textOfElement(el)
-      if (!text || !text.toLowerCase().includes(needle)) continue
-      hits.push(`[${index}] ${elementIdOf(el)} ${JSON.stringify(clip(text, 500))}`)
-      if (hits.length >= limit) break
+      const hit = literalSearchRanges(text, needle).next().value
+      if (!hit) continue
+      yield { index, element: elementIdOf(el), snippet: searchSnippet(text, hit.start, hit.end) }
     }
+  }
+}
+
+export function find(opened: OpenedPptx, query: string, limit = 50): string {
+  const hits: string[] = []
+  for (const hit of slideMatches(opened, query)) {
     if (hits.length >= limit) break
+    hits.push('[' + hit.index + '] ' + hit.element + ' ' + JSON.stringify(hit.snippet))
   }
   return hits.join('\n') || `(没有匹配：${query})`
 }

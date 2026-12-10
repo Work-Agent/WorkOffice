@@ -6,13 +6,15 @@
  */
 
 import { opTier, tokenNeeds } from '../shared/op-tiers'
+import { cellLocator, cellTarget } from '../shared/search-location'
+import { normalizeSearchText } from '../../../../shared/search'
 
 import type { EditorBridge } from './bridge'
 import type { Channel } from './channel'
 
 interface PageRequest {
   id: string
-  type: 'apply' | 'read'
+  type: 'apply' | 'read' | 'locate'
   commands?: unknown[]
   what?: string
   params?: Record<string, unknown>
@@ -22,6 +24,14 @@ interface PageRequest {
 }
 
 interface EditorHandle {
+  findCells(sheetId: string | undefined, limit: number, test: (text: string) => boolean): Promise<{
+    matches: Array<{ sheetName: string; address: string; value: unknown; formula?: string }>
+    truncated: boolean
+    incompleteSheets: string[]
+    error?: string
+  }>
+  hasWorkbook(): boolean
+  selectRange(sheetId: string, range: string): Promise<{ ok: boolean; error?: string }>
   context(): unknown
   readCells(addresses: string[], sheetId?: string): Record<string, unknown>
   sheets(): ReadonlyArray<{ id: string; name: string }>
@@ -46,7 +56,7 @@ async function waitForEditor(): Promise<EditorHandle | null> {
   const deadline = Date.now() + 5_000
   for (;;) {
     const handle = editor()
-    if (handle) return handle
+    if (handle?.hasWorkbook()) return handle
     if (Date.now() >= deadline) return null
     await new Promise((resolve) => setTimeout(resolve, 50))
   }
@@ -92,8 +102,14 @@ async function handleRequest(
 
   try {
     const request = await channel.call<PageRequest>('pending', { id })
+    if (type === 'locate') {
+      const params = request.params ?? {}
+      await locateCell(String(params['locator'] ?? ''), params['structureEpoch'])
+      await ack(true, { data: { located: true } })
+      return
+    }
     if (type === 'read') {
-      await ack(true, { data: readFromPage(channel, bridge, request) })
+      await ack(true, { data: await readFromPage(bridge, request) })
       return
     }
     if (type !== 'apply') {
@@ -103,8 +119,25 @@ async function handleRequest(
 
     const handle = await waitForEditor()
     if (!handle) throw Object.assign(new Error('编辑器尚未就绪'), { code: 'command.page-unavailable' })
-    const commands = Array.isArray(request.commands) ? request.commands : []
-    if (commands.length === 0) throw new Error('请求没有 commands')
+    const raw = Array.isArray(request.commands) ? request.commands : []
+    if (raw.length === 0) throw new Error('请求没有 commands')
+    const sheets = handle.sheets()
+    const sheetIds = new Set(sheets.map((sheet) => sheet.id))
+    const idsByName = new Map(sheets.map((sheet) => [sheet.name, sheet.id]))
+    const commands = raw.map((command) => {
+      const operation = { ...command as AnyRecord }
+      for (const field of ['sheetId', 'sourceSheetId', 'targetSheetId']) {
+        const value = operation[field]
+        if (typeof value === 'string' && !sheetIds.has(value)) {
+          operation[field] = idsByName.get(value) ?? value
+        }
+      }
+      if (operation.op === 'rename_sheet' && typeof operation.name === 'string'
+          && typeof operation.sheetId === 'string' && sheetIds.has(operation.sheetId)) {
+        idsByName.set(operation.name, operation.sheetId)
+      }
+      return operation
+    })
 
     // op 级令牌：L1 → docRev，L2 → structureEpoch。
     const needs = tokenNeeds(commands)
@@ -179,13 +212,26 @@ async function handleRequest(
   }
 }
 
+export async function locateCell(locator: string, expectedEpoch?: unknown): Promise<void> {
+  const target = cellTarget(locator)
+  if (!target) throw new Error('单元格位置无效')
+  const handle = await waitForEditor()
+  if (!handle) throw Object.assign(new Error('工作簿尚未就绪'), { code: 'command.page-unavailable' })
+  if (typeof expectedEpoch === 'number' && handle.structureEpoch() !== expectedEpoch) {
+    throw Object.assign(new Error('工作表结构已变，请重新查找'), { code: 'command.stale-index' })
+  }
+  const sheet = handle.sheets().find((entry) => entry.name === target.sheet)
+  if (!sheet) throw new Error('找不到工作表，请重新查找：' + target.sheet)
+  const outcome = await handle.selectRange(sheet.id, target.range)
+  if (!outcome.ok) throw new Error(outcome.error ?? '无法选中区域')
+}
+
 // ─── 读投影（页面 live 模型） ─────────────────────────────────────────
 
-function readFromPage(
-  channel: Channel,
+async function readFromPage(
   bridge: EditorBridge,
   request: PageRequest,
-): AnyRecord {
+): Promise<AnyRecord> {
   const handle = editor()
   if (!handle) throw Object.assign(new Error('编辑器尚未就绪'), { code: 'command.page-unavailable' })
   const ctx = (handle.context() ?? {}) as AnyRecord
@@ -226,6 +272,37 @@ function readFromPage(
     )
 
   const params = request.params ?? {}
+  if (wanted === 'find' && typeof params['range'] !== 'string') {
+    const query = String(params['query'] ?? '')
+    const test = findMatcher(query, params)
+    const sheetName = typeof params['sheet'] === 'string' ? params['sheet'] : ''
+    const sheet = handle.sheets().find((entry) => entry.name === sheetName)
+    if (sheetName && !sheet) throw new Error('工作表不存在：' + sheetName)
+    const result = await handle.findCells(sheet?.id, findLimit(params), test)
+    if (result.error) throw new Error(result.error)
+    if (base.docRev !== handle.docRev() || base.structureEpoch !== handle.structureEpoch()) {
+      throw Object.assign(new Error('搜索期间工作簿已变化，请重新查找'), { code: 'command.stale-index' })
+    }
+    const hits = result.matches.map(({ sheetName: name, address, value, formula }) => ({
+      ref: bridge.ref,
+      sheet: name,
+      address,
+      locator: cellLocator(name, address),
+      value,
+      ...(formula ? { formula } : {}),
+      text: String(value ?? formula ?? ''),
+    }))
+    const matches = hits.map((hit) => hit.sheet + '!' + hit.address + '\t' + hit.text)
+    const partial = result.truncated || result.incompleteSheets.length > 0
+    return {
+      ...base,
+      text: ['# find ' + query, 'hits=' + hits.length + (partial ? '（部分范围）' : ''), ...matches].join('\n'),
+      hits,
+      matches,
+      truncated: partial,
+      incompleteSheets: result.incompleteSheets,
+    }
+  }
   const sheets = (ctx['sheets'] as Array<AnyRecord> | undefined) ?? []
   const sheetName = String(params['sheet'] ?? ctx['sheetName'] ?? (sheets[0]?.['name'] as string) ?? '')
   const sheet = handle.sheets().find((entry) => entry.name === sheetName)
@@ -255,21 +332,30 @@ function readFromPage(
 
   if (wanted === 'find') {
     const query = String(params['query'] ?? '')
-    if (!query) throw new Error('find 缺少 query')
-    const limit = Math.max(1, Math.min(Number(params['limit'] ?? 100), 1_000))
+    const test = findMatcher(query, params)
+    const limit = findLimit(params)
     const matches: string[] = []
+    const hits: Array<{ ref: string; sheet: string; address: string; locator: string; text: string }> = []
     for (const address of addresses) {
       const cell = cells[address] as AnyRecord | undefined
       if (!cell) continue
-      const value = String(cell['formula'] ?? cell['value'] ?? '')
-      if (!value.toLowerCase().includes(query.toLowerCase())) continue
-      matches.push(`${sheetName}!${address}\t${value}`)
-      if (matches.length >= limit) break
+      const value = [cell['display'], cell['value'], cell['formula']]
+        .map((part) => String(part ?? ''))
+        .find((part) => part && test(part))
+      if (value === undefined) continue
+      if (hits.length >= limit) {
+        truncated = true
+        break
+      }
+      matches.push(sheetName + '!' + address + '\t' + value)
+      hits.push({ ref: bridge.ref, sheet: sheetName, address, locator: cellLocator(sheetName, address), text: value })
     }
     return {
       ...base,
-      text: [`# ${sheetName}!${text} 命中 ${matches.length}`, ...matches].join('\n'),
+      text: ['# ' + sheetName + '!' + text + ' 命中 ' + matches.length, ...matches].join('\n'),
       matches,
+      hits,
+      range: text,
       truncated,
     }
   }
@@ -295,6 +381,22 @@ function readFromPage(
   }
   if (truncated) lines.push(`…（超过 ${MAX_READ_CELLS} 格，已截断）`)
   return { ...base, text: lines.join('\n'), truncated }
+}
+
+function findLimit(params: AnyRecord): number {
+  const value = Number(params['limit'] ?? 100)
+  return Number.isFinite(value) ? Math.max(1, Math.min(Math.trunc(value), 1_000)) : 100
+}
+
+function findMatcher(query: string, params: AnyRecord): (text: string) => boolean {
+  const matchCase = params['matchCase'] === true
+  const needle = normalizeSearchText(query, matchCase)
+  if (!needle) throw new Error('find 缺少 query')
+  if (params['regex'] === true) {
+    const pattern = new RegExp(query, matchCase ? '' : 'i')
+    return (text) => pattern.test(text)
+  }
+  return (text) => normalizeSearchText(text, matchCase).includes(needle)
 }
 
 function parseBounds(text: string): {

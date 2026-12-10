@@ -5,6 +5,7 @@
 // 不能在这里抽全文）；文本检索走 grep 或 pdf.read。
 
 import type { Item, ReadOptions, ResourceAdapter } from '@work-studio/sdk'
+import type { SearchProjectionOptions } from '../../../../shared/search-projection'
 import { formatSize } from '../shared/format'
 import { MAX_SCAN_PAGES } from '../shared/text-types'
 import { loadDoc } from './load'
@@ -103,8 +104,8 @@ async function grepPages(ref: string, query: string): Promise<Item[]> {
   const hits: Item[] = result.hits.map((hit) => ({
     ref,
     name: file.name,
-    // grep 的 locator 固定 pdf:page:N（搜索插件白名单）；bbox 只放在字段里。
-    locator: `pdf:page:${hit.page}`,
+    locator: 'pdf:page:' + hit.page,
+    matchLocator: hit.locator,
     kind: 'page',
     page: hit.page,
     title: `${file.name} · 第 ${hit.page} 页`,
@@ -112,12 +113,14 @@ async function grepPages(ref: string, query: string): Promise<Item[]> {
     ...(hit.bbox ? { bbox: hit.bbox, bboxQuality: hit.bboxQuality } : {}),
   }))
   // 不再静默截断：没扫完时把覆盖量作为一条诊断项还给 agent。
-  if (!result.complete) {
+  if (!result.complete || result.textlessPages?.length) {
     hits.push({
       ref,
       name: file.name,
       locator: 'pdf:doc',
       kind: 'note',
+      ...(result.failedPages ? { failedPages: result.failedPages } : {}),
+      ...(result.textlessPages ? { textlessPages: result.textlessPages } : {}),
       text: `scanned ${result.scanned}/${result.pageCount} pages`,
     })
   }
@@ -152,6 +155,18 @@ export const pdfResource: ResourceAdapter = {
   find: async () => [],
   read: async (ref, options) => {
     const file = await assertPdfFile(ref)
+    if ((options as SearchProjectionOptions | undefined)?.searchIndex) {
+      const result = await windowText(file, { fromPage: 1, maxPages: MAX_SCAN_PAGES }, 2_000_000, undefined, true)
+      const segments = result.pages.filter((page) => page.text.trim()).map((page) => ({
+        text: page.text,
+        locator: 'pdf:page:' + page.page,
+        positions: page.positions,
+      }))
+      return [{
+        locator: 'pdf:doc', segments, partial: !result.complete,
+        textlessPages: result.pages.length - segments.length,
+      }]
+    }
     // snapshot 路径（页面打开 / 资源面板）保持只读元数据，成本不变；
     // 搜索插件的 fullText 投影才走逐页文本。
     if (!(options as { fullText?: boolean } | undefined)?.fullText) return [await docItem(ref, file)]

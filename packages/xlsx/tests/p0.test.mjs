@@ -559,3 +559,23 @@ test('宿主参数校验：页面与 agent 的载荷都能通过', async () => {
     assert.ok(!(key in (command.args ?? {})), `${name} 不应声明 ${key}（宿主会按 string 校验）`)
   }
 })
+
+test('resource grep returns an exact sheet locator for normalized cell matches', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'xlsx-grep-'))
+  try {
+    const path = join(dir, 'quote.csv')
+    await writeFile(path, '料号,单价\nＴＬ－４１０,48.00\n')
+    const ref = pathToFileURL(path).href
+    const [hit] = await workstudio.resources.xlsx.grep(ref, 'TL-410')
+    assert.equal(hit.address, 'A2')
+    assert.equal(hit.locator, 'xlsx:cell:' + encodeURIComponent(hit.sheet) + '!A2')
+    assert.equal(hit.ref, ref)
+    assert.equal((await workstudio.resources.xlsx.grep(ref, 'TL410')).length, 0)
+    const [projection] = await workstudio.resources.xlsx.read(ref, { searchIndex: true })
+    assert.ok(projection.segments.some((segment) => segment.locator === hit.locator && segment.text === 'ＴＬ－４１０'))
+    await writeFile(path, '料号,单价\nZQ-7821,51.00\n')
+    assert.equal((await workstudio.resources.xlsx.grep(ref, 'TL-410')).length, 0)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})

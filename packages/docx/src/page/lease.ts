@@ -5,9 +5,12 @@
 // Agent 的写永远经过页面 PM 事务，最后仍由 docx.save 落盘。
 
 import type { Editor } from '@tiptap/core'
+import { Selection, TextSelection } from '@tiptap/pm/state'
+import { normalizeSearchText } from '../../../../shared/search'
 import type { FileActionContext } from '../editor/file-actions'
 import { buildDocBytes, save } from '../editor/file-actions'
-import { readMany } from '../engine/read'
+import { findDocxBlocks, readMany } from '../engine/read'
+import { TRACK_IGNORE } from '../editor/editor/revisions'
 import { applyCommandBatch } from './command-batch'
 import type { DocxHost } from './host'
 import type { PageRequest, Receipt } from './env'
@@ -77,20 +80,37 @@ export function installPageQueue(options: QueueOptions) {
     }, 200)
   }
 
+  const locate = (editor: Editor, locator: string, query?: string): void => {
+    const index = Number(/^docx:block:(\d+)$/.exec(locator)?.[1] ?? -1)
+    const doc = editor.state.doc
+    const node = doc.maybeChild(index)
+    if (!node) throw new Error('command.stale-index: 找不到原段落，请重新查找')
+    const needle = normalizeSearchText(query ?? '')
+    if (needle && !normalizeSearchText(node.textContent).includes(needle)) {
+      throw new Error('command.stale-index: 原段落内容已变化，请重新查找')
+    }
+    let start = 0
+    for (let i = 0; i < index; i++) start += doc.child(i).nodeSize
+    const selection = node.isTextblock
+      ? TextSelection.create(doc, start + 1, start + node.nodeSize - 1)
+      : Selection.near(doc.resolve(start), 1)
+    editor.view.dispatch(editor.state.tr.setSelection(selection).scrollIntoView())
+    editor.view.focus()
+  }
+
   const attachEditor = (editor: Editor): void => {
     if (attached === editor) return
     attached = editor
-    editor.on('transaction', () => {
-      docRev += 1
+    editor.on('transaction', ({ transaction }) => {
+      if (!transaction.docChanged) return
+      docRev++
       report()
     })
-    if (options.locator) {
-      const index = Number(/^docx:block:(\d+)$/.exec(options.locator)?.[1] ?? -1)
-      const node = index >= 0 ? editor.state.doc.child(index) : null
-      if (node) {
-        let pos = 0
-        for (let i = 0; i < index; i += 1) pos += editor.state.doc.child(i).nodeSize
-        editor.commands.setTextSelection(pos + 1)
+    if (options.locator?.startsWith('docx:block:')) {
+      try {
+        locate(editor, options.locator)
+      } catch (error) {
+        console.warn('[docx] 定位失败：', coded(error).message)
       }
     }
   }
@@ -107,8 +127,12 @@ export function installPageQueue(options: QueueOptions) {
 
   const handleRead = async (request: Extract<PageRequest, { type: 'read' }>): Promise<AckPayload> => {
     const ctx = ctxOf()
-    if (!ctx?.doc) throw new Error('command.page-unavailable: 文档尚未加载完成')
+    const editor = editorOf()
+    if (!editor || !ctx?.doc) throw new Error('command.page-unavailable: 文档尚未加载完成')
+    attachEditor(editor)
+    const revision = docRev
     const bytes = await buildDocBytes(ctx)
+    if (revision !== docRev) throw new Error('command.stale-index: 读取期间页面已修改，请重读')
     if (!bytes) throw new Error('command.page-unavailable: 无法序列化当前文档')
     // 先同步租约，避免 Agent 刚 read 完的 docRev 在 apply 时被判 stale-index。
     await bridge().command('docx', 'docx', 'report', {
@@ -117,6 +141,14 @@ export function installPageQueue(options: QueueOptions) {
       docRev,
       hash: host.getHash(),
     }).catch(() => undefined)
+    if (request.what === 'find') {
+      return { data: {
+        source: 'page',
+        hash: host.getHash(),
+        docRev: revision,
+        ...findDocxBlocks(bytes, ref, String(request.params['query'] ?? '')),
+      } }
+    }
     return {
       data: {
         text: readMany(bytes, {
@@ -125,7 +157,7 @@ export function installPageQueue(options: QueueOptions) {
           name: ctx.doc.fileName,
         }),
         hash: host.getHash(),
-        docRev,
+        docRev: revision,
       },
     }
   }
@@ -134,15 +166,26 @@ export function installPageQueue(options: QueueOptions) {
     const editor = editorOf()
     const ctx = ctxOf()
     if (!editor || !ctx?.doc) throw new Error('command.page-unavailable: 编辑器尚未就绪')
+    attachEditor(editor)
+    if (request.docRev !== undefined && request.docRev !== docRev) {
+      throw new Error('command.stale-index: 当前页面已修改，请重新读取')
+    }
+    if (request.baseHash && request.baseHash !== host.getHash()) {
+      throw new Error('command.stale: 文件基线已变化，请重新读取')
+    }
     const snapshot = editor.getJSON()
+    const revisions = editor.storage.trackChanges
+    const previousTracking = revisions.enabled
+    const restore = () => editor.chain().setMeta(TRACK_IGNORE, true).setContent(snapshot).run()
     let applied = 0
     try {
+      if (request.trackChanges && !request.dryRun) revisions.enabled = true
       const outcome = await applyCommandBatch(editor, request.commands, ctx, {
         dryRun: request.dryRun,
       })
       applied = outcome.applied
       if (request.dryRun) {
-        editor.commands.setContent(snapshot)
+        restore()
         return { data: { applied, dryRun: true } }
       }
       if (!outcome.mutated && !outcome.appStateMutated)
@@ -159,18 +202,29 @@ export function installPageQueue(options: QueueOptions) {
       return { receipt: { ...(host.lastReceipt() ?? {}), applied } as Receipt }
     } catch (error) {
       try {
-        editor.commands.setContent(snapshot)
+        restore()
       } catch {
         /* 回滚失败则保留页面当前状态 */
       }
       throw error
     } finally {
+      revisions.enabled = previousTracking
       host.setOrigin('page')
     }
   }
 
   const handle = async (request: PageRequest): Promise<void> => {
     try {
+      if (request.type === 'locate') {
+        const editor = editorOf()
+        if (!editor) throw new Error('command.page-unavailable: 编辑器尚未就绪')
+        attachEditor(editor)
+        if (request.docRev !== undefined && request.docRev !== docRev)
+          throw new Error('command.stale-index: 页面已修改，请重新查找')
+        locate(editor, request.locator, request.query)
+        await ack(request.id, { data: { located: true } })
+        return
+      }
       const payload = request.type === 'read'
         ? await handleRead(request)
         : await handleApply(request)
@@ -188,8 +242,9 @@ export function installPageQueue(options: QueueOptions) {
     if (closed) return
     if (update.domain !== 'docx' || update.resource !== 'events') return
     if (update.type !== 'event' || update.event !== 'request') return
-    const id = (update.data as { id?: unknown } | null)?.id
-    if (typeof id !== 'string') return
+    const data = update.data as { id?: unknown; ref?: unknown } | null
+    if (data?.ref !== ref || typeof data.id !== 'string') return
+    const { id } = data
     void bridge()
       .command<PageRequest | null>('docx', 'docx', 'pending', { id })
       .then((result) => {

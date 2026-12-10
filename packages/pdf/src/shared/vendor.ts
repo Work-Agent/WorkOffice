@@ -25,6 +25,7 @@ export interface IndexedItem {
   h: number
   rot?: boolean
   font?: string
+  wholeBox?: boolean
 }
 
 export interface PageEntry {

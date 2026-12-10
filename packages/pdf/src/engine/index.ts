@@ -1,3 +1,4 @@
+import { markdownTable } from '../shared/format'
 // ─── pdf engine：WorkStudio SDK 入口 ──────────────────────────────────
 //
 // 只读文档：页面只 load / chunk / saveCopy；助手读走 resources.pdf + pdf.read。
@@ -48,6 +49,7 @@ import {
   type PagesResult,
 } from './text-client'
 import { ocrAvailability } from './ocr'
+import { hasOfflineOcr } from './ocr/assets'
 
 // ─── 状态 ───────────────────────────────────────────────────────────
 
@@ -136,7 +138,7 @@ function markdownOf(result: ExtractResult): string {
       } else if (block.type === 'list') {
         lines.push(`- ${block.text}`)
       } else if (block.type === 'table') {
-        lines.push(block.text)
+        lines.push(markdownTable(block.text))
       } else if (block.type === 'header' || block.type === 'footer') {
         lines.push(`_${block.type}: ${block.text}_`)
       } else if (block.type === 'figure') {
@@ -185,13 +187,19 @@ async function hashOfRef(
   return hash
 }
 
+const distRoot = new URL('./', import.meta.url)
+
+function installedOcr() {
+  return ocrAvailability(hasOfflineOcr(distRoot))
+}
+
 function requireOcr(): void {
-  const availability = ocrAvailability()
+  const availability = installedOcr()
   if (!availability.available) {
     fail(
       'pdf.ocr-unavailable',
       availability.reason ??
-        '本机没有可用 OCR 引擎；安装 tesseract + pdftoppm，或设置 WORKSTUDIO_PDF_OCR_CMD',
+        '缺少离线 OCR 资源，请重新安装完整的 PDF 插件包',
     )
   }
 }
@@ -209,12 +217,13 @@ async function readPdf(input: Record<string, unknown>, ctx: PluginContext): Prom
       const hash = sha256Hex(bytes)
       const doc = await loadDoc(ref, file.name, bytes, hash)
       const probe = await probeOf(file, password).catch(() => null)
-      const ocr = ocrAvailability()
+      const ocr = installedOcr()
       return [
         summaryOf(doc),
         `hash=${hash}`,
         `textLayer=${probe?.textLayer ?? 'unknown'}`,
         `ocrAvailable=${ocr.available}`,
+        ...(ocr.engine ? [`ocrEngine=${ocr.engine}`] : []),
       ].join('\n')
     }
 
@@ -239,7 +248,9 @@ async function readPdf(input: Record<string, unknown>, ctx: PluginContext): Prom
         const found = result.pages[0]
         if (!found) return `(page ${page} not found; pages=${result.pageCount})`
         const conf = (result.confidence ?? 0).toFixed(2)
-        return `# ${file.name} · page ${page}/${result.pageCount} · ocr conf=${conf}\n${found.text || '(no extractable text)'}`
+        const source = result.source === 'ocr' ? ` · ocr conf=${conf}` : ''
+        const warning = result.warning ? `\n[${result.warning}]` : ''
+        return `# ${file.name} · page ${page}/${result.pageCount}${source}\n${found.text.slice(0, chars) || '(no extractable text)'}${warning}`
       }
       const result = await safely(() => pagesText(file, [page], chars, password))
       const found = result.pages[0]
@@ -282,7 +293,8 @@ async function readPdf(input: Record<string, unknown>, ctx: PluginContext): Prom
       const limit = clampInt(input['limit'], 50, 1, 200)
       const requested = clampInt(input['page'], 0, 0, 1_000_000)
       const fromPage = requested >= 1 ? requested : clampInt(input['fromPage'], 1, 1, 1_000_000)
-      const mode = strOf(input['mode']) === 'regex' ? 'regex' : 'literal'
+      const requestedMode = strOf(input['mode'])
+      const mode = requestedMode === 'field' || requestedMode === 'regex' ? requestedMode : 'literal'
       if (ocr) {
         requireOcr()
         if (requested < 1 && input['fromPage'] === undefined) {
@@ -306,6 +318,7 @@ async function readPdf(input: Record<string, unknown>, ctx: PluginContext): Prom
         )
         return result
       }
+      if (mode === 'field') fail('command.invalid', 'mode:field 需要 ocr:true')
       const maxPages = requested >= 1 ? 1 : MAX_SCAN_PAGES
       const result = await safely(() =>
         findInPdf(
@@ -337,7 +350,8 @@ const commands: Record<string, PluginCommand> = {
     summary:
       '读 PDF：context（元数据+textLayer）/ outline / pages / text / blocks / tables / find。' +
       'blocks/tables 默认 JSON（可 format:"md"）；find 返回命中与扫描覆盖；只读，不写盘。' +
-      'ocr:true 需要本机 OCR 引擎（未安装时返回 pdf.ocr-unavailable）。',
+      '扫描件可用 ocr:true 进行离线 OCR，find 须指定 page 或 fromPage。' +
+      '找设备编号用 mode:field，query 填栏名，返回识别状态和可交给 open 的高亮位置。',
     args: {
       ref: { type: 'string', required: true },
       what: {
@@ -346,7 +360,7 @@ const commands: Record<string, PluginCommand> = {
       page: { type: 'number' },
       fromPage: { type: 'number' },
       query: { type: 'string' },
-      mode: { enum: ['literal', 'regex'] },
+      mode: { enum: ['literal', 'regex', 'field'] },
       caseSensitive: { type: 'boolean' },
       wholeWord: { type: 'boolean' },
       maxPerPage: { type: 'number' },

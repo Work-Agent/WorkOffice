@@ -108,7 +108,7 @@ export function createBridge(
   const reportDirty = (dirty: boolean): void => {
     if (dirty === dirtyReported) return
     dirtyReported = dirty
-    void channel.report({ hash: currentHash, dirty, docRev: 0 }).catch(() => undefined)
+    void channel.report({ hash: currentHash, dirty }).catch(() => undefined)
   }
 
   /** 保存对话框 → `save:` token。`pickSaveFile` 与 `exportCsv` 都走这里。 */
@@ -214,7 +214,7 @@ export function createBridge(
     },
 
     async draft(request) {
-      await channel.call('draft', { request })
+      await channel.call('draft', { request, baseHash: currentHash })
       return { ok: true }
     },
 

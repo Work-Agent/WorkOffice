@@ -1,6 +1,5 @@
-// ─── OCR 引擎解析（不随包） ─────────────────────────────────────────
-//
-// 顺序：外部命令 → 系统 tesseract + 光栅化器 → 无。
+// ─── OCR 引擎解析 ──────────────────────────────────────────────────
+// 顺序：显式外部命令 → 插件离线引擎 → 系统 tesseract + 光栅化器。
 // 所有探测结果进程内缓存；测试 / 设置变更可 resetOcrCache()。
 
 import { spawn, spawnSync } from 'node:child_process'
@@ -8,6 +7,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { OcrAvailability, OcrBox, OcrEngine, OcrPageInput, OcrPageResult } from './types'
+import { OFFLINE_OCR } from './assets'
 
 const OCR_TIMEOUT_MS = 30_000
 const MAX_OCR_OUTPUT = 16 * 1024 * 1024
@@ -305,9 +305,9 @@ function tesseractEngine(): OcrEngine {
   }
 }
 
-export function resolveOcr(): CachedResolution {
+export function resolveOcr(offline = false): CachedResolution {
   const command = process.env['WORKSTUDIO_PDF_OCR_CMD']
-  const key = command ?? ''
+  const key = `${offline}:${command ?? ''}`
   if (cached && cachedKey === key) return cached
   cached = null
   cachedKey = key
@@ -330,6 +330,10 @@ export function resolveOcr(): CachedResolution {
     }
     return cached
   }
+  if (offline) {
+    cached = { availability: { available: true, engine: OFFLINE_OCR }, engine: null }
+    return cached
+  }
   const hasTesseract = commandExists('tesseract')
   const hasRaster =
     commandExists('pdftoppm') || commandExists('mutool') || commandExists('gs')
@@ -350,6 +354,6 @@ export function resolveOcr(): CachedResolution {
   return cached
 }
 
-export function ocrAvailability(): OcrAvailability {
-  return resolveOcr().availability
+export function ocrAvailability(offline = false): OcrAvailability {
+  return resolveOcr(offline).availability
 }

@@ -38,6 +38,10 @@ ws pptx/pptx insertImage file:///w/a.pptx --slide 1 --image "https://…/a.jpg" 
 
 宿主另有 `copy(from, to)`：字节级复制资源，**沿用模板时先用它**再改文案。
 
+## 更新现有模板
+
+用 `pptx.create` 的 `templateRef` 复制模板到新文件。打开副本，用 `pptx.apply` 更新指定页。用 `pptx.locate` 和搜索命中的 `locator` 在打开页跳转。保存后渲染并评审每张改动页。交付检查可传 `requiredSlides`（逗号分隔的从零开始的页索引）。
+
 ## 新建：没有模板也能做，关键是"内容 → 风格 → 版式"
 
 三种入口，按需求挑：

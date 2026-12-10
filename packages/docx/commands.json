@@ -28,7 +28,7 @@
     },
     {
       "name": "docx.read",
-      "summary": "读 Word 文档：context / blocks / comments / notes / revisions / styles / audit",
+      "summary": "读 Word 文档：context / blocks / find / comments / notes / revisions / styles / audit",
       "args": {
         "ref": {
           "type": "string",
@@ -38,12 +38,16 @@
           "enum": [
             "context",
             "blocks",
+            "find",
             "comments",
             "notes",
             "revisions",
             "styles",
             "audit"
           ]
+        },
+        "query": {
+          "type": "string"
         },
         "startBlockIndex": {
           "type": "number"
@@ -53,6 +57,32 @@
         },
         "offset": {
           "type": "number"
+        }
+      },
+      "exitCodes": {
+        "ok": 0,
+        "failed": 1,
+        "invalid": 2,
+        "notFound": 3
+      }
+    },
+    {
+      "name": "docx.locate",
+      "summary": "在已打开的 Word 文档中定位段落或表格，不重载页面",
+      "args": {
+        "ref": {
+          "type": "string",
+          "required": true
+        },
+        "locator": {
+          "type": "string",
+          "required": true
+        },
+        "docRev": {
+          "type": "number"
+        },
+        "query": {
+          "type": "string"
         }
       },
       "exitCodes": {
@@ -81,6 +111,9 @@
           "type": "number"
         },
         "dryRun": {
+          "type": "boolean"
+        },
+        "trackChanges": {
           "type": "boolean"
         }
       },

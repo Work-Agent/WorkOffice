@@ -1,7 +1,11 @@
 import type { PDFDocumentLoadingTask, PDFDocumentProxy } from 'pdfjs-dist'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { PageGeom } from '../shared/pdf-types'
+import { searchTarget } from '../shared/locator'
+import type { Rect } from '../shared/text-types'
 import { EmptyState } from './components/EmptyState'
+import { OcrDialog } from './components/OcrDialog'
+import { copyOcrSelection } from './components/OcrTextLayer'
 import { PasswordDialog } from './components/PasswordDialog'
 import { SearchBar } from './components/SearchBar'
 import { Sidebar } from './components/Sidebar'
@@ -10,9 +14,12 @@ import {
   geomDispSize,
   geomOfPage,
   sameGeom,
+  pdfRectToCss,
   withViewRotation,
 } from './geometry'
 import { createI18n } from './i18n'
+import { recognizePages } from './ocr'
+import type { OcrPage } from '../shared/ocr-text'
 import { loadOutline, pageOfDest } from './outline'
 import type { OutlineNode } from './outline'
 import { PdfPage } from './PdfPage'
@@ -21,7 +28,7 @@ import { clearPageCache } from './page-cache'
 import { loadPdf } from './pdf-document'
 import { printPdf } from './print'
 import { copyText, downloadText, extractDocument } from './text-export'
-import { buildSearchIndex, matchContext, searchInIndex } from './search'
+import { buildSearchIndex, MAX_MATCHES, searchInIndex } from './search'
 import type { SearchIndex, SearchMatch } from './search'
 import {
   MAX_SCALE,
@@ -42,6 +49,16 @@ const INITIAL_PROBE_PAGES = 4
 const PROBE_CONCURRENCY = 4
 
 type Status = 'loading' | 'password' | 'ready' | 'error'
+
+interface OcrProgress {
+  state: 'running' | 'finished' | 'cancelled' | 'unavailable'
+  done: number
+  total: number
+  recognized: number
+  native: number
+  empty: number
+  failed: number[]
+}
 
 /** 每份文档记下的阅读状态（插件设置 `viewState.<hash>`）。 */
 interface RememberedView {
@@ -247,6 +264,7 @@ export function App() {
   const [wholeWord, setWholeWord] = useState(false)
   const [indexing, setIndexing] = useState(false)
   const [indexProgress, setIndexProgress] = useState(0)
+  const [searchNotice, setSearchNotice] = useState('')
   const [matches, setMatches] = useState<SearchMatch[]>([])
   const [matchIndex, setMatchIndex] = useState(0)
   const [activeMatch, setActiveMatch] = useState<SearchMatch | null>(null)
@@ -257,6 +275,9 @@ export function App() {
   const [externalVersion, setExternalVersion] = useState<string | null>(null)
   const [reloading, setReloading] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [ocrOpen, setOcrOpen] = useState(false)
+  const [ocrProgress, setOcrProgress] = useState<OcrProgress | null>(null)
+  const [ocrPages, setOcrPages] = useState(new Map<number, OcrPage>())
   const [toast, setToast] = useState<string | null>(null)
   const [printProgress, setPrintProgress] = useState<{ done: number; total: number } | null>(null)
   const [outline, setOutline] = useState<OutlineNode[]>([])
@@ -271,8 +292,11 @@ export function App() {
   const containerRef = useRef<HTMLDivElement>(null)
   const pagesRef = useRef<HTMLDivElement>(null)
   const pageElsRef = useRef(new Map<number, HTMLElement>())
+  const pageGeomsRef = useRef(pages)
+  pageGeomsRef.current = pages
   const searchIndexRef = useRef<SearchIndex | null>(null)
   const searchTokenRef = useRef(0)
+  const ocrJobRef = useRef<AbortController | null>(null)
   const currentRef = useRef(1)
   const scrollRafRef = useRef(0)
   const startedRef = useRef(false)
@@ -303,6 +327,44 @@ export function App() {
 
   const showToast = useCallback((message: string) => setToast(message), [])
 
+  async function runOcr(pagesToRecognize: number[]): Promise<void> {
+    if (status !== 'ready' || !doc || ocrJobRef.current) return
+    setOcrOpen(false)
+    const controller = new AbortController()
+    ocrJobRef.current = controller
+    const remaining = pagesToRecognize.filter((page) => !ocrPages.has(page))
+    const reused = pagesToRecognize.length - remaining.length
+    let progress: OcrProgress = {
+      state: 'running', done: reused, total: pagesToRecognize.length,
+      recognized: reused, native: 0, empty: 0, failed: [],
+    }
+    setOcrProgress(progress)
+    try {
+      await recognizePages(doc, remaining, viewRotationRef.current, controller.signal, (page, outcome) => {
+        if (ocrJobRef.current !== controller) return
+        progress = { ...progress, done: progress.done + 1 }
+        if (outcome.type === 'recognized') {
+          const data = outcome.data
+          setOcrPages((previous) => new Map(previous).set(page, data))
+          progress.recognized++
+        } else if (outcome.type === 'failed') {
+          progress.failed = [...progress.failed, page]
+        } else {
+          progress[outcome.type]++
+        }
+        setOcrProgress(progress)
+      })
+      progress = { ...progress, state: 'finished' }
+    } catch {
+      progress = { ...progress, state: controller.signal.aborted ? 'cancelled' : 'unavailable' }
+    } finally {
+      if (ocrJobRef.current === controller) {
+        ocrJobRef.current = null
+        setOcrProgress(progress)
+      }
+    }
+  }
+
   useEffect(() => {
     if (!toast) return
     const timer = setTimeout(() => setToast(null), TOAST_MS)
@@ -312,6 +374,17 @@ export function App() {
   const openDocument = useCallback(
     async (bytes: Uint8Array, password?: string) => {
       const generation = ++loadGenRef.current
+      ocrJobRef.current?.abort()
+      ocrJobRef.current = null
+      setOcrOpen(false)
+      setOcrProgress(null)
+      setOcrPages(new Map())
+      searchTokenRef.current++
+      searchIndexRef.current = null
+      setIndexing(false)
+      setMatches([])
+      setMatchIndex(0)
+      setActiveMatch(null)
       setStatus('loading')
       setError(null)
       setLoadProgress(0)
@@ -353,13 +426,6 @@ export function App() {
           await task.destroy()
           return
         }
-        // 新文档 = 新搜索索引；旧命中全部失效。
-        searchTokenRef.current++
-        searchIndexRef.current = null
-        setMatches([])
-        setMatchIndex(0)
-        setActiveMatch(null)
-
         // 首帧就用最终缩放：否则先按旧 scale 渲一遍、fit effect 再改 scale 重渲。
         let fitNow: FitMode = fitRef.current
         if (!startedRef.current) {
@@ -428,12 +494,17 @@ export function App() {
   // 查看器已挂载：移除入口占位（boot 失败时 main.ts 仍会写入错误文本）。
   useEffect(() => {
     document.querySelector<HTMLElement>('.ws-boot')?.remove()
+    document.addEventListener('copy', copyOcrSelection)
+    return () => document.removeEventListener('copy', copyOcrSelection)
   }, [])
 
   useEffect(() => {
     void openDocument(boot.bytes)
     return () => {
       loadGenRef.current++
+      searchTokenRef.current++
+      ocrJobRef.current?.abort()
+      ocrJobRef.current = null
       void taskRef.current?.destroy().catch(() => {})
       taskRef.current = null
     }
@@ -528,7 +599,7 @@ export function App() {
     setScale((prev) => [...ZOOM_STEPS].reverse().find((step) => step < prev - 1e-6) ?? MIN_SCALE)
   }, [])
 
-  const goToPage = useCallback((page: number) => {
+  const goToPage = useCallback((page: number, rect?: Rect) => {
     const target = Math.min(Math.max(1, page), pages.length || 1)
     setCurrent(target)
     const el = pageElsRef.current.get(target)
@@ -536,9 +607,14 @@ export function App() {
     if (el && container) {
       const elRect = el.getBoundingClientRect()
       const containerRect = container.getBoundingClientRect()
+      const geom = pageGeomsRef.current[target - 1]
+      const rotated = geom && withViewRotation(geom, viewRotationRef.current)
+      const box = rect && rotated
+        ? pdfRectToCss(rotated, rect, el.offsetWidth / Math.max(1, geomDispSize(rotated).width))
+        : null
       const top = Math.max(
         0,
-        container.scrollTop + (elRect.top - containerRect.top) - SCROLL_PAD,
+        container.scrollTop + (elRect.top - containerRect.top) + (box?.top ?? 0) - SCROLL_PAD,
       )
       container.scrollTo({ top, behavior: 'auto' })
     }
@@ -591,7 +667,7 @@ export function App() {
   const previewMatch = useCallback(
     (match: SearchMatch) => {
       setActiveMatch(match)
-      goToPage(match.pageIndex + 1)
+      goToPage(match.pageIndex + 1, match.rects[0])
     },
     [goToPage],
   )
@@ -601,6 +677,7 @@ export function App() {
       if (!doc) return
       // 每次都推进 token：清空查询/关闭搜索也能让正在跑的索引停下来。
       const token = ++searchTokenRef.current
+      setSearchNotice('')
       if (!text.trim()) {
         setIndexing(false)
         setMatches([])
@@ -613,38 +690,51 @@ export function App() {
         setIndexing(true)
         setIndexProgress(0)
         try {
-          index = await buildSearchIndex(doc, {
-            onProgress: (pageNumber, total, chars) => {
-              if (token !== searchTokenRef.current) return false
-              setIndexProgress(Math.round((pageNumber / Math.max(1, total)) * 100))
-              return true
-            },
+          index = await buildSearchIndex(doc, (pageNumber, total) => {
+            if (token !== searchTokenRef.current) return false
+            setIndexProgress(Math.round((pageNumber / Math.max(1, total)) * 100))
+            return true
           })
           if (token !== searchTokenRef.current) return
           searchIndexRef.current = index
         } catch {
-          if (token === searchTokenRef.current) setIndexing(false)
+          if (token === searchTokenRef.current) {
+            setMatches([])
+            setActiveMatch(null)
+            setSearchNotice(t('searchUnavailable'))
+          }
           return
         } finally {
           if (token === searchTokenRef.current) setIndexing(false)
         }
       }
-      const found = searchInIndex(index, text, { matchCase: caseSensitive, wholeWord: whole })
-      setMatches(found)
+      const searchable = index.slice()
+      for (const [page, ocr] of ocrPages) {
+        if (!searchable[page - 1]?.text.trim()) searchable[page - 1] = ocr.entry
+      }
+      const found = searchInIndex(searchable, text, { matchCase: caseSensitive, wholeWord: whole })
+      const notices: string[] = []
+      const indexed = searchable.filter(Boolean).length
+      if (indexed < doc.numPages) notices.push(t('searchPartial', { done: indexed, total: doc.numPages }))
+      const textless = searchable.filter((entry) => entry && !entry.text.trim()).length
+      if (textless) notices.push(t('searchTextless', { count: textless }))
+      if (found.length > MAX_MATCHES) notices.push(t('searchLimit', { count: MAX_MATCHES }))
+      setSearchNotice(notices.join(' · '))
+      setMatches(found.slice(0, MAX_MATCHES))
       setMatchIndex(0)
       if (found[0]) previewMatch(found[0])
       else setActiveMatch(null)
     },
-    [doc, previewMatch],
+    [doc, ocrPages, previewMatch, t],
   )
 
   useEffect(() => {
-    if (!searchOpen) return
+    if (!searchOpen || status !== 'ready') return
     const timer = setTimeout(() => {
       void runSearch(query, matchCase, wholeWord)
     }, 250)
     return () => clearTimeout(timer)
-  }, [query, matchCase, wholeWord, searchOpen, runSearch])
+  }, [query, matchCase, wholeWord, searchOpen, runSearch, status])
 
   const gotoMatch = useCallback(
     (delta: number) => {
@@ -654,11 +744,6 @@ export function App() {
       previewMatch(matches[next]!)
     },
     [matchIndex, matches, previewMatch],
-  )
-
-  const contextOf = useCallback(
-    (match: SearchMatch) => matchContext(searchIndexRef.current?.[match.pageIndex], query),
-    [query],
   )
 
   const closeSearch = useCallback(() => {
@@ -737,28 +822,34 @@ export function App() {
     if (!doc || busy) return
     setBusy(true)
     try {
-      const extracted = await extractDocument(doc)
+      const extracted = await extractDocument(doc, ocrPages)
       if (!extracted.text.trim()) {
-        showToast(t('exportEmpty'))
+        showToast(extracted.truncated
+          ? t('exportPartial', { done: extracted.pages.length, total: doc.numPages })
+          : t('exportEmpty'))
         return
       }
       await copyText(extracted.text)
-      showToast(t('copiedText'))
+      showToast(extracted.truncated
+        ? t('exportPartial', { done: extracted.pages.length, total: doc.numPages })
+        : extracted.textless ? t('exportTextless', { count: extracted.textless }) : t('copiedText'))
     } catch (cause) {
       showToast(t('copyFailed', { message: cause instanceof Error ? cause.message : String(cause) }))
     } finally {
       setBusy(false)
     }
-  }, [busy, doc, showToast, t])
+  }, [busy, doc, ocrPages, showToast, t])
 
   const doExportText = useCallback(
     async (format: 'txt' | 'md') => {
       if (!doc || busy) return
       setBusy(true)
       try {
-        const extracted = await extractDocument(doc)
+        const extracted = await extractDocument(doc, ocrPages)
         if (!extracted.text.trim()) {
-          showToast(t('exportEmpty'))
+          showToast(extracted.truncated
+          ? t('exportPartial', { done: extracted.pages.length, total: doc.numPages })
+          : t('exportEmpty'))
           return
         }
         if (format === 'md') {
@@ -766,13 +857,15 @@ export function App() {
         } else {
           downloadText(boot.data.name, extracted.text, 'txt', 'text/plain')
         }
+        if (extracted.truncated) showToast(t('exportPartial', { done: extracted.pages.length, total: doc.numPages }))
+        else if (extracted.textless) showToast(t('exportTextless', { count: extracted.textless }))
       } catch (cause) {
         showToast(t('exportFailed', { message: cause instanceof Error ? cause.message : String(cause) }))
       } finally {
         setBusy(false)
       }
     },
-    [boot.data.name, busy, doc, showToast, t],
+    [boot.data.name, busy, doc, ocrPages, showToast, t],
   )
 
   // 键盘快捷键：用 ref 拿最新回调，监听只装一次。
@@ -784,6 +877,7 @@ export function App() {
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
       const target = event.target as HTMLElement | null
+      if (target instanceof Element && target.closest('dialog')) return
       const typing =
         !!target &&
         (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)
@@ -868,19 +962,27 @@ export function App() {
   const ready = status === 'ready' && doc !== null && pages.length > 0
 
   // 从资源面板 / agent open 带过来的定位：就绪后跳一次。
+  const initialLocatorVersion = useRef(boot.version)
   const locatorDoneRef = useRef(false)
   useEffect(() => {
     if (locatorDoneRef.current || status !== 'ready' || pages.length === 0) return
     locatorDoneRef.current = true
-    const target = pageOfLocator(boot.locator)
-    if (target > 0) goToPage(target)
-  }, [status, pages.length, boot.locator, goToPage])
+    const target = searchTarget(boot.locator)
+    if (target?.rects.length && boot.version === initialLocatorVersion.current && target.page <= pages.length) {
+      previewMatch({ pageIndex: target.page - 1, rects: target.rects, context: '' })
+    } else {
+      const page = target?.page ?? pageOfLocator(boot.locator)
+      if (page > 0) goToPage(page)
+    }
+  }, [status, pages.length, boot.locator, boot.version, goToPage, previewMatch])
 
   const statusText = printProgress
     ? t('printProgress', { done: printProgress.done, total: printProgress.total })
     : reloading
       ? t('reloading')
       : toast
+
+  const ocrRunning = ocrProgress?.state === 'running'
 
   return (
     <div className="pdf-app">
@@ -893,6 +995,7 @@ export function App() {
           fit={fit}
           sidebar={sidebar}
           searching={searchOpen}
+          ocrRunning={ocrRunning}
           busy={busy}
           t={t}
           onGoTo={goToPage}
@@ -906,6 +1009,7 @@ export function App() {
           onRotate={() => setViewRotation((prev) => (prev + 90) % 360)}
           onSidebar={toggleSidebar}
           onSearch={() => setSearchOpen((prev) => !prev)}
+          onOcr={() => setOcrOpen(true)}
           onPrint={() => void doPrint()}
           onSaveCopy={() => void doSaveCopy()}
           canSaveCopy={boot.data.size <= SAVE_COPY_LIMIT}
@@ -913,6 +1017,33 @@ export function App() {
           onExportText={() => void doExportText('txt')}
           onExportMarkdown={() => void doExportText('md')}
         />
+      )}
+
+      {ocrOpen && doc && (
+        <OcrDialog current={current} total={doc.numPages} t={t}
+          onClose={() => setOcrOpen(false)} onStart={(range) => void runOcr(range)} />
+      )}
+
+      {ocrProgress && (
+        <div className="pdf-banner" role="status">
+          <span>
+            {ocrRunning ? t('ocrProgress', { done: ocrProgress.done, total: ocrProgress.total }) : (
+              [
+                ocrProgress.state === 'cancelled' ? t('ocrCancelled') : '',
+                ocrProgress.state === 'unavailable' ? t('ocrUnavailable') : '',
+                ocrProgress.done || ocrProgress.state === 'finished' ? t('ocrResult', {
+                  recognized: ocrProgress.recognized, native: ocrProgress.native, empty: ocrProgress.empty,
+                }) : '',
+                ocrProgress.failed.length ? t('ocrFailedPages', { pages: ocrProgress.failed.join(', ') }) : '',
+              ].filter(Boolean).join(' · ')
+            )}
+          </span>
+          {ocrRunning ? (
+            <button className="pdf-btn pdf-btn-text" type="button" onClick={() => ocrJobRef.current?.abort()}>{t('ocrCancel')}</button>
+          ) : (
+            <button className="pdf-banner-close" type="button" aria-label={t('dismiss')} onClick={() => setOcrProgress(null)}>×</button>
+          )}
+        </div>
       )}
 
       {warnings.includes('metadata') && (
@@ -964,7 +1095,7 @@ export function App() {
           results={matches}
           index={matchIndex}
           total={matches.length}
-          contextOf={contextOf}
+          notice={searchNotice}
           onNext={() => gotoMatch(1)}
           onPrev={() => gotoMatch(-1)}
           onSelect={(match, index) => {
@@ -1021,6 +1152,7 @@ export function App() {
                       scale={scale}
                       viewRotation={viewRotation}
                       visible={visible.has(index)}
+                      ocr={ocrPages.get(pageNo)}
                       {...(highlights ? { highlights } : {})}
                       onGeom={handleGeom}
                       registerEl={registerEl}

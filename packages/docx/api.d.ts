@@ -2,6 +2,7 @@ export interface PluginApi {
   commands: {
     "docx.guide": { input: Record<string, unknown>; output: unknown };
     "docx.read": { input: Record<string, unknown>; output: unknown };
+    "docx.locate": { input: Record<string, unknown>; output: unknown };
     "docx.apply": { input: Record<string, unknown>; output: unknown };
     "docx.create": { input: Record<string, unknown>; output: unknown };
     "docx.load": { input: Record<string, unknown>; output: unknown };

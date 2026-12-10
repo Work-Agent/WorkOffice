@@ -2,7 +2,7 @@
   "commands": [
     {
       "name": "pdf.read",
-      "summary": "读 PDF：context（元数据+textLayer）/ outline / pages / text / blocks / tables / find。blocks/tables 默认 JSON（可 format:\"md\"）；find 返回命中与扫描覆盖；只读，不写盘。ocr:true 需要本机 OCR 引擎（未安装时返回 pdf.ocr-unavailable）。",
+      "summary": "读 PDF：context（元数据+textLayer）/ outline / pages / text / blocks / tables / find。blocks/tables 默认 JSON（可 format:\"md\"）；find 返回命中与扫描覆盖；只读，不写盘。扫描件可用 ocr:true 进行离线 OCR，find 须指定 page 或 fromPage。找设备编号用 mode:field，query 填栏名，返回识别状态和可交给 open 的高亮位置。",
       "args": {
         "ref": {
           "type": "string",
@@ -31,7 +31,8 @@
         "mode": {
           "enum": [
             "literal",
-            "regex"
+            "regex",
+            "field"
           ]
         },
         "caseSensitive": {

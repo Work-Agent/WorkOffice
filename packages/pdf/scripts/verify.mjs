@@ -3,10 +3,18 @@
 
 import { existsSync } from 'node:fs'
 import { readFile, readdir, stat } from 'node:fs/promises'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, join, resolve, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { ocrAssets, ocrNotices, pdfiumAssets } from './ocr-assets.mjs'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+const ocrFiles = [...[
+  ...ocrAssets.map(([, , name]) => name),
+  ...ocrNotices.map(([, name]) => name),
+  'package.json',
+].map((name) => join('dist/page/assets/ocr', name)),
+...pdfiumAssets.map(([, name]) => join('dist/ocr', name))]
+const approvedOcrAssets = new Set(ocrFiles.map((file) => join(root, file)))
 const problems = []
 const warnings = []
 const fail = (message) => problems.push(message)
@@ -53,6 +61,7 @@ for (const file of [
   'dist/page/assets/pdfjs/standard_fonts',
   'dist/page/assets/pdfjs/wasm',
   'dist/page/assets/pdfjs/iccs',
+  ...ocrFiles,
   'commands.json',
 ]) {
   const info = await stat(join(root, file)).catch(() => null)
@@ -105,15 +114,14 @@ async function walk(dir) {
   return out
 }
 
-// ─── 商用发版边界：OCR 引擎/模型/脚本不得进 dist ────────────────────
-//
-// 插件只带调用代码；OCR 组件按平台外置。PyMuPDF / Poppler / Ghostscript /
-// 训练模型等一旦混进 dist，会同时踩体积、平台与 AGPL/GPL 许可问题。
+// 查看器只分发指定的浏览器 OCR 资源。命令行 OCR 组件按部署环境外置。
 const FORBIDDEN_ARTIFACT =
-  /\.(exe|dll|so|dylib|traineddata|onnx|pt|pth|py|cmd|bat|ps1)$/i
+  /\.(exe|dll|so|dylib|traineddata(?:\.gz)?|onnx|pt|pth|py|cmd|bat|ps1)$/i
 for (const file of await walk(join(root, 'dist'))) {
-  if (FORBIDDEN_ARTIFACT.test(file)) {
-    fail(`dist 里出现 OCR/原生组件（商用包禁止随插件分发）：${file}`)
+  if (approvedOcrAssets.has(file)) continue
+  if (file.startsWith(join(root, 'dist/page/assets/ocr') + sep) ||
+    file.startsWith(join(root, 'dist/ocr') + sep) || FORBIDDEN_ARTIFACT.test(file)) {
+    fail(`dist 里出现未声明的 OCR/原生组件：${file}`)
   }
 }
 
@@ -129,6 +137,7 @@ const LEGACY = [
 ]
 for (const file of await walk(join(root, 'src'))) {
   if (/\.(png|jpg|jpeg|gif|webp|svg|css|woff2?|ttf)$/i.test(file)) continue
+  if (file.startsWith(join(root, 'src/page/assets/ocr') + sep)) continue
   const text = await readFile(file, 'utf8').catch(() => '')
   for (const [name, pattern] of LEGACY) {
     if (pattern.test(text)) fail(`${file}: 仍含旧面 ${name}`)

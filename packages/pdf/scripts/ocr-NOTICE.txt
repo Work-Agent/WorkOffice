@@ -1,0 +1,14 @@
+WorkOffice PDF viewer OCR
+
+Tesseract.js 6.0.1 and Tesseract.js Core 6.1.2 are distributed under
+Apache License 2.0. Their license files and the bundled Worker and Core
+dependency notices are included in this directory. The Core includes software
+developed by the Independent JPEG Group.
+https://github.com/naptha/tesseract.js
+https://github.com/naptha/tesseract.js-core
+
+The Simplified Chinese and English Tesseract language models are distributed
+under Apache License 2.0 (see tesseract-js-LICENSE.md). The integerized models
+are supplied by @tesseract.js-data/chi_sim and @tesseract.js-data/eng 1.0.0.
+https://github.com/tesseract-ocr/tessdata_best
+https://github.com/naptha/tessdata

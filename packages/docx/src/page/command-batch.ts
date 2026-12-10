@@ -13,6 +13,7 @@ import { BLANK_BULLET_NUM_ID, BLANK_ORDERED_NUM_ID } from '@genoffice/docx-engin
 import type { FileActionContext } from '../editor/file-actions'
 import { executeTool } from '../editor/ai/tools'
 import { executeOps } from '../editor/ai/ops'
+import { TRACK_IGNORE } from '../editor/editor/revisions'
 import { findNumId, type NumIds } from '../editor/ai/protocol'
 import { groupOf } from '../tools/catalog'
 import {
@@ -169,7 +170,7 @@ export async function applyCommandBatch(
   } catch (error) {
     // 整批回滚（快照是执行前的 PM JSON）。
     try {
-      editor.commands.setContent(snapshot)
+      editor.chain().setMeta(TRACK_IGNORE, true).setContent(snapshot).run()
     } catch {
       /* 回滚失败就让错误原样上抛，页面会在下次保存时写入当前模型 */
     }

@@ -117,7 +117,7 @@ jobs:
         run: node scripts/ensure-wasm.mjs --require
 
 
-      # 四个插件共用同一个 tag：版本必须全部一致，否则一个 Release 里会混版本。
+      # 插件共用同一个 tag：版本必须全部一致，否则一个 Release 里会混版本。
       - name: Validate release tag
         working-directory: plugin
         run: |
@@ -228,7 +228,7 @@ jobs:
 
             - Release: ${{ github.server_url }}/${{ github.repository }}/releases/tag/${{ github.ref_name }}
             - Version: `${{ steps.meta.outputs.version }}`
-            - 插件：`docx` / `xlsx` / `pptx` / `pdf`（每个 zip 与 sha256 见 Release）
+            - 插件：`docx` / `xlsx` / `pptx` / `pdf` / `search`（每个 zip 与 sha256 见 Release）
 
             条目由 `scripts/write-registry-entry.mjs` 生成，`sha256` 固定本次产物。
           add-paths: |
@@ -236,3 +236,4 @@ jobs:
             plugins/xlsx.json
             plugins/pptx.json
             plugins/pdf.json
+            plugins/search.json

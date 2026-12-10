@@ -4,7 +4,8 @@
  * through the main-process model layer (in-run matching, byte-faithful patches), and on success
  * the whole RenderSlide set refreshes.
  */
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
+import { literalSearchRanges, normalizeSearchText } from '../../../../../shared/search'
 import { useI18n } from '../i18n/locale'
 import type {
   GroupRenderNode,
@@ -36,20 +37,13 @@ function layoutText(text?: RenderTextLayout): string {
   return out
 }
 
-/**
- * Searchable text aggregated from a node (including group children/table cells).
- *
- * Deliberately the **raw** view, unlike the model's read path: a span withheld
- * from a model is the reader's own text, and their find-and-replace has to
- * reach it. This is the reader acting as the owner, not the model being handed
- * something it was not shown.
- */
-function nodeText(n: RenderNode): string {
-  if (n.type === 'text' || n.type === 'shape') return layoutText((n as ShapeRenderNode).text)
+/** Search each table cell or group child on its own so words across objects can't form a hit. */
+function nodeTexts(n: RenderNode): string[] {
+  if (n.type === 'text' || n.type === 'shape') return [layoutText((n as ShapeRenderNode).text)]
   if (n.type === 'table')
-    return (n as TableRenderNode).cells.map((c) => layoutText(c.text)).join('\n')
-  if (n.type === 'group') return (n as GroupRenderNode).children.map(nodeText).join('\n')
-  return ''
+    return (n as TableRenderNode).cells.map((c) => layoutText(c.text))
+  if (n.type === 'group') return (n as GroupRenderNode).children.flatMap(nodeTexts)
+  return []
 }
 
 function countHits(hay: string, needle: string, matchCase: boolean): number {
@@ -65,13 +59,19 @@ export function buildMatches(
   slides: RenderSlide[],
   query: string,
   matchCase: boolean,
+  exact = false,
 ): FindMatch[] {
   const out: FindMatch[] = []
-  if (!query) return out
+  const needle = exact ? query : normalizeSearchText(query, matchCase)
+  if (!needle) return out
   slides.forEach((sl, si) => {
     for (const n of sl.nodes) {
       if (n.decoration) continue
-      const count = countHits(nodeText(n), query, matchCase)
+      let count = 0
+      for (const text of nodeTexts(n)) {
+        if (exact) count += countHits(text, needle, matchCase)
+        else for (const _match of literalSearchRanges(text, needle, matchCase)) count++
+      }
       if (count > 0) out.push({ slideIndex: si, sourceId: n.sourceId, count })
     }
   })
@@ -100,8 +100,13 @@ export function FindReplaceDialog({
   useEffect(() => findRef.current?.focus(), [])
 
   // Recompute the hit list when slides change (refresh after replace) or conditions change; the cursor is invalidated
-  const matches = buildMatches(slides, query, matchCase)
-  const total = matches.reduce((a, m) => a + m.count, 0)
+  const matches = useMemo(() => buildMatches(slides, query, matchCase), [slides, query, matchCase])
+  // Replacements are still applied by the model to exact text in the original runs.
+  const exactMatches = useMemo(() => buildMatches(slides, query, matchCase, true), [slides, query, matchCase])
+  const current = matches[cursor]
+  const canReplaceCurrent = current && exactMatches.some((match) =>
+    match.slideIndex === current.slideIndex && match.sourceId === current.sourceId,
+  )
 
   const findNext = () => {
     if (!matches.length) {
@@ -177,7 +182,11 @@ export function FindReplaceDialog({
           <input
             type="checkbox"
             checked={matchCase}
-            onChange={(e) => setMatchCase(e.target.checked)}
+            onChange={(e) => {
+              setMatchCase(e.target.checked)
+              setCursor(-1)
+              setStatus('')
+            }}
           />
           {t('paneFrMatchCase')}
         </label>
@@ -195,10 +204,10 @@ export function FindReplaceDialog({
         <button onClick={findNext} disabled={!query}>
           {t('paneFrFindNext')}
         </button>
-        <button onClick={() => void doReplace(false)} disabled={!query}>
+        <button onClick={() => void doReplace(false)} disabled={!query || (cursor >= 0 && !canReplaceCurrent)}>
           {t('paneFrReplace')}
         </button>
-        <button onClick={() => void doReplace(true)} disabled={!query || !total}>
+        <button onClick={() => void doReplace(true)} disabled={!exactMatches.length}>
           {t('paneFrReplaceAll')}
         </button>
       </div>

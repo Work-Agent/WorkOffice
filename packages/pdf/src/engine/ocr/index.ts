@@ -1,15 +1,16 @@
 // ─── 单页 OCR → 与文本层同构的版面 ─────────────────────────────────
 
 import { layoutOfItems } from '../../shared/layout'
-import type { PageLayout, RawTextItem } from '../../shared/text-types'
+import type { PageLayout } from '../../shared/text-types'
+import { pageEntryOf } from '../../shared/layout/page-entry'
+import type { PageEntry } from '../../shared/vendor'
 import { gateOcr, ocrLinesToItems } from './policy'
 import { resolveOcr } from './engine'
 import type { OcrPageInput } from './types'
 
 export interface OcrPageLayout {
   layout: PageLayout
-  /** OCR lines converted to TextItem shape, for find bbox / text */
-  items: RawTextItem[]
+  entry: PageEntry
   engine: string
   confidence: number
   warnings: string[]
@@ -36,7 +37,7 @@ export async function ocrPage(input: OcrPageInput): Promise<OcrPageLayout> {
       engine: result.engine,
       confidence: gate.confidence,
       warnings: gate.warnings,
-      items: [],
+      entry: { text: '', lower: '', items: [] },
       layout: {
         page: input.page,
         width: input.widthPt,
@@ -56,7 +57,7 @@ export async function ocrPage(input: OcrPageInput): Promise<OcrPageLayout> {
     engine: result.engine,
     confidence: gate.confidence,
     warnings: gate.warnings,
-    items,
+    entry: pageEntryOf(items),
     layout: {
       ...layout,
       source: 'ocr',

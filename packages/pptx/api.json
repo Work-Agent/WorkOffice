@@ -62,6 +62,22 @@
       }
     },
     {
+      "name": "pptx.locate",
+      "args": {
+        "ref": {
+          "type": "string",
+          "required": true
+        },
+        "locator": {
+          "type": "string",
+          "required": true
+        },
+        "docRev": {
+          "type": "number"
+        }
+      }
+    },
+    {
       "name": "pptx.check",
       "args": {
         "ref": {
@@ -94,6 +110,9 @@
         },
         "deliver": {
           "type": "boolean"
+        },
+        "requiredSlides": {
+          "type": "string"
         }
       }
     },
@@ -206,6 +225,9 @@
           "type": "string",
           "required": true
         },
+        "templateRef": {
+          "type": "string"
+        },
         "pages": {
           "type": "string"
         },
@@ -256,6 +278,15 @@
         "ref": {
           "type": "string",
           "required": true
+        },
+        "chunked": {
+          "type": "boolean"
+        },
+        "transferId": {
+          "type": "string"
+        },
+        "offset": {
+          "type": "number"
         }
       }
     },
