@@ -31,6 +31,10 @@ description: 编辑工作区里已打开的 .docx（Word 文档）。四个命�
 
 用 `docx.read` 的 `what: "find"` 获取段落命中。打开中的文档用 `docx.locate`，传 `locator` 和该次查找的 `docRev`。修改合同条款时，先读取当前版本，再调用 `docx.apply` 并传 `trackChanges: true` 和 `docRev`。保存后用 `what: "revisions"` 核对修订。
 
+如果读取结果带有 `source: "disk"` 和 `warning`（文本输出为 `source=disk warning=...`），
+请明确告诉用户结果来自最近保存的文件，可能没有包含未保存的修改。需要查看当前编辑或修改文档时，
+先打开文档并重新读取，取得当前页面的 `docRev`。
+
 ## 新建文档流程
 
 ```text

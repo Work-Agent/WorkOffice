@@ -102,9 +102,13 @@ interface PendingRequest {
   resolve: (value: unknown) => void
   reject: (error: Error) => void
   timer: ReturnType<typeof setTimeout>
+  readClaimTimer?: ReturnType<typeof setTimeout>
 }
 
+const READ_CLAIM_TIMEOUT_MS = 3_000
 const REQUEST_TIMEOUT_MS = 30_000
+const UNCLAIMED_READ = Symbol('unclaimed read')
+const SAVED_COPY_WARNING = '文档页面未响应，以下来自最近保存的文件，可能不包含未保存的修改。'
 const MAX_PAGE_BYTES = 16 * 1024 * 1024
 const MAX_READ_BYTES = 64 * 1024 * 1024
 const MAX_BLOCKS = 500
@@ -240,10 +244,20 @@ function ensureLeaseForPage(ref: string, pageId: string): PageLease {
   return lease
 }
 
+function cancelRequestTimers(entry: PendingRequest): void {
+  clearTimeout(entry.timer)
+  clearTimeout(entry.readClaimTimer)
+}
+
+function claimRequest(entry: PendingRequest): PageRequest {
+  clearTimeout(entry.readClaimTimer)
+  return entry.request
+}
+
 function rejectPendingFor(ref: string, error: Error): void {
   for (const [id, entry] of pending) {
     if (entry.ref !== ref) continue
-    clearTimeout(entry.timer)
+    cancelRequestTimers(entry)
     pending.delete(id)
     entry.reject(error)
   }
@@ -263,7 +277,15 @@ function requestPage(
       pending.delete(id)
       reject(new Error('command.page-unavailable: 页面在 30 秒内没有响应'))
     }, REQUEST_TIMEOUT_MS)
-    pending.set(id, { ref, request: full, resolve, reject, timer })
+    // 等待页面接单和等待页面读完分开。死掉的页面不会取请求，活页面仍可用完整执行时限。
+    const readClaimTimer = full.type === 'read'
+      ? setTimeout(() => {
+          clearTimeout(timer)
+          pending.delete(id)
+          resolve(UNCLAIMED_READ)
+        }, READ_CLAIM_TIMEOUT_MS)
+      : undefined
+    pending.set(id, { ref, request: full, resolve, reject, timer, readClaimTimer })
     current.events.emit('request', { id, ref, type: full.type })
   })
 }
@@ -360,8 +382,10 @@ const commands: Record<string, CommandDecl> = {
         query: textOf(input['query']),
       }
       if (params.what === 'find' && !params.query.trim()) fail('command.invalid', 'find 需要 query')
-      if (leaseOf(ref)) {
-        const data = await requestPage(ref, { type: 'read', what: params.what, params })
+      const data = leaseOf(ref)
+        ? await requestPage(ref, { type: 'read', what: params.what, params })
+        : undefined
+      if (data !== undefined && data !== UNCLAIMED_READ) {
         if (params.what === 'find') return data
         if (typeof data === 'string') return data
         if (data && typeof data === 'object') {
@@ -371,9 +395,17 @@ const commands: Record<string, CommandDecl> = {
         }
         return JSON.stringify(data ?? '')
       }
+      const warning = data === UNCLAIMED_READ ? SAVED_COPY_WARNING : undefined
       const bytes = await ctx.fs.read(ref)
-      if (params.what === 'find') return { source: 'disk', hash: hashOf(bytes), ...findDocxBlocks(bytes, ref, params.query) }
-      return `hash=${hashOf(bytes)} docRev=-\n${readMany(bytes, params)}`
+      const hash = hashOf(bytes)
+      if (params.what === 'find') return {
+        source: 'disk',
+        hash,
+        ...(warning ? { warning } : {}),
+        ...findDocxBlocks(bytes, ref, params.query),
+      }
+      const header = warning ? `source=disk warning=${warning}\n` : ''
+      return `${header}hash=${hash} docRev=-\n${readMany(bytes, params)}`
     },
   },
 
@@ -536,7 +568,7 @@ const commands: Record<string, CommandDecl> = {
         hash: hashOf(bytes),
         pending: [...pending.values()]
           .filter((entry) => entry.ref === ref)
-          .map((entry) => entry.request),
+          .map(claimRequest),
       }
     },
   },
@@ -547,7 +579,7 @@ const commands: Record<string, CommandDecl> = {
     expose: { agent: false },
     run: async (input) => {
       const entry = pending.get(textOf(input['id']))
-      return entry ? entry.request : null
+      return entry ? claimRequest(entry) : null
     },
   },
 
@@ -603,7 +635,7 @@ const commands: Record<string, CommandDecl> = {
       const entry = pending.get(id)
       if (!entry) return { ok: false }
       pending.delete(id)
-      clearTimeout(entry.timer)
+      cancelRequestTimers(entry)
       const payload = ackPayload(input['payload'])
       if (input['ok'] !== true) {
         const error = payload['error'] as { code?: unknown; message?: unknown } | undefined
@@ -627,7 +659,7 @@ export const workstudio = definePlugin({
     },
     deactivate(): void {
       for (const entry of pending.values()) {
-        clearTimeout(entry.timer)
+        cancelRequestTimers(entry)
         entry.reject(new Error('command.page-unavailable: 插件已停用'))
       }
       pending.clear()

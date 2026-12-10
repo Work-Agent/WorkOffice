@@ -99,6 +99,39 @@ test('页面队列：apply → pending → ack', async () => {
   assert.equal((await pending).hash, 'h')
 })
 
+test('页面未接单时读取最近保存的文件并标明来源', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  let id
+  emit = (name, data) => { if (name === 'request') id = data.id }
+  const read = workstudio.commands['docx.read']
+  const queued = read.run({ ref, what: 'find', query: '营收' }, ctx)
+  t.mock.timers.tick(3_000)
+  const result = await queued
+  assert.equal(result.source, 'disk')
+  assert.equal(result.docRev, undefined)
+  assert.match(result.warning, /最近保存.*未保存/)
+  assert.equal(result.hits.length, 1)
+  assert.equal(await workstudio.commands['docx.pending'].run({ id }, ctx), null)
+  const context = read.run({ ref, what: 'context' }, ctx)
+  t.mock.timers.tick(3_000)
+  assert.match(await context, /^source=disk warning=.*未保存/)
+})
+
+test('已接单的页面读取可以超过接单时限，仍返回当前版本', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  let id
+  emit = (name, data) => { if (name === 'request') id = data.id }
+  const queued = workstudio.commands['docx.read'].run({ ref, what: 'find', query: '营收' }, ctx)
+  assert.equal((await workstudio.commands['docx.pending'].run({ id }, ctx)).type, 'read')
+  t.mock.timers.tick(3_001)
+  const data = { source: 'page', docRev: 7, hits: [{ text: '含未保存的营收修改' }] }
+  const ack = await workstudio.commands['docx.ack'].run({
+    id, ok: true, payload: JSON.stringify({ data }),
+  }, ctx)
+  assert.equal(ack.ok, true)
+  assert.deepEqual(await queued, data)
+})
+
 test('save：typed array 往返 + hash CAS', async () => {
   const loaded = await workstudio.commands['docx.load'].run({ ref }, ctx)
   const saved = await workstudio.commands['docx.save'].run(
