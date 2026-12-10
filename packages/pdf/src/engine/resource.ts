@@ -4,8 +4,9 @@
 // read 只返回元数据（页面打开时会订阅 workspace/<ref>，snapshot 就是 read，
 // 不能在这里抽全文）；文本检索走 grep 或 pdf.read。
 
-import type { Item, ResourceAdapter } from '@work-studio/sdk'
+import type { Item, ReadOptions, ResourceAdapter } from '@work-studio/sdk'
 import { formatSize } from '../shared/format'
+import { MAX_SCAN_PAGES } from '../shared/text-types'
 import { loadDoc } from './load'
 import { summaryOf } from './meta'
 import {
@@ -16,7 +17,7 @@ import {
   sha256Hex,
   type PdfFile,
 } from './ref'
-import { textOf } from './text-client'
+import { findInPdf, windowText } from './text-client'
 
 const MAX_GREP_HITS = 50
 const SNIPPET_BEFORE = 60
@@ -88,36 +89,74 @@ async function grepPages(ref: string, query: string): Promise<Item[]> {
   const file = await assertPdfFile(ref)
 
   // 加密 / 损坏 / 扫描件都走同一条降级路径：抽不出文本就回空。
-  let text
+  let result
   try {
-    text = await textOf(file)
+    result = await findInPdf(
+      file,
+      { fromPage: 1, maxPages: MAX_SCAN_PAGES },
+      { text: needle, limit: MAX_GREP_HITS, maxPerPage: 1 },
+    )
   } catch {
     return []
   }
 
-  const lower = needle.toLowerCase()
-  const hits: Item[] = []
-  for (const page of text.pages) {
-    const at = page.text.toLowerCase().indexOf(lower)
-    if (at < 0) continue
+  const hits: Item[] = result.hits.map((hit) => ({
+    ref,
+    name: file.name,
+    // grep 的 locator 固定 pdf:page:N（搜索插件白名单）；bbox 只放在字段里。
+    locator: `pdf:page:${hit.page}`,
+    kind: 'page',
+    page: hit.page,
+    title: `${file.name} · 第 ${hit.page} 页`,
+    snippet: `${hit.before}${hit.match}${hit.after}`.replace(/\s+/g, ' ').trim(),
+    ...(hit.bbox ? { bbox: hit.bbox, bboxQuality: hit.bboxQuality } : {}),
+  }))
+  // 不再静默截断：没扫完时把覆盖量作为一条诊断项还给 agent。
+  if (!result.complete) {
     hits.push({
       ref,
       name: file.name,
-      locator: `pdf:page:${page.page}`,
-      kind: 'page',
-      page: page.page,
-      title: `${file.name} · 第 ${page.page} 页`,
-      snippet: snippetAround(page.text, at, needle.length),
+      locator: 'pdf:doc',
+      kind: 'note',
+      text: `scanned ${result.scanned}/${result.pageCount} pages`,
     })
-    if (hits.length >= MAX_GREP_HITS) break
   }
   return hits
+}
+
+/** resources.read({fullText:true})：每页一条 pdf:page:N，供搜索插件做正文投影。 */
+async function projectPages(
+  ref: string,
+  file: PdfFile,
+  options: ReadOptions & { fullText?: boolean },
+): Promise<Item[]> {
+  const limit = Math.max(1, Math.min(400, Math.trunc(options.limit ?? 200)))
+  const from = Math.max(1, Math.trunc(options.offset ?? 1))
+  const result = await windowText(file, { fromPage: from, maxPages: limit }, 200_000)
+  return result.pages.map((page) => ({
+    ref,
+    name: file.name,
+    locator: `pdf:page:${page.page}`,
+    kind: 'page',
+    page: page.page,
+    title: `${file.name} · 第 ${page.page} 页`,
+    text: page.text,
+    ...(!result.complete && page.page === result.pages[result.pages.length - 1]?.page
+      ? { truncated: true }
+      : {}),
+  }))
 }
 
 export const pdfResource: ResourceAdapter = {
   ls: async () => [],
   find: async () => [],
-  read: async (ref) => [await docItem(ref, await assertPdfFile(ref))],
+  read: async (ref, options) => {
+    const file = await assertPdfFile(ref)
+    // snapshot 路径（页面打开 / 资源面板）保持只读元数据，成本不变；
+    // 搜索插件的 fullText 投影才走逐页文本。
+    if (!(options as { fullText?: boolean } | undefined)?.fullText) return [await docItem(ref, file)]
+    return projectPages(ref, file, options ?? {})
+  },
   grep: (ref, query) => grepPages(ref, query),
   open: async (ref, locator) => ({ ref, ...(locator ? { locator } : {}) }),
   describe: () => ({

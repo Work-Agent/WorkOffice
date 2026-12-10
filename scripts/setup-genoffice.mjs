@@ -5,9 +5,9 @@
 //   node scripts/setup-genoffice.mjs
 //
 // 默认只取 packages/*（引擎 + UI 基础包）；docs 页面层已 fork 到
-// packages/docx/src/editor。apps/* 里需要两份源码：xlsx 的 Rust 引擎
-// （编成 wasm，不是原生 sidecar），以及 apps/docs/src/renderer 的 i18n
-// 与字体（docx 按 submodule 直接引用，见 docs/docx-genoffice-audit.md）。
+// packages/docx/src/editor。apps/* 里需要三份源码：xlsx 的 Rust 引擎
+// （编成 wasm，不是原生 sidecar）、apps/docs/src/renderer 的 i18n 与字体，
+// 以及 apps/pdf 的纯函数（搜索 / 段落聚类，pdf 按 submodule 索引中转）。
 // 新增能力时再往 SPARSE_PATHS 里加。
 
 import { execFileSync } from 'node:child_process'
@@ -43,6 +43,9 @@ const SPARSE_PATHS = [
   // renderer 的 `../shared/*` 类型也必须一起取，否则物化视图缺文件。
   'apps/sheets/src/renderer',
   'apps/sheets/src/shared',
+  // pdf 插件的纯函数复用来源：搜索索引 / 段落聚类 / 标题大纲。
+  // 只取源码；Electron main / preload / AI 面板不参与构建。
+  'apps/pdf',
 ]
 
 if (!existsSync(join(vendor, 'package.json'))) {

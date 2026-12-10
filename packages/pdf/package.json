@@ -38,7 +38,8 @@
     "typecheck": "tsc --noEmit",
     "test": "node scripts/build.mjs --engine-only && node scripts/build.mjs --shared-only && node --test tests/*.test.mjs",
     "verify": "node scripts/build.mjs --engine-only && node scripts/verify.mjs",
-    "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true});require('node:fs').rmSync('commands.json',{force:true});require('node:fs').rmSync('api.json',{force:true});require('node:fs').rmSync('api.d.ts',{force:true})\""
+    "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true});require('node:fs').rmSync('commands.json',{force:true});require('node:fs').rmSync('api.json',{force:true});require('node:fs').rmSync('api.d.ts',{force:true})\"",
+    "ocr:smoke": "node scripts/ocr-smoke.mjs"
   },
   "dependencies": {
     "pdf-lib": "^1.17.1",

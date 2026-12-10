@@ -23,6 +23,46 @@ import { writeBuildInfo as writeBuildInfoFile } from '../../../scripts/build-inf
 
 const pkgRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const repoRoot = resolve(pkgRoot, '../..')
+const vendor = join(repoRoot, 'vendor/genoffice')
+
+/**
+ * GenOffice 源码解析（与 vite / tsconfig 同一份映射）：
+ *   @pdf/<path>      → vendor/genoffice/apps/pdf/src/<path>
+ *   @genoffice/<pkg> → vendor/genoffice/packages/<pkg>/src/index.ts
+ *
+ * PDF 只复用纯函数（搜索索引 / 段落聚类 / 标题大纲），不 import 上游
+ * renderer 的 App / AI 面板，也不复制文件。
+ */
+function genofficeSource() {
+  return {
+    name: 'genoffice-source',
+    setup(build) {
+      build.onResolve({ filter: /^@pdf\// }, (args) => {
+        const base = join(vendor, 'apps/pdf/src', args.path.slice('@pdf/'.length))
+        for (const candidate of [base, `${base}.ts`, `${base}.tsx`, join(base, 'index.ts')]) {
+          if (existsSync(candidate)) return { path: candidate }
+        }
+        return null
+      })
+      build.onResolve({ filter: /^@genoffice\// }, (args) => {
+        const rest = args.path.slice('@genoffice/'.length)
+        const slash = rest.indexOf('/')
+        const pkg = slash < 0 ? rest : rest.slice(0, slash)
+        const sub = slash < 0 ? '' : rest.slice(slash + 1)
+        const base = join(vendor, 'packages', pkg, 'src', sub)
+        for (const candidate of [
+          base,
+          `${base}.ts`,
+          `${base}.tsx`,
+          join(base, 'index.ts'),
+        ]) {
+          if (existsSync(candidate)) return { path: candidate }
+        }
+        return null
+      })
+    },
+  }
+}
 const args = process.argv.slice(2)
 const has = (flag) => args.includes(flag)
 const engineOnly = has('--engine-only')
@@ -86,6 +126,7 @@ async function buildEngine() {
     sourcemap: false,
     logLevel: 'info',
     legalComments: 'none',
+    plugins: [genofficeSource()],
   })
   copyPdfjsWorker()
   console.log('built dist/engine.js + dist/text.js')
@@ -102,6 +143,8 @@ async function buildShared() {
     chunk: 'src/shared/chunk.ts',
     print: 'src/shared/print.ts',
     'render-policy': 'src/shared/render-policy.ts',
+    layout: 'src/shared/layout/index.ts',
+    'text-fold': 'src/shared/text-fold.ts',
     geometry: 'src/viewer/geometry.ts',
     search: 'src/viewer/search.ts',
     'page-cache': 'src/viewer/page-cache.ts',
@@ -109,13 +152,16 @@ async function buildShared() {
   const outdir = join(pkgRoot, 'dist/shared')
   mkdirSync(outdir, { recursive: true })
   await build({
-    entryPoints: Object.values(entries).map((file) => join(pkgRoot, file)),
+    entryPoints: Object.fromEntries(
+      Object.entries(entries).map(([name, file]) => [name, join(pkgRoot, file)]),
+    ),
     outdir,
     bundle: true,
     format: 'esm',
     platform: 'neutral',
     target: 'es2022',
     logLevel: 'warning',
+    plugins: [genofficeSource()],
     entryNames: '[name]',
     outExtension: { '.js': '.mjs' },
   })
@@ -133,11 +179,11 @@ function buildPage() {
  * 产物指纹。只在全量构建写：`--engine-only` / `--shared-only` 是测试入口，
  * 跑测试不该改写“这份 dist 是哪份源码”的答案。
  *
- * PDF 不 import GenOffice（见 vite.config.ts 顶部），所以 vendorUsed: false，
- * 指纹以本仓库 commit + 内容哈希为准。
+ * PDF 现在通过 src/shared/vendor.ts 复用 GenOffice PDF 的纯函数，
+ * 指纹同时记录本仓库 commit 与 vendor commit。
  */
 function writeBuildInfo() {
-  const info = writeBuildInfoFile({ pkgRoot, repoRoot, vendorUsed: false })
+  const info = writeBuildInfoFile({ pkgRoot, repoRoot, vendorUsed: true })
   console.log(
     `build info: ${info.version} ${info.repoCommit.slice(0, 8)}${info.dirty ? '+dirty' : ''} dist ${info.distHash.slice(0, 12)}`,
   )

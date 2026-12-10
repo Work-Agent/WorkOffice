@@ -18,17 +18,53 @@
             "outline",
             "pages",
             "text",
+            "blocks",
+            "tables",
             "find"
           ]
         },
         "page": {
           "type": "number"
         },
+        "fromPage": {
+          "type": "number"
+        },
         "query": {
+          "type": "string"
+        },
+        "mode": {
+          "enum": [
+            "literal",
+            "regex"
+          ]
+        },
+        "caseSensitive": {
+          "type": "boolean"
+        },
+        "wholeWord": {
+          "type": "boolean"
+        },
+        "maxPerPage": {
+          "type": "number"
+        },
+        "format": {
+          "enum": [
+            "text",
+            "md",
+            "json"
+          ]
+        },
+        "ocr": {
+          "type": "boolean"
+        },
+        "password": {
           "type": "string"
         },
         "limit": {
           "type": "number"
+        },
+        "cursor": {
+          "type": "string"
         }
       }
     },

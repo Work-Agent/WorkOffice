@@ -20,6 +20,7 @@ import { useVisibleSet } from './useVisibleSet'
 import { clearPageCache } from './page-cache'
 import { loadPdf } from './pdf-document'
 import { printPdf } from './print'
+import { copyText, downloadText, extractDocument } from './text-export'
 import { buildSearchIndex, matchContext, searchInIndex } from './search'
 import type { SearchIndex, SearchMatch } from './search'
 import {
@@ -731,6 +732,49 @@ export function App() {
     }
   }, [boot, busy, doc, showToast, t])
 
+  // ── 文本导出：复制全文 / .txt / .md（与 pdf.read 共用版面重建） ──
+  const doCopyText = useCallback(async () => {
+    if (!doc || busy) return
+    setBusy(true)
+    try {
+      const extracted = await extractDocument(doc)
+      if (!extracted.text.trim()) {
+        showToast(t('exportEmpty'))
+        return
+      }
+      await copyText(extracted.text)
+      showToast(t('copiedText'))
+    } catch (cause) {
+      showToast(t('copyFailed', { message: cause instanceof Error ? cause.message : String(cause) }))
+    } finally {
+      setBusy(false)
+    }
+  }, [busy, doc, showToast, t])
+
+  const doExportText = useCallback(
+    async (format: 'txt' | 'md') => {
+      if (!doc || busy) return
+      setBusy(true)
+      try {
+        const extracted = await extractDocument(doc)
+        if (!extracted.text.trim()) {
+          showToast(t('exportEmpty'))
+          return
+        }
+        if (format === 'md') {
+          downloadText(boot.data.name, extracted.markdown, 'md', 'text/markdown')
+        } else {
+          downloadText(boot.data.name, extracted.text, 'txt', 'text/plain')
+        }
+      } catch (cause) {
+        showToast(t('exportFailed', { message: cause instanceof Error ? cause.message : String(cause) }))
+      } finally {
+        setBusy(false)
+      }
+    },
+    [boot.data.name, busy, doc, showToast, t],
+  )
+
   // 键盘快捷键：用 ref 拿最新回调，监听只装一次。
   const handlersRef = useRef({ doPrint, zoomIn, zoomOut, stepPage, closeSearch })
   handlersRef.current = { doPrint, zoomIn, zoomOut, stepPage, closeSearch }
@@ -865,6 +909,9 @@ export function App() {
           onPrint={() => void doPrint()}
           onSaveCopy={() => void doSaveCopy()}
           canSaveCopy={boot.data.size <= SAVE_COPY_LIMIT}
+          onCopyText={() => void doCopyText()}
+          onExportText={() => void doExportText('txt')}
+          onExportMarkdown={() => void doExportText('md')}
         />
       )}
 

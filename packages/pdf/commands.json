@@ -2,7 +2,7 @@
   "commands": [
     {
       "name": "pdf.read",
-      "summary": "读 PDF：context（元数据）/ outline（书签）/ pages（页尺寸）/ text（单页文本）/ find（全文查找）。只读，不写盘。",
+      "summary": "读 PDF：context（元数据+textLayer）/ outline / pages / text / blocks / tables / find。blocks/tables 默认 JSON（可 format:\"md\"）；find 返回命中与扫描覆盖；只读，不写盘。ocr:true 需要本机 OCR 引擎（未安装时返回 pdf.ocr-unavailable）。",
       "args": {
         "ref": {
           "type": "string",
@@ -14,17 +14,53 @@
             "outline",
             "pages",
             "text",
+            "blocks",
+            "tables",
             "find"
           ]
         },
         "page": {
           "type": "number"
         },
+        "fromPage": {
+          "type": "number"
+        },
         "query": {
+          "type": "string"
+        },
+        "mode": {
+          "enum": [
+            "literal",
+            "regex"
+          ]
+        },
+        "caseSensitive": {
+          "type": "boolean"
+        },
+        "wholeWord": {
+          "type": "boolean"
+        },
+        "maxPerPage": {
+          "type": "number"
+        },
+        "format": {
+          "enum": [
+            "text",
+            "md",
+            "json"
+          ]
+        },
+        "ocr": {
+          "type": "boolean"
+        },
+        "password": {
           "type": "string"
         },
         "limit": {
           "type": "number"
+        },
+        "cursor": {
+          "type": "string"
         }
       }
     },

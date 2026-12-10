@@ -3,14 +3,17 @@ import type { FitMode } from '../view-config'
 import {
   ChevronLeft,
   ChevronRight,
+  CopyTextIcon,
   DownloadIcon,
   EyeIcon,
   FitPageIcon,
   FitWidthIcon,
+  MarkdownFileIcon,
   OutlineIcon,
   PrinterIcon,
   RotateIcon,
   SearchIcon,
+  TextFileIcon,
   ThumbsIcon,
   ZoomInIcon,
   ZoomOutIcon,
@@ -37,6 +40,9 @@ export interface ToolbarProps {
   onPrint: () => void
   onSaveCopy: () => void
   canSaveCopy: boolean
+  onCopyText: () => void
+  onExportText: () => void
+  onExportMarkdown: () => void
 }
 
 export function Toolbar(props: ToolbarProps) {
@@ -187,6 +193,38 @@ export function Toolbar(props: ToolbarProps) {
         >
           <PrinterIcon />
         </button>
+        <span className="pdf-tool-sep" aria-hidden="true" />
+        <button
+          type="button"
+          className="pdf-btn"
+          onClick={props.onCopyText}
+          disabled={props.busy}
+          aria-label={t('copyText')}
+          title={t('copyText')}
+        >
+          <CopyTextIcon />
+        </button>
+        <button
+          type="button"
+          className="pdf-btn"
+          onClick={props.onExportText}
+          disabled={props.busy}
+          aria-label={t('exportText')}
+          title={t('exportText')}
+        >
+          <TextFileIcon />
+        </button>
+        <button
+          type="button"
+          className="pdf-btn"
+          onClick={props.onExportMarkdown}
+          disabled={props.busy}
+          aria-label={t('exportMarkdown')}
+          title={t('exportMarkdown')}
+        >
+          <MarkdownFileIcon />
+        </button>
+        <span className="pdf-tool-sep" aria-hidden="true" />
         <button
           type="button"
           className="pdf-btn"

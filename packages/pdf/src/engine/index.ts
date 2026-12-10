@@ -13,6 +13,7 @@ import {
   type PluginScope,
 } from '@work-studio/sdk'
 import type { PdfDoc, PdfPageMeta } from '../shared/pdf-types'
+import { MAX_SCAN_PAGES, type ExtractResult } from '../shared/text-types'
 import { bytesCache } from './cache'
 import { loadDoc } from './load'
 import { summaryOf } from './meta'
@@ -33,14 +34,20 @@ import {
   toBytes,
 } from './ref'
 import {
+  findInPdf,
   invalidateText,
+  layoutOf,
+  ocrFindInPdf,
+  ocrLayoutOf,
+  ocrTextOf,
   outlineOf,
   pageInfoOf,
   pagesText,
-  textOf,
+  probeOf,
   type OutlineItem,
   type PagesResult,
 } from './text-client'
+import { ocrAvailability } from './ocr'
 
 // ─── 状态 ───────────────────────────────────────────────────────────
 
@@ -95,36 +102,130 @@ async function safely<T>(run: () => Promise<T>): Promise<T> {
     return await run()
   } catch (error) {
     const message = messageOf(error)
-    if (/password|encrypt|PasswordException/i.test(message)) {
-      fail('command.page-unavailable', 'PDF 受密码保护，文本抽取需要页面解锁')
+    // worker 已映射成 command.* / pdf.* 的错误原样上抛
+    if (/^(command|pdf)\./.test(message)) throw error
+    if (/PasswordException|password|encrypt/i.test(message)) {
+      fail('pdf.encrypted', 'PDF 受密码保护；可在 pdf.read 带 password 重试')
+    }
+    if (/InvalidPDF|FormatError|XRefParse|corrupt/i.test(message)) {
+      fail('pdf.corrupt', message)
     }
     fail('command.failed', message)
   }
 }
 
-// ─── 助手读 ─────────────────────────────────────────────────────────
+function cursorPageOf(input: Record<string, unknown>, docHash: string, what: string): number | null {
+  const cursor = strOf(input['cursor']).trim()
+  if (!cursor) return null
+  const match = /^pdf:([0-9a-f]{12}):(\d+):([a-z]+)$/.exec(cursor)
+  if (!match) fail('command.invalid', `cursor 格式错误：${cursor}`)
+  if (match![1] !== docHash.slice(0, 12)) {
+    fail('command.stale', 'PDF 已变化，请重新 read 后使用新的 cursor')
+  }
+  if (match![3] !== what) fail('command.invalid', `cursor 属于 ${match![3]}，不是 ${what}`)
+  return Number(match![2])
+}
 
-async function readPdf(input: Record<string, unknown>, ctx: PluginContext): Promise<string> {
+function markdownOf(result: ExtractResult): string {
+  const lines: string[] = []
+  for (const page of result.pages) {
+    lines.push(`## page ${page.page}${page.warnings?.length ? ` (${page.warnings.join(', ')})` : ''}`)
+    for (const block of page.blocks) {
+      if (block.type === 'heading') {
+        lines.push(`${'#'.repeat(Math.min(6, (block.level ?? 1) + 1))} ${block.text}`)
+      } else if (block.type === 'list') {
+        lines.push(`- ${block.text}`)
+      } else if (block.type === 'table') {
+        lines.push(block.text)
+      } else if (block.type === 'header' || block.type === 'footer') {
+        lines.push(`_${block.type}: ${block.text}_`)
+      } else if (block.type === 'figure') {
+        lines.push('_(image-only page)_')
+      } else {
+        lines.push(block.text)
+      }
+    }
+  }
+  if (!result.complete) {
+    lines.push(
+      `_(scanned ${result.scanned}/${result.total} pages${result.nextCursor ? `; nextCursor=${result.nextCursor}` : ''})_`,
+    )
+  }
+  return lines.join('\n\n')
+}
+
+function tablesOnly(result: ExtractResult): ExtractResult {
+  return {
+    ...result,
+    pages: result.pages.map((page) => ({
+      ...page,
+      blocks: page.blocks.filter((block) => block.type === 'table'),
+    })),
+  }
+}
+
+/** 文件身份哈希：同一 ref 的 size:mtime 未变就复用，cursor 续读不再重读整份字节。 */
+const hashCache = new Map<string, { key: string; hash: string }>()
+
+async function hashOfRef(
+  ctx: PluginContext,
+  ref: string,
+  file: { size: number; mtimeMs: number },
+): Promise<string> {
+  const key = `${file.size}:${file.mtimeMs}`
+  const cached = hashCache.get(ref)
+  if (cached?.key === key) return cached.hash
+  const hash = sha256Hex(await ctx.fs.read(ref))
+  hashCache.set(ref, { key, hash })
+  while (hashCache.size > 8) {
+    const first = hashCache.keys().next().value
+    if (first === undefined) break
+    hashCache.delete(first)
+  }
+  return hash
+}
+
+function requireOcr(): void {
+  const availability = ocrAvailability()
+  if (!availability.available) {
+    fail(
+      'pdf.ocr-unavailable',
+      availability.reason ??
+        '本机没有可用 OCR 引擎；安装 tesseract + pdftoppm，或设置 WORKSTUDIO_PDF_OCR_CMD',
+    )
+  }
+}
+
+async function readPdf(input: Record<string, unknown>, ctx: PluginContext): Promise<unknown> {
   const ref = refOf(input)
   const what = strOf(input['what']) || 'context'
   const file = await assertPdfFile(ref)
+  const password = strOf(input['password']) || undefined
+  const ocr = input['ocr'] === true
 
   switch (what) {
     case 'context': {
       const bytes = await ctx.fs.read(ref)
       const hash = sha256Hex(bytes)
       const doc = await loadDoc(ref, file.name, bytes, hash)
-      return `${summaryOf(doc)}\nhash=${hash}`
+      const probe = await probeOf(file, password).catch(() => null)
+      const ocr = ocrAvailability()
+      return [
+        summaryOf(doc),
+        `hash=${hash}`,
+        `textLayer=${probe?.textLayer ?? 'unknown'}`,
+        `ocrAvailable=${ocr.available}`,
+      ].join('\n')
     }
 
     case 'outline': {
-      const items = await safely(() => outlineOf(file))
+      const items = await safely(() => outlineOf(file, password))
       return formatOutline(items)
     }
 
     case 'pages': {
       const limit = clampInt(input['limit'], 100, 1, 2000)
-      const result = await safely(() => pageInfoOf(file, limit))
+      const result = await safely(() => pageInfoOf(file, limit, password))
       return formatPages(result)
     }
 
@@ -132,34 +233,96 @@ async function readPdf(input: Record<string, unknown>, ctx: PluginContext): Prom
       const page = clampInt(input['page'], 0, 0, 1_000_000)
       if (page < 1) fail('command.invalid', 'text 需要 page（1-based）')
       const chars = clampInt(input['limit'], 20_000, 1, 200_000)
-      const result = await safely(() => pagesText(file, [page], chars))
+      if (ocr) {
+        requireOcr()
+        const result = await safely(() => ocrTextOf(file, page, { password }))
+        const found = result.pages[0]
+        if (!found) return `(page ${page} not found; pages=${result.pageCount})`
+        const conf = (result.confidence ?? 0).toFixed(2)
+        return `# ${file.name} · page ${page}/${result.pageCount} · ocr conf=${conf}\n${found.text || '(no extractable text)'}`
+      }
+      const result = await safely(() => pagesText(file, [page], chars, password))
       const found = result.pages[0]
       if (!found) return `(page ${page} not found; pages=${result.pageCount})`
       return `# ${file.name} · page ${page}/${result.pageCount}\n${found.text || '(no extractable text)'}`
+    }
+
+    case 'blocks':
+    case 'tables': {
+      const docHash = await hashOfRef(ctx, ref, file)
+      const fromCursor = cursorPageOf(input, docHash, what)
+      const requested = clampInt(input['page'], 0, 0, 1_000_000)
+      const fromPage = fromCursor ?? (requested >= 1 ? requested : clampInt(input['fromPage'], 1, 1, 1_000_000))
+      const limit = ocr
+        ? clampInt(input['limit'], 5, 1, 20)
+        : clampInt(input['limit'], 10, 1, 200)
+      const result = await safely(() =>
+        ocr
+          ? (requireOcr(),
+            ocrLayoutOf(
+              file,
+              { ...(requested >= 1 ? { page: requested } : {}), fromPage, maxPages: limit },
+              { password, docHash, what },
+            ))
+          : layoutOf(
+              file,
+              { ...(requested >= 1 ? { page: requested } : {}), fromPage, maxPages: limit },
+              { password, docHash, what },
+            ),
+      )
+      const shaped = what === 'tables' ? tablesOnly(result) : result
+      const format = strOf(input['format']) || 'json'
+      if (format === 'md') return markdownOf(shaped)
+      return shaped
     }
 
     case 'find': {
       const query = strOf(input['query']).trim()
       if (!query) fail('command.invalid', 'find 需要 query')
       const limit = clampInt(input['limit'], 50, 1, 200)
-      const result = await safely(() => textOf(file))
-      const lower = query.toLowerCase()
-      const hits: string[] = []
-      for (const page of result.pages) {
-        let from = 0
-        while (hits.length < limit) {
-          const at = page.text.toLowerCase().indexOf(lower, from)
-          if (at < 0) break
-          hits.push(`p.${page.page}: ${snippet(page.text, at, query.length)}`)
-          from = at + Math.max(1, query.length)
+      const requested = clampInt(input['page'], 0, 0, 1_000_000)
+      const fromPage = requested >= 1 ? requested : clampInt(input['fromPage'], 1, 1, 1_000_000)
+      const mode = strOf(input['mode']) === 'regex' ? 'regex' : 'literal'
+      if (ocr) {
+        requireOcr()
+        if (requested < 1 && input['fromPage'] === undefined) {
+          fail('pdf.ocr-budget', 'OCR 查找必须给页窗：page 或 fromPage（最多 20 页）')
         }
-        if (hits.length >= limit) break
+        const maxPages = requested >= 1 ? 1 : clampInt(input['limit'], 5, 1, 20)
+        const result = await safely(() =>
+          ocrFindInPdf(
+            file,
+            { ...(requested >= 1 ? { page: requested } : {}), fromPage, maxPages },
+            {
+              text: query,
+              mode,
+              caseSensitive: input['caseSensitive'] === true,
+              wholeWord: input['wholeWord'] === true,
+              maxPerPage: clampInt(input['maxPerPage'], 5, 1, 20),
+              limit,
+            },
+            { password },
+          ),
+        )
+        return result
       }
-      if (hits.length === 0) {
-        const suffix = result.truncated ? ' (scan truncated)' : ''
-        return `(no matches for ${query}; pages scanned=${result.pages.length}/${result.pageCount}${suffix})`
-      }
-      return hits.join('\n')
+      const maxPages = requested >= 1 ? 1 : MAX_SCAN_PAGES
+      const result = await safely(() =>
+        findInPdf(
+          file,
+          { ...(requested >= 1 ? { page: requested } : {}), fromPage, maxPages },
+          {
+            text: query,
+            mode,
+            caseSensitive: input['caseSensitive'] === true,
+            wholeWord: input['wholeWord'] === true,
+            maxPerPage: clampInt(input['maxPerPage'], limit, 1, limit),
+            limit,
+          },
+          password,
+        ),
+      )
+      return result
     }
 
     default:
@@ -172,13 +335,26 @@ async function readPdf(input: Record<string, unknown>, ctx: PluginContext): Prom
 const commands: Record<string, PluginCommand> = {
   'pdf.read': {
     summary:
-      '读 PDF：context（元数据）/ outline（书签）/ pages（页尺寸）/ text（单页文本）/ find（全文查找）。只读，不写盘。',
+      '读 PDF：context（元数据+textLayer）/ outline / pages / text / blocks / tables / find。' +
+      'blocks/tables 默认 JSON（可 format:"md"）；find 返回命中与扫描覆盖；只读，不写盘。' +
+      'ocr:true 需要本机 OCR 引擎（未安装时返回 pdf.ocr-unavailable）。',
     args: {
       ref: { type: 'string', required: true },
-      what: { enum: ['context', 'outline', 'pages', 'text', 'find'] },
+      what: {
+        enum: ['context', 'outline', 'pages', 'text', 'blocks', 'tables', 'find'],
+      },
       page: { type: 'number' },
+      fromPage: { type: 'number' },
       query: { type: 'string' },
+      mode: { enum: ['literal', 'regex'] },
+      caseSensitive: { type: 'boolean' },
+      wholeWord: { type: 'boolean' },
+      maxPerPage: { type: 'number' },
+      format: { enum: ['text', 'md', 'json'] },
+      ocr: { type: 'boolean' },
+      password: { type: 'string' },
       limit: { type: 'number' },
+      cursor: { type: 'string' },
     },
     expose: { agent: true },
     run: (input, ctx) => readPdf(input as Record<string, unknown>, ctx),

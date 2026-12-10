@@ -107,7 +107,36 @@ test('load / chunk / read / saveCopy round-trip', async () => {
       { ref, what: 'find', query: 'revenue' },
       ctx,
     )
-    assert.match(found, /p\.2:/)
+    assert.equal(found.hits[0].page, 2)
+    assert.match(found.hits[0].match, /revenue/)
+    assert.equal(found.complete, true)
+
+    const blocks = await commands['pdf.read'].run({ ref, what: 'blocks', page: 1 }, ctx)
+    assert.equal(blocks.pages[0].page, 1)
+    assert.ok(blocks.pages[0].blocks.some((block) => block.text.includes('Hello')))
+    assert.equal(blocks.complete, true)
+
+    const blocksMd = await commands['pdf.read'].run(
+      { ref, what: 'blocks', page: 1, format: 'md' },
+      ctx,
+    )
+    assert.match(blocksMd, /## page 1/)
+    assert.match(blocksMd, /Hello WorkStudio/)
+
+    const regexHit = await commands['pdf.read'].run(
+      { ref, what: 'find', query: 'Rev.nue', mode: 'regex' },
+      ctx,
+    )
+    assert.equal(regexHit.hits.length, 1)
+    assert.equal(regexHit.hits[0].page, 2)
+    assert.equal(regexHit.hits[0].source, 'text-layer')
+
+    const noHit = await commands['pdf.read'].run(
+      { ref, what: 'find', query: 'Revenue', wholeWord: true, caseSensitive: true },
+      ctx,
+    )
+    assert.equal(noHit.hits.length, 0)
+    assert.equal(noHit.complete, true)
 
     const outline = await commands['pdf.read'].run({ ref, what: 'outline' }, ctx)
     assert.equal(typeof outline, 'string')
@@ -131,6 +160,15 @@ test('load / chunk / read / saveCopy round-trip', async () => {
     assert.equal(items[0].pageCount, 2)
     assert.equal(items[0].title, 'Demo PDF')
 
+    // fullText 投影：每页一条 pdf:page:N，搜索插件据此建 segments。
+    const projected = await resource.read(ref, { fullText: true, limit: 2, offset: 1 })
+    assert.deepEqual(
+      projected.map((item) => item.locator),
+      ['pdf:page:1', 'pdf:page:2'],
+    )
+    assert.match(projected[0].text, /Hello WorkStudio/)
+    assert.match(projected[1].text, /revenue/)
+
     const hits = await resource.grep(ref, 'revenue')
     assert.equal(hits.length, 1)
     assert.equal(hits[0].locator, 'pdf:page:2')
@@ -146,6 +184,69 @@ test('load / chunk / read / saveCopy round-trip', async () => {
       /不是有效的 PDF/,
     )
   } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+
+test('OCR uses an external command without bundling models', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'pdf-ocr-'))
+  const script = join(dir, 'fake-ocr.mjs')
+  await writeFile(
+    script,
+    `let input = ''
+process.stdin.setEncoding('utf8')
+process.stdin.on('data', (chunk) => { input += chunk })
+process.stdin.on('end', () => {
+  const request = JSON.parse(input)
+  process.stdout.write(JSON.stringify({
+    engine: 'fake-ocr',
+    paperShare: 0.8,
+    lines: [
+      { text: 'Hello optical text', confidence: 0.92, box: [0.1, 0.8, 0.5, 0.05] },
+      { text: 'Second optical line', confidence: 0.9, box: [0.1, 0.7, 0.5, 0.05] },
+    ],
+  }))
+})
+`,
+  )
+  const previous = process.env.WORKSTUDIO_PDF_OCR_CMD
+  process.env.WORKSTUDIO_PDF_OCR_CMD = JSON.stringify([process.execPath, script])
+  try {
+    const { ref } = await makePdf(dir)
+    const ctx = contextFor()
+    const commands = engine.workstudio.commands
+
+    const context = await commands['pdf.read'].run({ ref, what: 'context' }, ctx)
+    assert.match(context, /ocrAvailable=true/)
+
+    const text = await commands['pdf.read'].run(
+      { ref, what: 'text', page: 1, ocr: true },
+      ctx,
+    )
+    assert.match(text, /ocr conf=0\.9/)
+    assert.match(text, /Hello optical text/)
+    assert.match(text, /Second optical line/)
+
+    const blocks = await commands['pdf.read'].run(
+      { ref, what: 'blocks', page: 1, ocr: true },
+      ctx,
+    )
+    assert.equal(blocks.pages[0].source, 'ocr')
+    assert.ok(blocks.pages[0].confidence > 0.5)
+    assert.ok(blocks.pages[0].blocks.some((block) => block.text.includes('Hello optical')))
+
+    const found = await commands['pdf.read'].run(
+      { ref, what: 'find', page: 1, query: 'optical', ocr: true },
+      ctx,
+    )
+    assert.equal(found.hits.length, 2)
+    assert.equal(found.hits[0].source, 'ocr')
+    assert.ok(found.hits[0].bbox)
+    assert.ok(found.hits[0].confidence > 0.5)
+  } finally {
+    if (previous === undefined) delete process.env.WORKSTUDIO_PDF_OCR_CMD
+    else process.env.WORKSTUDIO_PDF_OCR_CMD = previous
     await rm(dir, { recursive: true, force: true })
   }
 })

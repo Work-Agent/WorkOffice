@@ -1,6 +1,11 @@
 // ─── 全文搜索（与 GenOffice search.ts 同构的只读子集） ───────────────
+//
+// 大小写折叠与整词判定复用 GenOffice 的 find-text（长度保持，命中偏移
+// 可直接回贴原文）；索引/命中矩形仍留在查看器里，按需带进度构建。
 
 import type { PDFDocumentProxy } from 'pdfjs-dist'
+import { foldCase, isWordChar } from '../shared/text-fold'
+export { foldCase, isWordChar }
 
 export interface SearchMatch {
   pageIndex: number
@@ -37,15 +42,6 @@ export interface SearchOptions {
 
 const CJK_RE =
   /[\u1100-\u11FF\u2E80-\u318F\u31A0-\u31BF\u3400-\u4DBF\u4E00-\u9FFF\uA960-\uA97F\uAC00-\uD7AF\uF900-\uFAFF\uFE30-\uFE4F\uFF00-\uFFEF\u{20000}-\u{2FA1F}]/u
-
-/** 与 GenOffice / ui 的 foldCase 对齐：搜索大小写不敏感时统一小写。 */
-export function foldCase(text: string): string {
-  return text.toLowerCase()
-}
-
-export function isWordChar(ch: string): boolean {
-  return /[\p{L}\p{N}_]/u.test(ch)
-}
 
 function wordBoundaryOk(text: string, start: number, len: number): boolean {
   const wordChar = (ch: string | undefined): boolean =>

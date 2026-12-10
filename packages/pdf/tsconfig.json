@@ -1,7 +1,12 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
-    "baseUrl": "."
+    "baseUrl": ".",
+    "paths": {
+      "@genoffice/ui/find-text": [
+        "../../vendor/genoffice/packages/ui/src/find-text.ts"
+      ]
+    }
   },
   "include": ["src/**/*", "vite.config.ts"]
 }

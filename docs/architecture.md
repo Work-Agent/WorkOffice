@@ -15,7 +15,9 @@
 >
 > `docx`、`pptx`、`xlsx`、`pdf` 统一为版本 `0.3.6`，均已就地改造成 SDK 文档页插件，见
 > [`docx-remediation.md`](./docx-remediation.md) 与 [`pptx-remediation.md`](./pptx-remediation.md)。
-> 其余新实现见 [`xlsx-design.md`](./xlsx-design.md)、[`pdf-design.md`](./pdf-design.md)。
+> 其余新实现见 [`xlsx-design.md`](./xlsx-design.md)、[`pdf-design.md`](./pdf-design.md)；
+> PDF 文本提取的补全方案（版面重建 / 结构化返回 / OCR）见
+> [`pdf-text-extraction.md`](./pdf-text-extraction.md)。
 
 ---
 
@@ -573,7 +575,7 @@ AI 不是用 CSS 隐藏，而是从页面层删掉：
 | DOCX（`docx`） | 打开、编辑、分页、Ribbon、审阅、保存 + 11 个命令 / 54 条 op + 无页面块命令 | 上游同步与部分 WorkStudio 系统命令仍待补；无页面无选区；仅 `write_document` / `generate_mindmap` 两个 AI-only 动作未接线 |
 | XLSX | Ribbon、网格、公式、选择、格式、查找、筛选、透视、图表、保存 | 大文件/公式流式仍按页面内加载策略处理 |
 | PPTX | Ribbon、画布、原位文本、变换、幻灯片/节、表格/图表、图片/媒体、动画、录音、母版、脱敏、放映、PDF、保存 | 观众窗口是 Document PiP；自动第二屏全屏/交换显示器受浏览器权限限制 |
-| PDF | 真字节渲染、大纲、缩略图、搜索、链接、打印、另存副本；`pdf.read` / `grep` 读元数据与页文本 | 只读；扫描件无文本层；打印是栅格；加密 PDF 的 agent 文本读取需页面解锁 |
+| PDF | 真字节渲染、大纲、缩略图、搜索、链接、打印、复制全文 / 导出 TXT·Markdown、另存副本；`pdf.read` 的 context / text / blocks / tables / find 带版面与覆盖量；`resources.read {fullText:true}` 逐页投影 | 只读；扫描件 OCR 未随包（`pdf.ocr-unavailable`）；打印是栅格；加密 PDF 的 agent 文本读取可带 password 重试 |
 
 观众窗口说明：
 

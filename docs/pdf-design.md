@@ -598,6 +598,10 @@ export const ASSET_BASE = new URL('assets/pdfjs/', document.baseURI).href
 
 ## 7. 文本抽取
 
+> 本节只描述一期「能取到文本」的最小实现；质量（行 / 栏 / 表重建）、结构化
+> 返回、错误码、游标与 OCR 的完整方案见
+> [`pdf-text-extraction.md`](./pdf-text-extraction.md)。
+
 ### 7.1 为什么放在 engine
 
 - agent 读 PDF 时页面通常没打开（资源面板扫描、批量问答），文本不能依赖页面；
@@ -792,7 +796,7 @@ pdf.apply { ref, ops, baseHash? }
 ### P3（远期，不在本期）
 
 - 表单填写 / 注释：PDF.js 只读渲染，保存注释需要额外的写入层；
-- OCR（扫描件）；
+- OCR（扫描件）——已立方案，见 [`pdf-text-extraction.md`](./pdf-text-extraction.md) §6；
 - 宿主 vector print（当前是栅格）；
 - 标签标题显示文件名（需要宿主 `ViewRecord.title` 支持）。
 
@@ -804,14 +808,14 @@ pdf.apply { ref, ops, baseHash? }
 | --- | --- | --- |
 | SDK 没有 range read | `pdf.chunk` 只能整份读 + 内存切片 | 主进程缓存 1–2 份；建议 SDK 加 `PluginFs.stat / readRange` |
 | save token 目标在工作区外 | `ctx.fs.write` 会被 workspace 守卫拒绝 | 一期用 `node:fs/promises.writeFile`；建议 SDK 加 `ctx.files.write(token, bytes)` |
-| `resources.read` 会被 `workspace` snapshot 调用 | 默认抽全文会拖慢打开 | `read` 只返回元数据；文本走 `grep` / `pdf.read` |
-| PDF.js fake worker 在主进程 | 大文档抽文本卡 UI | 预算 + P2 worker_threads |
+| `resources.read` 会被 `workspace` snapshot 调用 | 默认抽全文会拖慢打开 | 默认只返回 1 条元数据；仅 `{fullText:true}` 走逐页投影 |
+| PDF.js fake worker 在 worker_thread | 大文档抽文本不阻塞主进程 | 每请求一个 worker_thread + 超时 terminate；后续可池化 |
 | `plugin://` 页面没有 `index.html` 路径 | 相对路径 `pdfjs/` 会解析到插件根 | 资源放 `dist/page/assets/pdfjs/`，`ASSET_BASE = assets/pdfjs/` |
 | 宿主协议 `ASSET_EXT` 不含 `.bcmap/.pfb/.wasm` | 走错路径会 404 | 必须走 `plugin://<id>/assets/*` 分支 |
 | PDF.js 可能 transfer 字节 | `boot.bytes` 之后不可用 | 另存 / 重载 / 重试都重新取字节 |
 | 标准字体数据在 Node 不可 fetch | 抽文本有 warning | 不影响文本；可忽略或后续内置字体度量 |
 | 加密 PDF | 文本不可读 | 页面解锁；agent 读回明确错误 |
-| 扫描件 | 无文本层 | `grep` 回空、`pdf.read text` 回 `(no extractable text)`；OCR 不在本期 |
+| 扫描件 | 无文本层 | `context.textLayer=absent`；`ocr:true` 先用外部命令 / 系统 tesseract，缺失时回 `pdf.ocr-unavailable`（模型与 helper 不进 zip） |
 | 标签标题固定为插件 label | 多个 PDF 标签都叫“PDF 文档” | 宿主缺口；不影响功能，后续可加页面改标题命令 |
 | 打印是栅格 | 文字不可选、矢量细节损失 | 现有行为；vector print 需宿主能力 |
 | 包体积 +4 MB 左右 | 安装包变大 | `text.js` + `pdf.worker.mjs` 只在需要时加载；可接受 |
@@ -882,27 +886,35 @@ pdf.apply { ref, ops, baseHash? }
 
 ---
 
-## 附：为什么 PDF 不吃 `vendor/genoffice`
+## 附：PDF 如何复用 `vendor/genoffice`（index 中转）
 
-三个 Office 插件靠 `packages/*/scripts/genoffice-resolve.mjs` 这一份规则复用
-GenOffice 源码（`@genoffice/*` → `vendor/genoffice/packages/*/src/index.ts`，
-fork 优先、upstream 兜底，所谓“index 做中转”）。
+PDF 与三个 Office 插件使用同一套思路，但只复用**纯函数**：
 
-**PDF 不在这套规则里**：查看器只用 `pdfjs-dist` + React（见
-`packages/pdf/vite.config.ts` 顶部注释），`packages/pdf/src` 里与 genoffice 相关
-的只有两条“不引入 `@genoffice/ui` / `@genoffice/i18n`”的注释。因此：
-
-- `src/page/index.html` 只是 Vite 的 HTML 入口，**没有中转层**；
-- 入口产物名由 `rollupOptions.input` 的 key 决定（改设置页那版把 `index` 改成
-  `content` + `settings`，产物就从 `index-*.js` 变成 `content-*.js`）；
-  这只是改名，**不能**当作“换了代码来源”的证据；
-- `dist/build.json` 里 `vendorUsed: false` 是明确标注，`vendorCommit` 仅供参考。
-
-判定“应用里跑的是哪份代码”的唯一口径（也是 `pnpm doctor` 的判据）：
-
+```text
+vendor/genoffice/apps/pdf/src/renderer/   上游 PDF 页面层（git submodule）
+        │
+        ├─ search.ts / text-block.ts / heading-outline.ts   纯函数、无 Electron
+        └─ App / AI 面板 / 表单 / 签名 / 注释                 不进入 PDF 插件
+                │
+packages/pdf/src/shared/vendor.ts         唯一的 index 中转
+        ├─ @pdf/<path>      → vendor/genoffice/apps/pdf/src/<path>
+        └─ @genoffice/<pkg> → vendor/genoffice/packages/<pkg>/src
+                │
+packages/pdf/src/shared/layout/           行/段/表/页眉页脚（engine 与 viewer 共用）
+packages/pdf/src/engine/text.ts           worker：text / layout / find / probe
+packages/pdf/src/viewer/text-export.ts    复制全文 / 导出 TXT / Markdown
 ```
-repoCommit + dirty + distHash（dist 内容 sha256）
-```
+
+- 映射规则只有一份：`packages/pdf/scripts/build.mjs` 与 `vite.config.ts` 各一段
+  `@pdf/*` 解析，`tsconfig.json` 只声明实际用到的 `@genoffice/ui/find-text`；
+  上游模块的类型由 `src/shared/vendor-modules.d.ts` 约束，避免把上游
+  `shared/ipc`（Electron / AI 类型）整图拖进 typecheck。
+- `groupPageBlocks`（段落聚类）直接吃上游实现；行/栏/表/页眉页脚分类、
+  `pdf.read` 契约与 `resources.read` 投影在本地。**没有复制上游文件。**
+- AI 面板、模型调用、表单/签名等写操作不进入索引；PDF 仍然是只读插件。
+- `dist/build.json` 的 `vendorUsed: true` 是明确标注；`vendorCommit` 记录
+  submodule 当前 commit。判定“应用里跑的是哪份代码”仍以
+  `repoCommit + dirty + distHash` 为准（`pnpm doctor`）。
 
 ## 附：鼠标没有 hover / 没有手型光标的排查顺序
 

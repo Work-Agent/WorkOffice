@@ -1,0 +1,2 @@
+# 本地 OCR 适配器的 Python 缓存；venv / tessdata / wrapper 在根 .gitignore 的 .cache/ 下
+scripts/__pycache__/

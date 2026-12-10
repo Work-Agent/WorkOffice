@@ -75,6 +75,13 @@ button {
   flex: 1;
 }
 
+.pdf-tool-sep {
+  width: 1px;
+  align-self: stretch;
+  margin: 4px 4px;
+  background: var(--pdf-border);
+}
+
 .pdf-btn {
   display: inline-flex;
   align-items: center;
