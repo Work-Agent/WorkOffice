@@ -224,7 +224,7 @@ function results(index: Workspace, query: string, limit: number) {
 
 const query: PluginCommand = {
   summary: '统一搜索工作区正文，返回可打开的精确位置和索引覆盖。ref 使用当前工作区根目录。',
-  args: { 
+  args: {
     ref: { type: 'string', required: true }, query: { type: 'string', required: true },
     limit: { type: 'number' }, wait: { type: 'boolean' }, revision: { type: 'string' },
   },
