@@ -332,7 +332,10 @@ export async function handleSave(
       return { ok: false }
     }
     const active = activeCsvSheet(ctx.univerRef.current)
-    const serialized = active === null ? null : serializeActiveSheetCsv(active.sheet, state)
+    const serialized =
+      active === null
+        ? null
+        : serializeActiveSheetCsv(active.sheet, state, state.file.csvDialect)
     if (serialized === 'too-large') {
       ctx.setMessage(t('appCsvExportTooLarge'))
       return { ok: false }

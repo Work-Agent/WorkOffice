@@ -4,8 +4,6 @@
 // layout / format 在 engine/read-layout.ts 里 wasm 优先、TS 兜底。
 // 缓存形状不变：按 ref 存一份，哈希变了才重解析。
 
-import { readFile } from 'node:fs/promises'
-
 import {
   auditText,
   contextOf,
@@ -19,12 +17,13 @@ import {
   type WorkbookContext,
   type WorkbookView,
 } from '../shared/workbook'
+import { baselineOf, sourceOf } from './csv-source'
 import { hashOfFile, sha256Hex, rememberHash } from './hash'
 import { wasmMeta } from './wasm-read'
 import { wasmUnavailableReason } from './wasm'
 import { invalid, notFound } from './errors'
 import type { XlsxFile } from './ref'
-import { tierOf } from './ref'
+import { isCsvPath, tierOf } from './ref'
 
 export interface LoadedView {
   ref: string
@@ -45,16 +44,17 @@ export async function loadView(file: XlsxFile): Promise<LoadedView> {
     views.set(file.ref, hit)
     return hit
   }
-  const bytes = new Uint8Array(await readFile(file.path))
-  const actual = sha256Hex(bytes)
-  rememberHash(file.path, file.size, file.mtime, actual)
+  // CSV 走物化基线；哈希仍是**磁盘 CSV 字节**的（CAS 与页面 `baseHash` 用它）。
+  const csv = isCsvPath(file.path)
+  const bytes = await baselineOf(file)
+  if (!csv) rememberHash(file.path, file.size, file.mtime, sha256Hex(bytes))
   let view: WorkbookView
   try {
     view = await parseWorkbook(bytes)
   } catch (error) {
     invalid(`不是有效的 XLSX 包：${error instanceof Error ? error.message : String(error)}`)
   }
-  const entry: LoadedView = { ref: file.ref, hash: actual, size: bytes.byteLength, view }
+  const entry: LoadedView = { ref: file.ref, hash, size: bytes.byteLength, view }
   views.set(file.ref, entry)
   while (views.size > MAX_VIEWS) {
     const oldest = views.keys().next().value
@@ -66,6 +66,28 @@ export async function loadView(file: XlsxFile): Promise<LoadedView> {
 
 /** 页面 `meta`：wasm 可用时给 open 的完整元数据，否则给薄清单（页面回退整份字节）。 */
 export async function pageMeta(file: XlsxFile, hash: string): Promise<Record<string, unknown>> {
+  // CSV：强制 TS 底座。理由见 docs/xlsx-csv.md §4.1——CSV 保存需要
+  // `preloadComplete`（renderer 现有逻辑），流式会话永远到不了那一步；
+  // 而物化基线只有一份，整份字节最稳。
+  const csv = await sourceOf(file, hash)
+  if (csv) {
+    const entry = await loadView(file)
+    const context = contextOf(entry.view, file.name)
+    return {
+      ref: file.ref,
+      name: file.name,
+      size: file.size,
+      hash,
+      tier: tierOf(file.size),
+      source: 'ts',
+      format: 'csv',
+      csvDialect: csv.dialect,
+      emptyCsv: csv.empty,
+      baselineSize: csv.baseline.byteLength,
+      sheets: context.sheets,
+      active: context.sheets[0]?.name ?? '',
+    }
+  }
   const wasm = await wasmMeta(file, hash)
   if (wasm) {
     const meta = (wasm.meta ?? {}) as unknown as Record<string, unknown>
@@ -222,7 +244,7 @@ export async function projectRead(
     for (const hit of result.hits) lines.push(`${hit.sheet}!${hit.address}\t${hit.text}`)
     return { text: lines.join('\n') }
   }
-  const bytes = new Uint8Array(await readFile(file.path))
+  const bytes = await baselineOf(file)
   return { text: await auditText(bytes, entry.view) }
 }
 

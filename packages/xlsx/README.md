@@ -100,5 +100,6 @@ node scripts/install.mjs --only xlsx
 | P2 | 写通路：`page {op:'save'/'saveAs'/'saveBegin'…}`、自动保存、恢复副本 |
 | P3 | agent 面：`apply` / `create` + 页面租约执行 + 令牌分级 |
 | P4 | 注册表发布 |
+| P5 | CSV：导入导出接线（**C1**）+ 原生 CSV 会话（**C2**：`claims` 加 `csv`，物化 XLSX 基线，保存写回同方言文本）；TSV 与编码写回留给 C3 |
 
-方案与取舍见仓库 `docs/xlsx-migration.md`。
+方案与取舍见仓库 `docs/xlsx-design.md`；CSV 补充方案见 [`docs/xlsx-csv.md`](../../docs/xlsx-csv.md)。

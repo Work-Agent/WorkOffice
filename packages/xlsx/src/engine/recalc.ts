@@ -6,7 +6,7 @@
 
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { readFile, readdir, rm } from 'node:fs/promises'
+import { readdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import type { CellEdit, FormulaCachedValue, SheetFormulaValues } from '@genoffice/xlsx-gateway/gateway/xlsx-gateway'
@@ -119,10 +119,6 @@ export async function recalcFormulaValues(
   }
 }
 
-export async function baselineOf(file: { path: string }): Promise<Uint8Array> {
-  return new Uint8Array(await readFile(file.path))
-}
-
 // ─── 页面侧车重算（`xlsx.page { op: 'recalc' }`） ─────────────────────
 //
 // 与保存前重算共用 `recalc_cells`，但三点不同：
@@ -175,13 +171,15 @@ export async function recalcPageCells(
   engine: WasmEngine,
   file: { ref: string; path: string },
   hash: string,
+  /** XLSX 字节（CSV 会话传物化基线）：侧车只能导入真 XLSX。 */
+  baseline: Uint8Array,
   edits: readonly PageRecalcEdit[],
   reads: readonly PageRecalcRead[],
 ): Promise<PageRecalcCell[]> {
   const tag = pageCopyTag(file.ref)
   const fileName = `${PAGE_RECALC_PREFIX}${tag}-${hash.slice(0, 12)}.xlsx`
   if (!existsSync(join(engine.tempDir, fileName))) {
-    await engine.writeTemp(fileName, new Uint8Array(await readFile(file.path)))
+    await engine.writeTemp(fileName, baseline)
     await purgePageCopies(engine.tempDir, tag, fileName)
   }
   const result = await engine.invoke<{ cells?: PageRecalcCell[] }>({

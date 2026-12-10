@@ -233,6 +233,42 @@ test('detach 后写被拒', async () => {
   }
 })
 
+test('插件重载后心跳能把租约补回来', async () => {
+  const harness = harnessWithSeed()
+  try {
+    const attached = await harness.run('attach', { ref: REF, pageId: 'p1' })
+    // 宿主 reload = deactivate + activate：leases 被清空，而已经打开的页面
+    // 不会重跑 attach，只剩 15s 一次的心跳（report）。
+    harness.restart()
+    await assert.rejects(() => harness.run('render', { ref: REF }), /command\.page-unavailable/)
+
+    const report = await harness.run('report', {
+      ref: REF,
+      pageId: 'p1',
+      hash: attached.hash,
+      docRev: 0,
+      dirty: false,
+    })
+    assert.equal(report.ok, true)
+    assert.equal(report.reattached, true)
+    assert.equal(report.hash, attached.hash)
+
+    // 持有租约时，别的 pageId 只能拿到 ok:false，抢不走。
+    assert.deepEqual(await harness.run('report', { ref: REF, pageId: 'p2' }), { ok: false })
+
+    // 租约真的回来了：页面命令可用（save 直接落盘，不用跑队列）。
+    const saved = await harness.run('save', {
+      ref: REF,
+      pageId: 'p1',
+      baseHash: attached.hash,
+      bytes: seed,
+    })
+    assert.equal(saved.hash, attached.hash)
+  } finally {
+    harness.stop()
+  }
+})
+
 test('check 长度契约：页数不符报 error', async () => {
   const harness = harnessWithSeed()
   try {

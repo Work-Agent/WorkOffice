@@ -10,6 +10,8 @@
 
 import { CommandError, invalid } from './errors'
 import { recalcPageCells, type PageRecalcCell } from './recalc'
+import { baselineOf } from './csv-source'
+import type { XlsxFile } from './ref'
 import { wasmSession } from './wasm-read'
 
 const MAX_EDITS = 10_000
@@ -40,7 +42,7 @@ function integer(value: unknown, name: string, max: number): number {
 }
 
 export async function pageRecalc(
-  file: { ref: string; path: string },
+  file: XlsxFile,
   hash: string,
   input: Record<string, unknown>,
 ): Promise<{ cells: PageRecalcResultCell[] }> {
@@ -100,7 +102,15 @@ export async function pageRecalc(
     return { sheet: sheetNameOf(entry['sheetId'], `reads[${index}]`), range: bounds }
   })
 
-  const cells = await recalcPageCells(battery.engine, file, hash, edits, reads)
+  // 侧车只认 XLSX：CSV 会话先把物化基线写到临时文件再算。
+  const cells = await recalcPageCells(
+    battery.engine,
+    file,
+    hash,
+    await baselineOf(file),
+    edits,
+    reads,
+  )
   return {
     cells: cells.map((cell: PageRecalcCell) => ({
       sheetId: nameToId.get(cell.sheet) ?? cell.sheet,

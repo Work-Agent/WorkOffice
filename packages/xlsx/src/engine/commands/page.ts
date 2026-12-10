@@ -10,12 +10,15 @@
 
 import { randomUUID } from 'node:crypto'
 import { mkdir, open, readFile, rm, stat, writeFile } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
+import { basename, dirname, extname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 import type { PluginContext } from '@work-studio/sdk'
 
+import { MAX_CSV_EXPORT_CHARS } from '../../editor-shared/ipc-channels'
+import { DEFAULT_CSV_DIALECT, encodeCsvBytes, type CsvDialect } from '../../shared/csv'
 import type { XlsxSaveRequest } from '../../shared/save-request'
+import { baselineOf, csvTextFromView, isCsvPath, sourceOf } from '../csv-source'
 import { CommandError, invalid, stale } from '../errors'
 import { assertXlsxPackage, bytesOfPlan, bytesOfSaveRequest, planSaveRequest } from '../gateway'
 import { saveViaWasm } from '../archive'
@@ -23,7 +26,15 @@ import { loadWasmEngine } from '../wasm'
 import { hashOfFile, rememberHash, sha256Hex } from '../hash'
 import { withLock } from '../lock'
 import { recalcFormulaValues } from '../recalc'
-import { assertExt, assertXlsxFile, MAX_FILE_BYTES, pathOf, tierOf, type XlsxFile } from '../ref'
+import {
+  assertExt,
+  assertXlsxFile,
+  MAX_FILE_BYTES,
+  pathOf,
+  tierOf,
+  XLSX_EXTS,
+  type XlsxFile,
+} from '../ref'
 import { pageMeta } from '../read'
 import { getScope } from '../scope'
 import { attachLease, detachLease, pendingOf, reportLease, settlePending, verifyLease } from '../state'
@@ -101,6 +112,7 @@ export async function page(input: AnyRecord, ctx?: PluginContext): Promise<unkno
 
   if (op === 'attach') return attachOp(input, file, args)
   if (READ_OPS.has(op)) return readOp(op, file, args)
+  if (op === 'exportCsv') return exportCsvOp(file, input, args, ctx)
   if (SAVE_OPS.has(op)) return saveOp(op, file, input, args, ctx)
   if (TOKEN_OPS.has(op)) return settleOp(op, file, input, args)
   throw new CommandError('command.unsupported', `未知页面 op：${op}`)
@@ -128,15 +140,24 @@ async function attachOp(input: AnyRecord, file: XlsxFile, args: AnyRecord): Prom
 }
 
 async function readOp(op: string, file: XlsxFile, args: AnyRecord): Promise<unknown> {
+  // CSV 会话：磁盘上的是 CSV，读的是物化基线。哈希始终是**磁盘 CSV** 的
+  // （CAS / `baseHash` 靠它），只有体积与切片来自基线（§4.5）。
+  const csv = await sourceOf(file)
+  const total = csv ? csv.baseline.byteLength : file.size
+
   if (op === 'status' || op === 'open') {
     const hash = await hashOfFile(file)
     return {
       ref: file.ref,
       name: file.name,
-      size: file.size,
+      // `open` 给的是页面读字节用的体积：CSV 用物化基线（20 MB 的 CSV 可能
+      // 物化成 80 MB 的 XLSX，拿源体积判上限会直接爆在浏览器里）。
+      size: op === 'open' ? total : file.size,
       ...(op === 'status' ? { mtime: file.mtime } : {}),
       hash,
       tier: tierOf(file.size),
+      format: csv ? 'csv' : 'xlsx',
+      ...(csv ? { baselineSize: total } : {}),
     }
   }
 
@@ -148,10 +169,11 @@ async function readOp(op: string, file: XlsxFile, args: AnyRecord): Promise<unkn
       stale(`文件已变化（hash ${expected.slice(0, 8)}… → ${actual.slice(0, 8)}…），请重新 open`)
     const offset = numberArg(args.offset ?? 0, 'offset')
     const length = Math.min(numberArg(args.length ?? 1024 * 1024, 'length') || 1, MAX_CHUNK_BYTES)
-    if (offset > file.size) invalid(`offset 越界：${offset} > ${file.size}`)
-    const bytes = await readSlice(file.path, offset, Math.min(length, file.size - offset))
+    if (offset > total) invalid(`offset 越界：${offset} > ${total}`)
+    const end = Math.min(offset + length, total)
+    const bytes = csv ? csv.baseline.subarray(offset, end) : await readSlice(file.path, offset, end - offset)
     const next = offset + bytes.byteLength
-    return { ref: file.ref, hash: actual, bytes, offset, next, eof: next >= file.size, size: file.size }
+    return { ref: file.ref, hash: actual, bytes, offset, next, eof: next >= total, size: total }
   }
 
   const hash = await hashOfFile(file)
@@ -175,6 +197,60 @@ async function readOp(op: string, file: XlsxFile, args: AnyRecord): Promise<unkn
   if (baseHash && baseHash !== hash)
     stale(`文件已变化（hash ${baseHash.slice(0, 8)}… → ${hash.slice(0, 8)}…），请重新 meta`)
   return wasmRange(file, hash, args as never)
+}
+
+// ─── CSV 导出（写盘，但**不**写工作簿） ───────────────────────────────
+
+/**
+ * Data › 导出 CSV：把页面序列化好的文本写成文件。
+ *
+ * 与 save / saveAs 的区别，每一条都影响正确性：
+ *   - 目标是用户刚选的文件（`save:` token），不是工作簿 ref：不跑 CAS、不进
+ *     `withLock(file.ref)`、也不 `rememberHash`（那份缓存按 xlsx 的 mtime 失效，
+ *     给 .csv 记哈希只会污染它）。
+ *   - 产物是文本，不是 ZIP：不能 `assertXlsxPackage`。
+ *   - 目标是任意文本扩展名：不能 `assertExt`（它只放行 xlsx / xlsm / xltx）。
+ *     但**反向**要挡住它们：把 CSV 文本写进 `.xlsx` 名字等于造一个坏文件，
+ *     用户下次打开只会看到“文件已损坏”。
+ *   - 令牌照验：导出也是写盘，和 save 同一条租约（没有页面就没有导出）。
+ */
+async function exportCsvOp(
+  file: XlsxFile,
+  input: AnyRecord,
+  args: AnyRecord,
+  ctx: PluginContext | undefined,
+): Promise<unknown> {
+  const token = String(input.token ?? args.token ?? '')
+  verifyLease(file.ref, token)
+  if (!ctx?.fs) throw new CommandError('command.unsupported', '宿主未提供写入通道')
+
+  const saveToken = String(args.saveToken ?? '')
+  if (!saveToken.startsWith('save:'))
+    invalid('缺少 save: token（导出 CSV 先用 shell/native.saveFile 取 token）')
+  const content = args.content
+  if (typeof content !== 'string') invalid('exportCsv 需要 content（CSV 文本）')
+  if (content.length > MAX_CSV_EXPORT_CHARS)
+    invalid(`CSV 文本 ${content.length} 字符超过 ${MAX_CSV_EXPORT_CHARS} 上限`)
+
+  const target = getScope().files.resolveSave(saveToken)
+  const ext = extname(target).toLowerCase()
+  if (XLSX_EXTS.has(ext))
+    invalid(`导出 CSV 不能写到 ${ext} 文件：请选 .csv / .txt（${basename(target)}）`)
+
+  const ref = pathToFileURL(target).href
+  const bytes = encodeCsvBytes(content)
+  if (bytes.byteLength > MAX_FILE_BYTES)
+    invalid(`CSV 产物 ${bytes.byteLength} 字节超过 ${MAX_FILE_BYTES} 上限`)
+  await ctx.fs.write(ref, bytes)
+  const info = await stat(target)
+  ctx.changed?.(ref, 'content')
+  return {
+    ref,
+    name: basename(target),
+    size: bytes.byteLength,
+    chars: content.length,
+    at: info.mtimeMs,
+  }
 }
 
 // ─── 写 ───────────────────────────────────────────────────────────────
@@ -227,6 +303,7 @@ async function saveOp(
       bytes.set(chunk, at)
       at += chunk.byteLength
     }
+    if (isCsvPath(file.path)) return writeCsvBytes(file, bytes, args, ctx, 1)
     return writeBytes(file, bytes, args, ctx, 1)
   }
 
@@ -234,8 +311,33 @@ async function saveOp(
     const saveToken = String(args.saveToken ?? '')
     if (!saveToken.startsWith('save:')) invalid('缺少 save: token（另存为先用 shell/native.saveFile 取 token）')
     const target = getScope().files.resolveSave(saveToken)
-    assertExt(target)
     const ref = pathToFileURL(target).href
+
+    // 目标 .csv：写的是文本，不走 ZIP 包校验（§4.4）。源可以是 xlsx（导出副本，
+    // 会话不切），也可以是 csv（切到新 ref）。
+    if (isCsvPath(target)) {
+      const dialect = (await sourceOf(file))?.dialect ?? DEFAULT_CSV_DIALECT
+      const text = await csvTextOfSave(file, args, dialect)
+      const csvBytes = encodeCsvBytes(text, { bom: dialect.bom })
+      if (csvBytes.byteLength > MAX_FILE_BYTES)
+        invalid(`CSV 产物 ${csvBytes.byteLength} 字节超过 ${MAX_FILE_BYTES} 上限`)
+      await ctx.fs.write(ref, csvBytes)
+      const csvInfo = await stat(target)
+      const csvHash = sha256Hex(csvBytes)
+      rememberHash(target, csvInfo.size, csvInfo.mtimeMs, csvHash)
+      ctx.changed?.(ref, 'content')
+      return {
+        ref,
+        hash: csvHash,
+        size: csvBytes.byteLength,
+        at: Date.now(),
+        applied: 1,
+        format: 'csv',
+        path: target,
+      }
+    }
+
+    assertExt(target)
     const provided = asBytes(args.bytes)
     if (!provided) invalid('saveAs 需要 bytes')
     const bytes = provided
@@ -249,6 +351,9 @@ async function saveOp(
     return { ref, hash, size: bytes.byteLength, at: Date.now(), applied: 1 }
   }
 
+  // CSV 会话：产物是文本，没有 ZIP 可组包。
+  if (isCsvPath(file.path)) return saveCsv(file, args, ctx)
+
   const provided = asBytes(args.bytes)
   let bytes = provided
   let applied = 1
@@ -256,7 +361,7 @@ async function saveOp(
   if (!bytes) {
     const request = (args.request ?? null) as XlsxSaveRequest | null
     if (!request) invalid('save 需要 bytes 或 request')
-    const baseline = new Uint8Array(await readFile(file.path))
+    const baseline = await baselineOf(file)
 
     // 先重算，再把 stale 缓存值和新写的公式值一起交给 gateway（顺序不能反）。
     let formulaValues = request.formulaValues ?? []
@@ -322,6 +427,84 @@ async function writeBytes(
   })
 }
 
+/**
+ * CSV 会话的保存：产物是文本（UTF-8 按方言 BOM），所以不跑 `planCellEditsToXlsx`
+ * 与 `assertXlsxPackage`，CAS 仍对**磁盘 CSV 哈希**（外部改动会 stale）。
+ *
+ * 页面在时有两条载荷：
+ *   1. `csvText`：renderer 已经把显示值序列化好了（含方言）；
+ *   2. `bytes` / `request`：无页面 / 兼容路径，引擎自己转换后再序列化。
+ */
+async function saveCsv(
+  file: XlsxFile,
+  args: AnyRecord,
+  ctx: PluginContext,
+): Promise<unknown> {
+  const source = await sourceOf(file)
+  const dialect = source?.dialect ?? DEFAULT_CSV_DIALECT
+  const text = await csvTextOfSave(file, args, dialect)
+  const bytes = encodeCsvBytes(text, { bom: dialect.bom })
+  const applied = Array.isArray((args.request as XlsxSaveRequest | null)?.edits)
+    ? ((args.request as XlsxSaveRequest).edits?.length ?? 1)
+    : 1
+  return writeCsvBytes(file, bytes, args, ctx, applied)
+}
+
+async function csvTextOfSave(
+  file: XlsxFile,
+  args: AnyRecord,
+  dialect: CsvDialect,
+): Promise<string> {
+  if (typeof args.csvText === 'string') {
+    if (args.csvText.length > MAX_CSV_EXPORT_CHARS)
+      invalid(`CSV 文本 ${args.csvText.length} 字符超过 ${MAX_CSV_EXPORT_CHARS} 上限`)
+    return args.csvText
+  }
+  const provided = asBytes(args.bytes)
+  if (provided) return await csvTextFromView(provided, dialect)
+  const request = (args.request ?? null) as XlsxSaveRequest | null
+  if (!request) invalid('CSV 保存需要 csvText / bytes / request 之一')
+  // 无页面：先在物化基线上组包（值 / 行列增删已由 apply 白名单卡过），再从结果取单表值。
+  const source = await sourceOf(file)
+  const baseline = source ? source.baseline : await baselineOf(file)
+  const plan = await planSaveRequest(baseline, request)
+  const engine = await loadWasmEngine(getScope().tempDir)
+  let xlsx: Uint8Array
+  if (engine) {
+    try {
+      xlsx = await saveViaWasm(engine, baseline, plan)
+    } catch {
+      xlsx = (await bytesOfPlan(baseline, plan)).bytes
+    }
+  } else {
+    xlsx = (await bytesOfPlan(baseline, plan)).bytes
+  }
+  return await csvTextFromView(xlsx, dialect)
+}
+
+async function writeCsvBytes(
+  file: XlsxFile,
+  bytes: Uint8Array,
+  args: AnyRecord,
+  ctx: PluginContext,
+  applied: number,
+): Promise<unknown> {
+  if (bytes.byteLength > MAX_FILE_BYTES)
+    invalid(`CSV 产物 ${bytes.byteLength} 字节超过 ${MAX_FILE_BYTES} 上限`)
+  const baseHash = typeof args.baseHash === 'string' ? args.baseHash : ''
+  return withLock(file.ref, async () => {
+    const current = await hashOfFile(file)
+    if (baseHash && baseHash !== current)
+      stale(`文件已变化（hash ${baseHash.slice(0, 8)}… → ${current.slice(0, 8)}…），请重新打开`)
+    await ctx.fs.write(file.ref, bytes)
+    const info = await stat(file.path)
+    const hash = sha256Hex(bytes)
+    rememberHash(file.path, info.size, info.mtimeMs, hash)
+    ctx.changed?.(file.ref, 'content')
+    return { ref: file.ref, hash, size: bytes.byteLength, at: Date.now(), applied, format: 'csv' }
+  })
+}
+
 /** 恢复副本路径：插件数据目录，按 ref 哈希分文件（一个文件一份草稿）。 */
 function recoveryPath(ref: string): string {
   const key = sha256Hex(new TextEncoder().encode(ref))
@@ -374,7 +557,7 @@ async function settleOp(op: string, file: XlsxFile, input: AnyRecord, args: AnyR
     const bytes = provided ?? (await (async () => {
       const request = (args.request ?? null) as XlsxSaveRequest | null
       if (!request) invalid('draft 需要 bytes 或 request')
-      const baseline = new Uint8Array(await readFile(file.path))
+      const baseline = await baselineOf(file)
       return (await bytesOfSaveRequest(baseline, request)).bytes
     })())
     checkBytes(bytes)

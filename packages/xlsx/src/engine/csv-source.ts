@@ -1,0 +1,187 @@
+// ─── CSV 源：把 .csv 物化成 XLSX 基线 ────────────────────────────────
+//
+// 只有一件事：**磁盘上的权威文件永远是 .csv，基线是派生缓存。**
+// 读通路（meta / range / open / chunk / formulas / audit）全部照旧走 XLSX，
+// 只是字节来源从 `readFile(file.path)` 换成 `baselineOf(file)`；写通路拿到
+// 的是页面序列化好的 CSV 文本，直接落盘。这样 wasm/TS 两条读路、`xlsx.read`、
+// 页面全部复用，不需要第二套表格模型。
+//
+// 缓存键是 `(ref, 磁盘哈希)`：保存后哈希变，旧基线自然失效，不需要显式清理；
+// 上限 2 份，与 `loadView` / wasm 会话的预算一致。
+
+import { readFile } from 'node:fs/promises'
+import { basename, extname } from 'node:path'
+
+import {
+  decodeCsvBuffer,
+  resolveImportDelimiter,
+} from '@genoffice/xlsx-gateway/gateway/csv-import'
+import { csvToXlsxBufferForOpen } from '@genoffice/xlsx-gateway/gateway/csv-import-xlsx'
+
+import {
+  DEFAULT_CSV_DIALECT,
+  csvFromRows,
+  detectNewline,
+  normalizeDelimiter,
+  type CsvDialect,
+} from '../shared/csv'
+import { a1Of, parseWorkbook, readRange, usedRange } from '../shared/workbook'
+import { CommandError, invalid } from './errors'
+import { hashOfFile } from './hash'
+import { PAGE_PARSE_BYTES, isCsvPath, type XlsxFile } from './ref'
+
+/** 物化结果：基线 + 方言 + 空表标记，一次解码的产物全留在这里。 */
+export interface CsvSource {
+  kind: 'csv'
+  /** 磁盘 CSV 字节的哈希：CAS / `baseHash` / 保存回执都用它。 */
+  hash: string
+  /** 磁盘 CSV 体积（状态栏、资源面板用它，不是基线体积）。 */
+  size: number
+  /** 物化出来的 XLSX 基线：`open` / `chunk` / 读通路都吃它。 */
+  baseline: Uint8Array
+  dialect: CsvDialect
+  /** 源 CSV 没有数据行（页面显示空表提示，仍是一份合法工作簿）。 */
+  empty: boolean
+  sheetName: string
+}
+
+interface CacheEntry {
+  hash: string
+  source: CsvSource
+}
+
+const MAX_SOURCES = 2
+const sources = new Map<string, CacheEntry>()
+
+export function resetCsvSources(): void {
+  sources.clear()
+}
+
+export { isCsvPath }
+
+/**
+ * 工作表名：文件名去扩展名 → 清洗 Excel 不允许的字符 → 截 31 字符 → 空名回落。
+ * 不做去重：CSV 只有一张表。
+ */
+export function csvSheetName(path: string): string {
+  const raw = basename(path, extname(path))
+  const cleaned = raw
+    .replace(/[\\/?*[\]:]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 31)
+  return cleaned || 'Sheet1'
+}
+
+function dialectOf(bytes: Uint8Array, text: string): CsvDialect {
+  // BOM 先判：`decodeCsvBuffer` 会吃掉 BOM，但“要不要写回去”得看原始字节。
+  const bom = bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf
+  const encoding: CsvDialect['encoding'] =
+    bytes[0] === 0xff && bytes[1] === 0xfe
+      ? 'utf-16le'
+      : bytes[0] === 0xfe && bytes[1] === 0xff
+        ? 'utf-16be'
+        : bom
+          ? 'utf-8'
+          : // 没有 BOM 的 UTF-8 与本地编码在字节上不可区分：按 UTF-8 读（解码失败由
+            // TextDecoder 的替换字符兜住），写回统一 UTF-8（§6.8），这里只做标注。
+            text.includes('\uFFFD')
+            ? 'legacy'
+            : 'utf-8'
+  return {
+    delimiter: normalizeDelimiter(resolveImportDelimiter(text)),
+    newline: detectNewline(text, DEFAULT_CSV_DIALECT.newline),
+    bom,
+    encoding,
+  }
+}
+
+/**
+ * CSV 的物化源；`.xlsx` 返回 null（调用方回落磁盘字节）。
+ *
+ * `knownHash` 让已经算过哈希的调用方（`status` / `meta`）不必再读一遍文件。
+ */
+export async function sourceOf(file: XlsxFile, knownHash?: string): Promise<CsvSource | null> {
+  if (!isCsvPath(file.path)) return null
+  const hash = knownHash ?? (await hashOfFile(file))
+  const hit = sources.get(file.ref)
+  if (hit && hit.hash === hash) {
+    // 命中即刷成最近使用（LRU 用插入顺序）
+    sources.delete(file.ref)
+    sources.set(file.ref, hit)
+    return hit.source
+  }
+
+  const bytes = new Uint8Array(await readFile(file.path))
+  const text = decodeCsvBuffer(bytes)
+  const dialect = dialectOf(bytes, text)
+  // 分隔符显式传：让嗅探器再判一次会在“正文比表头更像表格”时换列。
+  const { buffer, empty } = await csvToXlsxBufferForOpen(
+    text,
+    csvSheetName(file.path),
+    dialect.delimiter,
+  )
+  const baseline = new Uint8Array(buffer)
+  if (baseline.byteLength > PAGE_PARSE_BYTES)
+    throw new CommandError(
+      'command.too-large',
+      `CSV 物化后 ${baseline.byteLength} 字节超过基线上限 ${PAGE_PARSE_BYTES}（页面读不了这么大的表）`,
+    )
+
+  const source: CsvSource = {
+    kind: 'csv',
+    hash,
+    size: bytes.byteLength,
+    baseline,
+    dialect,
+    empty,
+    sheetName: csvSheetName(file.path),
+  }
+  sources.set(file.ref, { hash, source })
+  while (sources.size > MAX_SOURCES) {
+    const oldest = sources.keys().next().value
+    if (!oldest) break
+    sources.delete(oldest)
+  }
+  return source
+}
+
+/** 读通路的统一入口：CSV 给物化基线，XLSX 给磁盘字节。 */
+export async function baselineOf(file: XlsxFile): Promise<Uint8Array> {
+  const source = await sourceOf(file)
+  if (source) return source.baseline
+  return new Uint8Array(await readFile(file.path))
+}
+
+/**
+ * 视图 → CSV 文本（单表、值）：无页面 `apply` 与 `saveAs` 的写产物。
+ *
+ * 用 `usedRange` 定界、`readRange` 取显示文本——与 `xlsx.read {what:'range'}`
+ * 同一份投影，所以“agent 读到的”与“存进去的”不会分叉。
+ * 空表产出空字符串（`csvFromRows([])`）。
+ */
+export async function csvTextFromView(
+  bytes: Uint8Array,
+  dialect: CsvDialect,
+  sheetName?: string,
+): Promise<string> {
+  let view
+  try {
+    view = await parseWorkbook(bytes)
+  } catch (error) {
+    invalid(`无法把工作簿转成 CSV：${error instanceof Error ? error.message : String(error)}`)
+  }
+  const sheet =
+    (sheetName ? view.byName.get(sheetName) : undefined) ?? view.sheets[0]
+  if (!sheet) return ''
+  const bounds = usedRange(sheet)
+  if (!bounds) return ''
+  const range = `${a1Of(bounds.startRow, bounds.startColumn)}:${a1Of(bounds.endRow, bounds.endColumn)}`
+  // 上限给足：这里是“整表导出”，截断会静默丢数据，只受 MAX_CSV_EXPORT_CHARS 约束。
+  const read = readRange(view, sheet.name, range, 20_000_000)
+  if (read.truncated) invalid('工作表过大，无法整体导出为 CSV（改用页面导出）')
+  return csvFromRows(
+    read.rows.map((row) => row.cells.map((cell) => cell.text)),
+    dialect,
+  )
+}

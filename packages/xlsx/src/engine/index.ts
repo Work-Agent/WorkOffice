@@ -100,6 +100,7 @@ export const workstudio = definePlugin({
     'xlsx.page': {
       summary:
         '页面通道（内部）：status/open/chunk/meta/range/formulas/recalc 只读；' +
+        'exportCsv 导出当前表（写盘，不写工作簿）；' +
         'attach 发放令牌；report/detach 需令牌。助手不要调用。',
       args: {
         ref: REF,
@@ -114,6 +115,7 @@ export const workstudio = definePlugin({
             'range',
             'formulas',
             'recalc',
+            'exportCsv',
             'save',
             'saveAs',
             'saveBegin',

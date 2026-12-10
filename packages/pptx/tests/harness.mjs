@@ -103,6 +103,11 @@ export function createHarness(contribution, seed) {
     async ack(id, ok, payload) {
       return this.run('ack', { id, ok, ...(payload ? { payload: JSON.stringify(payload) } : {}) })
     },
+    /** 模拟宿主重载插件：deactivate → activate（引擎里的租约随之清空）。 */
+    restart() {
+      contribution.lifecycle?.deactivate?.(scope)
+      contribution.lifecycle?.activate?.(scope)
+    },
     stop() {
       contribution.lifecycle?.deactivate?.(scope)
     },

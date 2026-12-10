@@ -32,7 +32,9 @@ ws pptx/pptx insertImage file:///w/a.pptx --slide 1 --image "https://…/a.jpg" 
 
 **编辑只在已打开的页面里发生**：`pptx.apply` 见到 `command.page-unavailable` 时，
 先用宿主的 `open(ref)` 工具把文件打开（与点侧栏同一入口），再重发同一批命令。
-不要改走 `write` / `edit`，也不要另找后台写通道。
+如果 `open` 返回了页面、`read` 也能读到内容，但 `render` / `apply` 仍报 page-unavailable，
+那是**页面与插件失联**（插件被重载/停用过，或页面崩溃了）：让用户关闭该文件的标签页
+再重新打开，不要反复 `open`（只会聚焦同一个旧标签页），也不要改走 `write` / `edit`。
 
 宿主另有 `copy(from, to)`：字节级复制资源，**沿用模板时先用它**再改文案。
 
@@ -371,7 +373,8 @@ run `{text, sizePt?, bold?, italic?, color?, font?}`。
 - **插入 slide 后不要在同一批里编辑新页**：整批先校验，新页还不存在。拆两批
 - `command.stale` = 文件被外部改过 → 重新 `read`，不要重放旧批次
 - `command.stale-index` = 页面模型已变（`docRev` 不符）→ 重新 `read` 后再发
-- `command.page-unavailable` = 文档没打开 → 先 `open(ref)`，再重发；**不要**回退别的写路径
+- `command.page-unavailable` = 文档没打开，或页面已与插件失联（插件被重载过）→ 先 `open(ref)`；
+  仍不行就让用户关闭该标签页重开；**不要**反复点 open，也不要回退别的写路径
 - `command.timeout` = 页面 30 秒没回执 → 先 `read` 确认状态再重试，别连发
 - `command.too-large` = 批 >200 条或文件 >64 MB → 拆批 / 压缩
 - 只有回执里有 `applied` + `hash` 才算真的改了；**要内容用 `pptx.read`**

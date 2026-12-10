@@ -352,6 +352,30 @@ export function isHeadlessOp(op: string): boolean {
   return INDEX.get(op)?.headless === true
 }
 
+/**
+ * CSV 会话里“写进去还剩得下”的 op：CSV 只有单表 + 值。
+ *
+ * 被挡下的是**结果没有载体**的 op（格式 / 合并 / 行高列宽 / 隐藏），
+ * 以及 sheets / objects 两组（多表与对象根本不在 CSV 里）。
+ * 页面侧入口禁用属于 C3；引擎这层是硬约束：不静默丢结构。
+ */
+const CSV_DROPS = new Set([
+  'format_range',
+  'merge_cells',
+  'unmerge_cells',
+  'set_row_height',
+  'set_col_width',
+  'set_rows_hidden',
+  'set_cols_hidden',
+])
+
+export function csvRepresentable(op: string): boolean {
+  const spec = INDEX.get(op)
+  if (!spec) return false
+  if (spec.group === 'sheets' || spec.group === 'objects') return false
+  return !CSV_DROPS.has(op)
+}
+
 const oneLine = (text: string, max = 140): string => {
   const flat = text.replace(/\s+/g, ' ').trim()
   return flat.length > max ? `${flat.slice(0, max)}…` : flat

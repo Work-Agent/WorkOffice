@@ -18,9 +18,24 @@ import type { PptxSettings } from '../shared/settings'
 
 function fail(message: string): void {
   const boot = document.querySelector<HTMLElement>('.ws-boot')
-  if (!boot) return
-  boot.dataset.error = '1'
-  boot.textContent = message
+  if (boot) {
+    boot.dataset.error = '1'
+    boot.textContent = message
+    return
+  }
+  // 壳已挂载（.ws-boot 已被移除）：失败必须另起一条可见的错误条。
+  // 否则界面只是一片空白，而所有页面命令都报 page-unavailable，排查方向全错。
+  const bar = document.createElement('div')
+  bar.className = 'ws-boot'
+  bar.dataset.error = '1'
+  bar.textContent = message
+  bar.setAttribute(
+    'style',
+    'position:fixed;left:0;right:0;top:0;z-index:2147483647;padding:8px 14px;' +
+      'background:#fee2e2;color:#991b1b;font:13px/1.5 system-ui,sans-serif;' +
+      'border-bottom:1px solid #fca5a5',
+  )
+  document.body.appendChild(bar)
 }
 
 function applyTheme(theme: 'light' | 'dark'): void {
@@ -172,7 +187,9 @@ async function boot(): Promise<void> {
   try {
     await host.ready()
   } catch (error) {
-    // App 的 consumePendingOpen 会给出同样的失败提示；这里只记录，不再覆盖已挂载的壳。
+    // 解析失败：编辑器侧会退到空白 deck（App 的 consumePendingOpen catch），
+    // 页面命令也会因没有租约全部被拒——这里必须把真实原因显示出来，否则
+    // 用户看到的只是「打开了一个空白演示文稿」。
     console.error('[pptx] open failed', error)
     fail(`演示文稿解析失败：${messageOf(error)}`)
     return

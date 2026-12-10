@@ -1,7 +1,9 @@
 // ─── 单文件守卫 ───────────────────────────────────────────────────────
 //
-// 插件只接受「一个 .xlsx 文件」：目录、非 file:// 来源、错误扩展名一律拒绝。
-// 这是 §0 的边界，不是建议 —— 资源适配器、命令、页面通道都从这里过。
+// 插件只接受「一个工作簿文件」：目录、非 file:// 来源、错误扩展名一律拒绝。
+// 工作簿可以是 xlsx / xlsm / xltx，也可以是 csv（CSV 会话：物化成 XLSX 基线
+// 再走同一条读路，权威文件仍是 .csv）。这是 §0 的边界，不是建议 ——
+// 资源适配器、命令、页面通道都从这里过。
 
 import { stat } from 'node:fs/promises'
 import { basename, extname } from 'node:path'
@@ -10,6 +12,11 @@ import { fileURLToPath } from 'node:url'
 import { invalid, notFound } from './errors'
 
 export const XLSX_EXTS = new Set(['.xlsx', '.xlsm', '.xltx'])
+/**
+ * CSV 会话：`.csv` 不以原字字节入读路，而是先物化成 XLSX 基线
+ * （`engine/csv-source.ts`）；磁盘上的权威文件仍是 `.csv`。
+ */
+export const CSV_EXTS = new Set(['.csv'])
 
 /** wasm 底座的上限（实测 150 MB 舒适）；TS 解析低于此值。 */
 export const MAX_FILE_BYTES = 150 * 1024 * 1024
@@ -38,9 +45,14 @@ export function pathOf(ref: string): string {
   return fileURLToPath(url)
 }
 
+export function isCsvPath(path: string): boolean {
+  return extname(path).toLowerCase() === '.csv'
+}
+
 export function assertExt(path: string): void {
-  if (!XLSX_EXTS.has(extname(path).toLowerCase()))
-    invalid(`只支持 xlsx / xlsm / xltx：${basename(path)}`)
+  const ext = extname(path).toLowerCase()
+  if (!XLSX_EXTS.has(ext) && !CSV_EXTS.has(ext))
+    invalid(`只支持 xlsx / xlsm / xltx / csv：${basename(path)}`)
 }
 
 /** 读取前守卫：必须存在、是普通文件、扩展名正确、不超上限。 */

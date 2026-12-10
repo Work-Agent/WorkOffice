@@ -69,7 +69,16 @@ export class Channel {
 
   async report(patch: Record<string, unknown>): Promise<void> {
     if (!this.token) return
-    await this.call('report', { token: this.token, ...patch })
+    try {
+      await this.call('report', { token: this.token, ...patch })
+    } catch (error) {
+      // 引擎里的租约可能已不存在：插件重载（deactivate 清空 leases）或租约 TTL 过期。
+      // 心跳是页面唯一的存活信号，靠 attach(takeover) 重新领一张，否则这个页面
+      // 永久失联：写入全部报 page-unavailable，且不会自行恢复。
+      if (!(error instanceof PageError) || error.code !== 'lease.missing') throw error
+      await this.attach(true)
+      await this.call('report', { token: this.token, ...patch })
+    }
   }
 
   detach(): void {

@@ -10,6 +10,8 @@ import type { Channel } from './channel'
 export interface SaveInput {
   bytes?: Uint8Array
   request?: unknown
+  /** CSV 会话的页面快路径：renderer 已序列化好的文本（含方言）。 */
+  csvText?: string
   baseHash?: string
 }
 
@@ -26,6 +28,22 @@ export interface OpenBytes {
   bytes: Uint8Array
   hash: string
   size: number
+}
+
+/** CSV 导出：默认文件名 + 页面已经序列化好的文本。 */
+export interface CsvExportInput {
+  /** 保存对话框的默认文件名（`.csv`）。 */
+  name: string
+  /** CRLF + Excel 引号规则的 CSV 文本（`serializeActiveSheetCsv` 的产物）。 */
+  content: string
+}
+
+/** 引擎回执：名字是**已落盘**那一个（用户可能在对话框里改名）。 */
+export interface CsvExportReceipt {
+  ref: string
+  name: string
+  size: number
+  chars: number
 }
 
 export interface EditorBridge {
@@ -50,6 +68,14 @@ export interface EditorBridge {
   saveAs(bytes: Uint8Array, saveToken: string): Promise<SaveReceipt>
   /** 宿主保存对话框 → 一次性 `save:` token；取消返回 null。 */
   pickSaveFile(name: string): Promise<{ token: string; name: string } | null>
+  /**
+   * 导出当前表为 CSV：先弹保存对话框，再让引擎把文本（UTF-8 + BOM）写到所选文件。
+   * 取消对话框返回 null（与 pickSaveFile 同语义），写入失败抛错。
+   *
+   * 为什么走引擎而不是页面自己写：页面没有 `fs`（插件页只能经由
+   * `xlsx.page` 写盘），且 BOM / 体积上限只在引擎侧执行一次。
+   */
+  exportCsv(input: CsvExportInput): Promise<CsvExportReceipt | null>
   /** 崩溃恢复副本：把同一份保存请求写进插件数据目录。 */
   draft(request: unknown): Promise<{ ok: boolean }>
   clearDraft(): Promise<void>
@@ -85,6 +111,20 @@ export function createBridge(
     void channel.report({ hash: currentHash, dirty, docRev: 0 }).catch(() => undefined)
   }
 
+  /** 保存对话框 → `save:` token。`pickSaveFile` 与 `exportCsv` 都走这里。 */
+  const chooseSaveTarget = async (
+    name: string,
+  ): Promise<{ token: string; name: string } | null> => {
+    const result = await window.workStudio.command<{
+      cancelled: boolean
+      token?: string
+      name?: string
+    }>('shell', 'native', 'saveFile', { name })
+    if (!result.ok) throw new Error(result.error.message)
+    if (result.data.cancelled || !result.data.token) return null
+    return { token: result.data.token, name: result.data.name ?? name }
+  }
+
   const save = async (input: SaveInput): Promise<SaveReceipt> => {
     const baseHash = input.baseHash ?? currentHash
     const bytes = input.bytes
@@ -103,6 +143,7 @@ export function createBridge(
     } else {
       receipt = await channel.call<SaveReceipt>('save', {
         ...(bytes ? { bytes } : {}),
+        ...(input.csvText !== undefined ? { csvText: input.csvText } : {}),
         ...(input.request ? { request: input.request } : {}),
         baseHash,
       })
@@ -182,14 +223,17 @@ export function createBridge(
     },
 
     async pickSaveFile(name) {
-      const result = await window.workStudio.command<{
-        cancelled: boolean
-        token?: string
-        name?: string
-      }>('shell', 'native', 'saveFile', { name })
-      if (!result.ok) throw new Error(result.error.message)
-      if (result.data.cancelled || !result.data.token) return null
-      return { token: result.data.token, name: result.data.name ?? name }
+      return chooseSaveTarget(name)
+    },
+
+    async exportCsv(input) {
+      const choice = await chooseSaveTarget(input.name)
+      // 取消对话框：什么都没有发生，宿主要回 `{canceled:true}`（不是错误）。
+      if (!choice) return null
+      return channel.call<CsvExportReceipt>('exportCsv', {
+        content: input.content,
+        saveToken: choice.token,
+      })
     },
 
     setDirty(dirty) {

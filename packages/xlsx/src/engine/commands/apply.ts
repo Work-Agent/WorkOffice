@@ -4,8 +4,6 @@
 // 无页面 → 引擎自己展开成保存请求 → gateway 产字节 → 加锁写入（baseHash CAS）。
 // `objects` 组（图表/透视表/条件格式…）只能走页面。
 
-import { readFile } from 'node:fs/promises'
-
 import {
   workbookOperationSchema,
   type WorkbookOperation,
@@ -13,8 +11,9 @@ import {
 
 import type { PluginContext } from '@work-studio/sdk'
 
-import { groupOf, isHeadlessOp, specOf } from '../../tools/catalog'
+import { csvRepresentable, groupOf, isHeadlessOp, specOf } from '../../tools/catalog'
 import { HeadlessOpError, buildSaveRequest } from '../../shared/headless'
+import { baselineOf, csvTextFromView, isCsvPath, sourceOf } from '../csv-source'
 import { bytesOfPlan, planSaveRequest } from '../gateway'
 import { saveViaWasm } from '../archive'
 import { loadWasmEngine } from '../wasm'
@@ -24,6 +23,7 @@ import { hashOfFile, rememberHash, sha256Hex } from '../hash'
 import { withLock } from '../lock'
 import { recalcFormulaValues } from '../recalc'
 import { assertXlsxFile, MAX_FILE_BYTES, type XlsxFile } from '../ref'
+import { encodeCsvBytes } from '../../shared/csv'
 import { loadView } from '../read'
 import { enqueue, leaseOf } from '../state'
 import { stat } from 'node:fs/promises'
@@ -138,6 +138,20 @@ export async function apply(input: AnyRecord, ctx: PluginContext): Promise<Apply
       )
   }
 
+  // CSV 会话：只有“单表 + 值”写得进去。第一条越界 op 就整批拒绝——
+  // 半批写入比整批拒绝更难收拾（用户以为是“部分成功”）。
+  if (isCsvPath(file.path)) {
+    for (const [index, command] of normalized.entries()) {
+      const op = String(command['op'])
+      if (csvRepresentable(op)) continue
+      throw new CommandError(
+        'command.unsupported',
+        `commands[${index}] 的 op「${op}」无法写进 CSV（CSV 只保存单表值：` +
+          '没有格式 / 合并 / 行高列宽 / 多表 / 对象）。改这些请另存为 .xlsx。',
+      )
+    }
+  }
+
   return headless(file, normalized as unknown as WorkbookOperation[], ctx, { dryRun, baseHash, notices: [] })
 }
 
@@ -148,8 +162,10 @@ async function headless(
   options: { dryRun: boolean; baseHash: string; notices: string[] },
 ): Promise<ApplyResult> {
   return withLock(file.ref, async () => {
-    const baseline = new Uint8Array(await readFile(file.path))
-    const current = sha256Hex(baseline)
+    // CSV：组包用物化基线，但 CAS 比的是**磁盘 CSV 哈希**（§4.5）。
+    const csv = await sourceOf(file)
+    const baseline = await baselineOf(file)
+    const current = csv ? csv.hash : sha256Hex(baseline)
     if (options.baseHash && options.baseHash !== current)
       stale(`文件已变化（hash ${options.baseHash.slice(0, 8)}… → ${current.slice(0, 8)}…），请重新读取`)
 
@@ -199,15 +215,19 @@ async function headless(
     }
     if (bytes.byteLength > MAX_FILE_BYTES)
       throw new CommandError('command.too-large', `保存产物 ${bytes.byteLength} 字节超过上限`)
-    await ctx.fs.write(file.ref, bytes)
+    // CSV 会话：XLSX 结果只是中间产物，落盘的是序列化后的单表文本。
+    const output = csv
+      ? encodeCsvBytes(await csvTextFromView(bytes, csv.dialect), { bom: csv.dialect.bom })
+      : bytes
+    await ctx.fs.write(file.ref, output)
     const info = await stat(file.path)
-    const hash = sha256Hex(bytes)
+    const hash = sha256Hex(output)
     rememberHash(file.path, info.size, info.mtimeMs, hash)
     ctx.changed?.(file.ref, 'content')
     return {
       requested: operations.length,
       applied: operations.length,
-      receipt: { ref: file.ref, hash, size: bytes.byteLength, at: Date.now(), applied: operations.length },
+      receipt: { ref: file.ref, hash, size: output.byteLength, at: Date.now(), applied: operations.length },
       ...(options.notices.length > 0 || built.warnings.length > 0
         ? { notices: [...built.warnings, ...options.notices] }
         : {}),

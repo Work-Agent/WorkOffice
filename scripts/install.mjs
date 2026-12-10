@@ -28,9 +28,11 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const pluginIds = []
 for (const entry of readdirSync(join(root, 'packages'), { withFileTypes: true })) {
   if (!entry.isDirectory()) continue
-  const pkg = JSON.parse(
-    readFileSync(join(root, 'packages', entry.name, 'package.json'), 'utf8'),
-  )
+  const manifestPath = join(root, 'packages', entry.name, 'package.json')
+  // 目录里只剩构建产物（源码被 stash / 已 pin 走）时不该让整次安装失败：
+  // 装的是 packages/* 里**声明了 workstudio 的包**，不是目录清单。
+  if (!existsSync(manifestPath)) continue
+  const pkg = JSON.parse(readFileSync(manifestPath, 'utf8'))
   if (pkg.workstudio) pluginIds.push(entry.name)
 }
 pluginIds.sort()

@@ -435,7 +435,8 @@ function requireLease(ref: string): Lease {
   if (!lease)
     fail(
       'command.page-unavailable',
-      '演示文稿页面未打开；请先打开该文件再写入（编辑只在页面里发生）',
+      '演示文稿页面未打开，或已与插件失联（插件被重载/停用过）；' +
+        '请关闭该文件的标签页后重新打开，再重发同一批命令（编辑只在页面里发生）',
     )
   return lease
 }
@@ -1288,7 +1289,7 @@ const commands: Record<string, PluginCommand> = {
   },
 
   'pptx.report': {
-    summary: '页面续期租约并上报状态',
+    summary: '页面续期租约并上报状态（插件重载后补登记）',
     args: {
       ref: { type: 'string', required: true },
       pageId: { type: 'string', required: true },
@@ -1297,11 +1298,28 @@ const commands: Record<string, PluginCommand> = {
       dirty: { type: 'boolean' },
     },
     expose: { agent: false },
-    run: async (input: Record<string, unknown>) => {
+    run: async (input: Record<string, unknown>, ctx: PluginContext) => {
       const ref = refOf(input)
       const pageId = textOf(input['pageId'])
-      const lease = leases.get(ref)
-      if (!lease || lease.pageId !== pageId) return { ok: false }
+      if (!pageId) fail('command.invalid', '缺少 pageId')
+      let lease = liveLease(ref)
+      if (!lease) {
+        // 插件重载 / 重新激活会清空 leases（见 deactivate），而已经打开的页面不会
+        // 再跑一次 attach；它每 15s 的心跳是唯一的存活信号，据此补登记，否则该文件
+        // 会永久「页面未打开」——读走磁盘所以看着正常，写和渲染却全部被拒。
+        // 只在完全没有租约时补：已有租约时的接管只认 attach，心跳抢不走别的页面。
+        lease = {
+          pageId,
+          hash: textOf(input['hash']) || (await deckHashOf(ctx, ref).catch(() => '')),
+          docRev: typeof input['docRev'] === 'number' ? input['docRev'] : 0,
+          dirty: input['dirty'] === true,
+          updatedAt: Date.now(),
+        }
+        leases.set(ref, lease)
+        ctx.log.info(`pptx: 页面补登记租约 ${nameOf(ref)}`)
+        return { ok: true, reattached: true, docRev: lease.docRev, hash: lease.hash }
+      }
+      if (lease.pageId !== pageId) return { ok: false }
       lease.updatedAt = Date.now()
       if (typeof input['hash'] === 'string') lease.hash = input['hash']
       if (typeof input['docRev'] === 'number') lease.docRev = input['docRev']

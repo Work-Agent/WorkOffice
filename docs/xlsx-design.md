@@ -30,6 +30,10 @@
 因此以下能力**不做**：打开文件夹、跨文件合并（`merge-workbooks`）、批量转换、多选导入、目录监听。
 页面里对应的 Ribbon 入口与 `desktopApi.selectWorkbook(s)` 在 fork 中删掉或返回 `null`。
 
+> **CSV 补充**：本节只覆盖 XLSX 包。`.csv` 的打开 / 编辑 / 保存、
+> 导入导出与“CSV → 物化 XLSX 基线”的方案见 [`xlsx-csv.md`](./xlsx-csv.md)。
+> `claims` 现已包含 `csv`（独立一条，priority 90），实施状态以那份文档为准。
+
 ---
 
 ## 1. 契约映射（旧 → 新）

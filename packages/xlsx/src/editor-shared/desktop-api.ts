@@ -820,6 +820,19 @@ export const workbookFileSchema = z
     csvPath: z.string().min(1).optional(),
     /// The source CSV had no data rows; the renderer opens a blank grid with one notice.
     emptyCsv: z.boolean().optional(),
+    /// CSV session dialect detected from the source (delimiter / newline / BOM),
+    /// so a save writes the file back the way the other system expects it
+    /// instead of normalizing every table to comma + CRLF.
+    csvDialect: z
+      .object({
+        delimiter: z.enum([',', ';', '\t']),
+        newline: z.enum(['\r\n', '\n', '\r']),
+        bom: z.boolean(),
+        // 与 `@xlsx/shared/csv` 的 `CsvEncoding` 同集合：v1 只写 UTF-8，
+        // 其余值用于提示“源文件原来是什么编码”。
+        encoding: z.enum(['utf-8', 'utf-16le', 'utf-16be', 'legacy']),
+      })
+      .optional(),
     /// Session opened from a restored crash-recovery copy: Save silently
     /// writes back to the original file, and the 30s recovery writer stands
     /// down (it would overwrite the copy the sidecar is streaming from).

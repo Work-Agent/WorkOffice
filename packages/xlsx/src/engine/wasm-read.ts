@@ -3,10 +3,10 @@
 // 页面流式打开时只调这两个 op：一次 `open` 拿工作表清单/样式/列宽/合并，
 // 之后按可视区 `read_range`。会话按 (ref, hash) 缓存，保存后 hash 变即换会话。
 
-import { readFile } from 'node:fs/promises'
-
 import { parseRange } from '@genoffice/xlsx-gateway/domain/cell-address'
+import { baselineOf } from './csv-source'
 import { CommandError, invalid, notFound } from './errors'
+import type { XlsxFile } from './ref'
 import { getScope } from './scope'
 import { ensureSession, type EngineSession } from './sessions'
 import { loadWasmEngine, type WasmEngine } from './wasm'
@@ -44,14 +44,15 @@ export interface WasmLayoutData {
 }
 
 export async function wasmSession(
-  file: { ref: string; path: string },
+  file: XlsxFile,
   hash: string,
 ): Promise<WasmSession | null> {
   const engine = await loadWasmEngine(workDir())
   if (!engine) return null
-  const session = await ensureSession(engine, file.ref, hash, () =>
-    readFile(file.path).then((bytes) => new Uint8Array(bytes)),
-  )
+  // 字节来源统一走 `baselineOf`：XLSX 是磁盘字节，CSV 是物化基线。
+  // wasm 只应该看见 XLSX（CSV 的 meta 强制走 TS），但 apply / recalc / layout
+  // 仍会经过这里，喂原始 CSV 字节只会得到一个“不是 ZIP”的报错。
+  const session = await ensureSession(engine, file.ref, hash, () => baselineOf(file))
   return {
     engine,
     session,
@@ -60,7 +61,7 @@ export async function wasmSession(
 }
 
 export async function wasmMeta(
-  file: { ref: string; path: string },
+  file: XlsxFile,
   hash: string,
 ): Promise<WasmMeta | null> {
   const battery = await wasmSession(file, hash)
@@ -78,7 +79,7 @@ export async function wasmMeta(
  * wasm 不可用返回 null；wasm 可用但表不存在等调用错误照常抛。
  */
 export async function wasmLayoutRange(
-  file: { ref: string; path: string },
+  file: XlsxFile,
   hash: string,
   input: { sheetId?: string; sheet?: string; range?: string; start?: string; end?: string },
 ): Promise<WasmLayoutData | null> {
@@ -95,7 +96,7 @@ export async function wasmLayoutRange(
 }
 
 export async function wasmRange(
-  file: { ref: string; path: string },
+  file: XlsxFile,
   hash: string,
   input: { sheetId?: string; sheet?: string; range?: string; start?: string; end?: string },
 ): Promise<unknown> {
@@ -115,7 +116,7 @@ export async function wasmRange(
 /// 公式索引：闭包分析（流式大表的“哪些公式可以实时算”）用。
 /// 未索引完时 `indexingComplete:false`，调用方轮询；超上限时 `truncated:true`。
 export async function wasmFormulaCells(
-  file: { ref: string; path: string },
+  file: XlsxFile,
   hash: string,
   input: { sheetId?: unknown; sheet?: unknown },
 ): Promise<WasmFormulaCellsResult> {

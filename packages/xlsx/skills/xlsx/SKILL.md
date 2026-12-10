@@ -5,8 +5,17 @@ description: 读写工作区里的单个 .xlsx（Excel 工作簿）。四个命�
 
 ## 范围
 
-- 只处理**一个 `.xlsx` 文件**（`.xlsx` / `.xlsm` / `.xltx`）；
+- 只处理**一个表格文件**：`.xlsx` / `.xlsm` / `.xltx`，以及 `.csv`；
 - 不支持目录、跨文件合并、批量转换；`ref` 必须是工作区里的 `file://` 地址。
+
+## `.csv` 的额外约束
+
+- 单表 + 值：`xlsx.read` 全部 `what` 可用，`xlsx.apply` 只接受 cells 组的值类 op
+  与行列增删；`sheets` 组、`format_range`、`merge_cells`、行高列宽/隐藏这类 op
+  **整批**被拒（`command.unsupported`）。要格式就另存/新建 `.xlsx`。
+- 保存按源方言写回（分隔符 / 行尾 / BOM 从文件里识别），不要自己拼 CSV 文本。
+- `xlsx.create` 可以建 `.csv`（只接受一张表）；多表请求会被拒。
+- 公式会保存成当前值（CSV 没有公式），算完再写。
 
 ## 四个命令
 

@@ -326,7 +326,7 @@
     },
     {
       "name": "pptx.report",
-      "summary": "页面续期租约并上报状态",
+      "summary": "页面续期租约并上报状态（插件重载后补登记）",
       "args": {
         "ref": {
           "type": "string",

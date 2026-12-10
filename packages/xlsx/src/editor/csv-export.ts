@@ -4,6 +4,7 @@
 /// and writes UTF-8 with a BOM so Excel reopens it correctly.
 
 import { MAX_CSV_EXPORT_CHARS } from '../shared/ipc-channels'
+import { DEFAULT_CSV_DIALECT, csvField as sharedCsvField, csvFromRows, type CsvDialect } from '@xlsx/shared/csv'
 import { formulaViewSheets } from './formula-view'
 import { t } from './i18n/locale'
 import { showToast } from './toast-bus'
@@ -44,13 +45,17 @@ export interface CsvWorksheet {
   }
 }
 
-export function csvField(text: string): string {
-  const normalized = text.replace(/\r\n|\r/g, '\n')
-  return /[",\n]/.test(normalized) ? `"${normalized.replace(/"/g, '""')}"` : normalized
+/// 字段引号规则只有一份（`@xlsx/shared/csv`）：这里保留同名导出，
+/// 调用方与测试不用改，分隔符/行尾交给方言。
+export function csvField(text: string, delimiter: ',' | ';' | '\t' = ','): string {
+  return sharedCsvField(text, delimiter)
 }
 
-export function csvFromDisplayRows(rows: readonly (readonly string[])[]): string {
-  return rows.map((row) => row.map(csvField).join(',') + '\r\n').join('')
+export function csvFromDisplayRows(
+  rows: readonly (readonly string[])[],
+  dialect: CsvDialect = DEFAULT_CSV_DIALECT,
+): string {
+  return csvFromRows(rows, dialect)
 }
 
 /// Runs `read` with the sheet dropped from the formula-view set, restoring it
@@ -71,6 +76,7 @@ export function withoutFormulaView<T>(sheets: Set<string>, sheetId: string, read
 export function serializeActiveSheetCsv(
   sheet: CsvWorksheet,
   state: LazyWorkbookState | null,
+  dialect: CsvDialect = DEFAULT_CSV_DIALECT,
 ): string | 'too-large' {
   const rowCount = Math.max(sheet.getLastRow(), 0) + 1
   const columnCount = Math.max(sheet.getLastColumn(), 0) + 1
@@ -81,6 +87,7 @@ export function serializeActiveSheetCsv(
       const blockRows = Math.min(EXPORT_ROW_BLOCK, rowCount - start)
       const part = csvFromDisplayRows(
         sheet.getRange(start, 0, blockRows, columnCount).getDisplayValues(),
+        dialect,
       )
       length += part.length
       if (length > MAX_CSV_EXPORT_CHARS) return true
@@ -138,7 +145,7 @@ export async function handleExportCsv(ctx: CsvExportContext, targetPath?: string
     return
   }
   try {
-    const content = serializeActiveSheetCsv(sheet, state)
+    const content = serializeActiveSheetCsv(sheet, state, state?.file.csvDialect ?? DEFAULT_CSV_DIALECT)
     if (content === 'too-large') {
       ctx.setMessage(t('appCsvExportTooLarge'))
       return

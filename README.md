@@ -106,7 +106,7 @@ WorkStudio 新插件机制：
 `dist/build.json`：
 
 ```json
-{ "version": "0.3.6", "repoCommit": "<本仓库 HEAD>", "dirty": false,
+{ "version": "0.3.7", "repoCommit": "<本仓库 HEAD>", "dirty": false,
   "vendorCommit": "…", "vendorUsed": false,
   "distHash": "<dist 内容 sha256>", "builtAt": "…" }
 ```
@@ -121,11 +121,11 @@ WorkStudio 新插件机制：
 
 四个插件（`docx` / `xlsx` / `pptx` / `pdf`）共用**同一个版本**和**同一个 tag**：
 所有 `packages/*/package.json` 的 `version` 必须与根 `package.json` 一致，也要与 tag 一致
-（`v0.3.6` 或 `0.3.6`，短 tag `0.3` 也接受）。
+（`v0.3.7` 或 `0.3.7`，短 tag `0.3` 也接受）。
 
 ```bash
-git tag v0.3.6
-git push origin v0.3.6
+git tag v0.3.7
+git push origin v0.3.7
 ```
 
 `.github/workflows/release.yml` 会：
@@ -146,7 +146,7 @@ git push origin v0.3.6
 ```bash
 REGISTRY_DIR=../PluginRegistry \
 REPO_URL=https://github.com/Work-Agent/WorkOffice \
-RELEASE_BASE_URL=https://github.com/Work-Agent/WorkOffice/releases/download/v0.3.6 \
+RELEASE_BASE_URL=https://github.com/Work-Agent/WorkOffice/releases/download/v0.3.7 \
 node scripts/write-registry-entry.mjs            # 可加 --only docx,xlsx
 ```
 
@@ -189,6 +189,7 @@ node scripts/write-registry-entry.mjs            # 可加 --only docx,xlsx
 - DOCX 仍需定期同步 GenOffice Docs 上游，并补齐部分 WorkStudio 系统命令；
 - PPTX 观众窗口是独立的 Document PiP 窗口，可手动拖到第二显示器；自动全屏/交换显示器需要宿主提供 screen API；
 - XLSX：`xlsx` 走 wasm 流式打开（`meta + range`），无 wasm 时回退整份字节（≤64 MB）；页面关闭不弹保存确认，依赖自动保存与恢复副本。
+- XLSX：认领 `xlsx / xlsm / xltx`，以及独立一条 priority 90 的 `csv`。`.csv` 可双击打开、编辑、保存回同一个文件（引擎把 CSV 物化成临时 XLSX 基线，保存时按源方言写回文本：分隔符 / 行尾 / BOM 原样保留）；不支持多表、格式、合并、对象——这类 op 整批拒绝并提示另存为 `.xlsx`。方案与验收见 [`docs/xlsx-csv.md`](./docs/xlsx-csv.md)。
 
 ## 许可
 

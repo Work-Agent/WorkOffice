@@ -89,7 +89,13 @@ async function boot(): Promise<void> {
 
   try {
     rootEl().textContent = '正在读取工作簿…'
-    const status = await channel.read<{ name: string; size: number; hash: string }>('status')
+    const status = await channel.read<{
+      name: string
+      size: number
+      hash: string
+      format?: 'xlsx' | 'csv'
+      baselineSize?: number
+    }>('status')
 
     try {
       await channel.attach()
@@ -127,10 +133,13 @@ async function boot(): Promise<void> {
         '[xlsx] wasm 引擎不可用，已回退到整份字节 + TS 解析：',
         String(meta['degraded'] ?? 'unknown'),
       )
-    if (!streaming && status.size > MAX_INLINE_BYTES)
+    // CSV 的直读体积是**物化基线**，不是 CSV 源体积：20 MB 的 CSV 可能物化成
+    // 80 MB 的 XLSX，拿源体积判上限会直接爆在浏览器里（§6.3）。
+    const inlineSize = Number(meta['baselineSize'] ?? status.size ?? 0)
+    if (!streaming && inlineSize > MAX_INLINE_BYTES)
       throw new PageError(
         'command.too-large',
-        `工作簿 ${status.size} 字节超过页面直读上限（wasm 引擎不可用）；请先安装完整引擎`,
+        `工作簿 ${inlineSize} 字节超过页面直读上限（wasm 引擎不可用）；请先安装完整引擎`,
       )
 
     const bridge = createBridge(channel, { hash: status.hash, supportsEngineRange: streaming })
@@ -166,6 +175,14 @@ async function boot(): Promise<void> {
         version,
         size,
         sheets: sheets as never,
+        // CSV 会话：宿主要把这些带进 `WorkbookFile`，renderer 才会走 CSV 保存。
+        ...(meta['format'] === 'csv'
+          ? {
+              format: 'csv' as const,
+              ...(meta['csvDialect'] ? { csvDialect: meta['csvDialect'] } : {}),
+              ...(meta['emptyCsv'] === true ? { emptyCsv: true } : {}),
+            }
+          : {}),
       },
       epoch: 0,
       ...(bytes ? { bytes } : {}),

@@ -8,12 +8,13 @@ import { readFileSync } from 'node:fs'
 import type { PluginContext } from '@work-studio/sdk'
 import { formatAddress } from '@genoffice/xlsx-gateway/domain/cell-address'
 
+import { csvFromRows, encodeCsvBytes } from '../shared/csv'
 import type { XlsxSaveRequest } from '../shared/save-request'
 import { CommandError } from './errors'
 import { bytesOfSaveRequest } from './gateway'
 import { sha256Hex } from './hash'
 import { withLock } from './lock'
-import { assertExt, pathOf } from './ref'
+import { assertExt, isCsvPath, pathOf } from './ref'
 import { dirname } from 'node:path'
 import { stat } from 'node:fs/promises'
 
@@ -125,6 +126,14 @@ function cellValue(text: string): string | number | boolean | null {
   return text
 }
 
+/** 单元格值 → CSV 文本：布尔按 Excel 写 TRUE/FALSE，空写空串。 */
+function csvCellText(value: unknown): string {
+  if (value === null || value === undefined) return ''
+  if (value === true) return 'TRUE'
+  if (value === false) return 'FALSE'
+  return String(value)
+}
+
 export interface CreateResult {
   ref: string
   hash: string
@@ -151,6 +160,27 @@ export async function create(
   for (const sheet of sheets) {
     if (!sheet.name || sheet.name.length > 31)
       throw new CommandError('command.invalid', `工作表名非法：${sheet.name || '(空)'}`)
+  }
+
+  // CSV 目标：单表 + 值，写文本（UTF-8 + BOM，CRLF）。多表请求直接拒——
+  // CSV 没有 sheet 概念，静默只取第一张表会让调用方以为都写进去了。
+  if (isCsvPath(path)) {
+    if (sheets.length > 1)
+      throw new CommandError(
+        'command.unsupported',
+        `CSV 只有一张表：收到 ${sheets.length} 个（多表请新建 .xlsx）`,
+      )
+    const rows = (sheets[0]?.rows ?? []).map((row) => row.map((value) => csvCellText(value)))
+    const bytes = encodeCsvBytes(csvFromRows(rows))
+    return withLock(ref, async () => {
+      const parent = await stat(dirname(path)).catch(() => null)
+      if (!parent?.isDirectory())
+        throw new CommandError('command.invalid', `父目录不存在：${dirname(path)}`)
+      await ctx.fs.write(ref, bytes)
+      const hash = sha256Hex(bytes)
+      ctx.changed?.(ref, 'content')
+      return { ref, hash, size: bytes.byteLength, at: Date.now(), applied: rows.length }
+    })
   }
 
   const seed = seedBytes()

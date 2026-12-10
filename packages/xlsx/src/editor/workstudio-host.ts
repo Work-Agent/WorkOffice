@@ -25,6 +25,17 @@ export interface XlsxPageData {
   version: string
   size?: number
   sheets: SheetLike[]
+  /** `'csv'` = CSV 会话（磁盘身份是 .csv，保存走文本）。 */
+  format?: 'xlsx' | 'csv'
+  /** CSV 方言：保存时按它序列化，别把分号表写成逗号表。 */
+  csvDialect?: {
+    delimiter: ',' | ';' | '\t'
+    newline: '\r\n' | '\n' | '\r'
+    bom: boolean
+    encoding: 'utf-8' | 'utf-16le' | 'utf-16be' | 'legacy'
+  }
+  /** 源 CSV 没有数据行：页面显示空表提示。 */
+  emptyCsv?: boolean
 }
 
 export interface XlsxProReceipt {
@@ -219,7 +230,34 @@ function fileFromMeta(meta: any, options: HostOptions, sha256: string): any {
     ...(meta?.workbookProtection ? { workbookProtection: meta.workbookProtection } : {}),
     ...(meta?.date1904 === undefined ? {} : { date1904: meta.date1904 }),
     ...(meta?.shortDateFormat ? { shortDateFormat: meta.shortDateFormat } : {}),
+    ...csvSessionFields(
+      meta?.format === 'csv' ? 'csv' : undefined,
+      options,
+      meta?.csvDialect,
+      meta?.emptyCsv,
+    ),
     readOnly: false,
+  }
+}
+
+/**
+ * CSV 会话字段（`WorkbookFile` 的 `csvPath` / `emptyCsv` / `csvDialect`）。
+ *
+ * `csvPath` 用 **ref** 而不是绝对路径：插件页拿不到、也不需要绝对路径，
+ * 而这个字段在 renderer 里只当身份用（`confirmedCsvSaves` 的键、`isCsv` 判断、
+ * `CELL("filename")`）。绝对路径留在引擎侧。
+ */
+function csvSessionFields(
+  format: 'xlsx' | 'csv' | undefined,
+  options: HostOptions,
+  dialect?: XlsxPageData['csvDialect'],
+  emptyCsv?: unknown,
+): Record<string, unknown> {
+  if (format !== 'csv') return {}
+  return {
+    csvPath: options.data.ref,
+    ...(emptyCsv === true ? { emptyCsv: true } : {}),
+    ...(dialect ? { csvDialect: dialect } : {}),
   }
 }
 
@@ -309,12 +347,30 @@ function buildWorkbookFile(options: HostOptions, sha256: string): any {
     dxfStyles: [],
     visuals: [],
     definedNames: [],
+    ...csvSessionFields(
+      options.data.format,
+      options,
+      options.data.csvDialect,
+      options.data.emptyCsv,
+    ),
     readOnly: false,
   }
 }
 
 function sheetOf(data: XlsxPageData, sheetId: string): SheetLike | null {
   return data.sheets.find((sheet) => sheet.id === sheetId) ?? null
+}
+
+/**
+ * 导出 CSV 的对话框默认名：优先请求自带的 `fileName`（页面已经算好 `Book.csv`），
+ * 其次 `targetPath` 的 basename（fork 的“另存为 → 选 CSV”分支会带它；
+ * WorkStudio 用 `save:` token，本分支目前不可达，但别丢掉这个线索）。
+ */
+function csvNameOf(request: Record<string, any>): string {
+  const explicit = typeof request['fileName'] === 'string' ? request['fileName'] : ''
+  const targetPath = typeof request['targetPath'] === 'string' ? request['targetPath'] : ''
+  const name = explicit || targetPath.split(/[\\/]/).pop() || 'Book1.csv'
+  return /\.[^./\\]+$/.test(name) ? name : `${name}.csv`
 }
 
 async function digest(bytes: Uint8Array): Promise<string> {
@@ -350,9 +406,14 @@ export async function installWorkStudioHost(options: HostOptions): Promise<void>
   const initialSha = initialBytes
     ? await digest(initialBytes)
     : String(options.data.version ?? '')
-  let currentFile: any = buildWorkbookFile(options, initialSha)
+  // **哈希身份以页面桥为准**：CSV 会话传进来的字节是物化基线，对基线求摘要
+  // 得到的不是磁盘文件的哈希，拿它做保存的 `baseHash` 会必然报 stale
+  // （引擎比的是磁盘 CSV 字节）。桥的初始 hash 就是 `status.hash`，xlsx 下与
+  // 字节摘要同值，CSV 下才是对的那一个。
+  const sessionHash = window.__xlsxPlus?.hash?.() || initialSha
+  let currentFile: any = buildWorkbookFile(options, sessionHash)
   let version = options.data.version
-  let currentHash = initialSha
+  let currentHash = sessionHash
   let epoch = options.epoch ?? 0
   let origin: 'page' | 'agent' = 'page'
   let lastReceipt: XlsxProReceipt | null = null
@@ -453,6 +514,48 @@ export async function installWorkStudioHost(options: HostOptions): Promise<void>
     if (origin === 'page') options.onDirty(false)
     options.onReceipt?.(receipt)
     return { canceled: false, file: currentFile, touchedEntries: saved.touchedEntries }
+  }
+
+  /**
+   * CSV 会话的保存：页面已经把当前表序列化成文本（含方言），这里只负责
+   * 交回执与刷新会话状态。
+   *
+   * 刷新为什么必须重新取字节：CSV 保存后磁盘上换了一份文本，物化基线也
+   * 就换了（引擎缓存按哈希失效）。渲染层会 reopen 同一 session，若
+   * `options.data.sheets` 还是旧的，刚保存的值会被“退回”成保存前的样子。
+   */
+  async function saveCsvText(request: any): Promise<{
+    canceled: boolean
+    file: unknown
+    touchedEntries: string[]
+  }> {
+    const receipt = await needBridge().save({
+      csvText: String(request.csvContent),
+      baseHash: currentHash,
+    })
+    currentHash = String(receipt.hash ?? currentHash)
+    version = currentHash
+    lastReceipt = receipt
+    const refreshed = await needBridge().bytes()
+    currentBytes = refreshed.bytes
+    currentHash = refreshed.hash
+    options.data.size = refreshed.bytes.byteLength
+    try {
+      options.data.sheets = parseWorkbook(currentBytes)
+    } catch (error) {
+      console.warn('[xlsx] CSV 保存后解析基线失败，range 仍使用旧快照', error)
+    }
+    currentFile = {
+      ...currentFile,
+      name: currentFile?.name ?? options.data.name,
+      sha256: currentHash,
+      // 磁盘上现在是 CSV 文本：体积按回执，别留成基线的长度。
+      fileBytes: Number(receipt.size ?? currentBytes.length),
+    }
+    rangeReads.clear()
+    if (origin === 'page') options.onDirty(false)
+    options.onReceipt?.(receipt)
+    return { canceled: false, file: currentFile, touchedEntries: [] }
   }
 
   const styleIndexFor = (sheetId: string, address: string): number | undefined => {
@@ -730,6 +833,9 @@ export async function installWorkStudioHost(options: HostOptions): Promise<void>
     saveWorkbookEdits: async (rawRequest: any) => {
       const request = takeStagedEdits(rawRequest)
       if (request?.mode === 'save-as') return saveAsToFile(request)
+      // CSV 会话：产物是文本，没有 XLSX 可组包（docs/xlsx-csv.md §4.2）。
+      if (currentFile?.csvPath !== undefined && typeof request?.csvContent === 'string')
+        return saveCsvText(request)
       const plan = planWorkbookSave(request, currentFile)
       const decision = shouldUseSavePlan(plan, { mode: request?.mode ?? 'save' })
       if (decision.usePlan) return saveViaPlan(plan, decision)
@@ -807,8 +913,26 @@ export async function installWorkStudioHost(options: HostOptions): Promise<void>
     exportPdf: async () => ({ ok: false, error: '暂不支持' }),
     printWorkbook: async () => ({ ok: false, error: '暂不支持' }),
     listPrinters: async () => [],
-    exportCsv: async () => ({ ok: false, error: '暂不支持' }),
-    confirmCsvSave: async () => 'cancel',
+    exportCsv: async (rawRequest: any) => {
+      const request: Record<string, any> = rawRequest ?? {}
+      const content = typeof request['content'] === 'string' ? request['content'] : ''
+      // 空文本 = 页面自己已经放弃（空表由序列化方决定要不要导），别拿它去盖一个已有文件。
+      if (!content) return { canceled: true }
+      // 公式在 CSV 里没有载体（只写当前值）。fork 在写盘前用主进程对话框问
+      // “要不要改存 xlsx”；本宿主没有模态对话框面，于是照写、不拦截 ——
+      // 已知缺口与理由见 docs/xlsx-csv.md §C1。
+      if (request['hasFormulas'] === true) {
+        console.info('[xlsx] CSV 导出：公式只保留当前值')
+      }
+      const receipt = await needBridge().exportCsv({ name: csvNameOf(request), content })
+      // 取消 = 用户在对话框里点了取消：不是错误，页面会显示“已取消”。
+      if (!receipt) return { canceled: true }
+      // 只回文件名：插件页不该拿到绝对路径（与 `fileToken` 的原则一致）。
+      return { canceled: false, path: receipt.name }
+    },
+    // CSV 会话的“保留 CSV 格式？”问题。claims 里还没有 csv（C2 才可达），
+    // 这里先固定答“保持 CSV”；真要弹对话框得等 C2 的会话提示条。
+    confirmCsvSave: async () => 'csv',
     closeWorkbook: async () => {},
     openExternal: async () => {},
     onMenuAction: () => () => {},
