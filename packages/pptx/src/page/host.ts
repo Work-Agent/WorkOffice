@@ -38,6 +38,9 @@ import {
 import { buildRenderSlide, EMU_PER_PX_96, type RenderSlide } from '@genoffice/pptx-render'
 import { runTxn } from '@genoffice/pptx-ops'
 import { deckSummary, summarizeElement, summarizeSlide } from '../shared/deck'
+import { buildPrintDocumentHtml } from '../shared/print-html'
+import { callHost } from '../shared/host-bridge'
+import { assembleVideo, videoFileName } from '../shared/video-file'
 import { readMany } from '../shared/read'
 import { runCheck } from '../shared/check'
 import { guideText } from '../tools/catalog'
@@ -209,6 +212,20 @@ export function installWorkStudioSlidesHost(options: HostOptions): SlidesHost {
   /** `slides` 当前按哪个宽度构建；与编辑器共用 FIT_WIDTH，打开时可直接复用。 */
   let builtFitWidth = 0
   let openedReady = false
+  /**
+   * 新空白文稿的初始尺寸（Design › Slide Size › 用于新演示文稿）：首次解析后、
+   * 建立渲染树前静默应用 —— 不进 undo 历史，也不把新文稿标脏。
+   */
+  let initialSize: { cx: number; cy: number } | null = null
+  const applyInitialSize = (): boolean => {
+    if (!initialSize) return false
+    const size = initialSize
+    initialSize = null
+    if (opened.deck.size.cx === size.cx && opened.deck.size.cy === size.cy) return false
+    return Boolean(
+      runTxn(opened, { ops: [{ op: 'setSlideSize', cx: size.cx, cy: size.cy }] }).applied,
+    )
+  }
   let opening: Promise<void> | null = null
   /** 让编辑器壳先完成一帧，再开始可能阻塞主线程的解析。 */
   const nextPaint = (): Promise<void> =>
@@ -230,6 +247,7 @@ export function installWorkStudioSlidesHost(options: HostOptions): SlidesHost {
       opening = (async () => {
         await nextPaint()
         opened = await openPptx(currentBytes)
+        applyInitialSize()
         slides = buildSlides(opened, FIT_WIDTH)
         builtFitWidth = FIT_WIDTH
         openedReady = true
@@ -625,6 +643,8 @@ export function installWorkStudioSlidesHost(options: HostOptions): SlidesHost {
   const openResult = async (fitWidthPx = FIT_WIDTH) => {
     // 打开只解析一次；壳挂载后由这里（或 ready()）触发，编辑器请求同一宽度时直接复用。
     await ensureOpened()
+    // 解析早于 newBlank：pending 初始尺寸要在重建渲染树前生效
+    if (applyInitialSize()) rebuildAllSlides()
     if (builtFitWidth !== fitWidthPx) {
       slides = buildSlides(opened, fitWidthPx)
       builtFitWidth = fitWidthPx
@@ -655,7 +675,10 @@ export function installWorkStudioSlidesHost(options: HostOptions): SlidesHost {
     consumePendingOpen: (fitWidthPx: number) => openResult(fitWidthPx),
     openPptx: (fitWidthPx: number) => openResult(fitWidthPx),
     openPptxPath: (fitWidthPx: number) => openResult(fitWidthPx),
-    newBlank: (fitWidthPx: number) => openResult(fitWidthPx),
+    newBlank: async (fitWidthPx = FIT_WIDTH, size?: { cx: number; cy: number }) => {
+      if (size) initialSize = size
+      return openResult(fitWidthPx)
+    },
     consumeHeadlessExport: async () => null,
     headlessExportDone: () => {},
     onOpened: (handler: (result: any) => void) => {
@@ -799,10 +822,12 @@ export function installWorkStudioSlidesHost(options: HostOptions): SlidesHost {
     pickExportDir: async () => 'download',
     exportImages: async (op: any) => {
       const paths: string[] = []
+      const format = op.format === 'jpg' ? 'jpg' : 'png'
+      const mime = format === 'jpg' ? 'image/jpeg' : 'image/png'
       op.pngsBase64?.forEach((png: string, index: number) => {
-        const name = `${op.baseName || 'slide'}-${String(index + 1).padStart(2, '0')}.png`
+        const name = `${op.baseName || 'slide'}-${String(index + 1).padStart(2, '0')}.${format}`
         const anchor = document.createElement('a')
-        anchor.href = `data:image/png;base64,${png}`
+        anchor.href = `data:${mime};base64,${png}`
         anchor.download = name
         anchor.click()
         paths.push(name)
@@ -1864,6 +1889,44 @@ export function installWorkStudioSlidesHost(options: HostOptions): SlidesHost {
 
   api.pickExportPdfPath = async (defaultName: string) => defaultName || 'slides.pdf'
 
+  /**
+   * 宿主（WorkStudio）可选能力：页面只做能力探测，命令不存在/被拒时返回 null，
+   * 调用方回退到页面内实现（打印回退 iframe.print，打印机列表则隐藏设置）。
+   */
+  const hostCommand = (domain: string, resource: string, action: string, input?: unknown) =>
+    callHost((window as any).workStudio, domain, resource, action, input)
+
+  // ── 视频导出：页面内先攒分片，close 时一次性下载（WorkStudio 暂无流式写盘 IPC）──
+  const videoFiles = new Map<
+    number,
+    { name: string; chunks: Array<{ position: number; data: Uint8Array }> }
+  >()
+  let videoFileSeq = 1
+
+  api.pickExportVideoPath = async (defaultName: string) => defaultName || 'slides.mp4'
+  api.videoFileOpen = async (path: string) => {
+    const id = videoFileSeq++
+    videoFiles.set(id, { name: videoFileName(path), chunks: [] })
+    return id
+  }
+  api.videoFileWrite = async (op: any) => {
+    const file = videoFiles.get(op.id)
+    if (!file) throw new Error('videoFileWrite: 文件已关闭')
+    file.chunks.push({ position: op.position, data: new Uint8Array(op.data) })
+  }
+  api.videoFileClose = async (id: number, discard = false) => {
+    const file = videoFiles.get(id)
+    videoFiles.delete(id)
+    if (!file || discard) return
+    const bytes = assembleVideo(file.chunks)
+    const url = URL.createObjectURL(new Blob([bytes], { type: 'video/mp4' }))
+    const anchor = document.createElement('a')
+    anchor.href = url
+    anchor.download = file.name
+    anchor.click()
+    setTimeout(() => URL.revokeObjectURL(url), 10_000)
+  }
+
   api.exportPdf = async (op: any) => {
     try {
       const pdf = await PDFDocument.create()
@@ -1893,19 +1956,33 @@ export function installWorkStudioSlidesHost(options: HostOptions): SlidesHost {
 
   api.printSlides = async (op: any) => {
     try {
-      const html = (op.pngsBase64 ?? [])
-        .map(
-          (png: string) =>
-            `<img src="data:image/png;base64,${png}" style="width:100%;page-break-after:always;display:block" />`,
-        )
-        .join('')
+      const ratio = op.widthPx > 0 && op.heightPx > 0 ? op.widthPx / op.heightPx : 16 / 9
+      const html = buildPrintDocumentHtml({
+        srcs: (op.pngsBase64 ?? []).map((png: string) => `data:image/png;base64,${png}`),
+        ratio,
+        layout: op.layout ?? 'full',
+        ...(op.notes ? { notes: op.notes } : {}),
+        ...(op.orientation ? { orientation: op.orientation } : {}),
+        ...(op.order ? { order: op.order } : {}),
+        ...(op.frame ? { frame: true } : {}),
+      })
+      // 宿主提供打印契约时，驱动参数（份数/双面/选机）只可能由宿主生效
+      if (op.job) {
+        const hostResult = (await hostCommand('shell', 'native', 'print', {
+          html,
+          job: JSON.stringify(op.job),
+        })) as { ok?: boolean; error?: string } | null
+        if (hostResult?.ok === true) return { ok: true }
+        if (hostResult && hostResult.ok === false && hostResult.error)
+          return { ok: false, error: String(hostResult.error) }
+      }
       const iframe = document.createElement('iframe')
       iframe.style.cssText = 'position:fixed;left:-9999px;top:0;width:1px;height:1px'
       document.body.append(iframe)
       const doc = iframe.contentWindow?.document
       if (!doc) return { ok: false, error: 'print unavailable' }
       doc.open()
-      doc.write(`<html><body style="margin:0">${html}</body></html>`)
+      doc.write(html)
       doc.close()
       await new Promise((resolve) => setTimeout(resolve, 300))
       iframe.contentWindow?.focus()
@@ -1915,6 +1992,16 @@ export function installWorkStudioSlidesHost(options: HostOptions): SlidesHost {
     } catch (error) {
       return { ok: false, error: error instanceof Error ? error.message : String(error) }
     }
+  }
+
+  api.listPrinters = async () => {
+    const list = await hostCommand('shell', 'native', 'listPrinters')
+    if (!Array.isArray(list)) throw new Error('宿主未提供打印能力')
+    return list
+  }
+  api.printerOptions = async (queue: string) => {
+    const list = await hostCommand('shell', 'native', 'printerOptions', { queue })
+    return Array.isArray(list) ? list : []
   }
 
   api.clipboardProbe = async () => {
@@ -2542,6 +2629,36 @@ export function installWorkStudioSlidesHost(options: HostOptions): SlidesHost {
     rebuildAllSlides()
     notifyDeck()
     return slides
+  }
+
+  api.masterAddElement = async (op: any) => {
+    if (!masterPath) return null
+    const before = new Set(
+      (masterItems.find((item) => item.partPath === masterPath)?.slide.nodes ?? []).map(
+        (node: { sourceId: string }) => node.sourceId,
+      ),
+    )
+    const rendered = await runMasterEdit([
+      {
+        op: 'addElement',
+        target: { part: masterPath },
+        kind: op.kind,
+        offset: {
+          x: toEmu(op.xPx, op.fitWidthPx),
+          y: toEmu(op.yPx, op.fitWidthPx),
+          cx: toEmu(op.wPx, op.fitWidthPx),
+          cy: toEmu(op.hPx, op.fitWidthPx),
+        },
+        ...(op.paragraphs?.length ? { paragraphs: op.paragraphs } : {}),
+        ...(op.fillColor ? { fill: op.fillColor } : {}),
+        ...(op.stroke
+          ? { stroke: { color: op.stroke.color, widthEmu: Math.round(op.stroke.widthPt * EMU_PER_PT) } }
+          : {}),
+        ...(op.bodyPr ? { bodyPr: op.bodyPr } : {}),
+      },
+    ])
+    const sourceId = rendered?.nodes.find((node) => !before.has(node.sourceId))?.sourceId
+    return rendered && sourceId ? { slide: rendered, sourceId } : null
   }
 
   api.masterEditText = async (op: any) =>

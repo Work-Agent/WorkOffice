@@ -12,7 +12,7 @@
  * Reuses SettingsModal's .modal-backdrop/.modal styles.
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { useEscOverlay } from '../esc-overlay'
+import { useModalDialog } from './modal-dialog'
 import { removeBackground, sampleBackgroundColors, type PixelImage, type RGB } from '../cutout'
 import { useI18n, type StringKey } from '../i18n/locale'
 
@@ -34,7 +34,7 @@ interface Props {
 }
 
 export function CutoutDialog({ dataUrl, onApply, onCancel }: Props) {
-  useEscOverlay(true)
+  const { titleId, dialogProps } = useModalDialog(onCancel)
   const { t } = useI18n()
   const [tolerance, setTolerance] = useState(DEFAULT_TOLERANCE)
   const [loaded, setLoaded] = useState(false)
@@ -161,10 +161,11 @@ export function CutoutDialog({ dataUrl, onApply, onCancel }: Props) {
     <div className="modal-backdrop" onClick={onCancel}>
       <div
         className="modal"
+        {...dialogProps}
         style={{ maxWidth: PREVIEW_MAX + 48 }}
         onClick={(e) => e.stopPropagation()}
       >
-        <h2>{t('paneCutoutTitle')}</h2>
+        <h2 id={titleId}>{t('paneCutoutTitle')}</h2>
         <div
           style={{
             ...CHECKERBOARD,

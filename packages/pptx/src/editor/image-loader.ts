@@ -6,6 +6,12 @@
  */
 import { metafileToDataUrl } from '@genoffice/docx-engine/metafile'
 
+/** 媒体 URL 的 CORS 例外（与宿主一致），其余直接给 img.src */
+export function setImageSource(img: HTMLImageElement, url: string): void {
+  if (url.startsWith('genoffice-slide-media:')) img.crossOrigin = 'anonymous'
+  img.src = url
+}
+
 export type ApplyImages = (entries: ReadonlyArray<readonly [string, HTMLImageElement]>) => void
 
 /** EMF/WMF data URLs: browsers cannot decode metafiles — rasterize to PNG first (keyed by the original url). */

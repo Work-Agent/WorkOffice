@@ -165,4 +165,5 @@ packages/pdf/src/page/assets/ocr/
 packages/pptx/benchmarks/.actual/
 # 无头渲染产物 / esbuild 临时 bundle
 packages/pptx/benchmarks/.render/
+packages/pptx/benchmarks/.report/
 packages/pptx/benchmarks/.build/

@@ -15,7 +15,8 @@ import type {
   InsertKind,
   TransitionKind,
 } from '../../shared/ipc'
-import type { InkPenSettings, InkTool } from '../ink'
+import type { InkTool } from '../ink'
+import type { InkPreset } from '../ink-presets'
 import type { WordArtPreset } from '@genoffice/ui'
 import type { ChartPresetDef, IconDef, SmartArtDef } from '../insert-presets'
 import type { ZoomMode } from '../zoom-actions'
@@ -297,6 +298,10 @@ export interface Props {
   onPrint: () => void
   /** Export as images (one PNG per page, hidden slides skipped) */
   onExportImages: () => void
+  /** Export as JPEG images (one per page, hidden slides skipped) */
+  onExportImagesJpg: () => void
+  /** Open the Export as Video dialog */
+  onExportVideo: () => void
   onFormat: (cmd: FormatCmd) => void
   zoom: number
   onZoom: (z: number | ((current: number) => number)) => void
@@ -375,7 +380,10 @@ export interface Props {
   onResetLayout: () => void
   /** Slide size (EMU) and the current size tag ('16:9'|'4:3'|null for display) */
   onSlideSize: (cx: number, cy: number) => void
-  slideSizeKey: '16:9' | '4:3' | null
+  /** The deck size in EMU (read when the Slide Size menu opens) */
+  getSlideSize: () => Promise<{ cx: number; cy: number } | null>
+  /** Open the Custom Size dialog for the current deck */
+  onCustomSlideSize: () => void
   /** Element-level paragraph format (bullets/numbering/line spacing) */
   onParagraphFormat: (patch: {
     bullet?: 'char' | 'number' | 'blip' | 'none'
@@ -441,10 +449,10 @@ export interface Props {
   /** Drawing tool (select = exit drawing) */
   inkTool: InkTool
   onInkTool: (tool: InkTool) => void
-  inkPen: InkPenSettings
-  onInkPen: (settings: InkPenSettings) => void
-  inkHighlighter: InkPenSettings
-  onInkHighlighter: (settings: InkPenSettings) => void
+  inkPresets: InkPreset[]
+  inkActiveId: string
+  onInkPresets: (presets: InkPreset[]) => void
+  onInkActivate: (id: string) => void
   /** Current page's stroke count (clear button availability) */
   inkCount: number
   /** Clear all ink on the current page */

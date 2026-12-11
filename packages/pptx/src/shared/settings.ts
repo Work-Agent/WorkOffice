@@ -23,6 +23,10 @@ export interface PptxSettings {
     /** 新建时的舞台尺寸；16:9 是 seed 的默认尺寸。 */
     size: SlideSizePreset
   }
+  imageGen: {
+    /** 图片生成模型 id（留空 = 未配置；由宿主/运行时按名字接入） */
+    model: string
+  }
 }
 
 export const DEFAULT_SETTINGS: PptxSettings = {
@@ -30,6 +34,7 @@ export const DEFAULT_SETTINGS: PptxSettings = {
   locale: 'auto',
   autoSave: { on: false, intervalSec: 30 },
   newDocument: { size: '16:9' },
+  imageGen: { model: '' },
 }
 
 export const LOCALE_CHOICES: readonly LocaleChoice[] = [
@@ -70,6 +75,7 @@ export function normalizeSettings(raw: unknown): PptxSettings {
   const src = section(raw)
   const autoSave = section(src['autoSave'])
   const newDocument = section(src['newDocument'])
+  const imageGen = section(src['imageGen'])
   return {
     version: SETTINGS_VERSION,
     locale: pick(src['locale'], LOCALE_CHOICES, DEFAULT_SETTINGS.locale),
@@ -84,6 +90,9 @@ export function normalizeSettings(raw: unknown): PptxSettings {
     },
     newDocument: {
       size: pick(newDocument['size'], ['16:9', '4:3'] as const, DEFAULT_SETTINGS.newDocument.size),
+    },
+    imageGen: {
+      model: typeof imageGen['model'] === 'string' ? imageGen['model'].trim() : '',
     },
   }
 }
@@ -136,6 +145,7 @@ export type SettingsField =
 export const SETTINGS_GROUPS: readonly SettingsGroup[] = [
   { id: 'editing', label: '保存', desc: '自动保存开关与间隔' },
   { id: 'newDocument', label: '新建演示文稿', desc: '新文件的舞台尺寸' },
+  { id: 'imageGen', label: '图片生成', desc: '生成配图时使用的模型（留空 = 未配置）' },
   { id: 'language', label: '语言', desc: '界面与对话框语言' },
 ]
 
@@ -167,6 +177,14 @@ export const SETTINGS_FIELDS: readonly SettingsField[] = [
       { value: '4:3', label: '标准 4:3 (254 × 190.5 mm)' },
     ],
     hint: '只影响之后新建的演示文稿；已有文稿的尺寸在「设计」里改。',
+  },
+  {
+    kind: 'text',
+    key: 'imageGen.model',
+    group: 'imageGen',
+    label: '图片生成模型',
+    placeholder: '例如 gpt-image-1 / flux-1.1-pro',
+    hint: '只保存模型 id；生成能力由宿主或插件运行时按这个名字接入。留空时不启用生成。',
   },
   {
     kind: 'select',

@@ -1,6 +1,9 @@
 import { defineStrings } from '@genoffice/i18n'
 import { zh } from './panes/zh'
 import { en } from './panes/en'
+import { hu } from './panes/hu'
+import { tr } from './panes/tr'
+import { withFallback } from './fallback'
 import { ja } from './panes/ja'
 import { ko } from './panes/ko'
 import { fr } from './panes/fr'
@@ -44,7 +47,7 @@ export const paneStrings = defineStrings({
   hi,
   'zh-TW': zhTW,
   vi,
-  // 上游新增 tr / hu：fork 未翻译，先映射到 en
-  tr: en,
-  hu: en,
+  // 上游 tr / hu 翻译：fork 缺的键回退 en
+  tr: withFallback(tr, en),
+  hu: withFallback(hu, en),
 })

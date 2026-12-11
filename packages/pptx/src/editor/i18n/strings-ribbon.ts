@@ -1,6 +1,9 @@
 import { defineStrings } from '@genoffice/i18n'
 import { zh } from './ribbon/zh'
 import { en } from './ribbon/en'
+import { hu } from './ribbon/hu'
+import { tr } from './ribbon/tr'
+import { withFallback } from './fallback'
 import { ja } from './ribbon/ja'
 import { ko } from './ribbon/ko'
 import { fr } from './ribbon/fr'
@@ -44,7 +47,7 @@ export const ribbonStrings = defineStrings({
   hi,
   'zh-TW': zhTW,
   vi,
-  // 上游新增 tr / hu：fork 未翻译，先映射到 en
-  tr: en,
-  hu: en,
+  // 上游 tr / hu 翻译：fork 缺的键回退 en
+  tr: withFallback(tr, en),
+  hu: withFallback(hu, en),
 })

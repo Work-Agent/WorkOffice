@@ -68,6 +68,27 @@ ws pptx/pptx insertImage file:///w/a.pptx --slide 1 --image "https://…/a.jpg" 
 要自己的配色就传 `{ preset: "consulting-navy", colors: { accent: "#E4572E", bg: "#101820" } }`，
 或干脆用低层 `elements` 自己写颜色（见文末）。
 
+### 第 1.5 步：先给方向，再写整份（推荐）
+
+同一份内容先给 **2–3 个方向**，每个方向只出「封面 + 一页正文」样板，让用户选；选定后再展开全 deck。
+方向 = 风格 + 明暗 + 密度 + 装饰，四个参数都在页面上生效：
+
+```json
+[
+  { "id": "dir-1", "label": "稳妥可信", "style": "consulting-navy", "tone": "light",
+    "density": "normal", "decor": "line", "why": "汇报/复盘，最不容易出错" },
+  { "id": "dir-2", "label": "高对比", "style": "tech-dark", "tone": "dark",
+    "density": "normal", "decor": "block", "why": "发布会/路演，远看有焦点" },
+  { "id": "dir-3", "label": "留白编辑感", "style": "editorial-warm", "tone": "light",
+    "density": "airy", "decor": "none", "why": "品牌/观点稿，靠标题和图片立住" }
+]
+```
+
+- 三个方向必须**风格或 tone/density/decor 至少两项不同**，不要只换强调色；
+- 样板只写封面 + 一页内容，不要先生成 20 页再让用户挑；
+- 用户回「dir-2」后，把该方向的四个参数写进每一页（或整份统一用该 `style`，个别页再覆盖）；
+- 用户明确给了模板/品牌规范时跳过这一步，按模板走。
+
 ### 第 2 步：写 outline（一次）
 
 ```json
@@ -104,6 +125,35 @@ brief 出现 `XX%`/`TBD`/`lorem`、**连续两页同版式**。先改到 0 error
 ```
 
 引擎按版式算出所有坐标：卡片等宽、内边距、数字与说明的层级、强调线、来源行位置。
+
+版式参数（可选，页级，三个都只影响这一页）：
+
+| 参数 | 取值 | 作用 |
+| --- | --- | --- |
+| `density` | `airy` / `normal` / `dense` | 内容盒按画布中心缩放（±6–8%）；全出血封面/全图不动 |
+| `tone` | `light` / `dark` | 用同一预设的深/浅 token 互换（深色页不必换风格） |
+| `decor` | `none` / `line` / `block` | 覆盖预设的装饰线/色块 |
+| `align` | `left` / `center` / `asymmetric` | 只动标题：居中 / 贴左并收窄到 68%（刻意失衡） |
+| `imageRatio` | `1:1` / `4:3` / `16:9` / `full-bleed` | 单图版式（如 `left_text_right_image`）的图位比例 |
+| `imageTint` | `#RRGGBB` / `#RRGGBBAA` | 图片色调蒙层（建议带 alpha，如 `#0E1A2B66`）；对每张图叠同尺寸色块 |
+| `imageStyle` | `{duotone:[#RRGGBB,#RRGGBB]}` / `{brightness:-1..1, contrast:-1..1}` | **原生**双色调与亮度/对比度，写进 OOXML，PowerPoint 与预览一致 |
+
+```json
+{ "layout": "three_column_cards", "density": "dense", "tone": "dark", "decor": "none" }
+```
+
+一页最多一个参数变化；整份 deck 别频繁切 `tone`（读者会晕）。非法取值 `pptx_check` 会提示并忽略。
+
+图片处理示例（`imageStyle` 对整页所有图片生效，墨迹除外）：
+
+```json
+{ "layout": "left_text_right_image", "image": "https://…/plant.jpg",
+  "imageStyle": { "duotone": ["#0E1A2B", "#FFB000"], "contrast": 0.1 } }
+```
+
+- 品牌照片去色：`{ "duotone": ["#0E1A2B", "#FFB000"] }`（深色→浅色映射，颜色取自品牌）；
+- 压暗背景图：`{ "brightness": -0.2, "contrast": 0.05 }`；
+- 需要“半透明色块蒙层”而不是双色调时用 `imageTint`。
 
 - `items` 的数量决定栏数（2 / 3 / 4 项都支持）；`items[].value` 是**大数字**，`items[].title` 是卡片标题，`items[].note` 是说明（可多行）
 - 文字类页面用 `body`（字符串数组，每项一条项目符号）
@@ -233,7 +283,10 @@ pptx_review({ ref, round: 1, verdicts: [
 4. `fix.kind` 决定路径：
    - `geometry` / `text` / `color`：用 `pptx_apply` 微调；
    - `structure`：回到 outline/pages 重写这一页，不要硬用 apply 堆形状。
-5. 只修 `blocking` 和明确收益的 `polish`；改完只重渲染改动页，再复评。最多两轮。
+5. **机械规则**：只有 `blocking` 才触发 `pptx_apply`；`advisory`（warning）不触发重写。
+   `pptx.check` 的 `blocking:` 行 = 不可交付（对比度/空文本/文字超限/字体回退/图片裁切过度），
+   `warning:` 行 = 建议。改完只重渲染改动页，再复评；**最多两轮**，两轮后仍有 blocking 就停下来
+   报告问题，不要继续堆形状。
 
 不要为了“让 diff 通过”而改页面；也不要因为“看起来没变”就跳过评审。
 版式由内容和结论决定，不要套固定“好页面样本”。

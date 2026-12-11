@@ -138,7 +138,7 @@ async function vendorOps() {
   await build({
     stdin: {
       contents: [
-        "export { openPptx, savePptx } from '@genoffice/pptx-engine'",
+        "export { openPptx, savePptx, listMasterParts, parseMasterPart } from '@genoffice/pptx-engine'",
         "export { runTxn } from '@genoffice/pptx-ops'",
       ].join('\n'),
       resolveDir: vendor,
@@ -199,6 +199,36 @@ export async function applyOnPageBytes(bytes, commands) {
   if (!result.applied)
     return { ok: false, error: result.failures?.[0]?.error ?? 'runTxn 失败' }
   return { ok: true, bytes: await savePptx(opened), applied: result.records?.length ?? commands.length }
+}
+
+/** First master part path in the package (null when it has none). */
+export async function masterPartPathOf(bytes) {
+  const { openPptx, listMasterParts } = await vendorOps()
+  const opened = await openPptx(bytes)
+  return listMasterParts(opened.archive)[0]?.partPath ?? null
+}
+
+/**
+ * Run ops against a slide-master part (the path behind masterAddElement).
+ * `partPath` defaults to the first master part in the package.
+ */
+export async function applyOnMasterBytes(bytes, commands, partPath) {
+  const { openPptx, savePptx, runTxn, listMasterParts, parseMasterPart } = await vendorOps()
+  const opened = await openPptx(bytes)
+  const path = partPath ?? listMasterParts(opened.archive)[0]?.partPath
+  if (!path) return { ok: false, error: 'no master part' }
+  const part = parseMasterPart(opened.archive, path)
+  if (!part) return { ok: false, error: `parse master failed: ${path}` }
+  const result = runTxn(opened, { ops: commands, parts: new Map([[path, part]]) })
+  if (!result.applied)
+    return { ok: false, error: result.failures?.[0]?.error ?? 'runTxn 失败' }
+  return {
+    ok: true,
+    bytes: await savePptx(opened),
+    applied: result.records?.length ?? commands.length,
+    partPath: path,
+    created: result.records?.flatMap((record) => record.created ?? []) ?? [],
+  }
 }
 
 export function slideXmlOf(bytes, index = 1) {

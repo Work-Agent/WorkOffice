@@ -66,6 +66,27 @@ export interface DesignPage {
   background?: string
   /** 页级预设覆盖 */
   style?: string
+  /** 版式参数：密度。airy = 更松，dense = 更紧（文字/形状盒按画布中心缩放） */
+  density?: 'airy' | 'normal' | 'dense'
+  /** 版式参数：明暗。dark = 用同一预设的深色 token 组合 */
+  tone?: 'light' | 'dark'
+  /** 版式参数：装饰。覆盖预设的 decor（none = 去掉装饰线/块） */
+  decor?: 'none' | 'line' | 'block'
+  /** 版式参数：标题对齐。center = 居中标题；asymmetric = 标题左移并收窄（刻意的失衡） */
+  align?: 'left' | 'center' | 'asymmetric'
+  /** 版式参数：单图版式的图位比例（full-bleed = 占满可用列） */
+  imageRatio?: '1:1' | '4:3' | '16:9' | 'full-bleed'
+  /** 版式参数：图片色调蒙层（#RRGGBB 或 #RRGGBBAA；建议带 alpha，如 #0E1A2B66） */
+  imageTint?: string
+  /** 图片像素级效果（引擎写入 OOXML）：双色调 / 亮度 / 对比度 */
+  imageStyle?: {
+    /** [dark, light]：#RRGGBB */
+    duotone?: [string, string]
+    /** -1..1 */
+    brightness?: number
+    /** -1..1 */
+    contrast?: number
+  }
   /** 低层直摆（和 layout 二选一） */
   elements?: SpecElement[]
 }
@@ -981,7 +1002,11 @@ function titleAndBullets(page: DesignPage, preset: StylePreset): SpecElement[] {
 function leftTextRightImage(page: DesignPage, preset: StylePreset): SpecElement[] {
   const p = preset.palette
   const out: SpecElement[] = heading(page, preset)
-  const imgW = 540
+  // 图位比例：默认 540×420；按页面的 imageRatio 调宽，占满可用列时按 cover 裁切
+  const imgH = 420
+  const maxW = W - 2 * M - 320
+  const ratioW: Record<string, number> = { '1:1': 420, '4:3': 560, '16:9': 746, 'full-bleed': maxW }
+  const imgW = Math.min(maxW, ratioW[page.imageRatio ?? ''] ?? 540)
   const textW = W - imgW - GAP
   const y = 210
   if (page.image) out.push(...picture(CANVAS_W - M - imgW, y, imgW, 420, page.image, page.imageCaption))

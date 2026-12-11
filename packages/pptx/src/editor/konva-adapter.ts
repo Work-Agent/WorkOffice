@@ -1093,8 +1093,9 @@ export function clrChangeImage(
     const [fr, fg, fb] = [hex(f, 0), hex(f, 2), hex(f, 4)]
     const [tr, tg, tb] = [hex(t, 0), hex(t, 2), hex(t, 4)]
     const ta = t.length >= 8 ? hex(t, 6) : 255
-    // small per-channel tolerance absorbs rasterizer rounding (metafile conversions)
-    const TOL = 4
+    // PowerPoint keys JPEG ringing around the transparent colour too; 8 leaves
+    // visible 8x8 blocks, 16 matches its output on a scanned stamp
+    const TOL = 16
     try {
       const data = ctx.getImageData(0, 0, c.width, c.height)
       const px = data.data
@@ -1533,6 +1534,14 @@ const FONT_STACK: Record<string, string> = {
   simhei: "SimHei, 'Heiti SC', sans-serif",
   楷体: "KaiTi, 'Kaiti SC', serif",
   仿宋: "FangSong, 'Songti SC', serif",
+  华文楷体: "STKaiti, 'Kaiti SC', KaiTi, serif",
+  stkaiti: "STKaiti, 'Kaiti SC', KaiTi, serif",
+  华文宋体: "STSong, 'Songti SC', SimSun, serif",
+  stsong: "STSong, 'Songti SC', SimSun, serif",
+  华文中宋: "STZhongsong, STSong, 'Songti SC', SimSun, serif",
+  华文行楷: "STXingkai, 'Xingkai SC', KaiTi, serif",
+  华文仿宋: "STFangsong, FangSong, 'Songti SC', serif",
+  华文黑体: "STHeiti, SimHei, 'Heiti SC', sans-serif",
   等线: "DengXian, 'Microsoft YaHei', 'PingFang SC', sans-serif",
   dengxian: "DengXian, 'Microsoft YaHei', 'PingFang SC', sans-serif",
   // Western: consistent with the main-process metrics alias chain (calibri→Carlito→Arial etc.),

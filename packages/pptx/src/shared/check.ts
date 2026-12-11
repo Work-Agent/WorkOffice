@@ -40,7 +40,7 @@ import {
   type DeckLength,
   type LengthFinding,
 } from './length'
-import { rubricFindings } from './rubric'
+import { findingSeverity, rubricFindings } from './rubric'
 import { presetColors, presetsGuide } from './styles'
 import {
   extractLayoutSkeleton,
@@ -154,11 +154,14 @@ function pagesBlock(raw: unknown, outlineRaw: unknown, styleInput: unknown): str
     const unsafeFonts = unsafeFontsOf((parsed.spec as { elements?: never[] }).elements ?? [])
     if (unsafeFonts.length > 0)
       issues.push(
-        `warning: 字体不在安全清单 → ${unsafeFonts.join(' / ')}（PowerPoint 可能替换，换行会变）`,
+        `blocking: 字体不在安全清单 → ${unsafeFonts.join(' / ')}（PowerPoint 会替换，换行会变）`,
       )
     const elements = (parsed.spec as { elements?: never[] }).elements ?? []
     const background = (parsed.spec as { background?: string }).background
-    for (const finding of rubricFindings(elements, background)) issues.push(`warning: ${finding}`)
+    for (const finding of rubricFindings(elements, background)) {
+      const severity = findingSeverity(finding) === 'blocking' ? 'blocking' : 'warning'
+      issues.push(`${severity}: ${finding}`)
+    }
     if (entries) {
       const entry = entries[index]
       if (!entry) lines.push(`p${index} error: outline 里没有这一页`)
@@ -336,7 +339,7 @@ async function imageCropBlock(
         : null
       if (kept !== null && kept < 0.6)
         lines.push(
-          `p${index} warning: 图片 ${String(element['url']).slice(0, 80)} 中心裁剪后只保留 ${Math.round(kept * 100)}%；盒子比例接近原图或先裁图`,
+          `p${index} blocking: 图片 ${String(element['url']).slice(0, 80)} 中心裁剪后只保留 ${Math.round(kept * 100)}%；盒子比例接近原图或先裁图`,
         )
     }
   }

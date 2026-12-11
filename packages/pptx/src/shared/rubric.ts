@@ -1,5 +1,9 @@
 // ─── 结构 lint + 对比度：不替代视觉评审，但先挡住“明显不适合交付”的页面 ─
 //
+// 每条 finding 带 severity：
+//   blocking（不可交付，必须改）：对比度不足、空文本、文字量超限；
+//   advisory（建议，不触发重写）：段落偏多、字号层级偏多。
+//
 // 只看低层 spec，不依赖渲染：
 //   - 单页文字量 / 段落数 / 字号层级；
 //   - 空文本元素；
@@ -170,4 +174,18 @@ export function rubricFindings(
     findings.push(`字号层级 ${sizes.size} 种，超过建议上限 ${MAX_FONT_SIZES}（每页最多 3–4 级）`)
   if (emptyText > 0) findings.push(`有 ${emptyText} 个空文本元素（删除或补内容）`)
   return findings
+}
+
+export type FindingSeverity = 'blocking' | 'advisory'
+
+/**
+ * Severity of a rubric finding from its message. Kept string-based so the
+ * check output format and downstream consumers do not change; the SKILL only
+ * lets `blocking` findings trigger an apply round.
+ */
+export function findingSeverity(message: string): FindingSeverity {
+  if (message.startsWith('对比度不足')) return 'blocking'
+  if (message.startsWith('有 ') && message.includes('空文本元素')) return 'blocking'
+  if (message.startsWith('本页文字')) return 'blocking'
+  return 'advisory'
 }

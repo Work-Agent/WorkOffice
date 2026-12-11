@@ -24,6 +24,8 @@ import { fetchSpecImage, type FetchedImage } from './images'
 import { asPagesInput } from '../shared/check'
 import { assetPlanOf, type AssetPlanPage } from '../shared/asset-plan'
 import { expandDeck } from '../shared/design'
+import { applyImageStyles } from './image-effects'
+import { normalizeImageStyle, type ImageStyleSpec } from '../shared/image-effects'
 
 /** 字体度量：CLI 侧同样用启发式；真实字体索引只有页面宿主有。 */
 const METRICS = new HeuristicMetrics()
@@ -48,6 +50,7 @@ export interface DesignDeck {
   notes: string[]
   nativeCharts: NativeChartSpec[]
   nativeTables: NativeTableSpec[]
+  imageStyles: ImageStyleSpec[]
   assetPlan: AssetPlanPage[]
 }
 
@@ -59,6 +62,7 @@ export interface BuiltDesignDeck {
   imageWarnings: Array<{ page: number; message: string }>
   nativeCharts: NativeChartSpec[]
   nativeTables: NativeTableSpec[]
+  imageStyles: ImageStyleSpec[]
 }
 
 function numericValue(value: unknown): number | null {
@@ -67,6 +71,16 @@ function numericValue(value: unknown): number | null {
 }
 
 /** 从展开后的高层页面提取 native chart 数据；只认 chart_with_insight + nativeChart。 */
+/** page.imageStyle → 引擎可执行的图片效果（逐页、整页所有非 ink 图片）。 */
+function imageStylesOf(pages: Array<Record<string, unknown>>): ImageStyleSpec[] {
+  const specs: ImageStyleSpec[] = []
+  pages.forEach((page, index) => {
+    const style = normalizeImageStyle((page as Record<string, unknown>)['imageStyle'])
+    if (style) specs.push({ page: index, style })
+  })
+  return specs
+}
+
 function nativeChartsOf(pages: Array<Record<string, unknown>>): NativeChartSpec[] {
   const out: NativeChartSpec[] = []
   pages.forEach((page, index) => {
@@ -134,6 +148,7 @@ export function parseDesignDeck(rawPages: unknown, styleInput?: unknown): Design
     notes: expanded.notes,
     nativeCharts: nativeChartsOf(expanded.pages),
     nativeTables: nativeTablesOf(expanded.pages),
+    imageStyles: imageStylesOf(expanded.pages),
     assetPlan: assetPlanOf(expanded.pages, expanded.brand?.productImages ?? []),
   }
 }
@@ -153,14 +168,16 @@ export async function buildDesignDeck(
     fontMetrics: METRICS,
   }
   const built = await buildDeckPptx(deck.spec, deps)
+  const bytes = await applyImageStyles(built.bytes, deck.imageStyles)
   return {
-    bytes: built.bytes,
+    bytes,
     pages: deck.spec.pages.length,
     issues: deck.issues,
     imageFailures: built.imageFailures,
     imageWarnings: built.imageWarnings,
     nativeCharts: deck.nativeCharts,
     nativeTables: deck.nativeTables,
+    imageStyles: deck.imageStyles,
   }
 }
 

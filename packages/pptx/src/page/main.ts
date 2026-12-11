@@ -10,6 +10,7 @@ import { slideTarget } from '../shared/slide-location'
 // pptx-engine 在页面里依赖 node:Buffer / node:crypto；shim 必须先于任何
 // pptx-engine 的调用执行（openPptx 在 host 安装时就跑）。
 import '../editor/shims/buffer-global'
+import { installCanvasKerning } from '../editor/canvas-kerning'
 
 import { channel } from './channel'
 import type { SlidesHost } from './host'
@@ -216,5 +217,8 @@ async function boot(): Promise<void> {
     queue?.stop()
   })
 }
+
+// 画布文字宽度按字距对（PowerPoint 一致），必须先于首帧绘制装好
+installCanvasKerning()
 
 void boot()

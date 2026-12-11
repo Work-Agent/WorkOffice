@@ -3424,6 +3424,23 @@ body.vib .slide-list {
   border-color: var(--accent);
 }
 
+/* Custom Slide Size: width/height side by side, with an inline validation hint */
+.dlg-two-col {
+  display: flex;
+  gap: 12px;
+}
+
+.dlg-two-col > label {
+  flex: 1;
+  min-width: 0;
+}
+
+.modal .dlg-note {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--danger);
+}
+
 .modal-actions {
   display: flex;
   justify-content: flex-end;
@@ -9466,4 +9483,266 @@ body.show-curtain::after {
 
 .m3d-turn.turning .m3d-turn-handle {
   cursor: grabbing;
+}
+
+/* Export as Video dialog (素材与进度条，样式与上游一致) */
+.export-video-dialog .export-video-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.export-video-dialog .export-video-check input {
+  display: inline-block;
+  width: auto;
+  height: auto;
+  margin: 0;
+}
+
+.export-video-progress {
+  position: relative;
+  height: 28px;
+  border-radius: 6px;
+  background: var(--surface-subtle, var(--surface));
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.export-video-progress-bar {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--accent-soft);
+  transition: width 0.15s linear;
+}
+
+.export-video-progress span {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 100%;
+  padding: 0 10px;
+}
+
+/* Draw tab pen gallery (上游 DrawTab：一排可增删的笔，抽出即用) */
+.ink-pens {
+  gap: 2px;
+}
+
+.ink-pen-slot {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 3px;
+  width: 44px;
+  height: 58px;
+  padding: 4px 4px 6px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: none;
+  cursor: pointer;
+  color: var(--text-dim);
+}
+
+.ink-pen-slot:not(:disabled):hover {
+  background: var(--hover);
+}
+
+.ink-pen-slot.active {
+  background: var(--hover);
+  border-color: var(--accent);
+}
+
+.ink-pen-slot:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.ink-pen-glyph {
+  display: inline-flex;
+}
+
+.ink-pen-bar {
+  width: 28px;
+  border-radius: 2px;
+}
+
+.ink-pen-slot > .rb-caret {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+}
+
+.ink-pen-slot.active .ink-pen-bar {
+  width: 22px;
+  margin-right: 12px;
+}
+
+.ink-pen-pop {
+  min-width: 190px;
+  padding: 8px;
+}
+
+.ink-pen-preview {
+  display: flex;
+  align-items: center;
+  height: 36px;
+  padding: 0 6px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 6px;
+}
+
+.ink-pen-preview > span {
+  display: block;
+  width: 100%;
+  border-radius: 2px;
+}
+
+.ink-pen-section {
+  font-size: 12px;
+  color: var(--text-dim);
+  margin: 6px 0 4px;
+}
+
+.ink-pen-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 20px);
+  gap: 6px;
+  padding: 2px;
+}
+
+.ink-pen-grid .ink-swatch {
+  width: 20px;
+  height: 20px;
+}
+
+.ink-pen-item {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  border: none;
+  background: none;
+  padding: 7px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--text);
+  text-align: left;
+  position: relative;
+}
+
+.ink-pen-item:not(:disabled):hover {
+  background: var(--hover);
+}
+
+.ink-pen-item:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.ink-pen-more {
+  margin-top: 8px;
+  border-top: 1px solid var(--border);
+  border-radius: 0 0 4px 4px;
+}
+
+.ink-pen-color-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Print dialog: printer/queue picker (shown only when the host provides print jobs) */
+.print-options .print-select {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  height: 28px;
+  margin: 2px 0 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  padding: 0 6px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+
+.print-options .print-select:focus {
+  border-color: var(--accent);
+}
+
+.print-options .print-copies-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0;
+}
+
+.print-options .print-copies-row label:first-child {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+}
+
+.print-options .print-copies-row .print-range-input {
+  width: 64px;
+}
+
+.print-page-count {
+  margin-top: auto;
+  padding: 2px 2px 0;
+  font-size: 12px;
+  color: var(--text-dim);
+  text-align: right;
+}
+
+/* Slide Master: insert text box / shape / line tools (上游 MasterView) */
+.master-tools {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.master-tool {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--slides-on-accent);
+  cursor: pointer;
+}
+
+.master-tool:hover,
+.master-tool.active {
+  background: var(--slides-on-accent-hover);
+}
+
+.master-tool-anchor {
+  position: relative;
+  display: flex;
+}
+
+.master-tool-drop {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 60;
+  padding: 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: var(--slides-shadow-drop, 0 6px 18px rgb(0 0 0 / 18%));
+  color: var(--text);
 }

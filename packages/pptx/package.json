@@ -39,12 +39,16 @@
     "build:seed": "node scripts/gen-seed.mjs",
     "gen:catalog": "node scripts/gen-op-catalog.mjs",
     "typecheck": "tsc --noEmit",
-    "test": "node --test tests/engine.test.mjs",
+    "test": "node --test tests/engine.test.mjs tests/slide-size.test.mjs tests/video-timeline.test.mjs tests/print-html.test.mjs tests/host-seams.test.mjs tests/rubric-severity.test.mjs tests/layout-params.test.mjs tests/art-direction.test.mjs tests/image-effects.test.mjs tests/settings.test.mjs tests/master-edit.test.mjs",
     "bench": "node benchmarks/run.mjs",
     "render": "node benchmarks/render.mjs",
     "visual": "node benchmarks/visual.mjs",
-    "verify": "node scripts/verify.mjs",
-    "clean": "node -e \"const fs=require('node:fs');fs.rmSync('dist',{recursive:true,force:true});for(const f of ['commands.json','api.json','api.d.ts'])fs.rmSync(f,{force:true})\""
+    "verify": "node scripts/sync-upstream.mjs --check && node scripts/check-i18n.mjs && node scripts/build.mjs --engine-only && node scripts/verify.mjs",
+    "clean": "node -e \"const fs=require('node:fs');fs.rmSync('dist',{recursive:true,force:true});for(const f of ['commands.json','api.json','api.d.ts'])fs.rmSync(f,{force:true})\"",
+    "sync:upstream": "node scripts/sync-upstream.mjs",
+    "check:i18n": "node scripts/check-i18n.mjs",
+    "audit:upstream": "node scripts/audit-upstream-drift.mjs",
+    "bench:large": "node benchmarks/large-deck.mjs"
   },
   "dependencies": {
     "@noble/hashes": "^1.8.0",
@@ -53,6 +57,7 @@
     "fflate": "^0.8.2",
     "jszip": "^3.10.1",
     "konva": "^9.3.20",
+    "mp4-muxer": "^5.2.2",
     "pdf-lib": "^1.17.1",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",

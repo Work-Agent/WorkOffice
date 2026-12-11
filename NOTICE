@@ -14,3 +14,8 @@ The PDF plugin (`packages/pdf`) bundles the following third-party software:
   Apache License, Version 2.0 (https://github.com/mozilla/pdf.js).
 - pdf-lib, Copyright Andrew Dillon and contributors, licensed under the
   MIT License (https://github.com/Hopding/pdf-lib).
+
+The PPTX plugin (`packages/pptx`) bundles the following third-party software:
+
+- mp4-muxer, Copyright Vanilagy, licensed under the MIT License
+  (https://github.com/Vanilagy/mp4-muxer).

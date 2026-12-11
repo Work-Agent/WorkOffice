@@ -1,6 +1,9 @@
 import { defineStrings } from '@genoffice/i18n'
 import { zh } from './app/zh'
 import { en } from './app/en'
+import { hu } from './app/hu'
+import { tr } from './app/tr'
+import { withFallback } from './fallback'
 import { ja } from './app/ja'
 import { ko } from './app/ko'
 import { fr } from './app/fr'
@@ -44,7 +47,7 @@ export const appStrings = defineStrings({
   hi,
   'zh-TW': zhTW,
   vi,
-  // 上游新增 tr / hu：fork 未翻译，先映射到 en
-  tr: en,
-  hu: en,
+  // 上游 tr / hu 翻译：fork 缺的键回退 en
+  tr: withFallback(tr, en),
+  hu: withFallback(hu, en),
 })

@@ -1184,6 +1184,10 @@ const commands: Record<string, PluginCommand> = {
           notes.push(
             `原生表格：${built.nativeTables.map((table) => `p${table.page}`).join(' / ')}`,
           )
+        if (built.imageStyles.length > 0)
+          notes.push(
+            `图片效果：${built.imageStyles.map((spec) => `p${spec.page}`).join(' / ')}`,
+          )
         notes.push(...built.imageFailures.map((f) => `page ${f.page}: 图片取不到，已跳过 — ${f.url}`))
         notes.push(...built.imageWarnings.map((w) => `page ${w.page}: ${w.message}`))
       } else {

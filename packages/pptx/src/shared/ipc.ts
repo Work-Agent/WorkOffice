@@ -304,6 +304,23 @@ export interface MasterEditTextOp {
   paragraphs: EditParagraph[]
 }
 
+export interface MasterAddElementOp {
+  kind: InsertKind
+  xPx: number
+  yPx: number
+  wPx: number
+  hPx: number
+  fitWidthPx: number
+  /** Rich-text paragraphs (a text box starts empty; shape defaults apply otherwise) */
+  paragraphs?: EditParagraph[]
+  /** Shape solid fill #RRGGBB */
+  fillColor?: string
+  /** Shape stroke (solid color + point width) */
+  stroke?: { color: string; widthPt: number }
+  /** Text body wrap / autofit (click-to-type text boxes); absent = wrap="square", no autofit */
+  bodyPr?: { wrap?: 'square' | 'none'; autoFit?: 'shrink' | 'resize' }
+}
+
 export interface MasterEditTransformOp {
   sourceId: string
   xPx: number
@@ -1179,7 +1196,9 @@ export interface ExportImagesOp {
   dir: string
   /** File base name (without extension), written as <baseName>-01.png / -02.png … */
   baseName: string
-  /** base64 per page PNG (without the data: prefix), in page order */
+  /** Image format of the rendered pages; anything but 'jpg' is written as .png */
+  format?: 'png' | 'jpg'
+  /** base64 per page image (without the data: prefix), in page order */
   pngsBase64: string[]
 }
 
@@ -1188,6 +1207,13 @@ export interface ExportImagesResult {
   /** Absolute paths of the written files (in page order) */
   paths?: string[]
   error?: string
+}
+
+/** One chunk of a video file being written by the exporter */
+export interface VideoFileWrite {
+  id: number
+  data: Uint8Array
+  position: number
 }
 
 /** Save as Picture: one PNG of the selected elements, written where the save dialog points */
@@ -1243,19 +1269,48 @@ export interface ExportPdfResult {
   error?: string
 }
 
+export type PrintDuplex = 'simplex' | 'longEdge' | 'shortEdge'
+
+/** One queue the host can print to (name is the driver/queue name) */
+export interface PrinterInfo {
+  name: string
+  displayName: string
+}
+
+/** One driver option group a queue advertises (Linux/CUPS) */
+export interface PrinterOption {
+  name: string
+  translation: string
+  values: string[]
+  defaultValue?: string
+}
+
+/** Per-job options chosen in the print dialog; deviceName null = system dialog */
+export interface PrintJobOptions {
+  deviceName?: string | null
+  copies?: number
+  collate?: boolean
+  duplex?: PrintDuplex
+  driverOptions?: ReadonlyArray<{ name: string; value: string }>
+}
+
 /** Print: same page assembly as ExportPdfOp, using the system print dialog. */
 export interface PrintSlidesOp {
   pngsBase64: string[]
   widthPx: number
   heightPx: number
   /** Layout: full slides / handouts (N per page) / notes pages (slide + notes text) */
-  layout?: 'full' | 'handout2' | 'handout3' | 'handout6' | 'notes'
+  layout?: 'full' | 'handout2' | 'handout3' | 'handout4' | 'handout6' | 'handout9' | 'notes'
+  /** Thumbnail order across the handout grid (row-first vs column-first) */
+  order?: 'horizontal' | 'vertical'
   /** Per-page notes text for the notes layout (same order as pngsBase64) */
   notes?: string[]
   /** Paper orientation for handout/notes pages (full pages always follow the slide ratio) */
   orientation?: 'portrait' | 'landscape'
   /** Border around full-page slides */
   frame?: boolean
+  /** 宿主打印能力（WorkStudio）可用时带上驱动参数；不支持时省略 */
+  job?: PrintJobOptions
 }
 
 /** Show sync state from presenter view -> audience window (absolute state mirror; audience seek is idempotent) */
@@ -1292,6 +1347,8 @@ export type MenuCommand =
   | 'save-as'
   | 'export-pdf'
   | 'export-images'
+  | 'export-images-jpg'
+  | 'export-video'
   | 'print'
   | 'zoom-in'
   | 'zoom-out'
@@ -1359,8 +1416,8 @@ export interface SlidesApi {
   consumeHeadlessExport: () => Promise<string | null>
   /** Headless export mode: report the export outcome so the main process can quit */
   headlessExportDone: (result: { ok: boolean; error?: string }) => void
-  /** New blank presentation (single blank 16:9 page, untitled) */
-  newBlank: (fitWidthPx: number) => Promise<OpenResult>
+  /** New blank presentation (single blank 16:9 page, untitled); `size` overrides the template size ("Use for New Presentations") */
+  newBlank: (fitWidthPx: number, size?: { cx: number; cy: number }) => Promise<OpenResult>
   /** Land generated pages: each pageMarkers entry is a marker (genpptx:<path>) redeemable for a one-slide pptx.
    *  mode="append" merges the new pages onto the existing deck (appendedFrom = existing page count);
    *  mode="replace_at" redoes page atIndex in place from a single marker (other pages untouched, undoable, replacedIndex = that page's index);
@@ -1706,8 +1763,19 @@ export interface SlidesApi {
   savePicture: (op: SavePictureOp) => Promise<SavePictureResult>
   /** Main process printToPDF via a hidden window, written to disk */
   exportPdf: (op: ExportPdfOp) => Promise<ExportPdfResult>
+  /** Export as video: pick the MP4 target (cancel returns null) */
+  pickExportVideoPath: (defaultName: string) => Promise<string | null>
+  /** Open the video file for streamed writes; returns a handle id */
+  videoFileOpen: (path: string) => Promise<number>
+  videoFileWrite: (op: VideoFileWrite) => Promise<void>
+  /** Close the handle; discard=true also deletes the (cancelled/failed) file */
+  videoFileClose: (id: number, discard: boolean) => Promise<void>
   /** Print (system dialog; cancel counts as ok=false without an error) */
   printSlides: (op: PrintSlidesOp) => Promise<{ ok: boolean; error?: string }>
+  /** Printers the host can print to; rejects when the host has no print capability */
+  listPrinters: () => Promise<PrinterInfo[]>
+  /** Driver option groups for a queue (empty when the platform/host has none) */
+  printerOptions: (queue: string) => Promise<PrinterOption[]>
   save: () => Promise<{ ok: boolean; path?: string; error?: string; slides?: RenderSlide[] }>
   saveAs: (
     defaultName: string,
@@ -1845,6 +1913,7 @@ export interface SlidesApi {
   masterOpen: (partPath: string) => Promise<RenderSlide | null>
   /** Exit master view: returns the full RenderSlide set rebuilt along the new inheritance chain */
   masterClose: () => Promise<RenderSlide[] | null>
+  masterAddElement: (op: MasterAddElementOp) => Promise<{ slide: RenderSlide; sourceId: string } | null>
   masterEditText: (op: MasterEditTextOp) => Promise<RenderSlide | null>
   masterEditTransform: (op: MasterEditTransformOp) => Promise<RenderSlide | null>
   masterEditFill: (op: MasterEditFillOp) => Promise<RenderSlide | null>

@@ -6,6 +6,7 @@
 
 import type { SpecElement } from '@genoffice/pipelines/slides/page-spec'
 import { buildLayoutElements, LAYOUT_NAMES, type DesignItem, type DesignPage } from './layouts'
+import { normalizeImageStyle } from './image-effects'
 import { parseBrand, type BrandKit } from './brand'
 import {
   DEFAULT_PRESET,
@@ -97,6 +98,135 @@ export function resolveStyle(styleInput: unknown, hasHighLevel: boolean): StyleR
   return { preset: hasHighLevel ? findPreset(DEFAULT_PRESET) : null, markdown: text, notes }
 }
 
+const TONES = new Set(['light', 'dark'])
+const DENSITIES = new Set(['airy', 'normal', 'dense'])
+const DECORS = new Set(['none', 'line', 'block'])
+const ALIGNS = new Set(['left', 'center', 'asymmetric'])
+const IMAGE_RATIOS = new Set(['1:1', '4:3', '16:9', 'full-bleed'])
+const TINT_RE = /^#[0-9a-f]{6}([0-9a-f]{2})?$/i
+const DENSITY_SCALE: Record<'airy' | 'normal' | 'dense', number> = {
+  airy: 1.06,
+  normal: 1,
+  dense: 0.92,
+}
+
+/** Same preset, dark token set: the palettes already carry both sides. */
+function darkPreset(preset: StylePreset): StylePreset {
+  const p = preset.palette
+  return {
+    ...preset,
+    palette: {
+      ...p,
+      bg: p.bgContent,
+      bgContent: p.bg,
+      ink: p.inkOnLight,
+      inkOnLight: p.ink,
+      muted: p.mutedOnLight,
+      mutedOnLight: p.muted,
+    },
+  }
+}
+
+/** 版式参数落到预设上：tone / decor 由预设 token 表达，density 在元素盒上生效。 */
+function pagePreset(preset: StylePreset, page: DesignPage): StylePreset {
+  const toned = page.tone === 'dark' ? darkPreset(preset) : preset
+  return page.decor ? { ...toned, decor: page.decor } : toned
+}
+
+/** 以画布中心缩放内容盒；全出血元素（铺满画布）保持不动。 */
+function applyDensity(
+  elements: readonly Record<string, unknown>[],
+  density: DesignPage['density'],
+): Array<Record<string, unknown>> {
+  const scale = DENSITY_SCALE[density ?? 'normal'] ?? 1
+  if (scale === 1) return [...elements]
+  const CX = 640
+  const CY = 360
+  return elements.map((element) => {
+    const x = Number(element['x'])
+    const y = Number(element['y'])
+    const w = Number(element['w'])
+    const h = Number(element['h'])
+    if (![x, y, w, h].every(Number.isFinite) || w <= 0 || h <= 0) return element
+    // 封面/全图是刻意的出血版式，缩放会留下白边
+    if (x <= 1 && w >= 1278) return element
+    const nw = Math.min(w * scale, 1280)
+    const nh = Math.min(h * scale, 720)
+    const nx = Math.max(0, Math.min(CX + (x - CX) * scale, 1280 - nw))
+    const ny = Math.max(0, Math.min(CY + (y - CY) * scale, 720 - nh))
+    return {
+      ...element,
+      x: Math.round(nx),
+      y: Math.round(ny),
+      w: Math.round(nw),
+      h: Math.round(nh),
+    }
+  })
+}
+
+/** Largest-font text element = the page heading (all layouts put the title at the top). */
+function isHeading(element: Record<string, unknown>, box: { w: number }): boolean {
+  if (element['type'] !== 'text' || box.w < 480) return false
+  const paragraphs = (element['paragraphs'] ?? []) as Array<{ runs?: Array<{ sizePt?: unknown }> }>
+  let size = 0
+  for (const paragraph of paragraphs)
+    for (const run of paragraph.runs ?? []) size = Math.max(size, Number(run.sizePt) || 0)
+  return size >= 24
+}
+
+/** align=center/asymmetric 只动标题：卡片/表格的正文不参与，避免整页被误居中。 */
+function applyAlign(
+  elements: readonly Record<string, unknown>[],
+  align: DesignPage['align'],
+): Array<Record<string, unknown>> {
+  if (!align || align === 'left') return [...elements]
+  const target = elements.find((element) => {
+    const box = { w: Number(element['w']) }
+    return Number.isFinite(box.w) && isHeading(element, box)
+  })
+  if (!target) return [...elements]
+  const withParagraphs = (next: Record<string, unknown>, paragraphAlign: 'center' | 'left') => {
+    const paragraphs = (next['paragraphs'] ?? []) as Array<Record<string, unknown>>
+    return {
+      ...next,
+      paragraphs: paragraphs.map((paragraph) => ({ ...paragraph, align: paragraphAlign })),
+    }
+  }
+  return elements.map((element) => {
+    if (element !== target) return element
+    const w = Number(element['w'])
+    const h = Number(element['h'])
+    if (!Number.isFinite(w) || !Number.isFinite(h)) return element
+    if (align === 'center') {
+      const boxed = withParagraphs({ ...element, x: Math.round((1280 - w) / 2) }, 'center')
+      return boxed
+    }
+    // asymmetric: 左移贴边、收窄到 68%，刻意留出右侧空白
+    const width = Math.min(w, Math.round(1280 * 0.68))
+    return withParagraphs({ ...element, x: 80, w: width }, 'left')
+  })
+}
+
+/** 图片蒙层：在每张图上方叠一个同尺寸 rect（alpha 走 #RRGGBBAA，OOXML 原生支持）。 */
+function applyImageTint(
+  elements: readonly Record<string, unknown>[],
+  tint: string | undefined,
+): Array<Record<string, unknown>> {
+  if (!tint) return [...elements]
+  const out: Array<Record<string, unknown>> = []
+  for (const element of elements) {
+    out.push(element)
+    if (element['type'] !== 'image') continue
+    const x = Number(element['x'])
+    const y = Number(element['y'])
+    const w = Number(element['w'])
+    const h = Number(element['h'])
+    if (![x, y, w, h].every(Number.isFinite) || w <= 0 || h <= 0) continue
+    out.push({ type: 'shape', shape: 'rect', x, y, w, h, fill: tint })
+  }
+  return out
+}
+
 function autoLayout(page: DesignPage, index: number, total: number): string {
   const type = page.type ?? ''
   const items = page.items ?? []
@@ -151,13 +281,43 @@ export function expandDeck(rawPages: unknown[], styleInput: unknown): ExpandedDe
         ? { productImages: style.brand.productImages }
         : {}),
     }
-    const preset = (page.style ? findPreset(page.style) : null) ?? style.preset
-    if (!preset) {
+    const basePreset = (page.style ? findPreset(page.style) : null) ?? style.preset
+    if (!basePreset) {
       notes.push(`p${index}: 没有可用预设，无法展开版式 ${requested}`)
       pages.push({ ...page, elements: [] })
       continue
     }
-    const built = buildLayoutElements({ ...pageWithBrand, layout: requested }, preset)
+    if (page.tone && !TONES.has(page.tone))
+      notes.push(`p${index}: 未知 tone「${String(page.tone)}」，可选 light / dark，已忽略`)
+    if (page.density && !DENSITIES.has(page.density))
+      notes.push(`p${index}: 未知 density「${String(page.density)}」，可选 airy / normal / dense，已忽略`)
+    if (page.decor && !DECORS.has(page.decor))
+      notes.push(`p${index}: 未知 decor「${String(page.decor)}」，可选 none / line / block，已忽略`)
+    const preset = pagePreset(basePreset, {
+      ...page,
+      ...(page.tone && TONES.has(page.tone) ? {} : { tone: undefined }),
+      ...(page.decor && DECORS.has(page.decor) ? {} : { decor: undefined }),
+    })
+    if (page.align && !ALIGNS.has(page.align))
+      notes.push(`p${index}: 未知 align「${String(page.align)}」，可选 left / center / asymmetric，已忽略`)
+    if (page.imageRatio && !IMAGE_RATIOS.has(page.imageRatio))
+      notes.push(
+        `p${index}: 未知 imageRatio「${String(page.imageRatio)}」，可选 1:1 / 4:3 / 16:9 / full-bleed，已忽略`,
+      )
+    if (page.imageTint && !TINT_RE.test(page.imageTint))
+      notes.push(`p${index}: imageTint 需要 #RRGGBB 或 #RRGGBBAA（当前「${String(page.imageTint)}」），已忽略`)
+    const imageTint =
+      typeof page.imageTint === 'string' && TINT_RE.test(page.imageTint) ? page.imageTint : undefined
+    if (page.imageStyle !== undefined && !normalizeImageStyle(page.imageStyle))
+      notes.push(`p${index}: imageStyle 需要 {duotone:[#RRGGBB,#RRGGBB]} 或 {brightness/contrast:-1..1}，已忽略`)
+    const align = page.align && ALIGNS.has(page.align) ? page.align : undefined
+    const imageRatio =
+      page.imageRatio && IMAGE_RATIOS.has(page.imageRatio) ? page.imageRatio : undefined
+    const density = page.density && DENSITIES.has(page.density) ? page.density : undefined
+    const built = buildLayoutElements(
+      { ...pageWithBrand, layout: requested, ...(imageRatio ? { imageRatio } : {}) },
+      preset,
+    )
     if (!built) {
       const fallbackLayout = autoLayout(page, index, pagesIn.length)
       notes.push(
@@ -170,7 +330,13 @@ export function expandDeck(rawPages: unknown[], styleInput: unknown): ExpandedDe
         type: page.type,
         layout: requested,
         background: page.background ?? backgroundFor(fallbackLayout, preset),
-        elements: retry?.elements ?? [],
+        elements: applyImageTint(
+          applyAlign(
+            applyDensity((retry?.elements ?? []) as unknown as Record<string, unknown>[], density),
+            align,
+          ),
+          imageTint,
+        ),
       })
       continue
     }
@@ -184,7 +350,13 @@ export function expandDeck(rawPages: unknown[], styleInput: unknown): ExpandedDe
       type: pageWithBrand.type,
       layout: requested,
       background: page.background ?? backgroundFor(built.layout, preset),
-      elements: built.elements,
+      elements: applyImageTint(
+        applyAlign(
+          applyDensity(built.elements as unknown as Record<string, unknown>[], density),
+          align,
+        ),
+        imageTint,
+      ),
     })
   }
 
