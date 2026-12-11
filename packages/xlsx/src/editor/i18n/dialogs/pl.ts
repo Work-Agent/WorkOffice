@@ -663,4 +663,29 @@ export const pl = {
   dlgSizeMoveOnly: 'Przenoś, ale nie zmieniaj rozmiaru wraz z komórkami',
   dlgSizeFixed: 'Nie przenoś ani nie zmieniaj rozmiaru wraz z komórkami',
   dlgSizeInvalid: 'Wprowadź prawidłowy rozmiar i obrót.',
+  dlgDataTableNeedInput:
+    'Wypełnij co najmniej jedną komórkę wejściową: jedna to jedna zmienna, obie to dwie zmienne.',
+  dlgDataTableSameInput: 'Komórki wejściowe wiersza i kolumny muszą być różne.',
+  dlgDataTableInputInside: 'Komórki wejściowe nie mogą znajdować się w zakresie tabeli.',
+  dlgDataTableTooManyCells: 'Tabela przekracza limit {limit} komórek wynikowych.',
+  dlgDataTableBadShape:
+    'Zły kształt zakresu: jedna zmienna w kolumnie wymaga 2 kolumn i 2+ wierszy, w wierszu 2 wierszy i 2+ kolumn, dwie zmienne co najmniej 2×2.',
+  dlgDataTableBadRange: 'Zakres tabeli musi być odwołaniem w stylu A1 lub A1:B4.',
+  dlgDataTableNeedsFormula: 'Komórka formuły musi zawierać formułę.',
+  dlgDataTableInputNotNumber: 'Komórki wejściowe muszą zawierać zwykłą liczbę lub być puste.',
+  dlgDataTableValuesNotNumber: 'Wartości podstawiane muszą być liczbami.',
+  dlgDataTableDone:
+    'Zapisano {count} wyników (zwykłe wartości; nie odświeżają się przy przeliczaniu).',
+  dlgDataTableTitle: 'Tabela danych',
+  dlgDataTableRange: 'Zakres tabeli',
+  dlgDataTableRowInput: 'Komórka wejściowa wiersza',
+  dlgDataTableColumnInput: 'Komórka wejściowa kolumny',
+  dlgDataTableNote:
+    'Wyniki są zapisywane jako zwykłe wartości i nie odświeżają się przy przeliczaniu (w przeciwieństwie do tabel z formułą tablicową w Excelu); całą tabelę można cofnąć jednym krokiem.',
+  dlgDataTableRunning: 'Obliczanie… {done}/{total}',
+  dlgDataTableRunningShort: 'Obliczanie…',
+  dlgRangeLocked: 'Ten zakres ma hasło w pliku; nie można go tutaj zmienić ani usunąć.',
+  dlgRangePassword: 'Hasło (opcjonalnie)',
+  dlgPivotBaseField: 'Pole podstawowe',
+  dlgPivotBaseItem: 'Element podstawowy',
 } satisfies Record<keyof typeof zh, string>

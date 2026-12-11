@@ -8,7 +8,8 @@ import { readFileSync } from 'node:fs'
 import type { PluginContext } from '@work-studio/sdk'
 import { formatAddress } from '@genoffice/xlsx-gateway/domain/cell-address'
 
-import { csvFromRows, encodeCsvBytes } from '../shared/csv'
+import { DEFAULT_CSV_DIALECT, csvFromRows, encodeCsvBytes } from '../shared/csv'
+import { isTsvPath } from './ref'
 import type { XlsxSaveRequest } from '../shared/save-request'
 import { CommandError } from './errors'
 import { bytesOfSaveRequest } from './gateway'
@@ -171,7 +172,10 @@ export async function create(
         `CSV 只有一张表：收到 ${sheets.length} 个（多表请新建 .xlsx）`,
       )
     const rows = (sheets[0]?.rows ?? []).map((row) => row.map((value) => csvCellText(value)))
-    const bytes = encodeCsvBytes(csvFromRows(rows))
+    // `.tsv` 用制表符：扩展名就是方言，不能沿用逗号默认值。
+    const bytes = encodeCsvBytes(
+      isTsvPath(path) ? csvFromRows(rows, { ...DEFAULT_CSV_DIALECT, delimiter: '\t' }) : csvFromRows(rows),
+    )
     return withLock(ref, async () => {
       const parent = await stat(dirname(path)).catch(() => null)
       if (!parent?.isDirectory())

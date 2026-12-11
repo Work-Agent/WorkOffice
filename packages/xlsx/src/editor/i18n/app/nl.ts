@@ -1565,4 +1565,64 @@ export const nl = {
   appVisualFlipV: 'Verticaal spiegelen',
   appVisualFlipH: 'Horizontaal spiegelen',
   appCtxPasteVisual: 'Afbeelding of vorm plakken',
+  appFilterToggleFailed:
+    'Het filter is niet toegepast — selecteer eerst het bereik met uw gegevens.',
+  appTableAlreadyInTable:
+    'De selectie staat al in tabel "{name}" — wijzig de stijl via Tabelontwerp.',
+  appNotePictureRemoved: 'Afbeelding verwijderd uit de notitie in {cell}.',
+  appNotePictureInserted:
+    'Afbeelding toegevoegd aan de notitie in {cell}. Opslaan om die naar het bestand te schrijven.',
+  appShowingFormulasActive: 'Formules worden weergegeven',
+  appDataTable: 'Gegevenstabel',
+  appSpellTitle: 'Spelling',
+  appSpellBtnDetail: 'Bladtekst controleren (F7)',
+  appSpellToggle: 'Spelling controleren',
+  appSpellToggleTip:
+    'Zet de spellingcontrole aan (F7 en de Review-knop); uitgeschakeld tonen commentaarvakken geen golflijnen meer',
+  appSpellOff: 'Spellingcontrole staat uit. Schakel deze in bij Controleren ▸ Controle.',
+  appSpellOn: 'Spellingcontrole ingeschakeld.',
+  appSpellIgnoredAll: '"{word}" wordt in deze sessie niet meer gemarkeerd.',
+  appSpellLearned: '"{word}" is toegevoegd aan de woordenlijst.',
+  appSpellChanged: '{address} gecorrigeerd.',
+  appSpellChangeFailed: 'Kan {address} niet corrigeren.',
+  appSpellChangedAll: '{count} cellen met "{word}" gecorrigeerd.',
+  appSpellUnavailable: 'Spellingcontrole is niet beschikbaar in dit venster.',
+  appSpellNone: 'Geen verdachte spelfouten gevonden.',
+  appSpellFindings: '{count} verdachte fouten. Klik op een rij om erheen te springen.',
+  appSpellTruncated: 'Te veel tekstcellen; alleen de eerste zijn gecontroleerd.',
+  appSpellColWord: 'Verdacht',
+  appSpellNoSuggestions: 'Geen suggesties',
+  appSpellIgnore: 'Negeren',
+  appSpellIgnoreAll: 'Alles negeren',
+  appSpellLearn: 'Toevoegen aan woordenlijst',
+  appSpellReplaceAll: 'Alle vervangen door "{suggestion}"',
+  appSpellRecheck: 'Opnieuw controleren',
+  appNoteInsertPicture: 'Afbeelding invoegen',
+  appNotePictureRemove: 'Afbeelding verwijderen',
+  appTableOverlapsFile: 'Het bereik overlapt tabel "{name}" in het bestand.',
+  appInvalidPivotBaseField:
+    'Het basisveld van "Waarden weergeven als" moet in rijen of kolommen staan.',
+  appPivotBaseFieldMissing:
+    'De modus "Waarden weergeven als" van een waardeveld heeft een basisveld nodig.',
+  appPivotBaseFieldNotAxis:
+    'Basisveld "{label}" moet in de rijen of kolommen van de draaitabel staan.',
+  appPivotBaseItemMissing: 'Basisitem "{item}" is geen lid van veld "{label}".',
+  appSelectDataUnsupported:
+    'Het wijzigen van de gegevensbron van dit diagramtype wordt niet ondersteund.',
+  appSeriesType: 'Serietype',
+  appSecondaryAxis: 'Secundaire as',
+  appCsvValuesOnly:
+    'A CSV file keeps cell values only: formulas become plain values, and formatting, charts, tables and notes are not written.',
+  redactMenuLabel: 'Selectie verbergen voor de AI',
+  redactCancel: 'Annuleren',
+  redactDialogDesc:
+    'De selectie blijft in het document en het bestand; het model ziet alleen de placeholder. Geef hem een naam.',
+  redactDialogPlaceholder: 'Naam van placeholder, bv. telefoonnummer klant',
+  redactDialogScope:
+    'Verbergen geldt alleen voor de AI in deze app. De CLI, MCP-tools en de export zonder venster lezen het bestand rechtstreeks en zien deze woorden nog steeds.',
+  redactInsert: 'Verbergen',
+  redactRecoveredFromNames:
+    'Een andere app heeft dit bestand herschreven en het overzicht van wat verborgen is weggegooid. De verborgen cellen zijn teruggevonden in de namen van de werkmap; bij opslaan wordt het volledige overzicht teruggeschreven.',
+  redactNeedsSavedRow:
+    'Deze rij staat nog niet in het bestand. Sla eerst op en verberg daarna de cel.',
 } satisfies Record<keyof typeof zh, string>

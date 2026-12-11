@@ -661,4 +661,29 @@ export const en = {
   dlgSizeMoveOnly: "Move but don't size with cells",
   dlgSizeFixed: "Don't move or size with cells",
   dlgSizeInvalid: 'Enter a valid size and rotation.',
+  dlgDataTableNeedInput:
+    'Fill at least one input cell: one alone is one-variable, both are two-variable.',
+  dlgDataTableSameInput: 'Row and column input cells must differ.',
+  dlgDataTableInputInside: 'Input cells cannot be inside the table range.',
+  dlgDataTableTooManyCells: 'The table exceeds the limit of {limit} result cells.',
+  dlgDataTableBadShape:
+    'Wrong region shape: one-variable down a column needs 2 columns and 2+ rows, across a row 2 rows and 2+ columns, two-variable at least 2×2.',
+  dlgDataTableBadRange: 'Table range must be an A1-style reference like A1 or A1:B4.',
+  dlgDataTableNeedsFormula: 'The formula cell must contain a formula.',
+  dlgDataTableInputNotNumber: 'Input cells must hold a plain number or be empty.',
+  dlgDataTableValuesNotNumber: 'Substitution values must be numbers.',
+  dlgDataTableDone: 'Wrote {count} results (plain values; they do not refresh on recalculation).',
+  dlgDataTableTitle: 'Data Table',
+  dlgDataTableRange: 'Table range',
+  dlgDataTableRowInput: 'Row input cell',
+  dlgDataTableColumnInput: 'Column input cell',
+  dlgDataTableNote:
+    "Results are written as plain values and do not refresh on recalculation (unlike Excel's array-formula tables); the whole table undoes in one step.",
+  dlgDataTableRunning: 'Calculating… {done}/{total}',
+  dlgDataTableRunningShort: 'Calculating…',
+  dlgRangeLocked:
+    'This range carries a password in the file; it cannot be changed or removed here.',
+  dlgRangePassword: 'Password (optional)',
+  dlgPivotBaseField: 'Base field',
+  dlgPivotBaseItem: 'Base item',
 } satisfies Record<keyof typeof zh, string>

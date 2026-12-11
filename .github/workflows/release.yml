@@ -75,6 +75,11 @@ jobs:
       # 编译时编译器必须钉死（wasm.lock.json → compile.rustc）：Rust 1.100.0 起 wasm32-wasip1
       # 会链接 crt1-reactor.o（自带 _initialize），和 packages/xlsx/rust/xlsx-engine/wasm.rs
       # 显式导出的 _initialize 撞 duplicate symbol。用 RUSTUP_TOOLCHAIN 钉，不改 runner default。
+      #
+      # ⚠ 仓库变量 `XLSX_ENGINE_WASM_URL` 只能指向**与 wasm.lock.json 的 sha256/size 一致**的那份产物：
+      #   它是「显式源」，fetch-wasm 会拿它跟 lock 比对，对不上就硬失败（不静默换源），于是本步跳到
+      #   下面的编译回退：仍然能绿，但白花一次冷编（cargo cache key 含 wasm.lock.json，改 lock 就失效）。
+      #   引擎换版本时三处必须一起改：lock 的 `url` / `sha256` / `size`，并在必要处同步这个变量。
       - name: xlsx wasm engine (pinned download)
         id: wasm-pin
         continue-on-error: true

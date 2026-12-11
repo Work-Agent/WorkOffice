@@ -146,6 +146,7 @@ node scripts/editor-diff.mjs --check   # CI：清单外有差异 / 清单内文�
 - 源码路径只认 `vendor/genoffice/apps/sheets/native/xlsx-engine`（`--source` 仅作应急覆盖）；
 - 产物 `dist/xlsx-engine.wasm` + `.json`（sha256/体积/导出面），`verify.mjs` 校验导出面与体积。
 - `wasm.lock.json` 固定已发布插件包中的 WASM 文件、字节数和 SHA‑256。构建只提取指定的 WASM 文件，校验后再缓存。离线构建可以提供同一份 ZIP 或原始 WASM。
+  **`url` / `zipEntry` / `sha256` / `size` 必须是同一份产物，且该产物要能由本仓库源码复现**（vendor `f6c2358c` + rustc 1.99.1 → `8d700c…`，与 `release/xlsx-0.3.{4,7}.zip` 逐字节相同）；只改 sha 不改 url（或反之）会让每台机器都报「与固定版本不一致」。
 
 页面侧不再有"页面内 gateway 产字节"这条路径，因此 `workstudio-save.ts` 里的 `assembleWithJsZip` 调用删除；页面只保留 `planWorkbookSave`（请求映射），字节只由引擎产生。
 

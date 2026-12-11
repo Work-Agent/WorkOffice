@@ -16,7 +16,9 @@ export const XLSX_EXTS = new Set(['.xlsx', '.xlsm', '.xltx'])
  * CSV 会话：`.csv` 不以原字字节入读路，而是先物化成 XLSX 基线
  * （`engine/csv-source.ts`）；磁盘上的权威文件仍是 `.csv`。
  */
-export const CSV_EXTS = new Set(['.csv'])
+export const CSV_EXTS = new Set(['.csv', '.tsv'])
+/** 制表符分隔：扩展名就是方言，别让嗅探器在"表头比正文更像表格"时换列。 */
+export const TSV_EXTS = new Set(['.tsv'])
 
 /** wasm 底座的上限（实测 150 MB 舒适）；TS 解析低于此值。 */
 export const MAX_FILE_BYTES = 150 * 1024 * 1024
@@ -46,13 +48,17 @@ export function pathOf(ref: string): string {
 }
 
 export function isCsvPath(path: string): boolean {
-  return extname(path).toLowerCase() === '.csv'
+  return CSV_EXTS.has(extname(path).toLowerCase())
+}
+
+export function isTsvPath(path: string): boolean {
+  return TSV_EXTS.has(extname(path).toLowerCase())
 }
 
 export function assertExt(path: string): void {
   const ext = extname(path).toLowerCase()
   if (!XLSX_EXTS.has(ext) && !CSV_EXTS.has(ext))
-    invalid(`只支持 xlsx / xlsm / xltx / csv：${basename(path)}`)
+    invalid(`只支持 xlsx / xlsm / xltx / csv / tsv：${basename(path)}`)
 }
 
 /** 读取前守卫：必须存在、是普通文件、扩展名正确、不超上限。 */

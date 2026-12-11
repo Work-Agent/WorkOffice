@@ -659,4 +659,29 @@ export const ja = {
   dlgSizeMoveOnly: 'セルに合わせて移動するがサイズ変更はしない',
   dlgSizeFixed: 'セルに合わせて移動やサイズ変更をしない',
   dlgSizeInvalid: '有効なサイズと回転角度を入力してください。',
+  dlgDataTableNeedInput:
+    '代入セルを少なくとも 1 つ入力してください。1 つだけなら 1 変数、両方なら 2 変数です。',
+  dlgDataTableSameInput: '2 変数テーブルでは行と列の代入セルを同じにできません。',
+  dlgDataTableInputInside: '代入セルをテーブル範囲内に置くことはできません。',
+  dlgDataTableTooManyCells: '結果セル数が上限 {limit} を超えています。',
+  dlgDataTableBadShape:
+    '領域の形状が不正です。列方向の 1 変数は 2 列かつ 2 行以上、行方向の 1 変数は 2 行かつ 2 列以上、2 変数は 2×2 以上が必要です。',
+  dlgDataTableBadRange: 'テーブル範囲は A1 や A1:B4 のような参照である必要があります。',
+  dlgDataTableNeedsFormula: '数式セルには数式が必要です。',
+  dlgDataTableInputNotNumber: '代入セルは数値または空白である必要があります。',
+  dlgDataTableValuesNotNumber: '代入値は数値である必要があります。',
+  dlgDataTableDone: '{count} 個の結果を書き込みました（通常の値。再計算では更新されません）。',
+  dlgDataTableTitle: 'データテーブル',
+  dlgDataTableRange: 'テーブル範囲',
+  dlgDataTableRowInput: '行の代入セル',
+  dlgDataTableColumnInput: '列の代入セル',
+  dlgDataTableNote:
+    '結果は通常の値として書き込まれ、再計算では更新されません（Excel の配列数式形式とは異なります）。テーブル全体を一度に元に戻せます。',
+  dlgDataTableRunning: '計算中… {done}/{total}',
+  dlgDataTableRunningShort: '計算中…',
+  dlgRangeLocked:
+    'この範囲にはファイル上パスワードが設定されており、ここでは変更・削除できません。',
+  dlgRangePassword: 'パスワード（任意）',
+  dlgPivotBaseField: '基準フィールド',
+  dlgPivotBaseItem: '基準アイテム',
 } satisfies Record<keyof typeof zh, string>

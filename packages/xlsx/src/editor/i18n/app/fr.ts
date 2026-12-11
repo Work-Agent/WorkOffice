@@ -1595,4 +1595,65 @@ export const fr = {
   appVisualFlipV: 'Retourner verticalement',
   appVisualFlipH: 'Retourner horizontalement',
   appCtxPasteVisual: "Coller l'image ou la forme",
+  appFilterToggleFailed:
+    'Le filtre n’a pas été appliqué — sélectionnez d’abord la plage qui contient vos données.',
+  appTableAlreadyInTable:
+    'La sélection se trouve déjà dans le tableau « {name} » — modifiez le style depuis Création de tableau.',
+  appNotePictureRemoved: 'Image retirée du commentaire de {cell}.',
+  appNotePictureInserted:
+    'Image ajoutée au commentaire de {cell}. Enregistrez pour l’écrire dans le fichier.',
+  appShowingFormulasActive: 'Formules affichées',
+  appDataTable: 'Table de données',
+  appSpellTitle: 'Orthographe',
+  appSpellBtnDetail: 'Vérifier le texte de la feuille (F7)',
+  appSpellToggle: "Vérifier l'orthographe",
+  appSpellToggleTip:
+    "Active la vérification orthographique (F7 et le bouton Révision) ; désactivée, les zones de commentaire n'affichent plus les soulignements",
+  appSpellOff:
+    'La vérification orthographique est désactivée. Réactivez-la dans Révision ▸ Vérification.',
+  appSpellOn: 'Vérification orthographique activée.',
+  appSpellIgnoredAll: '« {word} » ne sera plus signalé pendant cette session.',
+  appSpellLearned: '« {word} » a été ajouté au dictionnaire.',
+  appSpellChanged: '{address} corrigé.',
+  appSpellChangeFailed: 'Impossible de corriger {address}.',
+  appSpellChangedAll: '{count} cellules de « {word} » corrigées.',
+  appSpellUnavailable: "La correction orthographique n'est pas disponible dans cette fenêtre.",
+  appSpellNone: "Aucune faute d'orthographe suspectée.",
+  appSpellFindings: '{count} fautes suspectées. Cliquez une ligne pour la localiser.',
+  appSpellTruncated: 'Trop de cellules de texte ; seules les premières ont été vérifiées.',
+  appSpellColWord: 'Mot suspect',
+  appSpellNoSuggestions: 'Aucune suggestion',
+  appSpellIgnore: 'Ignorer',
+  appSpellIgnoreAll: 'Ignorer tout',
+  appSpellLearn: 'Ajouter au dictionnaire',
+  appSpellReplaceAll: 'Tout remplacer par « {suggestion} »',
+  appSpellRecheck: 'Revérifier',
+  appNoteInsertPicture: 'Insérer une image',
+  appNotePictureRemove: 'Retirer l’image',
+  appTableOverlapsFile: 'La plage chevauche le tableau « {name} » du fichier.',
+  appInvalidPivotBaseField:
+    'Le champ de base de « Afficher les valeurs en » doit se trouver en lignes ou en colonnes.',
+  appPivotBaseFieldMissing:
+    "Le mode « Afficher les valeurs en » d'un champ de valeurs nécessite un champ de base.",
+  appPivotBaseFieldNotAxis:
+    'Le champ de base « {label} » doit se trouver dans les lignes ou les colonnes du tableau croisé.',
+  appPivotBaseItemMissing: "L'élément de base « {item} » n'est pas un membre du champ « {label} ».",
+  appSelectDataUnsupported:
+    "La modification de la source de données de ce type de graphique n'est pas prise en charge.",
+  appSeriesType: 'Type de série',
+  appSecondaryAxis: 'Axe secondaire',
+  appCsvValuesOnly:
+    'A CSV file keeps cell values only: formulas become plain values, and formatting, charts, tables and notes are not written.',
+  redactMenuLabel: 'Masquer la sélection à l’IA',
+  redactCancel: 'Annuler',
+  redactDialogDesc:
+    'La sélection reste dans le document et dans le fichier ; le modèle ne voit que le marqueur ci-dessous. Donnez-lui un nom pour qu’il sache ce qu’il désigne.',
+  redactDialogPlaceholder: 'Nom du placeholder, ex. : téléphone du client',
+  redactDialogScope:
+    'Le masquage ne concerne que l’IA de cette application. La CLI, les outils MCP et l’exportation sans interface lisent le fichier directement et voient toujours ces mots.',
+  redactInsert: 'Masquer',
+  redactRecoveredFromNames:
+    'Une autre application a réécrit ce fichier et effacé la trace de ce qui est masqué. Les cellules masquées ont été retrouvées dans les noms du classeur ; la sauvegarde restaure la trace complète.',
+  redactNeedsSavedRow:
+    "Cette ligne n'est pas encore dans le fichier. Enregistrez d'abord, puis masquez la cellule.",
 } satisfies Record<keyof typeof zh, string>

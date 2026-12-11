@@ -28,7 +28,7 @@ import {
 import { a1Of, parseWorkbook, readRange, usedRange } from '../shared/workbook'
 import { CommandError, invalid } from './errors'
 import { hashOfFile } from './hash'
-import { PAGE_PARSE_BYTES, isCsvPath, type XlsxFile } from './ref'
+import { PAGE_PARSE_BYTES, isCsvPath, isTsvPath, type XlsxFile } from './ref'
 
 /** 物化结果：基线 + 方言 + 空表标记，一次解码的产物全留在这里。 */
 export interface CsvSource {
@@ -73,7 +73,7 @@ export function csvSheetName(path: string): string {
   return cleaned || 'Sheet1'
 }
 
-function dialectOf(bytes: Uint8Array, text: string): CsvDialect {
+function dialectOf(bytes: Uint8Array, text: string, tabSeparated = false): CsvDialect {
   // BOM 先判：`decodeCsvBuffer` 会吃掉 BOM，但“要不要写回去”得看原始字节。
   const bom = bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf
   const encoding: CsvDialect['encoding'] =
@@ -89,7 +89,8 @@ function dialectOf(bytes: Uint8Array, text: string): CsvDialect {
             ? 'legacy'
             : 'utf-8'
   return {
-    delimiter: normalizeDelimiter(resolveImportDelimiter(text)),
+    // `.tsv` 的方言由扩展名给定：内容里出现逗号不该把列切成逗号。
+    delimiter: tabSeparated ? '\t' : normalizeDelimiter(resolveImportDelimiter(text)),
     newline: detectNewline(text, DEFAULT_CSV_DIALECT.newline),
     bom,
     encoding,
@@ -114,7 +115,7 @@ export async function sourceOf(file: XlsxFile, knownHash?: string): Promise<CsvS
 
   const bytes = new Uint8Array(await readFile(file.path))
   const text = decodeCsvBuffer(bytes)
-  const dialect = dialectOf(bytes, text)
+  const dialect = dialectOf(bytes, text, isTsvPath(file.path))
   // 分隔符显式传：让嗅探器再判一次会在“正文比表头更像表格”时换列。
   const { buffer, empty } = await csvToXlsxBufferForOpen(
     text,

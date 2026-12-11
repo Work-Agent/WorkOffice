@@ -71,7 +71,15 @@ node scripts/build-wasm.mjs                   # 只编译（需要 cargo）
 注意：编译必须用 `wasm.lock.json → compile.rustc` 那个版本（现在 1.99.1）。
 Rust 1.100.0 起 `wasm32-wasip1` 会链接 `crt1-reactor.o`（自带 `_initialize`），和
 `rust/xlsx-engine/wasm.rs` 里显式导出的 `_initialize` 撞 `duplicate symbol`，cargo 直接报错。
-同一版本编译出的字节可复现（当前 `sha256 8d700c38…`）。
+**同一版本编译出的字节可复现**：vendor `f6c2358c` + rustc 1.99.1 → `sha256 8d700c38…`
+（与 `release/xlsx-0.3.{4,7}.zip` 里的 `dist/xlsx-engine.wasm` 逐字节相同）。
+
+> **改 lock 的规矩**：`sha256` / `size` / `url` 必须指同一份产物，而且那份产物要能被
+> 仓库自己的源码复现。历史上曾经把 `url` 指向 v0.3.9 包里的 `af4308…`（6972792 字节），
+> 但那份来自不同的依赖集、vendor `f6c2358c` 编不出来，于是每台机器都会报
+> 「wasm 与 wasm.lock.json 的固定 sha256 不一致」。现在 lock 回到可复现的 `8d700c…`
+> 并指向 `v0.3.7` 的发布包；若日后拿到 v0.3.9 的 zip（或换了引擎源码），
+> `node scripts/fetch-wasm.mjs --file <wasm> --update-lock` 之后**记得把 `url` 一起改**。
 
 产物：
 

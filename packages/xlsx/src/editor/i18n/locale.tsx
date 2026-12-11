@@ -19,6 +19,11 @@ export const setModuleLang = (lang: Lang): void => {
 export const t: TFunc = (key, params) => translate(moduleLang, key, params)
 export const tFor = (lang: Lang, key: StringKey, params?: Params): string =>
   translate(lang, key, params)
+/// 上游（univer-locales.ts）用的柯里化形态：`translateFor(lang)('key')`。
+export const translateFor =
+  (lang: Lang): TFunc =>
+  (key, params) =>
+    translate(lang, key, params)
 
 const AI_LANG_DIRECTIVES: Record<Lang, string> = {
   zh: '\n\n用与用户消息相同的语言回复；无法判断用户消息的语言时，用简体中文回复。',

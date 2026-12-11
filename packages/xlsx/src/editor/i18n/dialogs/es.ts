@@ -662,4 +662,31 @@ export const es = {
   dlgSizeMoveOnly: 'Mover, pero no cambiar tamaño con las celdas',
   dlgSizeFixed: 'No mover ni cambiar tamaño con las celdas',
   dlgSizeInvalid: 'Introduce un tamaño y un giro válidos.',
+  dlgDataTableNeedInput:
+    'Rellene al menos una celda de entrada: solo una es una variable, ambas son dos variables.',
+  dlgDataTableSameInput: 'Las celdas de entrada de fila y columna deben ser distintas.',
+  dlgDataTableInputInside: 'Las celdas de entrada no pueden estar dentro del rango de la tabla.',
+  dlgDataTableTooManyCells: 'La tabla supera el límite de {limit} celdas de resultado.',
+  dlgDataTableBadShape:
+    'Forma del rango incorrecta: una variable en columna exige 2 columnas y 2+ filas, en fila 2 filas y 2+ columnas, dos variables al menos 2×2.',
+  dlgDataTableBadRange: 'El rango de la tabla debe ser una referencia tipo A1 o A1:B4.',
+  dlgDataTableNeedsFormula: 'La celda de fórmula debe contener una fórmula.',
+  dlgDataTableInputNotNumber:
+    'Las celdas de entrada deben contener un número simple o estar vacías.',
+  dlgDataTableValuesNotNumber: 'Los valores de sustitución deben ser números.',
+  dlgDataTableDone:
+    'Se escribieron {count} resultados (valores normales; no se actualizan al recalcular).',
+  dlgDataTableTitle: 'Tabla de datos',
+  dlgDataTableRange: 'Rango de la tabla',
+  dlgDataTableRowInput: 'Celda de entrada de fila',
+  dlgDataTableColumnInput: 'Celda de entrada de columna',
+  dlgDataTableNote:
+    'Los resultados se escriben como valores normales y no se actualizan al recalcular (a diferencia de las tablas con fórmula matricial de Excel); toda la tabla se deshace en un solo paso.',
+  dlgDataTableRunning: 'Calculando… {done}/{total}',
+  dlgDataTableRunningShort: 'Calculando…',
+  dlgRangeLocked:
+    'Este rango lleva una contraseña en el archivo; no se puede modificar ni eliminar aquí.',
+  dlgRangePassword: 'Contraseña (opcional)',
+  dlgPivotBaseField: 'Campo base',
+  dlgPivotBaseItem: 'Elemento base',
 } satisfies Record<keyof typeof zh, string>

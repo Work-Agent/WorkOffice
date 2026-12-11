@@ -1729,6 +1729,37 @@ export const workbookCellImageAddSchema = z
 
 /// Declarative note snapshot: the sheet's full comment set after the edit
 /// (empty list removes all comments).
+/// 一个脱敏矩形（零基、屏幕坐标）。`previousFill` 让"取消标记"能还原原来的填充。
+export const redactionMarkSchema = z
+  .object({
+    startRow: z.number().int().nonnegative().max(1_048_575),
+    endRow: z.number().int().nonnegative().max(1_048_575),
+    startColumn: z.number().int().nonnegative().max(16_383),
+    endColumn: z.number().int().nonnegative().max(16_383),
+    label: z.string().min(1).max(120),
+    previousFill: z.string().max(64).nullish(),
+  })
+  .strict()
+
+/// 一张表的脱敏标记（按表名，与 gateway 的部件格式一致）。
+export const workbookRedactionStateSchema = z
+  .object({
+    sheetName: z.string().min(1).max(255),
+    marks: z.array(redactionMarkSchema).max(5_000),
+  })
+  .strict()
+
+/// `readWorkbookRedactions` 的结果：`absent`/`ok` 才是「确认过」的，
+/// `unreadable` 必须被当作「什么都不知道」（读取方要 fail closed）。
+export type WorkbookRedactionsResult =
+  | { readonly status: 'absent' }
+  | { readonly status: 'unreadable'; readonly error: string }
+  | {
+      readonly status: 'ok'
+      readonly states: readonly z.infer<typeof workbookRedactionStateSchema>[]
+      readonly source: 'part' | 'mirror'
+    }
+
 export const workbookNoteStateSchema = z
   .object({
     sheetId: z.string().min(1),
@@ -2045,6 +2076,8 @@ export const workbookSaveRequestSchema = z
     dvStates: z.array(workbookDvStateSchema).max(1_000),
     pageSetupStates: z.array(workbookPageSetupStateSchema).max(1_000),
     noteStates: z.array(workbookNoteStateSchema).max(1_000),
+    /// 脱敏标记（整份替换）。`null` = 不知道 → 保持文件里原有部件不动。
+    redactionStates: z.array(workbookRedactionStateSchema).max(1_000).nullable().optional(),
     /// Recalculated formula-cell values written back into <v> so the saved file's
     /// inputs and outputs agree for readers without a formula engine.
     formulaValues: z
@@ -2227,6 +2260,7 @@ export const workbookSaveRequestSchema = z
       request.protectedRangeStates.length > 0 ||
       request.visualAdditions.length > 0 ||
       (request.cellImageAdditions?.length ?? 0) > 0 ||
+      (request.redactionStates?.length ?? 0) > 0 ||
       request.tableAdditions.length > 0 ||
       (request.tableEdits?.length ?? 0) > 0 ||
       request.pivotAdditions.length > 0 ||
@@ -2683,6 +2717,8 @@ export interface DesktopApi {
   onDocumentThemeChanged(handler: (theme: DocTheme) => void): () => void
   /** shell-wide AutoSave default (see useAutoSavePref) */
   getAutoSaveDefault(): Promise<AutoSaveDefault>
+  /** 分隔符文件导入的上限（MB）：插件设置里的「CSV 导入上限」。 */
+  getCsvImportLimit(): Promise<number>
   onAutoSaveDefaultChanged(handler: (value: AutoSaveDefault) => void): () => void
   /**
    * the user pressed the shell chrome (tab strip) or started dragging the
@@ -2710,6 +2746,8 @@ export interface DesktopApi {
   readWorkbookRowOutline(request: WorkbookFormulaCellsRequest): Promise<WorkbookRowOutlineResult>
   recalcWorkbook(request: WorkbookRecalcRequest): Promise<WorkbookRecalcResult>
   readWorkbookMedia(request: WorkbookMediaRequest): Promise<WorkbookMediaResult>
+  /// 打开时读一次脱敏部件（`xl/gxRedactions.json`）。只读，缺省时 `absent`。
+  readWorkbookRedactions(): Promise<WorkbookRedactionsResult>
   readPivotDefinition(request: WorkbookPivotRequest): Promise<WorkbookPivotDefinition>
   readLocalImage(request: LocalImageRequest): Promise<LocalImageResult>
   captureScreenSources(): Promise<ScreenSourcesResult>

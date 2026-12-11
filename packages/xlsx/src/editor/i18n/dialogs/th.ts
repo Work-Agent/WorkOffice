@@ -655,4 +655,28 @@ export const th = {
   dlgSizeMoveOnly: 'ย้ายแต่ไม่ปรับขนาดตามเซลล์',
   dlgSizeFixed: 'ไม่ย้ายหรือปรับขนาดตามเซลล์',
   dlgSizeInvalid: 'ป้อนขนาดและการหมุนที่ถูกต้อง',
+  dlgDataTableNeedInput:
+    'กรอกเซลล์ป้อนอย่างน้อยหนึ่งช่อง: ช่องเดียวคือตัวแปรเดียว ทั้งสองช่องคือสองตัวแปร',
+  dlgDataTableSameInput: 'เซลล์ป้อนแถวและคอลัมน์ต้องไม่ซ้ำกัน',
+  dlgDataTableInputInside: 'เซลล์ป้อนห้ามอยู่ในช่วงของตาราง',
+  dlgDataTableTooManyCells: 'ตารางเกินขีดจำกัด {limit} เซลล์ผลลัพธ์',
+  dlgDataTableBadShape:
+    'รูปร่างช่วงไม่ถูกต้อง: ตัวแปรเดียวแนวคอลัมน์ต้องมี 2 คอลัมน์และ 2+ แถว แนวแถวต้องมี 2 แถวและ 2+ คอลัมน์ สองตัวแปรต้องอย่างน้อย 2×2',
+  dlgDataTableBadRange: 'ช่วงของตารางต้องเป็นการอ้างอิงรูปแบบ A1 หรือ A1:B4',
+  dlgDataTableNeedsFormula: 'เซลล์สูตรต้องมีสูตร',
+  dlgDataTableInputNotNumber: 'เซลล์ป้อนต้องเป็นตัวเลขหรือว่าง',
+  dlgDataTableValuesNotNumber: 'ค่าที่ใช้แทนต้องเป็นตัวเลข',
+  dlgDataTableDone: 'เขียนผลลัพธ์แล้ว {count} เซลล์ (ค่าธรรมดา ไม่อัปเดตเมื่อคำนวณใหม่)',
+  dlgDataTableTitle: 'ตารางข้อมูล',
+  dlgDataTableRange: 'ช่วงของตาราง',
+  dlgDataTableRowInput: 'เซลล์ป้อนแถว',
+  dlgDataTableColumnInput: 'เซลล์ป้อนคอลัมน์',
+  dlgDataTableNote:
+    'ผลลัพธ์เขียนเป็นค่าธรรมดาและจะไม่อัปเดตเมื่อคำนวณใหม่ (ต่างจากตารางสูตรอาร์เรย์ของ Excel) ย้อนกลับทั้งตารางได้ในครั้งเดียว',
+  dlgDataTableRunning: 'กำลังคำนวณ… {done}/{total}',
+  dlgDataTableRunningShort: 'กำลังคำนวณ…',
+  dlgRangeLocked: 'ช่วงนี้มีรหัสผ่านอยู่ในไฟล์ จึงแก้ไขหรือลบที่นี่ไม่ได้',
+  dlgRangePassword: 'รหัสผ่าน (ไม่บังคับ)',
+  dlgPivotBaseField: 'ฟิลด์ฐาน',
+  dlgPivotBaseItem: 'รายการฐาน',
 } satisfies Record<keyof typeof zh, string>

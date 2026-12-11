@@ -28,7 +28,8 @@
       },
       {
         "extensions": [
-          "csv"
+          "csv",
+          "tsv"
         ],
         "priority": 90
       }
@@ -54,6 +55,7 @@
     "smoke": "node scripts/smoke.mjs"
   },
   "dependencies": {
+    "@eslint-community/regexpp": "^4.12.4",
     "@fluentui/react-icons": "^2.0.344",
     "@noble/hashes": "^1.8.0",
     "@univerjs/core": "0.25.1",

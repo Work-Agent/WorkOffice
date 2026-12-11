@@ -39,10 +39,20 @@ export interface XlsxProEditorBridge {
   undoDepth(): number
 }
 
+/**
+ * 框架自带的拼写引擎（Electron 侧由 preload 从 webFrame 桥出来）。
+ * 宿主没有提供时 SpellingDialog 显示 "不可用"，不会报错。
+ */
+interface NativeSpellBridge {
+  isWordMisspelled(word: string): boolean
+  getWordSuggestions(word: string): string[]
+}
+
 declare global {
   interface Window {
     readonly desktopApi: DesktopApi
     readonly projectApi: ProjectApi
+    readonly nativeSpell?: NativeSpellBridge
     /** 编辑器唯一的 I/O 出口：取字节、保存、主题、脏态。 */
     __xlsxPlus?: EditorBridge
     __xlsxBoot?: XlsxBoot

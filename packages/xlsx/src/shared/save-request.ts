@@ -27,6 +27,7 @@ import type { SheetPageSetupState } from '@genoffice/xlsx-gateway/gateway/xlsx-p
 import type { PivotRefreshUpdate } from '@genoffice/xlsx-gateway/gateway/xlsx-pivot-expand'
 import type { SheetEditPlan } from '@genoffice/xlsx-gateway/gateway/xlsx-sheets'
 import type { SheetSparklineAddition } from '@genoffice/xlsx-gateway/gateway/xlsx-sparkline'
+import type { SheetRedactionState } from '@genoffice/xlsx-gateway/gateway/xlsx-redaction'
 import type { WorkbookThemeState } from '@genoffice/xlsx-gateway/gateway/xlsx-theme'
 import type { WorkbookChartEdit, WorkbookVisualEdit } from '@genoffice/xlsx-gateway/shared/edit-schemas'
 import type { CellScalar } from '@genoffice/xlsx-gateway/domain/workbook.types'
@@ -60,4 +61,7 @@ export interface XlsxSaveRequest {
   tabColorStates?: SheetTabColorState[]
   tableEdits?: SheetTableEdit[]
   cellImageAdditions?: SheetCellImageAddition[]
+  /// 脱敏标记（整份替换）。`null`/缺省 = 「不知道」，保存时保持文件里原有的部件
+  /// 不动 —— 读失败时不能按空集合写，否则会抹掉用户藏起来的东西。
+  redactionStates?: SheetRedactionState[] | null
 }

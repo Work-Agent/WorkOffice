@@ -6,7 +6,8 @@
  *   4. 页面通道的只读 op 与租约令牌；
  *   5. CSV 导出（BOM / 目标扩展名 / 租约）
  *   6. CSV 会话（物化基线 / 方言 / 保存文本 / 可表示性 / 新建）
- *   7. 源码里不得再出现旧 URA 面（window.extension / ura.page / agent-request）
+ *   7. i18n 键集一致（21 种语言 ≡ zh）；脱敏部件往返（写/读/null 保持/损坏不降级）
+ *   8. 源码里不得再出现旧 URA 面（window.extension / ura.page / agent-request）
  */
 
 import assert from 'node:assert/strict'
@@ -40,8 +41,8 @@ check('清单字段', () => {
   assert.ok(existsSync(join(root, 'commands.json')), '缺少 commands.json')
   assert.deepEqual(
     manifest.claims?.map((claim) => claim.extensions).flat().sort(),
-    ['csv', 'xlsm', 'xlsx', 'xltx'],
-    'claims 必须是 xlsx/xlsm/xltx + csv',
+    ['csv', 'tsv', 'xlsm', 'xlsx', 'xltx'],
+    'claims 必须是 xlsx/xlsm/xltx + csv/tsv',
   )
   // csv 单独一条、优先级更低：将来出现专用 CSV 插件时不该被我们抢走。
   const csvClaim = manifest.claims?.find((claim) => claim.extensions?.includes('csv'))
@@ -271,6 +272,17 @@ check('CSV 会话', async () => {
     },
   }
 
+  // `.tsv`：方言由扩展名给定 —— 内容里出现逗号也不能把列切成逗号。
+  const tsvPath = join(scopeDir, 'data.tsv')
+  const tsvRef = pathToFileURL(tsvPath).href
+  await write(tsvPath, '名称\t数量,合计\r\n甲\t2,3\r\n', 'utf8')
+  const tsvCall = (op, input = {}) =>
+    page.run({ ref: tsvRef, pageId: 'tsv', op, input: JSON.stringify(input) }, ctx)
+  const tsvMeta = await tsvCall('meta')
+  assert.equal(tsvMeta.format, 'csv', '.tsv 走同一条分隔符文本通路')
+  assert.equal(tsvMeta.csvDialect.delimiter, '\t', '.tsv 必须用制表符，不许被嗅探成逗号')
+  assert.equal(tsvMeta.sheets.length, 1)
+
   const status = await call('status')
   assert.equal(status.format, 'csv')
   assert.equal(status.size, Buffer.byteLength(source), 'status.size 是磁盘 CSV 体积')
@@ -398,6 +410,86 @@ check('wasm 产物', () => {
   }
   for (const name of ['memory', '_initialize', 'call', 'wasi_alloc', 'wasi_free'])
     assert.ok(manifest.exports.includes(name), `缺少导出：${name}`)
+})
+
+check('i18n 键集一致', () => {
+  // 21 种语言的 key 集必须与 zh 完全一致（zh 定义键集，其余语言补齐译文）。
+  // `defineStrings` 只在类型层约束，而 `src/editor` 不在 tsc 主路径里 —— 这条
+  // check 是加键时唯一的兜底。
+  const dir = join(root, 'src/editor/i18n')
+  const keysOf = (file) =>
+    new Set([...readFileSync(file, 'utf8').matchAll(/^ {2}([A-Za-z][A-Za-z0-9_]*):/gm)].map((m) => m[1]))
+  for (const shard of ['app', 'dialogs']) {
+    const shardDir = join(dir, shard)
+    const zhPath = join(shardDir, 'zh.ts')
+    assert.ok(existsSync(zhPath), `缺少 ${shard}/zh.ts`)
+    const zh = keysOf(zhPath)
+    assert.ok(zh.size > 0, `${shard}/zh.ts 没有解析到键`)
+    const missing = []
+    for (const name of readdirSync(shardDir)) {
+      if (!name.endsWith('.ts') || name === 'zh.ts') continue
+      const keys = keysOf(join(shardDir, name))
+      const absent = [...zh].filter((key) => !keys.has(key))
+      const extra = [...keys].filter((key) => !zh.has(key))
+      if (absent.length || extra.length) {
+        missing.push(
+          `${shard}/${name}: 缺 ${absent.length}${absent.length ? `（${absent.slice(0, 4).join(', ')}…）` : ''}` +
+            `${extra.length ? ` 多 ${extra.length}（${extra.slice(0, 4).join(', ')}…）` : ''}`,
+        )
+      }
+    }
+    assert.equal(missing.length, 0, `i18n 键集不一致：\n  ${missing.join('\n  ')}`)
+  }
+})
+
+check('脱敏往返', async () => {
+  const page = plugin.commands['xlsx.page']
+  const { copyFile, readFile } = await import('node:fs/promises')
+  const { fileURLToPath } = await import('node:url')
+  const bookPath = join(scopeDir, 'redact.xlsx')
+  await copyFile(join(root, 'assets/seed.xlsx'), bookPath)
+  const ref = pathToFileURL(bookPath).href
+  const call = (op, input = {}, token) =>
+    page.run(
+      { ref, pageId: 'redact', ...(token ? { token } : {}), op, input: JSON.stringify(input) },
+      { fs: { read: async () => new Uint8Array(), write: async (t, b) => { const { writeFile } = await import('node:fs/promises'); await writeFile(fileURLToPath(t), b) } } },
+    )
+
+  // 打开时没有部件：absent（不是"空集合"，但它等价于"确实没有标记"）
+  assert.equal((await call('redactions')).status, 'absent')
+
+  const attached = await call('attach', { pageId: 'redact' })
+  const mark = {
+    sheetName: 'Sheet1',
+    marks: [
+      { startRow: 1, endRow: 2, startColumn: 1, endColumn: 2, label: 'salary' },
+    ],
+  }
+  const request = { mode: 'save', edits: [], structuralOps: [], redactionStates: [mark] }
+  const receipt = await call('save', { request, baseHash: (await call('status')).hash }, attached.token)
+  assert.match(receipt.hash, /^[0-9a-f]{64}$/, '保存应回新哈希')
+
+  // 读回：部件写进去了，内容与请求一致
+  const read = await call('redactions')
+  assert.equal(read.status, 'ok')
+  assert.equal(read.source, 'part')
+  assert.deepEqual(read.states, [mark])
+
+  // `null` = "不知道" → 保存不得动部件（fail closed 的那一半）
+  await call('save', { request: { mode: 'save', edits: [], redactionStates: null }, baseHash: (await call('status')).hash }, attached.token)
+  const after = await call('redactions')
+  assert.equal(after.status, 'ok')
+  assert.deepEqual(after.states, [mark], 'null 保存不能抹掉文件里的标记')
+
+  // 部件损坏 → unreadable（绝不降级成"没有标记"）
+  const { readFile: rf, writeFile } = await import('node:fs/promises')
+  const { unzipSync, zipSync } = await import('fflate')
+  const entries = unzipSync(new Uint8Array(await rf(bookPath)))
+  entries['xl/gxRedactions.json'] = new TextEncoder().encode('{ not json')
+  await writeFile(bookPath, zipSync(entries))
+  const broken = await call('redactions')
+  assert.equal(broken.status, 'unreadable')
+  assert.ok(broken.error && broken.error.length > 0, 'unreadable 必须带原因')
 })
 
 check('无旧 URA 面', () => {

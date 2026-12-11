@@ -437,6 +437,13 @@ export async function installWorkStudioHost(options: HostOptions): Promise<void>
 
   const rangeReads = new RangeCache(200)
 
+  /// 启动时 App 会先问一次 `hasQueuedWorkbook()` 再调 `selectWorkbook()` —— 那一次
+  /// 要的是「打开我被交给的文件」，不是文件对话框。arm 之后第一次消费即清掉，
+  /// 之后用户从菜单点「打开」走的是真实意图：本宿主没有文件选择器，得诚实说清楚。
+  let bootNudgeArmed = false
+
+  const toast = (message: string): void => options.onToast(message)
+
   /// 调只读工具（`xlsx_read what:'cells'|'meta'`），结果可能被宿主包了信封。
   async function invokeRead(input: Record<string, unknown>): Promise<any> {
     const bridge = needBridge()
@@ -678,17 +685,42 @@ export async function installWorkStudioHost(options: HostOptions): Promise<void>
     getDocumentTheme: async () => 'follow',
     onDocumentThemeChanged: () => () => {},
     getAutoSaveDefault: async () => ({ on: currentSettings().autoSave.on, updatedAt: 0 }),
+    getCsvImportLimit: async () => currentSettings().csv.importLimitMb,
     onAutoSaveDefaultChanged: (handler: (value: { on: boolean; updatedAt: number }) => void) =>
       onSettingChange<boolean>('autoSave.on', (on) => handler({ on, updatedAt: 0 })),
     getAiPanelPrefs: async () => null,
     setAiPanelPrefs: async () => null,
     onAiPanelPrefsChanged: () => () => {},
     onChromePressed: () => () => {},
-    selectWorkbook: async () => currentFile,
-    selectWorkbooksForMerge: async () => null,
+    selectWorkbook: async () => {
+      // 启动 nudge：把「我被交给的那个文件」交给 App 去打开。
+      if (bootNudgeArmed) {
+        bootNudgeArmed = false
+        return currentFile
+      }
+      // 用户主动「打开其它文件」：插件页没有文件对话框（宿主未提供），
+      // 与其静默重载当前文件，不如说清楚该去哪儿开。
+      toast('打开其它文件请用 WorkStudio 的文件菜单（本插件暂未接入文件选择器）')
+      return null
+    },
+    selectWorkbooksForMerge: async () => {
+      toast('合并工作簿需要文件选择器，当前宿主未提供；可直接把源文件拖进窗口（待接入）')
+      return null
+    },
     openWorkbooksForMerge: async () => null,
     reopenWorkbook: async () => currentFile,
     onSidecarCrashed: () => () => {},
+    readWorkbookRedactions: async () => {
+      // 读不出来就如实报 unreadable：调用方据此 fail closed（不画标记、保存发 null）。
+      try {
+        return await needBridge().redactions()
+      } catch (error) {
+        return {
+          status: 'unreadable',
+          error: error instanceof Error ? error.message : String(error),
+        }
+      }
+    },
     readWorkbookRange: async (request: any) => {
       const key = `${request.sheetId}:${JSON.stringify(request.range)}`
       const cached = rangeReads.get(key)
@@ -962,7 +994,10 @@ export async function installWorkStudioHost(options: HostOptions): Promise<void>
     onMcpCommand: () => () => {},
     reportMcpResult: () => {},
     signalMcpReady: () => {},
-    hasQueuedWorkbook: async () => true,
+    hasQueuedWorkbook: async () => {
+      bootNudgeArmed = true
+      return true
+    },
     consumeHeadlessExport: async () => null,
     headlessExportDone: () => {},
     getUserDisplayName: async () => 'WorkStudio',

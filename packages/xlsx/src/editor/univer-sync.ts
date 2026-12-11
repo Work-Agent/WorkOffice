@@ -101,6 +101,7 @@ import {
   NO_FILL_STYLE,
   ooxmlTextRotationToUniver,
   plainCellValue,
+  notePicturesFor,
   recordHyperlinkEdit,
   recordSetRangeValues,
   toRecalcUserInput,
@@ -1348,6 +1349,7 @@ export async function loadVisibleRange(
   const generation = bumpViewportGeneration(state, sheetId)
   await loadRange(runtime, lazyWorkbookRef, worksheet, range, setMessage)
   await loadFrozenColumnStrip(lazyWorkbookRef, worksheet, sheet, range)
+  await loadFrozenRowStrip(lazyWorkbookRef, worksheet, sheet, range)
   await extendWindowPastHiddenRows(
     runtime,
     lazyWorkbookRef,
@@ -1469,6 +1471,7 @@ async function extendWindowPastHiddenRows(
     await loadRange(runtime, lazyWorkbookRef, worksheet, window, setMessage)
     if (!current()) return
     await loadFrozenColumnStrip(lazyWorkbookRef, worksheet, sheet, window)
+    await loadFrozenRowStrip(lazyWorkbookRef, worksheet, sheet, window)
   }
 }
 
@@ -2731,6 +2734,7 @@ async function runFormulaRecalc(
     if (lazyWorkbookRef.current !== state || state.recalc.generation !== generation) return
     const overlay = new Map<string, PinnedClosureCell>()
     let unsupported = 0
+    const candidates: { key: string; cell: PinnedClosureCell; cached: CachedFormulaValue }[] = []
     const journalCells = state.editJournal.cells.get(sheetId)
     const formulaTextBySheet = state.formulaText.get(sheetId)
     const sharedBySheet = state.sharedFormulaGroups.get(sheetId)
@@ -2742,22 +2746,40 @@ async function runFormulaRecalc(
       const key = `${cell.row}:${cell.column}`
       const formulaText =
         formulaTextBySheet?.get(key) ?? sharedBySheet?.textAt(cell.row, cell.column)
+      const cached = cachedBySheet?.get(key)
+      if (recalcResultKeepsCache(cell.formatted, formulaText, cached, edits.length > 0)) {
+        unsupported += 1
+        continue
+      }
+      candidates.push({
+        key: `${cell.row}:${cell.column}`,
+        cell: {
+          v: cell.number ?? cell.formatted,
+          ...(cell.isError ? { isError: true } : {}),
+        },
+        cached,
+      })
+    }
+    // A run that had to keep any cache evaluated an incomplete model: an
+    // unsupported precedent is #NAME? inside the engine, and a dependent
+    // that wraps it (IFERROR(x,0)) comes back as a clean wrong value no
+    // per-cell check can flag. Before any session edit the file's cached
+    // results are Excel's own, so a differing value over a usable cache is
+    // noise from the gap, not news — the cache stays.
+    const incompleteRun = unsupported > 0
+    for (const candidate of candidates) {
       if (
-        recalcResultKeepsCache(
-          cell.formatted,
-          formulaText,
-          cachedBySheet?.get(key),
-          edits.length > 0,
-        )
+        incompleteRun &&
+        edits.length === 0 &&
+        overlayBetraysCache(candidate.cell.v, candidate.cached)
       ) {
         unsupported += 1
         continue
       }
-      overlay.set(`${cell.row}:${cell.column}`, {
-        v: cell.number ?? cell.formatted,
-        ...(cell.isError ? { isError: true } : {}),
-      })
+      overlay.set(candidate.key, candidate.cell)
     }
+    if (incompleteRun) state.recalc.incompleteRuns.add(sheetId)
+    else state.recalc.incompleteRuns.delete(sheetId)
     state.recalc.overlay.set(sheetId, overlay)
     state.recalc.follow.set(sheetId, { anchorRow: viewportStartRow, complete: windowComplete })
     const loaded = state.loadedRanges.get(sheetId)
@@ -2909,6 +2931,97 @@ async function loadFrozenColumnStrip(
     trackPreIndexMeasuredRows(`file-${state.file.sha256}:${sheetId}`, stripQualifying)
   } catch {
     state.frozenStripKeys.delete(sheetId)
+  }
+}
+
+/// Vertical twin of loadFrozenColumnStrip: once the viewport scrolls below
+/// the frozen rows, their resident cells survive (the window patcher never
+/// evicts them) but two gaps stay blank without a separate fetch — columns the
+/// viewport brings in that no earlier window installed for those rows, and a
+/// freeze set in-session after the top of the sheet was already evicted
+/// (gendesk #680).
+async function loadFrozenRowStrip(
+  lazyWorkbookRef: { current: LazyWorkbookState | null },
+  worksheet: UniverWorksheet,
+  sheet: WorkbookFile['sheets'][number],
+  viewportRange: IRange,
+): Promise<void> {
+  const state = lazyWorkbookRef.current
+  const frozenRows = sheet.freeze?.frozenRows ?? 0
+  if (!state || frozenRows === 0 || frozenRows > 8) return
+  if (viewportRange.startRow < frozenRows) return
+  const sheetId = worksheet.getSheetId()
+  const stripRange: IRange = {
+    startRow: 0,
+    endRow: frozenRows - 1,
+    startColumn: viewportRange.startColumn,
+    endColumn: viewportRange.endColumn,
+  }
+  const stripKey = `${sheetId}:${stripRange.startColumn}:${stripRange.endColumn}`
+  if (state.frozenRowStripKeys.get(sheetId) === stripKey) return
+  state.frozenRowStripKeys.set(sheetId, stripKey)
+  try {
+    const mapped = await readSheetRangeMapped(state, sheetId, stripRange, sheet)
+    if (lazyWorkbookRef.current !== state || !mapped) {
+      state.frozenRowStripKeys.delete(sheetId)
+      return
+    }
+    const availableEndRow =
+      mapped.indexedThroughScreen === null
+        ? null
+        : Math.min(mapped.indexedThroughScreen, stripRange.endRow)
+    if (availableEndRow === null || availableEndRow < stripRange.startRow) {
+      // Not indexed that far yet: without the rollback this strip would be
+      // marked done and the frozen rows would stay blank forever.
+      state.frozenRowStripKeys.delete(sheetId)
+      return
+    }
+    if (state.formulaMode) recordCachedFormulaValues(state, sheetId, mapped.screen.cells)
+    const stripPatchRange = { ...stripRange, endRow: availableEndRow }
+    recordRowStyleKeys(state, sheetId, mapped.screen.rows)
+    recordHiddenFileRows(state, sheetId, mapped.screen.rows, stripPatchRange)
+    patchWorksheetRange(
+      worksheet,
+      undefined,
+      stripPatchRange,
+      state.formulaMode
+        ? degradeCostlyFormulas(state, sheet.name, mapped.screen.cells)
+        : mapped.screen.cells,
+      state.file.styles,
+      mapped.screen.hyperlinks,
+      sheet.tables,
+      sheet.pivotTables,
+      sheet.freeze,
+      state.formulaMode,
+      state.editJournal,
+      state.closure.pinned.get(sheetId),
+      state.recalc.overlay.get(sheetId),
+      undefined,
+      sheetRowColStyleKeys(state, sheetId),
+      inheritedWrapLookup(state.file.styles, mapped.screen.rows, sheet.columnWidths),
+      hiddenRowsInfo(state, sheetId),
+      false,
+    )
+    const stripQualifying = wrapAutoFitRows(
+      mapped.screen.cells,
+      state.file.styles,
+      mapped.screen.rows,
+      sheet.columnWidths,
+      sheet.defaultRowHeightFixed,
+      resolveDefaultRowHeightPt(state.file, sheet),
+      stripPatchRange,
+      mapped.screen.merges,
+    )
+    measureWrapRowsFromCells(worksheet, stripQualifying, {
+      cells: mapped.screen.cells,
+      styles: state.file.styles,
+      merges: mapped.screen.merges,
+      inheritedWrap: inheritedWrapLookup(state.file.styles, mapped.screen.rows, sheet.columnWidths),
+      defaultRowHeightPx: defaultRowHeightPx(state, sheetId),
+    })
+    trackPreIndexMeasuredRows(`file-${state.file.sha256}:${sheetId}`, stripQualifying)
+  } catch {
+    state.frozenRowStripKeys.delete(sheetId)
   }
 }
 
@@ -4105,16 +4218,20 @@ function patchWorksheetRange(
   rowColStyleKeys?: ReadonlySet<string>,
   inheritedWrap?: (row: number, column: number) => boolean,
   hiddenRows?: HiddenRowsInfo,
+  isViewportWindow = true,
 ): void {
   noteFormulaStreamChunk()
   // Windowed CF formula registrations follow the loaded row window; report
   // it before the patch so rules installed right after see it. Best-effort:
   // without a sheet id (unit-test worksheet doubles) windowing simply stays
-  // off and CF registrations keep their full folded ranges.
+  // off and CF registrations keep their full folded ranges. A frozen header
+  // band is not the window: reporting it would re-register windowed rules
+  // against the header rows instead of the visible ones.
   const streamSheetId = (worksheet as { getSheet?: () => { getSheetId?: () => string } })
     .getSheet?.()
     ?.getSheetId?.()
-  if (streamSheetId) notifyCfStreamWindow(streamSheetId, range.startRow, range.endRow)
+  if (streamSheetId && isViewportWindow)
+    notifyCfStreamWindow(streamSheetId, range.startRow, range.endRow)
   journalSuppression.active = true
   // Installing file content must keep every row at its stored height — Excel
   // does not re-measure on open — while leaving rows in auto mode for edits.
@@ -4299,6 +4416,22 @@ export function recalcResultKeepsCache(
   if (engineResultKeepsCache(formatted, formulaText)) return true
   if (hasEdits) return false
   return (formatted === '' || EXCEL_ERROR_LITERALS.has(formatted)) && hasUsableCachedValue(cached)
+}
+
+type CachedFormulaValue = string | number | boolean | undefined
+
+/// True when an engine value would replace a usable file-cached result with
+/// something different. Only consulted on an incomplete-model run with no
+/// session edits, where the cached value is Excel's own result: a clean
+/// number equal to the cache confirms it, a differing one is a laundered
+/// artifact of the gap (IFERROR over an unsupported precedent).
+export function overlayBetraysCache(
+  value: string | number | boolean | null | undefined,
+  cached: CachedFormulaValue,
+): boolean {
+  if (!hasUsableCachedValue(cached)) return false
+  if (value === null || value === undefined) return true
+  return String(value) !== String(cached)
 }
 
 /// A cached formula value installed as bare `{ f, v }` lets Univer coerce
@@ -6395,6 +6528,8 @@ export function collectNoteStates(
     const fromFile = new Map(
       (fileSheet?.comments ?? []).map((comment) => [`${comment.row}:${comment.column}`, comment]),
     )
+    // the pictures put into this sheet's notes this session
+    const pictures = notePicturesFor(state.editJournal, sheetId)
     const threads = threadStore.sheetThreads(sheetId)
     const threaded = new Set(threads.map((thread) => `${thread.row}:${thread.column}`))
     const notes: WorkbookNoteState['notes'] = worksheet
@@ -6428,6 +6563,27 @@ export function collectNoteStates(
           }
         }
         return { ...cell, author: '', text: note.note, ...converted }
+      })
+      // The picture the reader put into a note this session rides along with
+      // it: Univer's note model has no picture of its own, so the saver learns
+      // about it here.
+      .map((entry) => {
+        const picture = pictures.get(`${entry.row}:${entry.column}`)
+        if (picture === undefined) return entry
+        if (picture === null) return { ...entry, picture: null }
+        const base64 = picture.dataUrl.split(',')[1]
+        // a data URL without its payload carries no picture
+        if (!base64) return entry
+        return {
+          ...entry,
+          picture: {
+            mediaType: picture.mediaType,
+            base64,
+            widthPx: picture.widthPx,
+            heightPx: picture.heightPx,
+            name: picture.name,
+          },
+        }
       })
     for (const thread of threads) {
       const { row, column, text, ...rest } = thread

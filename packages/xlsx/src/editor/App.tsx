@@ -151,8 +151,12 @@ import {
 import { InMemoryWorkbookAdapter } from '@genoffice/xlsx-gateway/domain/in-memory-workbook'
 import { cfRuleUnsaveableReason, iconSetSaveable } from '@genoffice/xlsx-gateway/gateway/xlsx-cf'
 import { installLazyFindBridge } from './lazy-find'
+import { applyDataTable } from './data-table'
+import { SpellingDialog } from './SpellingDialog'
+import { spellcheckEnabled, storeSpellcheckEnabled } from './spellcheck-pref'
 import { startFullLoad } from './full-load'
-import { opensInFormulaMode, workbookCellCounts } from './load-budget'
+import { autoFullLoadsAtOpen, opensInFormulaMode, workbookCellCounts } from './load-budget'
+import { AUTO_FULL_LOAD_DELAY_MS } from './app-constants'
 import { installReplaceAutoSearch } from './replace-autosearch'
 import { FindReplacePanel } from './FindReplacePanel'
 import {
@@ -288,6 +292,7 @@ import { installFormulaBarAutosize } from './formula-bar-autosize'
 import { createFunctionArgumentsHost, installFxButtonHook } from './function-arguments-runtime'
 import {
   applyShowFormulasView,
+  formulaViewSheets,
   installFormulaTextInterceptor,
   installFormulaViewInterceptor,
 } from './formula-view'
@@ -332,6 +337,15 @@ import { installAutofitWrapBudget } from './autofit-wrap-budget'
 import { installAutofitLinePitch } from './autofit-line-pitch'
 import { installHeaderUnhideDebounce } from './load-perf-patches'
 import { installNumberAsTextAlertSeverity } from './number-as-text-alert'
+import {
+  hashSheetPassword,
+  type SheetPasswordHash,
+} from '@genoffice/xlsx-gateway/gateway/xlsx-protection-hash'
+import type { AllowEditRange } from './AllowEditRangesDialog'
+import { installVertAlignRender } from './vert-align-render'
+import { installCopyAnimationIdle } from './copy-animation-idle'
+import { installSortFormulaRefs } from './sort-formula-refs'
+import { installExcel365Functions } from './excel-365-functions'
 import { installFormulaStreamHold } from './formula-stream-hold'
 import { installRichTextBidiFix } from './rich-text-bidi-fix'
 import { installRtlTextDirectionFix } from './rtl-text-fix'
@@ -367,7 +381,26 @@ import { installInvalidDataMarkerSuppression } from './data-validation-marker'
 import { installThreadedCommentAffordances, type ThreadHover } from './threaded-comment-marker'
 import { threadPane, threadStore } from './threaded-comments'
 import { ThreadHoverCard, ThreadedCommentsPane } from './ThreadedCommentsPane'
-import { NotePicturesPane } from './NotePicturesPane'
+import { NotePictureHoverCard, NotePicturesPane } from './NotePicturesPane'
+import { installNotePopupCard, type NotePopupCard } from './note-hover-card'
+import type { SheetRedactionState } from '@genoffice/xlsx-gateway/gateway/xlsx-redaction'
+import { NO_REDACTIONS, sanitizeLabel, type RedactionIndex } from './ai/redact'
+import { redactionSessionFor } from './ai/redact-load'
+import { RedactDialog } from './components/RedactDialog'
+import {
+  addMark,
+  clearMark,
+  hasPendingRedactionChange,
+  indexFor,
+  redactIntentFor,
+  type MarkKey,
+  type RedactDialogState,
+} from './redact-actions'
+import { statesOnScreen } from './redact-marks-shift'
+import { installRedactMenu, type SelectionRequest } from './redact-menu'
+import { buildMark, restoreCellFill } from './redact-tint'
+import { collectNotePictures, type NotePicture, type PendingNotePicture } from './note-pictures'
+import { handleRemoveNotePicture } from './note-picture-actions'
 import { installFormulaNullResultFix } from './formula-null-result'
 import { installNumberFormatFix } from './numfmt-fix'
 import { installIfsEmptySetFix } from './ifs-empty-set'
@@ -532,6 +565,15 @@ export function App({
   /// Set once Univer boots; mounts the app's Excel-style Find & Replace panel.
   const [findReplaceService, setFindReplaceService] = useState<IFindReplaceService | null>(null)
   const [threadHover, setThreadHover] = useState<ThreadHover | null>(null)
+  /// The note popup that is up and carries a picture (see note-hover-card.ts).
+  const [notePopupCard, setNotePopupCard] = useState<NotePopupCard | null>(null)
+  /// 读工具问"这个单元格"用的索引（屏幕坐标）—— 见 ai/redact.ts。
+  const redactionIndexRef = useRef<RedactionIndex | null>(null)
+  /// 标记本体存**文件坐标**：读者放到哪、保存写什么。
+  const redactionStatesRef = useRef<readonly SheetRedactionState[]>([])
+  /// 打开时文件里有什么；`null` = 读不出来 → 保存必须发 null，保持部件原样。
+  const loadedRedactionStatesRef = useRef<readonly SheetRedactionState[] | null>(null)
+  const [redactDialog, setRedactDialog] = useState<RedactDialogState | null>(null)
   const getRuntime = useCallback(() => univerRef.current, [])
   /// True while Univer's in-cell editor is open (AutoSave must not save-reload then).
   const editingCellRef = useRef(false)
@@ -551,6 +593,11 @@ export function App({
   /// App-level setting, Excel-style: not stored in the file, kept across
   /// workbook switches.
   const [formulaBarVisible, setFormulaBarVisible] = useState(true)
+  /// Spelling preference (Review ▸ Proofing / F7), docs' spellcheck-pref shape:
+  /// localStorage, default on, gates both the Review button and F7.
+  const [spellcheckOn, setSpellcheckOn] = useState(spellcheckEnabled)
+  const [spellDialogOpen, setSpellDialogOpen] = useState(false)
+  const spellSessionIgnoredRef = useRef<Set<string>>(new Set())
   /// Cross-highlight ("reading mode") of the active row/column, persisted in
   /// localStorage like the auto-save flag; off until the user opts in.
   const [crossHighlightVisible, setCrossHighlightVisible] = useState(loadCrossHighlightPreference)
@@ -565,6 +612,10 @@ export function App({
   const [preview, setPreview] = useState<ChangePlan | null>(null)
   const [_revision, setRevision] = useState(0)
   const [workbookFile, setWorkbookFile] = useState<WorkbookFile | null>(null)
+  // Read from inside long-lived effects (note hover card) — state alone would
+  // be captured stale there.
+  const workbookFileRef = useRef<WorkbookFile | null>(null)
+  workbookFileRef.current = workbookFile
   const [pendingEdits, setPendingEdits] = useState(0)
   // The close guard lives in the main process; keep it fed with the badge count.
   useEffect(() => {
@@ -607,6 +658,7 @@ export function App({
           editingCell: editingCellRef.current,
           needsSaveAsNotUnsavedNew: Boolean(state.file.needsSaveAs) && !state.file.unsavedNew,
           isCsv: state.file.csvPath !== undefined,
+          redactionsPendingSave: redactionsPendingSave(),
           kind: 'save',
           restoredFromRecovery: false,
           automaticRecoveryDisabled: false,
@@ -642,6 +694,7 @@ export function App({
           editingCell: editingCellRef.current,
           needsSaveAsNotUnsavedNew: Boolean(state.file.needsSaveAs) && !state.file.unsavedNew,
           isCsv: state.file.csvPath !== undefined,
+          redactionsPendingSave: redactionsPendingSave(),
           kind: 'recovery',
           restoredFromRecovery: state.file.restoredFromRecovery === true,
           automaticRecoveryDisabled: state.file.automaticRecoveryDisabled === true,
@@ -939,6 +992,9 @@ export function App({
       openLazyWorkbook,
       setPendingEdits,
       readCells: (addresses, sheetId) => readCellsImpl(readContext(), addresses, sheetId),
+      // 文件里原有的标记读不出来时发 null：保存保持部件原样，绝不按空集合覆盖。
+      redactionStates: () =>
+        loadedRedactionStatesRef.current === null ? null : redactionStatesRef.current,
       stashViewRestore: (view) => {
         viewRestoreRef.current = view
       },
@@ -1146,6 +1202,12 @@ export function App({
     // canvas line box (Calibri 10: 12.75 pt per line, not ~10 pt).
     installAutofitLinePitch()
     installHeaderUnhideDebounce()
+    // A whole-cell superscript/subscript (Home ribbon, or <vertAlign> in the
+    // file) must draw raised/lowered; Univer's plain painter ignores `va`.
+    installVertAlignRender()
+    // The dashed border on a copied range is a per-frame animation. It must
+    // not keep repainting the scene while nobody is looking at it.
+    installCopyAnimationIdle()
     installNumberAsTextAlertSeverity()
     installForceStringMarkGate(runtime.univer.__getInjector().get(SheetInterceptorService))
     // Hold the formula engine's per-chunk recalculation while file data streams
@@ -1182,6 +1244,8 @@ export function App({
     // Copying in a filtered sheet must skip hidden rows;
     // see filtered-copy.ts for why the built-in hook is not enough.
     const filteredCopyDisposable = installFilteredCopyHook(runtime)
+    // A sort that cuts a shared formula group keeps the rest of the group (sort-formula-refs.ts).
+    const sortFormulaRefsDisposable = installSortFormulaRefs(runtime)
     // Excel-compatible TSV plain text (TRUE/FALSE, quoted newlines).
     const tsvClipboardDisposable = installTsvClipboardFix(runtime)
     // Formula view: swap formula cells to their formula text per sheet.
@@ -1220,6 +1284,9 @@ export function App({
     const rateFallbackDisposable = installRateFallback(runtime)
     // MINIFS/MAXIFS over zero matching cells return 0, not blank.
     const ifsEmptySetDisposable = installIfsEmptySetFix(runtime)
+    // Excel's REGEXEXTRACT/REGEXREPLACE arity plus REGEXTEST/PERCENTOF, which
+    // Univer either lacks or implements with the Sheets signatures.
+    const excel365Disposable = installExcel365Functions(runtime)
     // Repeated *IF(S) '=' compares on text columns survive the inverted-
     // index cache when the criteria was number-coerced ("2026-06").
     const criteriaCompareCacheDisposable = installCriteriaCompareCacheFix()
@@ -1310,6 +1377,15 @@ export function App({
     const dataValidationChromeDisposable = installActiveCellDataValidationChrome(runtime)
     // Excel shows no invalid-data marker until Circle Invalid Data is run.
     const dataValidationMarkerDisposable = installInvalidDataMarkerSuppression(runtime)
+    // A note that carries a picture shows it under Univer's note popup: the
+    // popup itself is text-only (see note-pictures.ts).
+    const notePopupCardDisposable = installNotePopupCard(runtime, {
+      picturesAt: notePictureAt,
+      onCard: setNotePopupCard,
+    })
+    // 网格右键里"对助手隐藏所选单元格"那一项：由 Univer 自己的菜单承载，
+    // 不替换它，其余菜单项照常。
+    const redactMenuDisposable = installRedactMenu(runtime, onRedactSelection)
     const threadedCommentDisposable = installThreadedCommentAffordances(runtime, {
       theme: () => (isDarkTheme() ? 'dark' : 'light'),
       onHover: setThreadHover,
@@ -2535,6 +2611,7 @@ export function App({
       prefersDark.removeEventListener('change', applyUniverDark)
       dateTextDisposable.dispose()
       filteredCopyDisposable.dispose()
+      sortFormulaRefsDisposable.dispose()
       tsvClipboardDisposable.dispose()
       formulaViewDisposable.dispose()
       formulaTextDisposable.dispose()
@@ -2548,6 +2625,7 @@ export function App({
       cellFilenameDisposable.dispose()
       rateFallbackDisposable.dispose()
       ifsEmptySetDisposable.dispose()
+      excel365Disposable.dispose()
       criteriaCompareCacheDisposable.dispose()
       formulaLexerFixDisposable.dispose()
       sheetRenameFixDisposable.dispose()
@@ -2569,6 +2647,8 @@ export function App({
       dataValidationChromeDisposable.dispose()
       dataValidationMarkerDisposable.dispose()
       threadedCommentDisposable.dispose()
+      redactMenuDisposable.dispose()
+      notePopupCardDisposable.dispose()
       threadStore.onChange = null
       ruleDetailDisposable()
       lazyFindDisposable.dispose()
@@ -2821,6 +2901,182 @@ export function App({
   }
 
   /** App-scope refs/state bundle for the extracted ribbon dispatcher (ribbon-actions.ts). */
+  /// 读者改过的标记和打开时不一致（标记不在 journal 里，保存 tick 看不见）。
+  function redactionsPendingSave(): boolean {
+    const loaded = loadedRedactionStatesRef.current
+    return loaded !== null && hasPendingRedactionChange(redactionStatesRef.current, loaded)
+  }
+
+  /**
+   * 网格/索引读的坐标系：`redactionStatesRef` 是文件坐标，本会话插删过行列后
+   * 网格是另一套坐标，所以索引由 journal 里结构操作"重放"得出，而不是把标记
+   * 搬来搬去（撤销时它会跟着回到原位）。
+   */
+  function rebuildRedactionIndex(): void {
+    const journal = lazyWorkbookRef.current?.editJournal
+    if (!journal) return
+    const sheets = getActiveSheetInfo().sheets
+    const idByName = new Map(sheets.map((sheet) => [sheet.name, sheet.id]))
+    const onScreen = statesOnScreen(redactionStatesRef.current, (name) => {
+      const id = idByName.get(name)
+      return id === undefined ? [] : (journal.structuralOps.get(id) ?? [])
+    })
+    redactionIndexRef.current = indexFor(onScreen, sheets)
+  }
+
+  /** 结构变化后重新推导索引：否则标记会覆盖"移位后搬进来"的内容。 */
+  function watchStructuralEditsForMarks(): void {
+    const api = univerRef.current?.univerAPI
+    if (!api) return
+    api.onCommandExecuted((command: { id?: string }) => {
+      if (!command?.id || !STRUCTURAL_EDIT_COMMAND_PATTERN.test(command.id)) return
+      rebuildRedactionIndex()
+    })
+  }
+
+  /** 右键 → 要么问标签，要么取消已有标记。 */
+  function onRedactSelection(request: SelectionRequest): void {
+    const state = lazyWorkbookRef.current
+    if (!state) return
+    const workbook = univerRef.current?.univerAPI.getActiveWorkbook()
+    const sheetNameOf = (id: string): string | undefined =>
+      workbook?.getSheetBySheetId(id)?.getSheetName()
+    const intent = redactIntentFor(request, redactionIndexRef.current ?? NO_REDACTIONS, sheetNameOf)
+    if (intent.kind === 'ignore') return
+    if (intent.kind === 'clear') {
+      // 点的是网格上的底色（屏幕坐标），存的是文件坐标：两边都要换算一次。
+      const ops = state.editJournal.structuralOps.get(request.sheetId) ?? []
+      const startRow = screenToFile(ops, 'row', intent.mark.startRow)
+      const endRow = screenToFile(ops, 'row', intent.mark.endRow)
+      const startColumn = screenToFile(ops, 'column', intent.mark.startColumn)
+      const endColumn = screenToFile(ops, 'column', intent.mark.endColumn)
+      if (startRow === null || endRow === null || startColumn === null || endColumn === null) return
+      const inFile: MarkKey = { startRow, endRow, startColumn, endColumn }
+      const marked = redactionStatesRef.current
+        .find((entry) => entry.sheetName === intent.sheetName)
+        ?.marks.find(
+          (mark) =>
+            mark.startRow === startRow &&
+            mark.endRow === endRow &&
+            mark.startColumn === startColumn &&
+            mark.endColumn === endColumn,
+        )
+      redactionStatesRef.current = clearMark(
+        redactionStatesRef.current,
+        intent.sheetName,
+        inFile,
+      )
+      rebuildRedactionIndex()
+      // 标记唯一碰过用户格式的地方就是底色，取消时要还回去。
+      if (marked && workbook) {
+        try {
+          const runtime = univerRef.current
+          const worksheet = workbook.getSheetBySheetId(request.sheetId)
+          if (runtime && worksheet) {
+            restoreCellFill(
+              runtime,
+              request.sheetId,
+              worksheet.getRange(a1OfIntent(intent.mark)) as never,
+              marked.previousFill,
+              workbook.getId(),
+            )
+          }
+        } catch {
+          // 网格给不出的区域（被筛掉/还没加载）不该阻止取消标记。
+        }
+      }
+      return
+    }
+    // 单格用自身文本做标签种子，区域留空。
+    let seed = ''
+    if (request.isSingleCell) {
+      try {
+        const value = workbook
+          ?.getSheetBySheetId(request.sheetId)
+          ?.getRange(`${columnLabel(request.startColumn)}${request.startRow + 1}`)
+          .getValue()
+        seed = typeof value === 'string' ? value.slice(0, 24) : ''
+      } catch {
+        seed = ''
+      }
+    }
+    setRedactDialog({ ...intent.dialog, seed })
+  }
+
+  /** 提交标签：把标记写进状态（文件坐标）+ 画底色（屏幕坐标）。 */
+  function onRedactConfirm(label: string): void {
+    const pending = redactDialog
+    setRedactDialog(null)
+    if (!pending) return
+    const clean = sanitizeLabel(label)
+    if (!clean) return
+    const workbook = univerRef.current?.univerAPI.getActiveWorkbook()
+    const worksheet = workbook?.getSheetBySheetId(pending.sheetId)
+    // 标记要写进文件，所以必须记"文件里是哪一格"：本会话新插的行没有文件坐标，
+    // 与其写一个保存时会被再移一次的矩形，不如让读者先保存。
+    const ops = lazyWorkbookRef.current?.editJournal.structuralOps.get(pending.sheetId) ?? []
+    const startRow = screenToFile(ops, 'row', pending.startRow)
+    const endRow = screenToFile(ops, 'row', pending.endRow)
+    const startColumn = screenToFile(ops, 'column', pending.startColumn)
+    const endColumn = screenToFile(ops, 'column', pending.endColumn)
+    if (startRow === null || endRow === null || startColumn === null || endColumn === null) {
+      showToast(t('redactNeedsSavedRow'), 'error')
+      return
+    }
+    const inFile: MarkKey = { startRow, endRow, startColumn, endColumn }
+    let mark: MarkKey & { label: string; previousFill: string | null } = {
+      ...inFile,
+      label: clean,
+      previousFill: null,
+    }
+    try {
+      if (worksheet) {
+        mark = buildMark(worksheet, a1OfIntent(pending), clean, {
+          startRow: pending.startRow,
+          endRow: pending.endRow,
+          startColumn: pending.startColumn,
+          endColumn: pending.endColumn,
+        })
+        // buildMark 回显的是它拿到的（屏幕）边界；存的那份用文件坐标。
+        mark = { ...mark, ...inFile }
+      }
+    } catch {
+      // 网格给不出的区域照样记标记，只是屏幕上不画底色。
+    }
+    redactionStatesRef.current = addMark(redactionStatesRef.current, pending.sheetName, mark)
+    rebuildRedactionIndex()
+  }
+
+  function a1OfIntent(area: MarkKey): string {
+    return (
+      `${columnLabel(area.startColumn)}${area.startRow + 1}:` +
+      `${columnLabel(area.endColumn)}${area.endRow + 1}`
+    )
+  }
+
+  /**
+   * The pictures put into notes this session, so the pane can show them
+   * before the save writes them into the file.
+   */
+  function pendingNotePictures(): PendingNotePicture[] {
+    const journal = lazyWorkbookRef.current?.editJournal
+    if (!journal) return []
+    return journal.notePictures.map((entry) => ({
+      sheetId: entry.sheetId,
+      row: entry.row,
+      column: entry.column,
+      dataUrl: entry.picture?.dataUrl ?? null,
+    }))
+  }
+
+  /** The note's picture at a cell — what the file has merged with what this
+   *  session's journal carries, the same merge the pictures pane shows. */
+  function notePictureAt(sheetId: string, row: number, column: number): NotePicture | undefined {
+    return collectNotePictures(workbookFileRef.current, pendingNotePictures()).find(
+      (entry) => entry.sheetId === sheetId && entry.row === row && entry.column === column,
+    )
+  }
+
   function ribbonContext(): RibbonCommandContext {
     return {
       univerRef,
@@ -2907,6 +3163,23 @@ export function App({
       setCrossHighlightVisible(next)
       storeCrossHighlightPreference(next)
       setMessage(t(next ? 'appCrossHighlightOn' : 'appCrossHighlightOff'))
+      return
+    }
+    if (command === 'spell-check') {
+      // the preference gates the whole feature: F7 and the Review button both
+      // land here, so a disabled checker is one consistent answer everywhere
+      if (!spellcheckOn) {
+        setMessage(t('appSpellOff'))
+        return
+      }
+      setSpellDialogOpen(true)
+      return
+    }
+    if (command === 'spellcheck-toggle') {
+      const next = !spellcheckOn
+      setSpellcheckOn(next)
+      storeSpellcheckEnabled(next)
+      setMessage(t(next ? 'appSpellOn' : 'appSpellOff'))
       return
     }
     if (command === 'toggle-formula-bar') {
@@ -3094,6 +3367,7 @@ export function App({
       decorationsPendingSheets: new Set(),
       hyperlinkTargets: new Map(),
       frozenStripKeys: new Map(),
+      frozenRowStripKeys: new Map(),
       filterOrigins: new Map(),
       restoredFilterSpans: new Map(),
       showFormulaSheets: new Set(
@@ -3118,6 +3392,8 @@ export function App({
         engineOverBudget: recalcOverBudgetAtOpen(selected.fileBytes, cellCounts.gridCells),
         formulaCells: new Map(),
         overlay: new Map(),
+        externalOverlay: new Map(),
+        incompleteRuns: new Set(),
         follow: new Map(),
         running: false,
         lastRunAt: 0,
@@ -3138,6 +3414,32 @@ export function App({
       }
     }
     lazyWorkbookRef.current = state
+    // 脱敏标记：每次打开读一次。读不出来时索引"全部隐藏"（fail closed），
+    // 保存则发 null 保持文件部件不动 —— 见 ai/redact-load.ts。
+    redactionIndexRef.current = null
+    redactionStatesRef.current = []
+    loadedRedactionStatesRef.current = null
+    void window.desktopApi.readWorkbookRedactions().then((result) => {
+      // 已被换掉的会话，它的答案不能装进来。
+      if (lazyWorkbookRef.current !== state) return
+      const session = redactionSessionFor(result, getActiveSheetInfo().sheets, t)
+      redactionIndexRef.current = session.index
+      redactionStatesRef.current = result.status === 'ok' ? result.states : []
+      watchStructuralEditsForMarks()
+      loadedRedactionStatesRef.current =
+        result.status === 'unreadable' ? null : redactionStatesRef.current
+      const redactionMessage = session.error ?? session.notice
+      if (redactionMessage !== null) setMessage(redactionMessage)
+    }).catch((error: unknown) => {
+      if (lazyWorkbookRef.current !== state) return
+      const reason = error instanceof Error ? error.message : String(error)
+      redactionIndexRef.current = redactionSessionFor(
+        { status: 'unreadable', error: reason },
+        [],
+        t,
+      ).index
+      setMessage(reason)
+    })
     void loadRowOutlines(state, lazyWorkbookRef)
     // Pivot definitions load eagerly so refresh (a synchronous apply step)
     // never waits on IPC. Best effort: a failed parse just disables refresh.
@@ -3338,6 +3640,22 @@ export function App({
           setTimeout(() => {
             void activateFormulaClosure(runtime, lazyWorkbookRef, setMessage)
           }, 1500)
+          // A streamed book within the Full Load budget scrolls badly: every
+          // viewport past the ±80-row/±8-column buffer waits on a sidecar
+          // round-trip before it paints. Print already makes such books
+          // resident silently; take the same path unprompted once open and
+          // closure activation have settled, and scrolling stops streaming.
+          if (autoFullLoadsAtOpen(cellCounts)) {
+            setTimeout(() => {
+              // Guarded: by now another workbook may own the view, and
+              // startFullLoad reads the ref — it would load that one instead.
+              // A load Print or Load-all already started keeps its own status.
+              if (lazyWorkbookRef.current !== state) return
+              if (state.flags.preloadComplete || state.flags.preloadRunning) return
+              setMessage(t('appFullLoadRunning'))
+              void startFullLoad(runtime, lazyWorkbookRef, setMessage)
+            }, AUTO_FULL_LOAD_DELAY_MS)
+          }
         }
       })
     } else {
@@ -3744,6 +4062,17 @@ export function App({
     }
   })()
 
+  // Formula view is per sheet and persisted (sheetView/@showFormulas), so a
+  // sheet can open showing formulas instead of values. The status bar says so;
+  // without it the sheet reads as a broken one.
+  const activeShowFormulas = (() => {
+    const state = lazyWorkbookRef.current
+    const sheetId =
+      univerRef.current?.univerAPI.getActiveWorkbook()?.getActiveSheet()?.getSheetId() ?? null
+    if (!sheetId || !state) return false
+    return formulaViewSheets(state).has(sheetId)
+  })()
+
   const activePageLayout = (() => {
     const worksheet = univerRef.current?.univerAPI.getActiveWorkbook()?.getActiveSheet()
     const journalState = worksheet
@@ -3909,6 +4238,30 @@ export function App({
           onClose={() => setChartDialog(null)}
         />
       )}
+      {spellDialogOpen && (
+        <SpellingDialog
+          onClose={() => setSpellDialogOpen(false)}
+          getWorkbook={() => univerRef.current?.univerAPI.getActiveWorkbook() ?? null}
+          isWithheld={(sheetId, row, column) =>
+            (redactionIndexRef.current ?? NO_REDACTIONS).labelAt(sheetId, row, column) !== null
+          }
+          onJumpTo={(sheetId, row, column) => {
+            void selectWorkbookRange(
+              readContext(),
+              sheetId,
+              { startRow: row, endRow: row, startColumn: column, endColumn: column },
+              setMessage,
+            )
+          }}
+          lazyNote={
+            lazyWorkbookRef.current && !lazyWorkbookRef.current.flags.preloadComplete
+              ? t('appLoadedRegionOnly')
+              : ''
+          }
+          sessionIgnoredRef={spellSessionIgnoredRef}
+          setMessage={setMessage}
+        />
+      )}
       {chartDialog && chartDialogTarget && chartDialog.kind === 'select-data' && (
         <SelectDataDialog
           chart={chartDialogTarget.chart}
@@ -3920,6 +4273,9 @@ export function App({
       )}
       <ExcelShell
         openingWorkbook={openingWorkbook}
+        showFormulas={activeShowFormulas}
+        spellcheckOn={spellcheckOn}
+        csvSession={lazyWorkbookRef.current?.file.csvPath !== undefined}
         pageLayout={activePageLayout}
         printHost={printHost}
         onClosePrint={() => setPrintHost(null)}
@@ -3928,6 +4284,17 @@ export function App({
           const runtime = univerRef.current
           if (!runtime) return Promise.reject(new Error(t('appWorkbookNotReady')))
           return solveGoalSeek(runtime, { setCell, toValue, byCell })
+        }}
+        onDataTable={(input) => {
+          const runtime = univerRef.current
+          if (!runtime) return Promise.reject(new Error(t('appWorkbookNotReady')))
+          return applyDataTable(runtime, input)
+        }}
+        onGetDataTableRange={() => {
+          // Excel's flow starts from the selected table region; a single-cell
+          // selection cannot be a data table, so the field starts empty.
+          const range = univerRef.current?.univerAPI.getActiveWorkbook()?.getActiveRange()
+          return range && range.getHeight() > 1 && range.getWidth() > 1 ? range.getA1Notation() : ''
         }}
         onFillSeries={(options) => {
           const runtime = univerRef.current
@@ -4014,8 +4381,31 @@ export function App({
           {t('appOpeningWorkbook')}
         </div>
       )}
+      {redactDialog && (
+        <RedactDialog
+          seed={redactDialog.seed}
+          rangeLabel={redactDialog.rangeLabel}
+          onSubmit={onRedactConfirm}
+          onCancel={() => setRedactDialog(null)}
+        />
+      )}
       <ThreadedCommentsPane getRuntime={getRuntime} />
-      <NotePicturesPane file={workbookFile} getRuntime={getRuntime} />
+      <NotePicturesPane
+        file={workbookFile}
+        pending={pendingNotePictures()}
+        onRemove={(sheetId, row, column) =>
+          handleRemoveNotePicture(ribbonContext(), sheetId, row, column)
+        }
+        getRuntime={getRuntime}
+      />
+      <NotePictureHoverCard
+        card={notePopupCard}
+        sessionId={workbookFile?.sessionId}
+        onRemove={(sheetId, row, column) => {
+          handleRemoveNotePicture(ribbonContext(), sheetId, row, column)
+          setNotePopupCard(null)
+        }}
+      />
       <ThreadHoverCard hover={threadHover} />
       {findReplaceService && (
         <FindReplacePanel
@@ -4257,7 +4647,12 @@ export function App({
 
   /// The active sheet's allow-edit ranges, or an error the dialog surfaces.
   function protectedRangesSnapshot(): {
-    ranges: readonly { name: string; sqref: string; hasPassword: boolean }[]
+    ranges: readonly {
+      name: string
+      sqref: string
+      hasPassword: boolean
+      password?: SheetPasswordHash
+    }[]
     error: string | null
   } {
     const state = lazyWorkbookRef.current
@@ -4270,20 +4665,41 @@ export function App({
     return { ranges: file ?? [], error: null }
   }
 
-  function applyProtectedRanges(ranges: readonly { name: string; sqref: string }[]): string | null {
+  async function applyProtectedRanges(ranges: readonly AllowEditRange[]): Promise<string | null> {
     const state = lazyWorkbookRef.current
     const sheetId = univerRef.current?.univerAPI.getActiveWorkbook()?.getActiveSheet()?.getSheetId()
     if (!state || !sheetId) return t('appProtectionNeedsFile')
     const snapshot = protectedRangesSnapshot()
     if (snapshot.error !== null) return snapshot.error
-    // A rewrite cannot preserve per-range password hashes; fail closed.
-    if (snapshot.ranges.some((range) => range.hasPassword)) {
+    // A rewrite cannot preserve password hashes it does not know; fail closed.
+    // A hash this session computed travels in the request and survives.
+    if (snapshot.ranges.some((range) => range.hasPassword && range.password === undefined)) {
       return t('appRangesPasswordBlocked')
     }
-    state.sheetProtectedRanges.set(
-      sheetId,
-      ranges.map((range) => ({ name: range.name, sqref: range.sqref, hasPassword: false })),
+    const kept = new Map(snapshot.ranges.map((range) => [range.name, range]))
+    const hashed = await Promise.all(
+      ranges.map(async (range) => {
+        if (range.password) {
+          return {
+            name: range.name,
+            sqref: range.sqref,
+            hasPassword: true,
+            password: await hashSheetPassword(range.password),
+          }
+        }
+        const prior = kept.get(range.name)
+        if (prior?.password !== undefined) {
+          return {
+            name: range.name,
+            sqref: range.sqref,
+            hasPassword: true,
+            password: prior.password,
+          }
+        }
+        return { name: range.name, sqref: range.sqref, hasPassword: false }
+      }),
     )
+    state.sheetProtectedRanges.set(sheetId, hashed)
     recordProtectedRangesChange(state.editJournal, sheetId)
     setPendingEdits(journalSize(state.editJournal))
     setMessage(t('appRangesRecorded', { count: ranges.length }))

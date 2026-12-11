@@ -29,7 +29,8 @@ import { sheetContextMenuAction } from './sheet-context-menu'
 
 import { ColorDropdown } from './ColorDropdown'
 import { FormatCellsDialog } from './FormatCellsDialog'
-import { AllowEditRangesDialog } from './AllowEditRangesDialog'
+import { AllowEditRangesDialog, type AllowEditRange } from './AllowEditRangesDialog'
+import type { SheetPasswordHash } from '@genoffice/xlsx-gateway/gateway/xlsx-protection-hash'
 import { ProtectSheetDialog } from './ProtectSheetDialog'
 import type { SheetProtectionAllow } from '@genoffice/xlsx-gateway/gateway/xlsx-protection'
 import { GoToDialog } from './GoToDialog'
@@ -56,6 +57,7 @@ import {
   isFormulaBarKeyTarget,
   isGridKeyTarget,
   shouldInterceptClearSelection,
+  shouldInterceptRedoRepeat,
 } from './clear-selection-keyboard'
 import {
   accountingStyle,
@@ -65,6 +67,7 @@ import {
 } from './excel-format-shortcuts'
 import { isModalOpen, resolveGlobalShortcut } from './global-shortcuts'
 import { stepFontSize } from './font-size-ladder'
+import { scrollRibbonOnWheel } from './ribbon-wheel'
 
 import type { ChartSeriesVisualState } from '@genoffice/xlsx-gateway/domain/chart-visual'
 import {
@@ -82,6 +85,8 @@ import {
   type PivotModelError,
 } from './pivot-field-model'
 import type { GoalSeekResult } from './goal-seek'
+import type { DataTableInput, DataTableOutcome } from './data-table'
+import { DataTableDialog } from './DataTableDialog'
 import { GoalSeekDialog } from './GoalSeekDialog'
 import type { FillSeriesOptions, FillSeriesType } from './fill-series'
 import type { FillSeriesContext } from './fill-series-apply'
@@ -173,6 +178,78 @@ export interface SelectedChartRibbon {
 
 type ChartTextTarget = 'title' | 'axis-category' | 'axis-value'
 
+/// CSV 会话里点了毫无意义、且不会写进文件的命令：字体/对齐/边框/填充、
+/// 合并、批注、保护、名称、页面设置、切片器…（值类的命令不在此列）。
+const CSV_BLOCKED: ReadonlySet<string> = new Set([
+  // 字体与对齐
+  'bold',
+  'italic',
+  'underline',
+  'underline:double',
+  'strike',
+  'subscript',
+  'superscript',
+  'wrap',
+  'align:left',
+  'align:center',
+  'align:right',
+  'valign:top',
+  'valign:middle',
+  'valign:bottom',
+  'indent-step:1',
+  'indent-step:-1',
+  'decimal-inc',
+  'decimal-dec',
+  'autofit-row-height',
+  'autofit-col-width',
+  'row-height-open',
+  'col-width-open',
+  // 边框预设
+  'all',
+  'outer',
+  'none',
+  'thick-outer',
+  'top',
+  'bottom',
+  'left',
+  'right',
+  'vertical',
+  'horizontal',
+  'across',
+  'unmerge',
+  // 对象 / 表格 / 透视
+  'insert-picture',
+  'insert-textbox',
+  'insert-icons',
+  'insert-equation',
+  'insert-checkbox',
+  'insert-screenshot',
+  'shape-delete',
+  'chart-delete',
+  'recommended-charts-open',
+  'table-convert-range',
+  'table-resize-open',
+  'pivot-open',
+  'pivot-edit',
+  'slicer-open',
+  'timeline-open',
+  'dv-open',
+  'cf-open',
+  'comments-pane-toggle',
+  'notes-convert',
+  'note-show-all',
+  'note-show-toggle',
+  'note-insert-picture',
+  'note-pictures-pane-toggle',
+  // 保护 / 名称 / 页面设置 / 外部链接
+  'sheet-protect',
+  'sheet-unprotect',
+  'workbook-protect',
+  'allow-edit-ranges-open',
+  'name-manager-open',
+  'header-footer-open',
+])
+
 const CHART_TEXT_LABELS: Record<ChartTextTarget, { heading: StringKey; command: string }> = {
   title: { heading: 'appChartTitleEl', command: 'chart-title' },
   'axis-category': { heading: 'appCategoryAxisTitle', command: 'chart-axis-cat' },
@@ -205,6 +282,9 @@ function ToolSymbol({ symbol }: { readonly symbol: string }): React.JSX.Element 
 
 interface ExcelShellProps {
   readonly openingWorkbook: boolean
+  /// Formula view (sheetView/@showFormulas) of the active sheet: the sheet
+  /// renders formulas instead of their values.
+  readonly showFormulas: boolean
   readonly selectionFormat: SelectionFormat | null
   readonly formatPainterActive: boolean
   readonly onUndo: (steps?: number) => void
@@ -214,6 +294,10 @@ interface ExcelShellProps {
   readonly onIsCellEditing: () => boolean
   /// Left side of the status bar (ready / streaming / AI progress messages).
   readonly statusMessage: string
+  /// Spelling preference echo (Review ▸ Proofing toggle; gates F7 / Spelling).
+  readonly spellcheckOn: boolean
+  /// 当前会话是 CSV：只保存单元格的值，格式/对象/批注等入口点了会解释原因。
+  readonly csvSession: boolean
   readonly emptyCsvNotice: boolean
   readonly onOpenWorkbook: () => void
   readonly onDismissEmptyCsvNotice: () => void
@@ -270,12 +354,17 @@ interface ExcelShellProps {
   readonly crossHighlightVisible: boolean
   /// Allow-edit ranges of the active sheet, read when the dialog opens.
   readonly onGetProtectedRanges: () => {
-    ranges: readonly { name: string; sqref: string; hasPassword: boolean }[]
+    ranges: readonly {
+      name: string
+      sqref: string
+      hasPassword: boolean
+      password?: SheetPasswordHash
+    }[]
     error: string | null
   }
   readonly onApplyProtectedRanges: (
-    ranges: readonly { name: string; sqref: string }[],
-  ) => string | null
+    ranges: readonly AllowEditRange[],
+  ) => string | null | Promise<string | null>
   /// Name Manager data + actions (actions return an error message or null).
   readonly onGetDefinedNames: () => {
     names: DefinedNameRow[]
@@ -331,6 +420,10 @@ interface ExcelShellProps {
   readonly calcManual: boolean
   /// Goal Seek solve; rejects with a user-facing Error message.
   readonly onGoalSeek: (setCell: string, toValue: number, byCell: string) => Promise<GoalSeekResult>
+  /// Data Table (What-If) run; rejects with a user-facing Error message.
+  readonly onDataTable: (input: DataTableInput) => Promise<DataTableOutcome>
+  /// Prefill for the Data Table range field (the multi-cell selection).
+  readonly onGetDataTableRange: () => string
   /// Fill > Series… OK; returns an error message, or null on success.
   readonly onFillSeries: (options: FillSeriesOptions) => string | null
   /// Series dialog defaults (selection shape, workbook date system).
@@ -422,6 +515,8 @@ export function ExcelShell({
   onIsCellEditing,
   openingWorkbook,
   statusMessage,
+  spellcheckOn,
+  csvSession,
   emptyCsvNotice,
   onOpenWorkbook,
   onDismissEmptyCsvNotice,
@@ -445,8 +540,11 @@ export function ExcelShell({
   tableCreatedSeq,
   onGetCreateTableRange,
   pageLayout,
+  showFormulas,
   calcManual,
   onGoalSeek,
+  onDataTable,
+  onGetDataTableRange,
   onFillSeries,
   onGetFillSeriesContext,
 }: ExcelShellProps): React.JSX.Element {
@@ -484,9 +582,14 @@ export function ExcelShell({
     const failure = onEditPivot(modelToConfig(model, pane.seed.sourceRange, pane.seed.targetCell))
     return { ...pane, model, dirty: false, error: failure }
   }
+  // Native listener, delegated because each ribbon tab mounts its own `.ribbon`,
+  // and because React registers wheel as passive, which forbids preventDefault.
   useEffect(() => {
-    if (pivotSelectionKey === null) {
-      // Leaving the pivot hides the pane unless deferred edits would be lost,
+    window.addEventListener('wheel', scrollRibbonOnWheel, { passive: false })
+    return () => window.removeEventListener('wheel', scrollRibbonOnWheel)
+  }, [])
+  useEffect(() => {
+    if (pivotSelectionKey === null) {      // Leaving the pivot hides the pane unless deferred edits would be lost,
       // and a dismissed pane may open again on the next visit.
       dismissedPivotRef.current = null
       setPivotPane((current) => (current && !(current.deferred && current.dirty) ? null : current))
@@ -522,6 +625,7 @@ export function ExcelShell({
   }
   const [showSubtotalDialog, setShowSubtotalDialog] = useState(false)
   const [showGoalSeek, setShowGoalSeek] = useState(false)
+  const [showDataTable, setShowDataTable] = useState(false)
   const [showFillSeries, setShowFillSeries] = useState(false)
   const [showConsolidateDialog, setShowConsolidateDialog] = useState(false)
   const [showGoTo, setShowGoTo] = useState(false)
@@ -560,7 +664,37 @@ export function ExcelShell({
   onIsCellEditingRef.current = onIsCellEditing
   onSaveRef.current = onSave
   openingWorkbookRef.current = openingWorkbook
+  /// CSV 存不下这些东西：点进来时说明原因，而不是让用户改完再在保存时丢掉。
+  /// 只拦"会被静默丢弃或误导"的入口；排序/筛选/填充/公式等仍允许（值能落下）。
+  const csvBlocksCommand = (command: string): boolean => {
+    if (
+      command === 'format-cells' ||
+      command === 'format-as-table' ||
+      command.startsWith('format-as-table:') ||
+      command.startsWith('page-layout:') ||
+      command.startsWith('create-names:') ||
+      command.startsWith('visual:') ||
+      command.startsWith('insert-chart:') ||
+      command.startsWith('insert-pivot-chart:') ||
+      command.startsWith('chart-') ||
+      command.startsWith('table-') ||
+      command.startsWith('comment-') ||
+      command.startsWith('note-') ||
+      command.startsWith('link-') ||
+      command.startsWith('dv-') ||
+      command.startsWith('cf-')
+    ) {
+      return true
+    }
+    return CSV_BLOCKED.has(command)
+  }
+
   const dispatchCommand = (command: string): void => {
+    // 走既有 `error:` 通道把原因交给 App 的状态栏，不新增回调。
+    if (csvSession && csvBlocksCommand(command)) {
+      onCommand(`error:${t('appCsvValuesOnly')}`)
+      return
+    }
     if (command === 'format-cells') setShowFormatCells(true)
     else if (command === 'row-height-open') setAxisSizeTarget('row')
     else if (command === 'col-width-open') setAxisSizeTarget('col')
@@ -576,6 +710,7 @@ export function ExcelShell({
     else if (command.startsWith('insert-function-open:'))
       openInsertFunction(command.slice('insert-function-open:'.length))
     else if (command === 'goal-seek-open') setShowGoalSeek(true)
+    else if (command === 'data-table-open') setShowDataTable(true)
     else if (command === 'fill-series-open') setShowFillSeries(true)
     else if (command === 'subtotal-open') setShowSubtotalDialog(true)
     else if (command === 'consolidate-open') setShowConsolidateDialog(true)
@@ -658,6 +793,12 @@ export function ExcelShell({
   useEffect(() => {
     const onKeyDownCapture = (event: KeyboardEvent): void => {
       if (openingWorkbookRef.current) return
+      if (shouldInterceptRedoRepeat(event, onIsCellEditingRef.current(), isModalOpen())) {
+        event.preventDefault()
+        event.stopImmediatePropagation()
+        dispatchCommandRef.current('redo-or-repeat')
+        return
+      }
       if (!shouldInterceptClearSelection(event, onIsCellEditingRef.current())) return
       event.preventDefault()
       event.stopImmediatePropagation()
@@ -833,6 +974,8 @@ export function ExcelShell({
           formulaBarVisible={formulaBarVisible}
           crossHighlightVisible={crossHighlightVisible}
           pageLayout={pageLayout}
+          spellcheckOn={spellcheckOn}
+          showFormulas={showFormulas}
           selectedChart={selectedChart}
           selectedShape={selectedShape}
           selectedTable={selectedTable}
@@ -879,6 +1022,15 @@ export function ExcelShell({
           <footer className="status-bar" onContextMenu={openStatsMenu}>
             <div className="status-left">
               <span className="status-msg">{statusMessage}</span>
+              {/* Formula view is per sheet and survives a save, so a sheet can
+                  open showing formulas instead of values. Say so in the status
+                  bar: the one-off toast that announced the switch is gone by
+                  the time anyone notices, and the sheet looks broken. */}
+              {showFormulas && (
+                <span className="status-flag" role="status" title={t('appShowingFormulas')}>
+                  {t('appShowingFormulasActive')}
+                </span>
+              )}
             </div>
             <div className="status-right">
               {/* One-of-N view switcher, so it is a radiogroup rather than a
@@ -1094,6 +1246,13 @@ export function ExcelShell({
           onClose={() => setShowGoalSeek(false)}
         />
       )}
+      {showDataTable && (
+        <DataTableDialog
+          initialRange={onGetDataTableRange()}
+          onApply={onDataTable}
+          onClose={() => setShowDataTable(false)}
+        />
+      )}
       {insertFunction !== null && (
         <InsertFunctionFlow
           functions={liveFunctions}
@@ -1152,7 +1311,16 @@ export function ExcelShell({
           const snapshot = onGetProtectedRanges()
           return (
             <AllowEditRangesDialog
-              ranges={snapshot.error === null ? snapshot.ranges : []}
+              ranges={
+                snapshot.error === null
+                  ? snapshot.ranges.map((range) => ({
+                      name: range.name,
+                      sqref: range.sqref,
+                      hasPassword: range.hasPassword,
+                      locked: range.hasPassword && range.password === undefined,
+                    }))
+                  : []
+              }
               defaultRef={activeCellA1}
               onApply={(ranges) => snapshot.error ?? onApplyProtectedRanges(ranges)}
               onClose={() => setShowAllowEditRanges(false)}
@@ -1726,6 +1894,8 @@ function Ribbon({
   formulaBarVisible,
   crossHighlightVisible,
   pageLayout,
+  spellcheckOn,
+  showFormulas,
   selectedChart,
   selectedShape,
   selectedTable,
@@ -1745,6 +1915,10 @@ function Ribbon({
   readonly formulaBarVisible: boolean
   readonly crossHighlightVisible: boolean
   readonly pageLayout: PageLayoutEcho
+  /// Spelling preference echo for the Review ▸ Proofing toggle.
+  readonly spellcheckOn: boolean
+  /// Formula view echo (sheetView/@showFormulas) for the Formulas tab button.
+  readonly showFormulas: boolean
   readonly selectedChart: SelectedChartRibbon | null
   readonly selectedShape: SelectedShapeRibbon | null
   readonly selectedTable: SelectedTableRibbon | null
@@ -2745,6 +2919,7 @@ function Ribbon({
           </div>
           <RibbonButton
             large
+            active={showFormulas}
             label={t('appShowFormulas')}
             detail={t('appShowFormulasDetail')}
             symbol="ƒ"
@@ -2923,6 +3098,7 @@ function Ribbon({
         <RibbonGroup label={t('appGroupForecast')}>
           {largeMenu(t('appWhatIfAnalysis'), '❔', t('appWhatIfTitle'), [
             { value: 'goal-seek-open', label: t('appGoalSeek') },
+            { value: 'data-table-open', label: t('appDataTable') },
           ])}
         </RibbonGroup>
         <RibbonGroup label={t('appGroupOutline')}>
@@ -3070,11 +3246,29 @@ function Ribbon({
         <RibbonGroup label={t('appGroupProofing')}>
           <RibbonButton
             large
+            label={t('appSpellTitle')}
+            detail={t('appSpellBtnDetail')}
+            symbol="✓"
+            onClick={() => onCommand('spell-check')}
+          />
+          <RibbonButton
+            large
             label={t('appWorkbookStatsLabel')}
             detail={t('appSheetsCellsFormulas')}
             symbol="🧮"
             onClick={() => onCommand('workbook-statistics')}
           />
+          <div className="row-stack">
+            <button
+              className="styles-row as-button"
+              aria-pressed={spellcheckOn}
+              data-tip={t('appSpellToggleTip')}
+              onClick={() => onCommand('spellcheck-toggle')}
+            >
+              <ToolSymbol symbol={spellcheckOn ? '✓' : '○'} />
+              {t('appSpellToggle')}
+            </button>
+          </div>
         </RibbonGroup>
         <RibbonGroup label={t('appGroupComments')}>
           <RibbonButton
@@ -3121,6 +3315,7 @@ function Ribbon({
         <RibbonGroup label={t('appGroupNotes')}>
           {largeMenu(t('appGroupNotes'), '🗒', t('appNotesDetail'), [
             { value: 'note-open', label: t('appNewNote') },
+            { value: 'note-insert-picture', label: t('appNoteInsertPicture') },
             { value: 'note-show-toggle', label: t('appShowHideNote') },
             { value: 'note-show-all', label: t('appShowAllNotes') },
             { value: 'notes-convert', label: t('appConvertToNotes') },

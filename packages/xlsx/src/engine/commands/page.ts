@@ -19,6 +19,8 @@ import { MAX_CSV_EXPORT_CHARS } from '../../editor-shared/ipc-channels'
 import { DEFAULT_CSV_DIALECT, encodeCsvBytes, type CsvDialect } from '../../shared/csv'
 import type { XlsxSaveRequest } from '../../shared/save-request'
 import { baselineOf, csvTextFromView, isCsvPath, sourceOf } from '../csv-source'
+import { readRedactions } from '../redactions'
+import { isTsvPath } from '../ref'
 import { CommandError, invalid, stale } from '../errors'
 import { assertXlsxPackage, bytesOfPlan, bytesOfSaveRequest, planSaveRequest } from '../gateway'
 import { saveViaWasm } from '../archive'
@@ -56,6 +58,8 @@ const READ_OPS = new Set([
   'recalc',
   'draftStatus',
   'draftLoad',
+  // 脱敏部件：只读、无令牌（打开时读一次；读不出来就报 unreadable）。
+  'redactions',
 ])
 const SAVE_OPS = new Set(['save', 'saveAs', 'saveBegin', 'saveChunk', 'saveCommit'])
 const TOKEN_OPS = new Set(['report', 'detach', 'pending', 'ack', 'draft', 'draftClear'])
@@ -175,6 +179,9 @@ async function readOp(op: string, file: XlsxFile, args: AnyRecord): Promise<unkn
     const next = offset + bytes.byteLength
     return { ref: file.ref, hash: actual, bytes, offset, next, eof: next >= total, size: total }
   }
+
+  // 脱敏标记：只读、无令牌。放在 meta 之前，因为它不需要整份哈希。
+  if (op === 'redactions') return readRedactions(file.path)
 
   const hash = await hashOfFile(file)
   if (op === 'meta') return pageMeta(file, hash)
@@ -316,7 +323,9 @@ async function saveOp(
     // 目标 .csv：写的是文本，不走 ZIP 包校验（§4.4）。源可以是 xlsx（导出副本，
     // 会话不切），也可以是 csv（切到新 ref）。
     if (isCsvPath(target)) {
-      const dialect = (await sourceOf(file))?.dialect ?? DEFAULT_CSV_DIALECT
+      const source = (await sourceOf(file))?.dialect ?? DEFAULT_CSV_DIALECT
+      // 目标是 .tsv 时方言由扩展名决定：源是 xlsx 时默认方言是逗号，写进去会错列。
+      const dialect = isTsvPath(target) ? { ...source, delimiter: '\t' as const } : source
       const text = await csvTextOfSave(file, args, dialect)
       const csvBytes = encodeCsvBytes(text, { bom: dialect.bom })
       if (csvBytes.byteLength > MAX_FILE_BYTES)

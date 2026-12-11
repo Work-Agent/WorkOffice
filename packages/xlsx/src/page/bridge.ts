@@ -61,6 +61,13 @@ export interface EditorBridge {
   range(sheetId: string, range: unknown): Promise<unknown>
   /** wasm 公式索引（闭包分析用）：单表，可能还没索引完（indexingComplete）。 */
   formulas(sheetId: string): Promise<Record<string, unknown>>
+  /** 打开时读一次脱敏部件（只读；没有就是 absent）。 */
+  redactions(): Promise<{
+    status: 'absent' | 'unreadable' | 'ok'
+    states?: unknown[]
+    error?: string
+    source?: 'part'
+  }>
   /** 引擎侧车重算：只交 edits/reads，不写文件。 */
   recalc(request: { edits: unknown[]; reads: unknown[] }): Promise<{ cells: unknown[] }>
   bytes(): Promise<OpenBytes>
@@ -172,6 +179,14 @@ export function createBridge(
     range: (sheetId, range) => channel.call('range', { sheetId, range }),
 
     formulas: (sheetId) => channel.call<Record<string, unknown>>('formulas', { sheetId }),
+
+    redactions: () =>
+      channel.read<{
+        status: 'absent' | 'unreadable' | 'ok'
+        states?: unknown[]
+        error?: string
+        source?: 'part'
+      }>('redactions'),
 
     recalc: (request) => channel.call<{ cells: unknown[] }>('recalc', request),
 

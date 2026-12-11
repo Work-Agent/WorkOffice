@@ -655,4 +655,28 @@ export const ar = {
   dlgSizeMoveOnly: 'نقل دون تغيير الحجم مع الخلايا',
   dlgSizeFixed: 'عدم النقل أو تغيير الحجم مع الخلايا',
   dlgSizeInvalid: 'أدخل حجمًا وتدويرًا صالحين.',
+  dlgDataTableNeedInput:
+    'املأ خلية إدخال واحدة على الأقل: واحدة فقط تعني متغيرًا واحدًا، وكلتاهما تعني متغيرين.',
+  dlgDataTableSameInput: 'يجب أن تختلف خليتا الإدخال للصف والعمود.',
+  dlgDataTableInputInside: 'لا يمكن أن تكون خلايا الإدخال داخل نطاق الجدول.',
+  dlgDataTableTooManyCells: 'يتجاوز الجدول حد {limit} خلية نتائج.',
+  dlgDataTableBadShape:
+    'شكل النطاق غير صحيح: المتغير الواحد بعمود يتطلب عمودين وصفين أو أكثر، وبصف يتطلب صفين وعمودين أو أكثر، والمتغيران 2×2 على الأقل.',
+  dlgDataTableBadRange: 'يجب أن يكون نطاق الجدول مرجعًا بصيغة A1 أو A1:B4.',
+  dlgDataTableNeedsFormula: 'يجب أن تحتوي خلية الصيغة على صيغة.',
+  dlgDataTableInputNotNumber: 'يجب أن تحتوي خلايا الإدخال على رقم بسيط أو تكون فارغة.',
+  dlgDataTableValuesNotNumber: 'يجب أن تكون قيم الاستبدال أرقامًا.',
+  dlgDataTableDone: 'تمت كتابة {count} نتيجة (قيم عادية؛ لا تتحدث عند إعادة الحساب).',
+  dlgDataTableTitle: 'جدول البيانات',
+  dlgDataTableRange: 'نطاق الجدول',
+  dlgDataTableRowInput: 'خلية الإدخال للصف',
+  dlgDataTableColumnInput: 'خلية الإدخال للعمود',
+  dlgDataTableNote:
+    'تُكتب النتائج كقيم عادية ولا تتحدث عند إعادة الحساب (بخلاف جداول صيغ المصفوفة في Excel)؛ يمكن التراجع عن الجدول كله بخطوة واحدة.',
+  dlgDataTableRunning: 'جارٍ الحساب… {done}/{total}',
+  dlgDataTableRunningShort: 'جارٍ الحساب…',
+  dlgRangeLocked: 'يحمل هذا النطاق كلمة مرور في الملف؛ لا يمكن تعديله أو حذفه هنا.',
+  dlgRangePassword: 'كلمة المرور (اختياري)',
+  dlgPivotBaseField: 'الحقل الأساسي',
+  dlgPivotBaseItem: 'العنصر الأساسي',
 } satisfies Record<keyof typeof zh, string>

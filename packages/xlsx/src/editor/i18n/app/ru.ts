@@ -1544,4 +1544,61 @@ export const ru = {
   appVisualFlipV: 'Отразить сверху вниз',
   appVisualFlipH: 'Отразить слева направо',
   appCtxPasteVisual: 'Вставить рисунок или фигуру',
+  appFilterToggleFailed: 'Фильтр не применён — сначала выделите диапазон с данными.',
+  appTableAlreadyInTable:
+    'Выделение уже находится в таблице «{name}» — измените стиль в разделе «Конструктор таблиц».',
+  appNotePictureRemoved: 'Изображение удалено из примечания в {cell}.',
+  appNotePictureInserted:
+    'Изображение добавлено в примечание в {cell}. Сохраните, чтобы записать его в файл.',
+  appShowingFormulasActive: 'Показываются формулы',
+  appDataTable: 'Таблица данных',
+  appSpellTitle: 'Орфография',
+  appSpellBtnDetail: 'Проверить текст листа (F7)',
+  appSpellToggle: 'Проверка орфографии',
+  appSpellToggleTip:
+    'Включает проверку орфографии (F7 и кнопка на вкладке «Рецензирование»); при выключении поле комментариев больше не показывает подчёркивания',
+  appSpellOff: 'Проверка орфографии выключена. Включите её в Рецензирование ▸ Правописание.',
+  appSpellOn: 'Проверка орфографии включена.',
+  appSpellIgnoredAll: 'Слово «{word}» больше не помечается в этом сеансе.',
+  appSpellLearned: 'Слово «{word}» добавлено в словарь.',
+  appSpellChanged: '{address} исправлено.',
+  appSpellChangeFailed: 'Не удалось исправить {address}.',
+  appSpellChangedAll: 'Исправлено {count} ячеек со словом «{word}».',
+  appSpellUnavailable: 'Проверка орфографии недоступна в этом окне.',
+  appSpellNone: 'Подозрительных орфографических ошибок не найдено.',
+  appSpellFindings: 'Подозрительных ошибок: {count}. Щёлкните строку, чтобы перейти.',
+  appSpellTruncated: 'Слишком много текстовых ячеек; проверены только первые.',
+  appSpellColWord: 'Сомнительное',
+  appSpellNoSuggestions: 'Нет вариантов',
+  appSpellIgnore: 'Пропустить',
+  appSpellIgnoreAll: 'Пропустить все',
+  appSpellLearn: 'Добавить в словарь',
+  appSpellReplaceAll: 'Заменить все на «{suggestion}»',
+  appSpellRecheck: 'Проверить снова',
+  appNoteInsertPicture: 'Вставить изображение',
+  appNotePictureRemove: 'Убрать изображение',
+  appTableOverlapsFile: 'Диапазон пересекается с таблицей «{name}» в файле.',
+  appInvalidPivotBaseField:
+    'Базовое поле режима «Показать значения как» должно находиться в строках или столбцах.',
+  appPivotBaseFieldMissing:
+    'Для режима «Показать значения как» поля значений требуется базовое поле.',
+  appPivotBaseFieldNotAxis:
+    'Базовое поле «{label}» должно находиться в строках или столбцах сводной таблицы.',
+  appPivotBaseItemMissing: 'Базовый элемент «{item}» не входит в поле «{label}».',
+  appSelectDataUnsupported: 'Изменение источника данных для этого типа диаграмм не поддерживается.',
+  appSeriesType: 'Тип ряда',
+  appSecondaryAxis: 'Вспомогательная ось',
+  appCsvValuesOnly:
+    'A CSV file keeps cell values only: formulas become plain values, and formatting, charts, tables and notes are not written.',
+  redactMenuLabel: 'Скрыть выделение от ИИ',
+  redactCancel: 'Отмена',
+  redactDialogDesc:
+    'Выбранное остается в документе и в файле, а модель видит только метку. Дайте ей имя, чтобы было понятно, что она обозначает.',
+  redactDialogPlaceholder: 'Имя метки, напр. телефон клиента',
+  redactDialogScope:
+    'Это касается только ИИ в этом приложении. CLI, инструменты MCP и экспорт без интерфейса читают файл напрямую и по-прежнему видят эти слова.',
+  redactInsert: 'Скрыть',
+  redactRecoveredFromNames:
+    'Другая программа переписала этот файл и потеряла запись о том, что скрыто. Скрытые ячейки восстановлены по именам в книге; сохранение возвращает полную запись.',
+  redactNeedsSavedRow: 'Этой строки ещё нет в файле. Сначала сохраните, затем скройте ячейку.',
 } satisfies Record<keyof typeof zh, string>

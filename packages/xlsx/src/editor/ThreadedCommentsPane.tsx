@@ -18,6 +18,7 @@ import {
 } from './threaded-comments'
 import { revealCellBelowFreeze } from './univer-sync'
 import type { UniverRuntime } from './univer-state'
+import { spellcheckEnabled } from './spellcheck-pref'
 
 function formatStamp(dT: string): string {
   const date = parseThreadTimestamp(dT)
@@ -72,6 +73,11 @@ function Composer({
         placeholder={placeholder}
         autoFocus={autoFocus}
         rows={2}
+        // the comment box is the one real DOM edit surface in Sheets (Univer's
+        // cell editor is canvas-rendered), so the native squiggle the spelling
+        // preference promises can exist exactly here; read per mount, like
+        // docs' header/footer editors
+        spellCheck={spellcheckEnabled()}
         onChange={(event) => setText(event.target.value)}
         onKeyDown={(event) => {
           if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {

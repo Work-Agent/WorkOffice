@@ -661,4 +661,30 @@ export const nl = {
   dlgSizeMoveOnly: 'Verplaatsen maar grootte niet wijzigen met cellen',
   dlgSizeFixed: 'Niet verplaatsen of grootte wijzigen met cellen',
   dlgSizeInvalid: 'Voer een geldige grootte en rotatie in.',
+  dlgDataTableNeedInput:
+    'Vul minstens één invoercel in: alleen één is één variabele, beide zijn twee variabelen.',
+  dlgDataTableSameInput: 'De invoercellen voor rij en kolom moeten verschillen.',
+  dlgDataTableInputInside: 'Invoercellen mogen niet in het tabelbereik liggen.',
+  dlgDataTableTooManyCells: 'De tabel overschrijdt de limiet van {limit} resultaatcellen.',
+  dlgDataTableBadShape:
+    'Verkeerde vorm van het bereik: één variabele in een kolom vereist 2 kolommen en 2+ rijen, in een rij 2 rijen en 2+ kolommen, twee variabelen minstens 2×2.',
+  dlgDataTableBadRange: 'Het tabelbereik moet een verwijzing zijn zoals A1 of A1:B4.',
+  dlgDataTableNeedsFormula: 'De formulecel moet een formule bevatten.',
+  dlgDataTableInputNotNumber: 'Invoercellen moeten een gewoon getal bevatten of leeg zijn.',
+  dlgDataTableValuesNotNumber: 'De vervangingswaarden moeten getallen zijn.',
+  dlgDataTableDone:
+    '{count} resultaten geschreven (gewone waarden; niet bijgewerkt bij herberekening).',
+  dlgDataTableTitle: 'Gegevenstabel',
+  dlgDataTableRange: 'Tabelbereik',
+  dlgDataTableRowInput: 'Invoercel rij',
+  dlgDataTableColumnInput: 'Invoercel kolom',
+  dlgDataTableNote:
+    'Resultaten worden als gewone waarden geschreven en worden niet bijgewerkt bij herberekening (anders dan Excel-tabellen met matrixformules); de hele tabel is in één stap ongedaan te maken.',
+  dlgDataTableRunning: 'Berekenen… {done}/{total}',
+  dlgDataTableRunningShort: 'Berekenen…',
+  dlgRangeLocked:
+    'Dit bereik heeft een wachtwoord in het bestand; het kan hier niet worden gewijzigd of verwijderd.',
+  dlgRangePassword: 'Wachtwoord (optioneel)',
+  dlgPivotBaseField: 'Basisveld',
+  dlgPivotBaseItem: 'Basisitem',
 } satisfies Record<keyof typeof zh, string>

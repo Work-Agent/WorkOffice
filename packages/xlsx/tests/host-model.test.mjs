@@ -30,7 +30,10 @@ async function loadTsModule(entry) {
 }
 
 const { sheetLoadStats } = await loadTsModule('src/shared/sheet-load-stats.ts')
-const { workbookCellCounts, opensInFormulaMode } = await loadTsModule('src/editor/load-budget.ts')
+// load-budget.ts 已回落上游（不再 fork）：直接取 vendor 源，免得依赖 build/ 物化树。
+const { workbookCellCounts, opensInFormulaMode } = await loadTsModule(
+  '../../vendor/genoffice/apps/sheets/src/renderer/load-budget.ts',
+)
 const { cellStyleFields } = await loadTsModule('src/shared/local-cell-style.ts')
 
 /// 与年会统计表第 28 行同形的最小样本：三个无缓存值的公式 + 纯样式格。

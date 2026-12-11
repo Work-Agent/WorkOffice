@@ -9,8 +9,36 @@
 export const SETTINGS_VERSION = 1
 
 export type CalcMode = 'auto' | 'manual'
-/** `auto` = 跟随系统语言（取支持的第一种），其余为显式覆盖。 */
-export type LocaleChoice = 'auto' | 'zh' | 'en' | 'ja' | 'ko' | 'fr' | 'de' | 'es'
+/**
+ * `auto` = 跟随系统语言（`normalizeLang`），其余为显式覆盖。
+ *
+ * 这里列出的是**编辑器真正带语言包**的全部 21 种（`i18n/app` 与 `i18n/dialogs`
+ * 各 21 份，键集由 `defineStrings` 约束）。Univer 自带面板对 th/nl/ms/he/hi/cs
+ * 没有语言包（见 `univer-locales.ts`），那几种语言下只有插件自己的界面会切换。
+ */
+export type LocaleChoice =
+  | 'auto'
+  | 'zh'
+  | 'zh-TW'
+  | 'en'
+  | 'ja'
+  | 'ko'
+  | 'fr'
+  | 'de'
+  | 'es'
+  | 'pt'
+  | 'it'
+  | 'pl'
+  | 'cs'
+  | 'nl'
+  | 'ru'
+  | 'ar'
+  | 'he'
+  | 'hi'
+  | 'th'
+  | 'vi'
+  | 'id'
+  | 'ms'
 
 export interface XlsxSettings {
   version: number
@@ -20,6 +48,11 @@ export interface XlsxSettings {
     on: boolean
     intervalSec: number
   }
+  csv: {
+    /// Data ▸ 导入 CSV 的单文件上限（MB）。打开 .csv 文件走另一条链路，
+    /// 受 `PAGE_PARSE_BYTES`（物化基线）约束，与此项无关。
+    importLimitMb: number
+  }
 }
 
 export const DEFAULT_SETTINGS: XlsxSettings = {
@@ -27,21 +60,39 @@ export const DEFAULT_SETTINGS: XlsxSettings = {
   locale: 'auto',
   calcMode: 'auto',
   autoSave: { on: true, intervalSec: 30 },
+  // 页面侧导入会把整张表读进内存，默认比 gateway 的 256MB 保守。
+  csv: { importLimitMb: 64 },
 }
 
 export const LOCALE_CHOICES: readonly LocaleChoice[] = [
   'auto',
   'zh',
+  'zh-TW',
   'en',
   'ja',
   'ko',
   'fr',
   'de',
   'es',
+  'pt',
+  'it',
+  'pl',
+  'cs',
+  'nl',
+  'ru',
+  'ar',
+  'he',
+  'hi',
+  'th',
+  'vi',
+  'id',
+  'ms',
 ]
 
 export const AUTO_SAVE_MIN_SEC = 5
 export const AUTO_SAVE_MAX_SEC = 600
+export const CSV_IMPORT_MIN_MB = 1
+export const CSV_IMPORT_MAX_MB = 256
 
 function pick<T extends string>(value: unknown, allowed: readonly T[], fallback: T): T {
   return typeof value === 'string' && (allowed as readonly string[]).includes(value)
@@ -66,6 +117,7 @@ function section(value: unknown): Record<string, unknown> {
 export function normalizeSettings(raw: unknown): XlsxSettings {
   const src = section(raw)
   const autoSave = section(src['autoSave'])
+  const csv = section(src['csv'])
   return {
     version: SETTINGS_VERSION,
     locale: pick(src['locale'], LOCALE_CHOICES, DEFAULT_SETTINGS.locale),
@@ -77,6 +129,14 @@ export function normalizeSettings(raw: unknown): XlsxSettings {
         AUTO_SAVE_MIN_SEC,
         AUTO_SAVE_MAX_SEC,
         DEFAULT_SETTINGS.autoSave.intervalSec,
+      ),
+    },
+    csv: {
+      importLimitMb: clampInt(
+        csv['importLimitMb'],
+        CSV_IMPORT_MIN_MB,
+        CSV_IMPORT_MAX_MB,
+        DEFAULT_SETTINGS.csv.importLimitMb,
       ),
     },
   }
@@ -132,6 +192,7 @@ export const SETTINGS_GROUPS: readonly SettingsGroup[] = [
   { id: 'editing', label: '保存', desc: '自动保存开关与间隔' },
   { id: 'formula', label: '公式', desc: '打开工作簿时的计算模式' },
   { id: 'language', label: '语言', desc: '界面与公式菜单的语言' },
+  { id: 'data', label: '数据', desc: 'CSV 导入上限' },
 ]
 
 export const SETTINGS_FIELDS: readonly SettingsField[] = [
@@ -164,20 +225,48 @@ export const SETTINGS_FIELDS: readonly SettingsField[] = [
     hint: '也可以在「公式 → 计算选项」里切换；这里决定下次打开时的默认。',
   },
   {
+    kind: 'number',
+    key: 'csv.importLimitMb',
+    group: 'data',
+    label: 'CSV 导入上限',
+    min: CSV_IMPORT_MIN_MB,
+    max: CSV_IMPORT_MAX_MB,
+    step: 1,
+    unit: 'MB',
+    hint: 'Data ▸ 导入 CSV 的单文件上限；超过时直接拒绝（打开 .csv 文件走另一条链路）。',
+  },
+  {
     kind: 'select',
     key: 'locale',
     group: 'language',
     label: '界面语言',
+    // 各语言用自身名称：选语言时用户读得懂的就是自己的文字。
     options: [
       { value: 'auto', label: '跟随系统' },
       { value: 'zh', label: '简体中文' },
+      { value: 'zh-TW', label: '繁體中文' },
       { value: 'en', label: 'English' },
       { value: 'ja', label: '日本語' },
       { value: 'ko', label: '한국어' },
       { value: 'fr', label: 'Français' },
       { value: 'de', label: 'Deutsch' },
       { value: 'es', label: 'Español' },
+      { value: 'pt', label: 'Português' },
+      { value: 'it', label: 'Italiano' },
+      { value: 'pl', label: 'Polski' },
+      { value: 'cs', label: 'Čeština' },
+      { value: 'nl', label: 'Nederlands' },
+      { value: 'ru', label: 'Русский' },
+      { value: 'ar', label: 'العربية' },
+      { value: 'he', label: 'עברית' },
+      { value: 'hi', label: 'हिन्दी' },
+      { value: 'th', label: 'ไทย' },
+      { value: 'vi', label: 'Tiếng Việt' },
+      { value: 'id', label: 'Bahasa Indonesia' },
+      { value: 'ms', label: 'Bahasa Melayu' },
     ],
-    hint: '影响 Ribbon、对话框与 Univer 面板文案；公式语言跟随同一项。',
+    hint:
+      '影响 Ribbon、对话框与公式菜单文案；公式语言跟随同一项。'
+      + '（泰语/荷兰语/马来语/希伯来语/印地语/捷克语 下 Univer 自带面板仍是英文。）',
   },
 ]

@@ -1569,4 +1569,62 @@ export const pt = {
   appVisualFlipV: 'Inverter verticalmente',
   appVisualFlipH: 'Inverter horizontalmente',
   appCtxPasteVisual: 'Colar imagem ou forma',
+  appFilterToggleFailed:
+    'O filtro não foi aplicado — selecione primeiro o intervalo com seus dados.',
+  appTableAlreadyInTable:
+    'A seleção já está na tabela "{name}" — altere o estilo em Design da Tabela.',
+  appNotePictureRemoved: 'Imagem removida da nota em {cell}.',
+  appNotePictureInserted: 'Imagem adicionada à nota em {cell}. Salve para gravá-la no arquivo.',
+  appShowingFormulasActive: 'Exibindo fórmulas',
+  appDataTable: 'Tabela de dados',
+  appSpellTitle: 'Ortografia',
+  appSpellBtnDetail: 'Verificar o texto da planilha (F7)',
+  appSpellToggle: 'Verificar ortografia',
+  appSpellToggleTip:
+    'Ativa a verificação ortográfica (F7 e o botão Revisão); desativada, as caixas de comentário deixam de mostrar sublinhados',
+  appSpellOff: 'A verificação ortográfica está desativada. Ative-a em Revisão ▸ Revisão de Texto.',
+  appSpellOn: 'Verificação ortográfica ativada.',
+  appSpellIgnoredAll: '"{word}" não será mais sinalizado nesta sessão.',
+  appSpellLearned: '"{word}" foi adicionado ao dicionário.',
+  appSpellChanged: '{address} corrigido.',
+  appSpellChangeFailed: 'Não foi possível corrigir {address}.',
+  appSpellChangedAll: 'Corrigidas {count} células de "{word}".',
+  appSpellUnavailable: 'A verificação ortográfica não está disponível nesta janela.',
+  appSpellNone: 'Nenhum erro de ortografia suspeito encontrado.',
+  appSpellFindings: '{count} erros suspeitos. Clique em uma linha para localizar.',
+  appSpellTruncated: 'Células de texto demais; somente as primeiras foram verificadas.',
+  appSpellColWord: 'Suspeita',
+  appSpellNoSuggestions: 'Sem sugestões',
+  appSpellIgnore: 'Ignorar',
+  appSpellIgnoreAll: 'Ignorar tudo',
+  appSpellLearn: 'Adicionar ao dicionário',
+  appSpellReplaceAll: 'Substituir tudo por "{suggestion}"',
+  appSpellRecheck: 'Verificar novamente',
+  appNoteInsertPicture: 'Inserir imagem',
+  appNotePictureRemove: 'Remover imagem',
+  appTableOverlapsFile: 'O intervalo sobrepõe a tabela "{name}" do arquivo.',
+  appInvalidPivotBaseField:
+    'O campo base de "Mostrar valores como" deve estar em linhas ou colunas.',
+  appPivotBaseFieldMissing:
+    'O modo "Mostrar valores como" de um campo de valores precisa de um campo base.',
+  appPivotBaseFieldNotAxis:
+    'O campo base "{label}" deve estar nas linhas ou colunas da tabela dinâmica.',
+  appPivotBaseItemMissing: 'O item base "{item}" não pertence ao campo "{label}".',
+  appSelectDataUnsupported: 'Não há suporte para alterar a origem de dados deste tipo de gráfico.',
+  appSeriesType: 'Tipo de série',
+  appSecondaryAxis: 'Eixo secundário',
+  appCsvValuesOnly:
+    'A CSV file keeps cell values only: formulas become plain values, and formatting, charts, tables and notes are not written.',
+  redactMenuLabel: 'Ocultar a seleção da IA',
+  redactCancel: 'Cancelar',
+  redactDialogDesc:
+    'O conteúdo selecionado continua no documento e no arquivo; o modelo vê apenas o marcador. Dê-lhe um nome para que saiba o que representa.',
+  redactDialogPlaceholder: 'Nome do marcador, ex.: telefone do cliente',
+  redactDialogScope:
+    'Isso se aplica apenas à IA deste aplicativo. A CLI, as ferramentas MCP e a exportação sem interface leem o arquivo diretamente e ainda veem essas palavras.',
+  redactInsert: 'Ocultar',
+  redactRecoveredFromNames:
+    'Outro aplicativo reescreveu este arquivo e descartou o registro do que está oculto. As células ocultas foram recuperadas a partir dos nomes na pasta de trabalho; salvar restaura o registro completo.',
+  redactNeedsSavedRow:
+    'Esta linha ainda não está no arquivo. Salve primeiro e depois oculte a célula.',
 } satisfies Record<keyof typeof zh, string>

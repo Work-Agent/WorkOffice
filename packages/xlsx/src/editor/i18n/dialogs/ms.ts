@@ -660,4 +660,30 @@ export const ms = {
   dlgSizeMoveOnly: 'Alih tetapi jangan ubah saiz',
   dlgSizeFixed: 'Jangan alih atau ubah saiz',
   dlgSizeInvalid: 'Masukkan saiz dan putaran yang sah.',
+  dlgDataTableNeedInput:
+    'Isi sekurang-kurangnya satu sel input: satu sahaja bermaksud satu pemboleh ubah, kedua-duanya bermaksud dua pemboleh ubah.',
+  dlgDataTableSameInput: 'Sel input baris dan lajur mesti berbeza.',
+  dlgDataTableInputInside: 'Sel input tidak boleh berada dalam julat jadual.',
+  dlgDataTableTooManyCells: 'Jadual melebihi had {limit} sel keputusan.',
+  dlgDataTableBadShape:
+    'Bentuk julat salah: satu pemboleh ubah mengikut lajur perlu 2 lajur dan 2+ baris, mengikut baris 2 baris dan 2+ lajur, dua pemboleh ubah sekurang-kurangnya 2×2.',
+  dlgDataTableBadRange: 'Julat jadual mesti rujukan seperti A1 atau A1:B4.',
+  dlgDataTableNeedsFormula: 'Sel formula mesti mengandungi formula.',
+  dlgDataTableInputNotNumber: 'Sel input mesti mengandungi nombor biasa atau kosong.',
+  dlgDataTableValuesNotNumber: 'Nilai penggantian mesti nombor.',
+  dlgDataTableDone:
+    '{count} keputusan ditulis (nilai biasa; tidak dikemas kini semasa pengiraan semula).',
+  dlgDataTableTitle: 'Jadual Data',
+  dlgDataTableRange: 'Julat jadual',
+  dlgDataTableRowInput: 'Sel input baris',
+  dlgDataTableColumnInput: 'Sel input lajur',
+  dlgDataTableNote:
+    'Keputusan ditulis sebagai nilai biasa dan tidak dikemas kini semasa pengiraan semula (berbeza daripada jadual formula tatasusunan Excel); seluruh jadual boleh dibatalkan dalam satu langkah.',
+  dlgDataTableRunning: 'Mengira… {done}/{total}',
+  dlgDataTableRunningShort: 'Mengira…',
+  dlgRangeLocked:
+    'Julat ini membawa kata laluan dalam fail; ia tidak boleh diubah atau dibuang di sini.',
+  dlgRangePassword: 'Kata laluan (pilihan)',
+  dlgPivotBaseField: 'Medan asas',
+  dlgPivotBaseItem: 'Item asas',
 } satisfies Record<keyof typeof zh, string>

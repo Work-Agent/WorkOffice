@@ -661,4 +661,28 @@ export const cs = {
   dlgSizeMoveOnly: 'Přesouvat, ale neměnit velikost s buňkami',
   dlgSizeFixed: 'Nepřesouvat ani neměnit velikost s buňkami',
   dlgSizeInvalid: 'Zadejte platnou velikost a otočení.',
+  dlgDataTableNeedInput:
+    'Vyplňte alespoň jednu vstupní buňku: jen jedna znamená jednu proměnnou, obě dvě proměnné.',
+  dlgDataTableSameInput: 'Vstupní buňky řádku a sloupce musí být různé.',
+  dlgDataTableInputInside: 'Vstupní buňky nemohou ležet v rozsahu tabulky.',
+  dlgDataTableTooManyCells: 'Tabulka překračuje limit {limit} výsledných buněk.',
+  dlgDataTableBadShape:
+    'Nesprávný tvar rozsahu: jedna proměnná ve sloupci vyžaduje 2 sloupce a 2+ řádků, v řádku 2 řádky a 2+ sloupců, dvě proměnné alespoň 2×2.',
+  dlgDataTableBadRange: 'Rozsah tabulky musí být odkaz ve tvaru A1 nebo A1:B4.',
+  dlgDataTableNeedsFormula: 'Buňka se vzorcem musí obsahovat vzorec.',
+  dlgDataTableInputNotNumber: 'Vstupní buňky musí obsahovat prosté číslo nebo být prázdné.',
+  dlgDataTableValuesNotNumber: 'Dosazované hodnoty musí být čísla.',
+  dlgDataTableDone: 'Zapsáno {count} výsledků (obyčejné hodnoty; při přepočtu se neaktualizují).',
+  dlgDataTableTitle: 'Datová tabulka',
+  dlgDataTableRange: 'Rozsah tabulky',
+  dlgDataTableRowInput: 'Vstupní buňka řádku',
+  dlgDataTableColumnInput: 'Vstupní buňka sloupce',
+  dlgDataTableNote:
+    'Výsledky se zapisují jako obyčejné hodnoty a při přepočtu se neaktualizují (na rozdíl od tabulek s maticovým vzorcem v Excelu); celou tabulku lze vrátit jedním krokem.',
+  dlgDataTableRunning: 'Počítá se… {done}/{total}',
+  dlgDataTableRunningShort: 'Počítá se…',
+  dlgRangeLocked: 'Tato oblast má v souboru heslo; nelze ji zde změnit ani odstranit.',
+  dlgRangePassword: 'Heslo (volitelné)',
+  dlgPivotBaseField: 'Základní pole',
+  dlgPivotBaseItem: 'Základní položka',
 } satisfies Record<keyof typeof zh, string>

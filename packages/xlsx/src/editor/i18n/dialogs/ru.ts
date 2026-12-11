@@ -664,4 +664,29 @@ export const ru = {
   dlgSizeMoveOnly: 'Перемещать, но не изменять размеры',
   dlgSizeFixed: 'Не перемещать и не изменять размеры',
   dlgSizeInvalid: 'Введите допустимые размер и поворот.',
+  dlgDataTableNeedInput:
+    'Заполните хотя бы одну ячейку ввода: одна — одна переменная, обе — две переменные.',
+  dlgDataTableSameInput: 'Ячейки ввода для строки и столбца должны различаться.',
+  dlgDataTableInputInside: 'Ячейки ввода не могут находиться внутри диапазона таблицы.',
+  dlgDataTableTooManyCells: 'Таблица превышает лимит в {limit} ячеек результатов.',
+  dlgDataTableBadShape:
+    'Неверная форма диапазона: одна переменная по столбцу требует 2 столбца и 2+ строки, по строке — 2 строки и 2+ столбца, две переменные — минимум 2×2.',
+  dlgDataTableBadRange: 'Диапазон таблицы должен быть ссылкой вида A1 или A1:B4.',
+  dlgDataTableNeedsFormula: 'В ячейке формулы должна быть формула.',
+  dlgDataTableInputNotNumber: 'Ячейки ввода должны содержать простое число или быть пустыми.',
+  dlgDataTableValuesNotNumber: 'Значения подстановки должны быть числами.',
+  dlgDataTableDone:
+    'Записано результатов: {count} (обычные значения; при пересчёте не обновляются).',
+  dlgDataTableTitle: 'Таблица данных',
+  dlgDataTableRange: 'Диапазон таблицы',
+  dlgDataTableRowInput: 'Ячейка ввода для строки',
+  dlgDataTableColumnInput: 'Ячейка ввода для столбца',
+  dlgDataTableNote:
+    'Результаты записываются как обычные значения и не обновляются при пересчёте (в отличие от таблиц с формулой массива в Excel); всю таблицу можно отменить одним шагом.',
+  dlgDataTableRunning: 'Расчёт… {done}/{total}',
+  dlgDataTableRunningShort: 'Расчёт…',
+  dlgRangeLocked: 'Этот диапазон защищён паролем в файле; его нельзя изменить или удалить здесь.',
+  dlgRangePassword: 'Пароль (необязательно)',
+  dlgPivotBaseField: 'Базовое поле',
+  dlgPivotBaseItem: 'Базовый элемент',
 } satisfies Record<keyof typeof zh, string>
