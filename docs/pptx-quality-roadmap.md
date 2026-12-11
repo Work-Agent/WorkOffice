@@ -411,7 +411,7 @@ Final QA
 - 10–16 页：2–3 个数据/图表页；
 - 18+ 页：每 4–5 页一个呼吸页，避免连续同密度。
 
-### W3：版式与主题引擎 2.0（P1）
+### W3：版式与主题引擎 2.0（P1，参数化 v1 已完成）
 
 **方案**：
 
@@ -602,15 +602,20 @@ Final QA
 | `SKILL.md` 的 `## 提问建议` | 已加（四小节 + 默认值 + 不要问） |
 | 长度契约 | 已加 `shared/length.ts`；`pptx.check` / `pptx.create` 支持 `length` |
 | 字体安全网 | 已加 `shared/fonts.ts`；版式文本走 `resolveFont`；check 报不安全字体 |
+| 版式参数化 v1 | `DesignPage` 支持 `tone` / `density` / `decor`（深浅 token 互换、内容盒缩放、装饰覆盖）；`align`（仅标题）/ `imageRatio`（单图版式）已落 |
+| 多方案 Art Direction | `shared/art-direction.ts` 出 3 个方向（稳妥/高对比/留白）；SKILL 第 1.5 步先给样板再展开 |
+| 大 deck 基准 | `benchmarks/large-deck.mjs`（60 页上限）：create/read/check/assets 耗时 + 读取预算；read ≈ 0.3s |
+| 图片处理 | `imageTint` 蒙层 + `imageStyle`（引擎写入 OOXML `<a:duotone>`/`<a:lum>`，PowerPoint 与预览一致） |
 | 结构 lint + 对比度 | 已加 `shared/rubric.ts`；文字量 / 段落数 / 字号层级 / 空文本 / 对比度（形状填充优先，图片上跳过） |
 | 对比度取色 | 已加 `shared/color.ts` + `readableText`：accent 在浅底对比不足时退回 ink/muted；preset 的 `mutedOnLight` 已加深到 ≥ 4.5:1 |
-| Benchmark 基线 | `benchmarks/run.mjs`：8/12/24 页；当前 0 warning，create 约 0.6–1.6s |
+| Benchmark 基线 | `benchmarks/run.mjs`：5/8/12/24/36 页 × 中英文 × 有/无素材（10 用例）；页数契约全过，无素材用例 0 warning，create 约 0.5–1.8s；报告在 `benchmarks/.report/summary.json` |
 | 视觉回归（可选） | `benchmarks/visual.mjs`：8/12/24 页版面骨架与 golden 对比；降级为结构 smoke，不作为生成质量指标；失败会写 `.actual/` 并指出首个差异行 |
 | 无头渲染 smoke | `benchmarks/render.mjs`：deck → 5 页 PNG + `review.md` / `review.json`（页面、rubric、输出 schema），不依赖 WorkStudio 页面；产物在 `benchmarks/.render/` |
 | 视觉评审 loop | Skill 已加 `## 视觉评审`：render PNG → 6 条 rubric → 结构化问题 → apply/重写 pages → 复评；不套固定页面样本 |
 | 视觉评审实测 | 已看 5 页 PNG：封面/结尾偏素；三栏卡片下半部偏空；原生图表中文在 headless 渲染里 tofu；原生表格已修中文字体/斑马纹/垂直居中 |
 | 像素级回归 | 暂缓：headless render 已有，但判断“diff 不是提质量的主要手段”，不做 golden pixel diff |
 | 页面节奏 lint | 已加 `shared/rhythm.ts`；连续 3 页同版式 / 纯项目符号过多 |
+| 阻断/建议分级 | 已加 `rubric.findingSeverity`；对比度/空文本/文字超限/字体回退/裁切过度 = blocking，`check` 输出 `blocking:` 前缀 |
 | 图片裁切 lint | 已加 `shared/image-crop.ts`；本地/相对/data 图量原图尺寸，中心裁剪保留率 < 60% 报警；网络图跳过 |
 | `pptx.render` | 已加页面侧渲染 + 引擎写 PNG（需页面已打开，落在 deck 同目录 `-pN.png`） |
 | Asset Plan | Skill 规则 + `shared/assets.ts` 检查 + `pptx.assets` 命令（每页 requiresImage / images / missing / warnings）；`create` 支持 `strictAssets` 拒绝缺图页 |
