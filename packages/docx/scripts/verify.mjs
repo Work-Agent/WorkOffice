@@ -14,6 +14,10 @@ const ws = pkg.workstudio ?? {}
 check(ws.id === 'docx', `workstudio.id 必须是 docx（当前 ${ws.id}）`)
 check(!ws.apiVersion, '不应再声明 apiVersion')
 check(pkg.exports?.['./workstudio'] === './dist/engine.js', "exports['./workstudio'] 必须是 ./dist/engine.js")
+const claimed = new Set((ws.claims ?? []).flatMap((claim) => claim.extensions ?? []))
+for (const extension of ['docx', 'docm', 'dotx', 'doc', 'dot']) {
+  check(claimed.has(extension), `claims 缺少扩展名：${extension}`)
+}
 for (const file of [ws.pages?.content, ws.pages?.settings, 'dist/engine.js', 'commands.json']) {
   check(Boolean(file) && Boolean(await stat(join(root, file)).catch(() => null)), `缺少文件：${file}`)
 }

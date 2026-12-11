@@ -18,6 +18,12 @@
       "@genoffice/ai-provider/browser": [
         "../../vendor/genoffice/packages/ai-provider/src/browser.ts"
       ],
+      "@genoffice/compound-file": [
+        "../../vendor/genoffice/packages/compound-file/src/index.ts"
+      ],
+      "@genoffice/doc2docx": [
+        "../../vendor/genoffice/packages/doc2docx/src/index.ts"
+      ],
       "@genoffice/docx-engine": [
         "../../vendor/genoffice/packages/docx-engine/src/index.ts"
       ],

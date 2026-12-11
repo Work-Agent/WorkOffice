@@ -8,13 +8,20 @@
 import { randomUUID } from 'node:crypto'
 import { searchProjection, type SearchProjectionOptions } from '../../../../shared/search-projection'
 import { readFileSync } from 'node:fs'
-import { readFile } from 'node:fs/promises'
-import { fileURLToPath } from 'node:url'
 
 import { parseDocxBytes, tierFor } from '../shared/document'
 import { blockHash, sha256Hex } from '../shared/sha256'
 import type { ModelBlock } from '../shared/types'
 import { buildCommandGuide } from '../tools/catalog'
+import {
+  clearWordStorageRefs,
+  isNativeWordRef,
+  isWordRef,
+  loadWordStorage,
+  nodeWordIo,
+  storageRefOf,
+  type WordIo,
+} from './legacy'
 import { findDocxBlocks, isDocxPackage, readMany } from './read'
 import { applyNewDocumentDefaults } from './section-defaults'
 
@@ -140,18 +147,12 @@ function nameOf(ref: string): string {
   }
 }
 
-function isDocxRef(ref: string): boolean {
-  const path = ref.split(/[?#]/, 1)[0] ?? ref
-  return /\.(docx|docm|dotx)$/i.test(path)
+function ioOf(ctx: PluginContext): WordIo {
+  return { read: (ref) => ctx.fs.read(ref), write: (ref, bytes) => ctx.fs.write(ref, bytes) }
 }
 
-async function readFileBytes(ref: string): Promise<Uint8Array> {
-  if (!isDocxRef(ref)) fail('resource.not-found', `不是 Word 文档：${ref}`)
-  try {
-    return new Uint8Array(await readFile(fileURLToPath(ref)))
-  } catch (error) {
-    fail('resource.not-found', `读取失败：${error instanceof Error ? error.message : String(error)}`)
-  }
+function assertWordRef(ref: string): void {
+  if (!isWordRef(ref)) fail('resource.not-found', `不是 Word 文档：${ref}`)
 }
 
 function hashOf(bytes: Uint8Array): string {
@@ -185,7 +186,9 @@ function parseBytes(bytes: Uint8Array): ReturnType<typeof parseDocxBytes> {
 }
 
 async function readItems(ref: string, options?: SearchProjectionOptions): Promise<ResourceItem[]> {
-  const bytes = await readFileBytes(ref)
+  assertWordRef(ref)
+  const loaded = await loadWordStorage(ref, nodeWordIo, { persist: false })
+  const bytes = loaded.bytes
   const parsed = parseBytes(bytes)
   const visible = parsed.blocks.filter((block) => !block.hidden)
   if (options?.searchIndex) {
@@ -203,6 +206,9 @@ async function readItems(ref: string, options?: SearchProjectionOptions): Promis
     blockCount: visible.length,
     tableCount: visible.filter((block) => block.kind === 'tbl').length,
     tier: tierFor(parsed.weight),
+    format: loaded.legacy ? 'legacy-doc' : 'docx',
+    ...(loaded.legacy ? { importRef: loaded.ref, importName: nameOf(loaded.ref) } : {}),
+    ...(loaded.warnings.length > 0 ? { warnings: loaded.warnings } : {}),
   }
   const items = [meta, ...visible.slice(0, MAX_BLOCKS).map(itemOf)]
   const offset = Math.max(0, Number(options?.offset ?? 0) || 0)
@@ -211,8 +217,9 @@ async function readItems(ref: string, options?: SearchProjectionOptions): Promis
 }
 
 async function grepBlocks(ref: string, query: string): Promise<ResourceItem[]> {
-  const bytes = await readFileBytes(ref)
-  const result = findDocxBlocks(bytes, ref, query)
+  assertWordRef(ref)
+  const loaded = await loadWordStorage(ref, nodeWordIo, { persist: false })
+  const result = findDocxBlocks(loaded.bytes, ref, query)
   return result.truncated
     ? [...result.hits, { ref, locator: 'docx:doc', type: 'note', truncated: true, text: '仅返回前 200 个段落匹配' }]
     : result.hits
@@ -396,16 +403,17 @@ const commands: Record<string, CommandDecl> = {
         return JSON.stringify(data ?? '')
       }
       const warning = data === UNCLAIMED_READ ? SAVED_COPY_WARNING : undefined
-      const bytes = await ctx.fs.read(ref)
-      const hash = hashOf(bytes)
+      const loaded = await loadWordStorage(ref, ioOf(ctx), { persist: false })
+      const hash = hashOf(loaded.bytes)
       if (params.what === 'find') return {
         source: 'disk',
         hash,
+        ...(loaded.legacy ? { format: 'legacy-doc', importRef: loaded.ref } : {}),
         ...(warning ? { warning } : {}),
-        ...findDocxBlocks(bytes, ref, params.query),
+        ...findDocxBlocks(loaded.bytes, ref, params.query),
       }
       const header = warning ? `source=disk warning=${warning}\n` : ''
-      return `${header}hash=${hash} docRev=-\n${readMany(bytes, params)}`
+      return `${header}hash=${hash} docRev=-\n${readMany(loaded.bytes, params)}`
     },
   },
 
@@ -465,7 +473,12 @@ const commands: Record<string, CommandDecl> = {
     expose: { agent: true },
     run: async (input, ctx) => {
       const ref = refOf(input)
-      if (!isDocxRef(ref)) fail('command.invalid', `不是 Word 文档路径：${ref}`)
+      if (!isNativeWordRef(ref)) {
+        fail(
+          'command.invalid',
+          `只能新建 .docx / .docm / .dotx：${ref}（旧版 .doc/.dot 打开时会自动生成 .docx 副本）`,
+        )
+      }
       let exists = false
       try {
         await ctx.fs.read(ref)
@@ -492,14 +505,23 @@ const commands: Record<string, CommandDecl> = {
     expose: { agent: false },
     run: async (input, ctx) => {
       const ref = refOf(input)
-      const bytes = await ctx.fs.read(ref)
+      if (!isWordRef(ref)) fail('command.invalid', `不是 Word 文档：${ref}`)
+      const loaded = await loadWordStorage(ref, ioOf(ctx))
+      if (loaded.created) ctx.changed(loaded.ref, 'structure')
+      const bytes = loaded.bytes
       if (bytes.byteLength > MAX_READ_BYTES) fail('command.too-large', '文档超过 64 MB')
       const base = {
         ref,
-        name: nameOf(ref),
+        name: nameOf(loaded.ref),
+        sourceName: nameOf(ref),
         size: bytes.byteLength,
         hash: hashOf(bytes),
         tier: parseTier(bytes),
+        format: loaded.legacy ? 'legacy-doc' : 'docx',
+        ...(loaded.legacy
+          ? { importRef: loaded.ref, persisted: loaded.persisted }
+          : {}),
+        ...(loaded.warnings.length > 0 ? { warnings: loaded.warnings } : {}),
       }
       if (input['base64'] === true)
         return { ...base, data: Buffer.from(bytes).toString('base64') }
@@ -526,16 +548,19 @@ const commands: Record<string, CommandDecl> = {
       if (bytes.byteLength === 0) fail('command.invalid', '空字节')
       if (bytes.byteLength > MAX_PAGE_BYTES) fail('command.too-large', '文档超过 16 MB')
       if (!isDocxPackage(bytes)) fail('command.invalid', '不是有效的 DOCX 包')
-      const current = await ctx.fs.read(ref)
+      // 旧版 .doc 的编辑落在 .docx 副本上；原文件保持不变。
+      const target = storageRefOf(ref)
+      const current = await ctx.fs.read(target)
       if (typeof input['baseHash'] === 'string' && input['baseHash'] !== hashOf(current))
         fail('command.stale', '文件已被外部修改，请重新读取')
-      await ctx.fs.write(ref, bytes)
+      await ctx.fs.write(target, bytes)
       const hash = hashOf(bytes)
       lease.hash = hash
       lease.updatedAt = Date.now()
-      ctx.changed(ref, 'content')
+      ctx.changed(target, 'content')
       return {
         ref,
+        savedRef: target,
         hash,
         size: bytes.byteLength,
         at: Date.now(),
@@ -562,10 +587,12 @@ const commands: Record<string, CommandDecl> = {
       if (existing && existing.pageId !== pageId) {
         rejectPendingFor(ref, new Error('command.page-unavailable: 页面已重新打开'))
       }
-      const bytes = await ctx.fs.read(ref)
+      const target = storageRefOf(ref)
+      const bytes = await ctx.fs.read(target)
       leases.set(ref, { pageId, docRev: 0, hash: hashOf(bytes), updatedAt: Date.now() })
       return {
         hash: hashOf(bytes),
+        ...(target !== ref ? { savedRef: target } : {}),
         pending: [...pending.values()]
           .filter((entry) => entry.ref === ref)
           .map(claimRequest),
@@ -664,6 +691,7 @@ export const workstudio = definePlugin({
       }
       pending.clear()
       leases.clear()
+      clearWordStorageRefs()
       scope = null
     },
   },

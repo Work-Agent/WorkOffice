@@ -70,6 +70,62 @@ async function waitForEditor(): Promise<void> {
   throw new Error('编辑器初始化超时')
 }
 
+/**
+ * 旧版 .doc 导入提示：告诉用户编辑落在哪个 .docx 副本上。
+ *
+ * 不依赖宿主通知通道（页面白名单里没有），用一条可关闭的浮层；8 秒后自动
+ * 收起，避免长期挡住编辑区。
+ */
+function showLegacyImportNotice(input: {
+  sourceName: string
+  name: string
+  persisted: boolean
+  warnings: string[]
+}): void {
+  const bar = document.createElement('div')
+  bar.className = 'ws-legacy-import'
+  bar.title = '点击关闭'
+  const text = document.createElement('span')
+  text.textContent = input.persisted
+    ? `已从旧版 Word 文件「${input.sourceName}」导入，编辑保存到「${input.name}」；原文件不会被修改。`
+    : `已从旧版 Word 文件「${input.sourceName}」导入，但无法写入「${input.name}」；编辑只在本页生效。`
+  if (input.warnings.length > 0) {
+    const detail = document.createElement('span')
+    detail.textContent = `（导入提示：${input.warnings.slice(0, 2).join('；')}）`
+    detail.style.opacity = '0.75'
+    detail.style.marginLeft = '6px'
+    text.append(detail)
+  }
+  const close = document.createElement('button')
+  close.type = 'button'
+  close.textContent = '×'
+  close.setAttribute('aria-label', '关闭导入提示')
+  close.style.cssText =
+    'all:unset;cursor:pointer;font-size:16px;line-height:1;padding:0 2px 0 10px;opacity:0.7'
+  Object.assign(bar.style, {
+    position: 'fixed',
+    left: '50%',
+    bottom: '28px',
+    transform: 'translateX(-50%)',
+    zIndex: '2147483000',
+    maxWidth: 'min(720px, calc(100vw - 48px))',
+    padding: '9px 14px',
+    borderRadius: '8px',
+    background: 'rgba(32, 33, 36, 0.92)',
+    color: '#f5f5f5',
+    font: '13px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif',
+    boxShadow: '0 6px 24px rgba(0,0,0,0.28)',
+    display: 'flex',
+    alignItems: 'center',
+    gap: '4px',
+  })
+  bar.append(text, close)
+  const dismiss = (): void => bar.remove()
+  bar.addEventListener('click', dismiss)
+  document.body.append(bar)
+  setTimeout(dismiss, 8000)
+}
+
 async function loadDocument(ref: string): Promise<LoadResult> {
   const result = await window.workStudio.command<LoadResult>('docx', 'docx', 'load', {
     ref,
@@ -137,6 +193,14 @@ async function boot(): Promise<void> {
 
     await import('../editor/main')
     await waitForEditor()
+    if (loaded.format === 'legacy-doc') {
+      showLegacyImportNotice({
+        sourceName: loaded.sourceName ?? name,
+        name: loaded.name || name,
+        persisted: loaded.persisted !== false,
+        warnings: loaded.warnings ?? [],
+      })
+    }
     void queue.handlePending(attached.data?.pending ?? [])
     document.querySelector<HTMLElement>('.ws-boot')?.remove()
   } catch (error) {

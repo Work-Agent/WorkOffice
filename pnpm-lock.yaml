@@ -51,6 +51,9 @@ importers:
       bidi-js:
         specifier: ^1.0.3
         version: 1.1.0
+      cfb:
+        specifier: ^1.2.2
+        version: 1.2.2
       esbuild:
         specifier: ^0.27.3
         version: 0.27.7

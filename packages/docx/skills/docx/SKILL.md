@@ -1,6 +1,6 @@
 ---
 name: docx
-description: 编辑工作区里已打开的 .docx（Word 文档）。四个命令：docx.guide 查命令、docx.read 读文档、docx.create 创建空白文件、docx.apply 提交命令批。正文写入必须由用户先打开文档页面；禁止用 write/edit 改 .docx。
+description: 编辑工作区里已打开的 .docx（Word 文档）。旧版 .doc/.dot 打开时会自动导入为同名 .docx 副本，编辑只写副本。四个命令：docx.guide 查命令、docx.read 读文档、docx.create 创建空白文件、docx.apply 提交命令批。正文写入必须由用户先打开文档页面；禁止用 write/edit 改 .docx。
 ---
 
 # Word 文档
@@ -34,6 +34,14 @@ description: 编辑工作区里已打开的 .docx（Word 文档）。四个命�
 如果读取结果带有 `source: "disk"` 和 `warning`（文本输出为 `source=disk warning=...`），
 请明确告诉用户结果来自最近保存的文件，可能没有包含未保存的修改。需要查看当前编辑或修改文档时，
 先打开文档并重新读取，取得当前页面的 `docRev`。
+
+## 旧版 .doc / .dot
+
+- 用户打开 `.doc/.dot` 时，引擎用 `doc2docx` 转成旁边的 `.docx` 副本（已存在则直接用；
+  被占用时叫 `名称.imported.docx`），之后的 `read` / `apply` / 保存都落在副本上。
+- 原 `.doc/.dot` 只读，不会被覆盖；也没有 `.docx → .doc` 导出。
+- `docx.create` 只接受 `.docx/.docm/.dotx`，不要试图新建 `.doc`。
+- `docx.read` / `docx.load` 返回的 `hash` 是副本的 hash，直接把它传给 `apply`。
 
 ## 新建文档流程
 

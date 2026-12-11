@@ -40,12 +40,22 @@ export interface WorkStudioBridge {
 
 export interface LoadResult {
   ref: string
+  /** 实际编辑的文档名；旧版 .doc 导入后是 .docx 副本名。 */
   name: string
+  /** 打开时的来源文件名（.doc / .dot / .docx）。 */
+  sourceName?: string
   size: number
   hash: string
   tier: 'normal' | 'lite' | 'readOnly' | 'refused'
   bytes?: Uint8Array
   data?: string
+  /** `legacy-doc`：来源是 Word 97-2003 二进制，字节已转换为 DOCX。 */
+  format?: 'docx' | 'legacy-doc'
+  /** 旧版来源的实际落盘副本（通常在源文件旁边）。 */
+  importRef?: string
+  /** 副本是否成功写入磁盘；false 时只在内存中打开。 */
+  persisted?: boolean
+  warnings?: string[]
 }
 
 export interface PageRequestApply {

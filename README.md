@@ -12,12 +12,12 @@
 
 | 包 | id | 页面 | 说明 |
 | --- | --- | --- | --- |
-| `@workstudio/plugin-docx` | `docx` | GenOffice Docs 编辑器 fork | 完整编辑器 + 块命令引擎：11 个命令（`guide` / `read` / `create` / `apply` / `load` / `save` + 租约 `attach` / `pending` / `report` / `detach` / `ack`）、54 条 op（含批注 / 脚注 / 页眉页脚 / 页面设置 / 样式 / 水印）；有页面走编辑器事务，无页面走块级 XML 切片 |
+| `@workstudio/plugin-docx` | `docx` | GenOffice Docs 编辑器 fork | 完整编辑器 + 块命令引擎：11 个命令（`guide` / `read` / `create` / `apply` / `load` / `save` + 租约 `attach` / `pending` / `report` / `detach` / `ack`）、54 条 op（含批注 / 脚注 / 页眉页脚 / 页面设置 / 样式 / 水印）；有页面走编辑器事务，无页面走块级 XML 切片；打开旧版 `.doc/.dot` 时经 `doc2docx` 转为同名 `.docx` 副本，编辑只写副本 |
 | `@workstudio/plugin-xlsx` | `xlsx` | GenOffice Sheets 页面层 + `__xlsxPlus` 桥 | 单工作簿、命令 + 租约令牌；wasm 流式打开，保存/另存/自动保存/恢复副本，agent 读与写 |
 | `@workstudio/plugin-pptx` | `pptx` | GenOffice Slides 编辑器 | 13 个命令；打开一次 `load`、保存一次 `save`，助手写经页面队列（无页面即拒） |
 | `@workstudio/plugin-pdf` | `pdf` | PDF.js 查看器 + GenOffice 版面重建 | 只读：`pdf.read`（context / outline / pages / text / blocks / tables / find，可选 `ocr:true`）、`pdf.load` / `pdf.chunk` / `pdf.saveCopy`；渲染、大纲、搜索、打印、复制全文、导出 TXT / Markdown、另存副本；查看器内置中英文离线 OCR |
 
-> 四个插件都用 `claims` 认领扩展名并设 `priority: 100`：`docx/docm/dotx`、`xlsx/xlsm/xltx`、
+> 四个插件都用 `claims` 认领扩展名并设 `priority: 100`：`docx/docm/dotx/doc/dot`、`xlsx/xlsm/xltx`、
 > `pptx/pptm/potx`、`pdf`。同一扩展名只能有一个插件生效。
 
 配套的 `search` 插件通过 WorkStudio 的「搜索文件内容」检索普通文本和四种 Office 格式。
@@ -191,6 +191,9 @@ node scripts/write-registry-entry.mjs            # 可加 --only docx,xlsx
 ## 已知边界
 
 - DOCX 仍需定期同步 GenOffice Docs 上游，并补齐部分 WorkStudio 系统命令；
+- DOCX 旧版 `.doc/.dot` 是导入而不是直接编辑：打开时转换到源文件旁的 `.docx` 副本
+  （同名副本已存在则直接使用；被占用时改名为 `名称.imported.docx`），后续保存只写副本，
+  原 `.doc/.dot` 永不被覆盖；也没有 `.docx → .doc` 导出；
 - PPTX 观众窗口是独立的 Document PiP 窗口，可手动拖到第二显示器；自动全屏/交换显示器需要宿主提供 screen API；
 - XLSX：`xlsx` 走 wasm 流式打开（`meta + range`），无 wasm 时回退整份字节（≤64 MB）；页面关闭不弹保存确认，依赖自动保存与恢复副本。
 - PDF：查看器和助手均支持离线 OCR。`pdf.read {ocr:true, what:"find"}` 返回可打开并高亮的原文位置。引擎配置与协议见 [`docs/pdf-ocr.md`](./docs/pdf-ocr.md)。

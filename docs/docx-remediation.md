@@ -76,7 +76,7 @@
     "label": "Word 文档",
     "icon": "file-text",
     "pages": { "content": "dist/page/index.html" },
-    "claims": [{ "extensions": ["docx", "docm", "dotx"], "priority": 100 }],
+    "claims": [{ "extensions": ["docx", "docm", "dotx", "doc", "dot"], "priority": 100 }],
     "skills": ["skills/docx"]
   }
 }

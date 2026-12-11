@@ -21,6 +21,8 @@ const vendor = join(root, 'vendor/genoffice')
 const SPARSE_PATHS = [
   'packages/agent-core',
   'packages/ai-provider',
+  'packages/compound-file',
+  'packages/doc2docx',
   'packages/docx-engine',
   'packages/electron-utils',
   'packages/font-metrics',

@@ -534,10 +534,13 @@ AI 不是用 CSS 隐藏，而是从页面层删掉：
 无页面 ──► engine 直接按块级 XML 切片回答读类命令；apply 直接拒绝
 ```
 
-- 清单：`exports['./workstudio']`、`workstudio.pages.content`、`claims(docx/docm/dotx, 100)`、
+- 清单：`exports['./workstudio']`、`workstudio.pages.content`、`claims(docx/docm/dotx/doc/dot, 100)`、
   `skills/docx`；没有 `apiVersion` / `write` 字段，也没有 `ura` 入口；
 - 11 个命令：`guide` / `read` / `create` / `apply` + 页面 `load` / `save` +
   租约 `attach` / `pending` / `report` / `detach` / `ack`；
+- 旧版 Word 97-2003（`.doc/.dot`）：`load` 经 vendor 的 `@genoffice/doc2docx`
+  转成源文件旁的 `.docx` 副本并把引擎的读写 ref 重定向到副本；原文件只读，
+  没有 `.docx → .doc` 写回器。`create` 只接受原生 OOXML 扩展名；
 - 写：`apply` 只入页面队列，页面 PM 事务落地后由 `save` 落盘；无页面时
   `command.page-unavailable`，不回退 headless 写第二份模型；
 - 读：有页面读 live 编辑器；无页面由 engine 按块级 XML 切片回答
