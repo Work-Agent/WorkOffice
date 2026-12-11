@@ -32,7 +32,8 @@ const DEL = new Set(['del', 'moveFrom', 'rowDel', 'cellDel', 'blockDel', 'paraMa
 const FMT = new Set(['both', 'pPrChange', 'rPrChange'])
 const FORMAT_KINDS = new Set<RevisionRange['kind']>(['pPrChange', 'rPrChange'])
 
-function snippet(editor: Editor, rev: RevisionRange): string {
+function snippet(editor: Editor, rev: RevisionRange & { story?: { text: string } }): string {
+  if (rev.story?.text) return rev.story.text
   try {
     const text = editor.state.doc.textBetween(rev.from, rev.to, ' ').replace(/\s+/g, ' ').trim()
     if (!text) return '¶'
@@ -43,6 +44,8 @@ function snippet(editor: Editor, rev: RevisionRange): string {
 }
 
 function selectRevision(editor: Editor, rev: RevisionRange): void {
+  const story = (rev as RevisionRange & { story?: unknown }).story
+  if (story && rev.from < 0) return
   const size = editor.state.doc.content.size
   const from = Math.max(0, Math.min(rev.from, size))
   const to = Math.max(from, Math.min(rev.to, size))
@@ -56,11 +59,17 @@ function selectRevision(editor: Editor, rev: RevisionRange): void {
 export function ReviewingPane({
   editor,
   revisions: providedRevisions,
+  onStoryAction,
+  onStoryBulk,
+  onStoryLocate,
   onClose,
 }: {
   editor: Editor
   /** App 已经算过修订列表时复用，避免每次渲染重新遍历文档 */
   revisions?: RevisionRange[]
+  onStoryAction?: (mode: 'accept' | 'reject', rev: RevisionRange & { story?: { text: string } }) => void
+  onStoryBulk?: (mode: 'accept' | 'reject', author?: string) => void
+  onStoryLocate?: (rev: RevisionRange & { story?: { kind: string; id: string } }) => void
   onClose: () => void
 }) {
   const { t } = useI18n()
@@ -71,6 +80,10 @@ export function ReviewingPane({
   const [showFormat, setShowFormat] = useState(true)
   const [hiddenAuthors, setHiddenAuthors] = useState<string[]>([])
   const authors = useMemo(() => [...new Set(revisions.map((r) => r.author))], [revisions])
+  const inkFor = (author: string): string => {
+    const i = authors.indexOf(author)
+    return i <= 0 ? 'var(--docs-paper-rev-ink)' : `var(--docs-paper-rev-ink-${i % 8})`
+  }
   const shown = revisions.filter(
     (r) =>
       !hiddenAuthors.includes(r.author) &&
@@ -79,6 +92,12 @@ export function ReviewingPane({
   const count = (kinds: Set<string>) => revisions.filter((r) => kinds.has(r.kind)).length
 
   const handle = (mode: 'accept' | 'reject', rev: RevisionRange): void => {
+    const story = (rev as RevisionRange & { story?: { text: string } }).story
+    if (story) {
+      onStoryAction?.(mode, rev as RevisionRange & { story: { text: string } })
+      listRef.current?.focus()
+      return
+    }
     selectRevision(editor, rev)
     if (mode === 'accept') acceptCurrentRevision(editor)
     else rejectCurrentRevision(editor)
@@ -115,6 +134,7 @@ export function ReviewingPane({
       if (mode === 'accept') acceptCurrentRevision(editor)
       else rejectCurrentRevision(editor)
     }
+    onStoryBulk?.(mode, author)
     listRef.current?.focus()
   }
 
@@ -160,6 +180,7 @@ export function ReviewingPane({
           <div className="review-pane-authors">
             {authors.map((author) => (
               <span key={author} className="review-pane-author">
+                <span className="review-author-dot" style={{ background: inkFor(author) }} />
                 <label>
                   <input
                     type="checkbox"
@@ -187,14 +208,33 @@ export function ReviewingPane({
             className="review-row"
             role="button"
             tabIndex={0}
-            onClick={() => selectRevision(editor, rev)}
+            onClick={() => {
+              const story = (rev as RevisionRange & { story?: { kind: string; id: string } }).story
+              if (story) onStoryLocate?.(rev as RevisionRange & { story: { kind: string; id: string } })
+              else selectRevision(editor, rev)
+            }}
             onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') selectRevision(editor, rev)
+              if (e.key !== 'Enter' && e.key !== ' ') return
+              const story = (rev as RevisionRange & { story?: { kind: string; id: string } }).story
+              if (story) onStoryLocate?.(rev as RevisionRange & { story: { kind: string; id: string } })
+              else selectRevision(editor, rev)
             }}
           >
             <div className="review-row-head">
+              <span className="review-author-dot" style={{ background: inkFor(rev.author) }} />
               <span className={`review-kind review-kind-${rev.kind}`}>
                 {t(KIND_LABEL[rev.kind], { author: rev.author || t('editorUnknownAuthor') })}
+                {(rev as RevisionRange & { story?: { kind: string } }).story?.kind
+                  ? ` · ${
+                      {
+                        footnote: t('appRevLocFootnote'),
+                        endnote: t('appRevLocEndnote'),
+                        header: t('appRevLocHeader'),
+                        footer: t('appRevLocFooter'),
+                        textbox: t('appRevLocTextbox'),
+                      }[(rev as RevisionRange & { story: { kind: keyof typeof t } }).story.kind] ?? ''
+                    }`
+                  : ''}
               </span>
               {rev.date && <span className="review-row-date">{rev.date}</span>}
             </div>

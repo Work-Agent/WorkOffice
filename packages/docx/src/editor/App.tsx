@@ -123,7 +123,7 @@ import {
   type HfEditorHandle,
 } from './editor/hf-editor'
 import type { HfAction, HfEditingInfo } from './components/ribbon-hf-tab'
-import { hfCommitTarget, hfLinked, resolveHf, withHfLink, type HfSectionState } from './hf-sections'
+import { hfCommitTarget, hfLinked, ownHf, resolveHf, withHfLink, type HfSectionState } from './hf-sections'
 import { hfFooterLine, hfLayoutResolved, hfPhantomSpec, hfWithPhantom } from './hf-phantom'
 import { textColorValue } from './editor/text-color'
 import { textOutlineCssValue } from './editor/text-outline'
@@ -377,11 +377,22 @@ import {
   TRACK_IGNORE,
   collectRevisions,
   nextRevision,
+  revisionCount,
   selectRevision,
   type RevisionRange,
   type TrackChangesStorage,
 } from './editor/revisions'
 import { initialMarkupMode, revisionHiddenIn } from './editor/revision-view'
+import {
+  collectHfRevisions,
+  collectNoteRevisions,
+  collectTextboxRevisions,
+  liveStoryRevision,
+  resolveHfValue,
+  resolveNotes,
+  resolveTextboxes,
+  type StoryRevision,
+} from '@docs/editor/story-revisions'
 import { formattingMarksPluginKey, sectionBreakMap } from './editor/formatting-marks'
 import { NavPane } from './components/NavPane'
 import { StylesPane } from './components/StylesPane'
@@ -508,7 +519,7 @@ const EMPTY_BLOCKS: Block[] = []
 // O(doc) derivations cached by PM doc reference: caret moves and unrelated
 // state updates reuse the last result instead of re-walking the whole document
 const wordCountOfDoc = cachedByDoc((d) => countWords(documentTextForWordCount(d)))
-const revisionCountOfDoc = cachedByDoc((d) => collectRevisions(d).length)
+const revisionCountOfDoc = cachedByDoc((d) => revisionCount(collectRevisions(d)))
 
 /**
  * Document position of a measured line-start DOM anchor. posAtDOM works from the DOM
@@ -1924,9 +1935,135 @@ export function App() {
     storage.trackFormatting = tcOptions.trackFormatting
     storage.trackMoves = tcOptions.trackMoves
   }, [tcOptions, editor])
+  const storyRevisions = useMemo<StoryRevision[]>(() => {
+    if (!editor || !doc) return []
+    const pmDoc = editor.state.doc
+    return [
+      ...collectHfRevisions(hfState),
+      ...collectTextboxRevisions(pmDoc),
+      ...collectNoteRevisions(pmDoc, 'footnote', footnotes),
+      ...collectNoteRevisions(pmDoc, 'endnote', endnotes),
+    ]
+  }, [editor, doc, hfState, footnotes, endnotes, revisions])
+  const allRevisions = useMemo(
+    () => (storyRevisions.length ? [...revisions, ...storyRevisions] : revisions),
+    [revisions, storyRevisions],
+  )
+  const handleStoryRevision = useCallback(
+    (mode: 'accept' | 'reject', target: StoryRevision): void => {
+      const live = liveStoryRevision(storyRevisions, target)
+      if (!live) return
+      const loc = live.story
+      if (loc.kind === 'footnote' || loc.kind === 'endnote') {
+        const current = loc.kind === 'footnote' ? footnotes : endnotes
+        const next = resolveNotes(current, [loc], mode)
+        if (loc.kind === 'footnote') setFootnotes(next)
+        else setEndnotes(next)
+        setNotesDirty(true)
+        return
+      }
+      if (loc.hf) {
+        const { section: si, kind, variant } = loc.hf
+        let value = ownHf(hfState, si, kind, variant)?.value
+        if (!value) return
+        let pending = Object.values(hfState.edits).includes(value)
+        const open = hfEditingRef.current
+        const handle = hfEditorRef.current
+        if (handle && open && open.kind === kind && open.section === si) {
+          const typed = handle.changed()
+          handle.discard()
+          if (typed) {
+            value = typed
+            pending = true
+          }
+        }
+        const next = resolveHfValue(value, [loc], mode, pending, false)
+        commitHfAt(si, kind, variant, next)
+        return
+      }
+      if (loc.textbox && editor) {
+        const tr = editor.state.tr.setMeta(TRACK_IGNORE, true)
+        const node = tr.doc.nodeAt(loc.textbox.pos)
+        const boxes = node?.attrs?.textboxes as unknown[] | undefined
+        if (!node || !boxes) return
+        tr.setNodeMarkup(loc.textbox.pos, undefined, {
+          ...node.attrs,
+          textboxes: resolveTextboxes(boxes as never, [loc], mode),
+        })
+        if (tr.docChanged) editor.view.dispatch(tr)
+      }
+    },
+    [storyRevisions, footnotes, endnotes, hfState, commitHfAt, editor],
+  )
+  const handleStoryBulk = useCallback(
+    (mode: 'accept' | 'reject', author?: string): void => {
+      const all = author ? storyRevisions.filter((r) => r.author === author) : storyRevisions
+      if (all.length === 0) return
+      for (const kind of ['footnote', 'endnote'] as const) {
+        const targets = all.filter((r) => r.story.kind === kind).map((r) => r.story)
+        if (targets.length === 0) continue
+        const current = kind === 'footnote' ? footnotes : endnotes
+        const next = resolveNotes(current, targets, mode, true)
+        if (kind === 'footnote') setFootnotes(next)
+        else setEndnotes(next)
+        setNotesDirty(true)
+      }
+      const slots = new Map<string, StoryRevision[]>()
+      for (const r of all) {
+        const hf = r.story.hf
+        if (!hf) continue
+        const key = `${hf.section}:${hf.kind}:${hf.variant}`
+        slots.set(key, [...(slots.get(key) ?? []), r])
+      }
+      for (const revs of slots.values()) {
+        const hf = revs[0]!.story.hf!
+        let value = ownHf(hfState, hf.section, hf.kind, hf.variant)?.value
+        if (!value) continue
+        let pending = Object.values(hfState.edits).includes(value)
+        const open = hfEditingRef.current
+        const handle = hfEditorRef.current
+        if (handle && open && open.kind === hf.kind && open.section === hf.section) {
+          const typed = handle.changed()
+          handle.discard()
+          if (typed) {
+            value = typed
+            pending = true
+          }
+        }
+        const next = resolveHfValue(
+          value,
+          revs.map((r) => r.story),
+          mode,
+          pending,
+          true,
+        )
+        commitHfAt(hf.section, hf.kind, hf.variant, next)
+      }
+      if (editor) {
+        const tr = editor.state.tr.setMeta(TRACK_IGNORE, true)
+        const byPos = new Map<number, StoryRevision[]>()
+        for (const r of all) {
+          const box = r.story.textbox
+          if (!box) continue
+          byPos.set(box.pos, [...(byPos.get(box.pos) ?? []), r])
+        }
+        for (const [pos, revs] of byPos) {
+          const node = tr.doc.nodeAt(pos)
+          const boxes = node?.attrs?.textboxes as unknown[] | undefined
+          if (!node || !boxes) continue
+          tr.setNodeMarkup(pos, undefined, {
+            ...node.attrs,
+            textboxes: resolveTextboxes(boxes as never, revs.map((r) => r.story), mode),
+          })
+        }
+        if (tr.docChanged) editor.view.dispatch(tr)
+      }
+    },
+    [storyRevisions, footnotes, endnotes, hfState, commitHfAt, editor],
+  )
   const revisionAuthorNames = useMemo(
-    () => [...new Set(revisions.map((r) => r.author))],
-    [revisions],
+    () => [...new Set(allRevisions.map((r) => r.author))],
+    [allRevisions],
   )
   const revisionAuthorCss = useMemo(
     () =>
@@ -1935,7 +2072,7 @@ export function App() {
           if (i === 0) return ''
           const ink = i % 8
           const raw = author.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
-          return `.doc-ins[data-ins-author="${raw}"],.doc-del[data-del-author="${raw}"]{--docs-paper-rev-ink:var(--docs-paper-rev-ink-${ink})}`
+          return `.doc-ins[data-ins-author="${raw}"],.doc-del[data-del-author="${raw}"],.has-rpr-change[data-rpr-author="${raw}"]{--docs-paper-rev-ink:var(--docs-paper-rev-ink-${ink})}`
         })
         .filter(Boolean)
         .join('\n'),
@@ -6114,6 +6251,45 @@ export function App() {
     if (el) startGapHfEdit(el)
     else setHfAreaEditRequest({ kind, nonce: Date.now() })
   }
+  /** Open / select the story a review-pane entry belongs to. */
+  const locateStoryRevision = (rev: RevisionRange & { story?: { kind: string; id: string; noteId?: string; hf?: { section: number; kind: 'header' | 'footer'; variant: HfView }; textbox?: { pos: number } } }): void => {
+    if (!editor) return
+    const story = rev.story
+    if (!story) return
+    if (story.hf) {
+      const { section: si, kind } = story.hf
+      const last = Math.max(0, hfSections.length - 1)
+      const edge = kind === 'header' ? si === 0 : si === last
+      if (edge) openHfEditor(kind)
+      else {
+        const strip = document.querySelector<HTMLElement>(
+          `.page-gap-hf.page-hf-${kind}[data-hf-section="${si}"]`,
+        )
+        if (strip) startGapHfEditRef.current(strip)
+        else openHfEditor(kind)
+      }
+      return
+    }
+    if (rev.from >= 0 && rev.from <= editor.state.doc.content.size) {
+      const tr = editor.state.tr
+      tr.setSelection(TextSelection.near(tr.doc.resolve(rev.from), 1))
+      tr.scrollIntoView()
+      tr.setMeta(TRACK_IGNORE, true)
+      editor.view.dispatch(tr)
+      editor.view.focus()
+    }
+    if (story.noteId) {
+      window.setTimeout(() => {
+        const row = document.querySelector<HTMLElement>(
+          `.page-gap-note[data-note-id="${CSS.escape(story.noteId!)}"]`,
+        )
+        if (!row) return
+        row.scrollIntoView({ block: 'nearest' })
+        row.classList.add('rev-target')
+        window.setTimeout(() => row.classList.remove('rev-target'), 1500)
+      }, 50)
+    }
+  }
   const toggleEvenOddHf = (on: boolean) => {
     hfEditorRef.current?.exit()
     setEvenOddHf(on)
@@ -7391,7 +7567,23 @@ export function App() {
               />
             )}
             {doc && showReviewPane && (
-              <ReviewingPane editor={editor} revisions={revisions} onClose={() => setShowReviewPane(false)} />
+              <ReviewingPane
+                editor={editor}
+                revisions={allRevisions as unknown as RevisionRange[]}
+                onStoryAction={
+                  handleStoryRevision as unknown as (
+                    mode: 'accept' | 'reject',
+                    rev: RevisionRange & { story?: { text: string } },
+                  ) => void
+                }
+                onStoryBulk={handleStoryBulk}
+                onStoryLocate={
+                  locateStoryRevision as unknown as (
+                    rev: RevisionRange & { story?: { kind: string; id: string } },
+                  ) => void
+                }
+                onClose={() => setShowReviewPane(false)}
+              />
             )}
             {doc && showStylesPane && (
               <StylesPane

@@ -1722,6 +1722,7 @@ function runMarks(run: Run): PmMark[] {
         date: run.ins.date ?? null,
         dateUtc: run.ins.dateUtc ?? null,
         id: run.ins.id ?? null,
+        move: run.ins.move ?? null,
       },
     })
   }
@@ -1733,6 +1734,7 @@ function runMarks(run: Run): PmMark[] {
         date: run.del.date ?? null,
         dateUtc: run.del.dateUtc ?? null,
         id: run.del.id ?? null,
+        move: run.del.move ?? null,
       },
     })
   }
@@ -3529,6 +3531,7 @@ function runFromMarks(text: string, marks: PmMark[]): Run {
       if (mark.attrs?.date) info.date = String(mark.attrs.date)
       if (mark.attrs?.dateUtc) info.dateUtc = String(mark.attrs.dateUtc)
       if (mark.attrs?.id) info.id = String(mark.attrs.id)
+      if (mark.attrs?.move) info.move = String(mark.attrs.move)
       if (mark.type === 'ins') run.ins = info
       else run.del = info
     } else if (mark.type === 'docTextStyle') {
@@ -3674,10 +3677,12 @@ function revisionKey(run: Run): string | null {
     run.ins?.date ?? null,
     run.ins?.dateUtc ?? null,
     run.ins?.id ?? null,
+    run.ins?.move ?? null,
     run.del?.author ?? null,
     run.del?.date ?? null,
     run.del?.dateUtc ?? null,
     run.del?.id ?? null,
+    run.del?.move ?? null,
   ])
 }
 

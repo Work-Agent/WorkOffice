@@ -10,7 +10,7 @@
  * so both accepting and rejecting remove it.
  */
 import { Extension, type Editor } from '@tiptap/core'
-import type { Node as PmNode } from '@tiptap/pm/model'
+import { Fragment, type Mark as PmMark, type Node as PmNode } from '@tiptap/pm/model'
 import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state'
 import {
   AddMarkStep,
@@ -43,6 +43,8 @@ export interface RevisionRange {
     | 'blockDel'
   author: string
   date?: string
+  /** w:name shared by the source (moveFrom) and destination (moveTo) of one move */
+  moveId?: string
 }
 
 /** transactions carrying this meta are never recorded as revisions */
@@ -252,11 +254,22 @@ export function collectRevisions(doc: PmNode): RevisionRange[] {
     }
     const textKind: 'ins' | 'del' | 'both' = ins && del ? 'both' : ins ? 'ins' : 'del'
     if (isSuppressed(pos, textKind)) return
-    const kind = (textKind === 'both' ? null : moveKindAt(pos, textKind)) ?? textKind
     const src = del ?? ins!
+    const moveId = src.attrs.move ? String(src.attrs.move) : undefined
+    const kind = moveId
+      ? textKind === 'del'
+        ? 'moveFrom'
+        : 'moveTo'
+      : ((textKind === 'both' ? null : moveKindAt(pos, textKind)) ?? textKind)
     const author = String(src.attrs.author ?? '')
     const prev = out[out.length - 1]
-    if (prev && prev.to === pos && prev.kind === kind && prev.author === author) {
+    if (
+      prev &&
+      prev.to === pos &&
+      prev.kind === kind &&
+      prev.author === author &&
+      prev.moveId === moveId
+    ) {
       prev.to = pos + node.nodeSize
     } else {
       out.push({
@@ -265,6 +278,7 @@ export function collectRevisions(doc: PmNode): RevisionRange[] {
         kind,
         author,
         ...(src.attrs.date ? { date: String(src.attrs.date) } : {}),
+        ...(moveId ? { moveId } : {}),
       })
     }
   })
@@ -285,6 +299,47 @@ function stripTrackMarker(raw: string | null, tag: string, container: string): s
   return out
 }
 
+/** revisions as Word counts them: the two sides of a move are one change */
+export function revisionCount(ranges: Array<Pick<RevisionRange, 'moveId'>>): number {
+  const moves = new Set<string>()
+  let n = 0
+  for (const r of ranges) {
+    if (r.moveId) {
+      if (!moves.has(r.moveId)) {
+        moves.add(r.moveId)
+        n += 1
+      }
+    } else n += 1
+  }
+  return n
+}
+
+/** the given ranges plus the other side of every move among them (accept / reject act on the pair) */
+function withMovePairs(doc: PmNode, ranges: RevisionRange[]): RevisionRange[] {
+  if (!ranges.some((r) => r.kind === 'moveFrom' || r.kind === 'moveTo')) return ranges
+  const ids = new Set(
+    ranges.filter((r) => r.moveId && (r.kind === 'moveFrom' || r.kind === 'moveTo')).map((r) => r.moveId!),
+  )
+  if (ids.size === 0) return ranges
+  const out = [...ranges]
+  for (const live of collectRevisions(doc)) {
+    if (!live.moveId || !ids.has(live.moveId)) continue
+    if (
+      out.some(
+        (r) =>
+          r.from === live.from &&
+          r.to === live.to &&
+          r.kind === live.kind &&
+          r.author === live.author &&
+          r.moveId === live.moveId,
+      )
+    )
+      continue
+    out.push(live)
+  }
+  return out
+}
+
 export function applyRevisions(
   editor: Editor,
   ranges: RevisionRange[],
@@ -292,6 +347,7 @@ export function applyRevisions(
 ): void {
   if (ranges.length === 0) return
   const { state } = editor
+  ranges = withMovePairs(state.doc, ranges)
   const tr = state.tr
   tr.setMeta(TRACK_IGNORE, true)
   // reverse order keeps earlier positions valid while later ranges mutate
@@ -666,6 +722,21 @@ export const TrackChangesExtension = Extension.create<object, TrackChangesStorag
     // span against it, because PM's IME DOM re-reads can replace far more than
     // the composed text (runs whose marks don't round-trip the DOM)
     let pendingIme: { from: number; to: number; base: PmNode; mapping: Mapping } | null = null
+    // Word records cut + paste (and drag-drop) of the same content as a move.
+    let lastCut: {
+      key: string
+      delMark: PmMark
+      ranges: Array<{ from: number; to: number }>
+      doc: PmNode
+    } | null = null
+    let armed: { event: 'cut' | 'paste' | 'drop'; at: number } | null = null
+    const arm = (event: 'cut' | 'paste' | 'drop') => () => {
+      armed = { event, at: Date.now() }
+      return false
+    }
+    const sliceKey = (fragment: Fragment) =>
+      fragment.textBetween(0, fragment.size, '\u2029', '\ufffc')
+    const newMoveId = () => `move${Date.now() % 1e9}${Math.floor(Math.random() * 1e3)}`
     // inline content of [from,to) as 1 char per position, else null (not a
     // single textblock / exotic inline node): lets the flush diff by text
     const inlineText = (
@@ -700,6 +771,13 @@ export const TrackChangesExtension = Extension.create<object, TrackChangesStorag
         key: new PluginKey('trackChangesRecorder'),
         props: {
           handleDOMEvents: {
+            cut: arm('cut'),
+            paste: arm('paste'),
+            drop: arm('drop'),
+            copy: () => {
+              lastCut = null
+              return false
+            },
             // PM keeps the doc in sync during composition and often dispatches
             // nothing at compositionend; poke a transaction to flush pendingIme
             compositionend: (view) => {
@@ -720,6 +798,16 @@ export const TrackChangesExtension = Extension.create<object, TrackChangesStorag
               pendingIme.from = transaction.mapping.map(pendingIme.from, -1)
               pendingIme.to = transaction.mapping.map(pendingIme.to, 1)
               pendingIme.mapping.appendMapping(transaction.mapping)
+            }
+          }
+          if (lastCut) {
+            for (const transaction of transactions) {
+              if (transaction.before !== lastCut.doc) continue
+              lastCut.ranges = lastCut.ranges.map((r) => ({
+                from: transaction.mapping.map(r.from, -1),
+                to: transaction.mapping.map(r.to, 1),
+              }))
+              lastCut.doc = transaction.doc
             }
           }
           const tracked = transactions.filter(
@@ -816,8 +904,33 @@ export const TrackChangesExtension = Extension.create<object, TrackChangesStorag
           }
 
           const now = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z')
-          const insMark = insType.create({ author: storage.author, date: now })
-          const delMark = delType.create({ author: storage.author, date: now })
+          const uiEvent =
+            tracked.map((t) => t.getMeta('uiEvent') as string | undefined).find(Boolean) ??
+            (armed && Date.now() - armed.at < 1000 ? armed.event : undefined)
+          armed = null
+          let removedKey = ''
+          let insertedKey = ''
+          for (const { step, docBefore } of steps) {
+            if (!(step instanceof ReplaceStep)) continue
+            if (step.to > step.from)
+              removedKey += sliceKey(docBefore.slice(step.from, step.to).content)
+            insertedKey += sliceKey(step.slice.content)
+          }
+          let moveId: string | null = null
+          if (storage.trackMoves) {
+            if (uiEvent === 'drop' && insertedKey && insertedKey === removedKey)
+              moveId = newMoveId()
+            else if (uiEvent === 'paste' && lastCut && insertedKey === lastCut.key)
+              moveId = newMoveId()
+          }
+          const pairCut = uiEvent === 'paste' && moveId ? lastCut : null
+          if (uiEvent !== 'cut') lastCut = null
+          const insMark = insType.create({ author: storage.author, date: now, move: moveId })
+          const delMark = delType.create({
+            author: storage.author,
+            date: now,
+            move: uiEvent === 'drop' ? moveId : null,
+          })
 
           const tr = newState.tr
           tr.setMeta(TRACK_IGNORE, true)
@@ -1153,6 +1266,23 @@ export const TrackChangesExtension = Extension.create<object, TrackChangesStorag
             }
           })
 
+          if (pairCut) {
+            // the cut's struck text becomes the move's source
+            const source: Array<{ from: number; to: number }> = []
+            for (const r of pairCut.ranges) {
+              const from = tr.mapping.map(r.from, 1)
+              const to = tr.mapping.map(r.to, -1)
+              if (from >= to) continue
+              tr.doc.nodesBetween(from, to, (node, pos) => {
+                if (node.isText && node.marks.some((m) => m.eq(pairCut.delMark)))
+                  source.push({ from: Math.max(pos, from), to: Math.min(pos + node.nodeSize, to) })
+              })
+            }
+            for (const { from, to } of source)
+              tr.addMark(from, to, delType.create({ ...pairCut.delMark.attrs, move: moveId }))
+            if (source.length > 0) changed = true
+          }
+
           if (flush) {
             const max = newState.doc.content.size
             const from = Math.max(0, Math.min(flush.from, max))
@@ -1215,6 +1345,17 @@ export const TrackChangesExtension = Extension.create<object, TrackChangesStorag
               }
               changed = true
             }
+          }
+
+          if (uiEvent === 'cut' && removedKey && changed) {
+            const ranges: Array<{ from: number; to: number }> = []
+            const from = Math.max(0, tr.mapping.map(newFrom, -1))
+            const to = Math.min(tr.doc.content.size, tr.mapping.map(newTo, 1))
+            tr.doc.nodesBetween(from, to, (node, pos) => {
+              if (node.isText && node.marks.some((m) => m.eq(delMark)))
+                ranges.push({ from: pos, to: pos + node.nodeSize })
+            })
+            if (ranges.length > 0) lastCut = { key: removedKey, delMark, ranges, doc: tr.doc }
           }
 
           return changed ? tr : null

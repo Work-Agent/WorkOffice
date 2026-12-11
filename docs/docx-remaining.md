@@ -46,15 +46,19 @@
 
 依赖第 2 项的新排版内核；没有 `text-layout/*` 时这些文件不会进入渲染路径。
 
-## 4. move 修订记录
+## 4. move 修订记录（基础已完成）
 
-- [ ] `w:ins` / `w:del` 增加 `move` 属性
-- [ ] 剪切 + 粘贴配对为 move
-- [ ] `collectRevisions` 识别 mark 上的 move
-- [ ] 保存/序列化写回 `w:moveFrom` / `w:moveTo`
-- [ ] `TrackChangesOptionsDialog` 的“跟踪移动”真正生效
+- [x] `w:ins` / `w:del` 增加 `move` 属性
+- [x] 剪切 + 粘贴、拖放配对为 move
+- [x] `collectRevisions` 识别 mark 上的 move
+- [x] 保存/序列化写回 `w:moveFrom` / `w:moveTo`
+- [x] `TrackChangesOptionsDialog` 的“跟踪移动”生效
 
-风险：会同时影响修订收集、接受/拒绝、保存和审阅窗格；需要单独回归。
+剩余：
+
+- [x] 接受/拒绝时按 Word 的 move pair 联动处理两端
+- [ ] 跨段落/表格的 move 边界回归
+- [x] 页眉页脚编辑框未提交内容在批量接受/拒绝前先 drain
 
 ## 5. 暂不做
 
