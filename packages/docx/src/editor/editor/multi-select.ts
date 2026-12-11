@@ -73,6 +73,10 @@ export function clearMultiSelect(view: EditorView): void {
 }
 
 /** append the ranges that are not added yet; a re-click must not stack copies */
+export function addMultiSelectRanges(view: EditorView, ranges: readonly MultiSelectRange[]): void {
+  addRanges(view, ranges)
+}
+
 function addRanges(view: EditorView, ranges: readonly MultiSelectRange[]): void {
   const add: MultiSelectRange[] = []
   for (const r of ranges) {

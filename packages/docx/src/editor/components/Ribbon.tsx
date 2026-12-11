@@ -41,6 +41,8 @@ import type {
   TextboxParaDisplay,
   ThemeColors,
   ThemeFonts,
+  PictureWatermarkSpec,
+  WatermarkSpec,
 } from '@genoffice/docx-engine'
 import {
   Dropdown,
@@ -300,6 +302,10 @@ interface RibbonProps {
   /** Design → Watermark / Themes */
   watermark: string | null
   onWatermark: (text: string | null) => void
+  watermarkStyle: Omit<WatermarkSpec, 'text'> | null
+  watermarkPicture: PictureWatermarkSpec | null
+  onApplyWatermark: (spec: WatermarkSpec | PictureWatermarkSpec | null) => void
+  onPageBorderAll: (props: SectionSettings['pageBorderProps'] | null) => void
   themeFonts: ThemeFonts | null
   onThemeFonts: (fonts: ThemeFonts) => void
   themeColors: ThemeColors | null
@@ -350,6 +356,8 @@ interface RibbonProps {
   /** Home > Styles > Styles Pane (Word for Mac) */
   showStylesPane?: boolean
   onShowStylesPane?: (v: boolean) => void
+  showReviewPane?: boolean
+  onToggleReviewPane?: () => void
   commentCount: number
   /** unresolved root comments (drives the AI resolve-comments action) */
   openCommentCount: number
@@ -372,6 +380,7 @@ interface RibbonProps {
   revisionCount: number
   onAcceptRevision: (all: boolean) => void
   onRejectRevision: (all: boolean) => void
+  onTrackChangesOptions: () => void
   onGotoRevision: (dir: 1 | -1) => void
   isProtected: boolean
   /** comments restriction: adding comments stays allowed although the body is read-only */
@@ -740,6 +749,10 @@ function RibbonInner({
   onPageColor,
   watermark,
   onWatermark,
+  watermarkStyle,
+  watermarkPicture,
+  onApplyWatermark,
+  onPageBorderAll,
   themeFonts,
   onThemeFonts,
   onThemeColors,
@@ -780,6 +793,8 @@ function RibbonInner({
   onShowNav,
   showStylesPane,
   onShowStylesPane,
+  showReviewPane,
+  onToggleReviewPane,
   commentCount,
   openCommentCount,
   resolvedCommentCount,
@@ -799,6 +814,7 @@ function RibbonInner({
   revisionCount,
   onAcceptRevision,
   onRejectRevision,
+  onTrackChangesOptions,
   onGotoRevision,
   isProtected,
   commentsAllowed,
@@ -4032,6 +4048,10 @@ function RibbonInner({
             onSection={onSection}
             watermark={watermark}
             onWatermark={onWatermark}
+            watermarkStyle={watermarkStyle}
+            watermarkPicture={watermarkPicture}
+            onApplyWatermark={onApplyWatermark}
+            onPageBorderAll={onPageBorderAll}
             themeFonts={themeFonts}
             onThemeFonts={onThemeFonts}
             onThemeColors={onThemeColors}
@@ -4088,10 +4108,13 @@ function RibbonInner({
             revisionCount={revisionCount}
             onAcceptRevision={onAcceptRevision}
             onRejectRevision={onRejectRevision}
+            onTrackChangesOptions={onTrackChangesOptions}
             onGotoRevision={onGotoRevision}
             isProtected={isProtected}
             commentsAllowed={commentsAllowed}
             trackChangesForced={trackChangesForced}
+            showReviewPane={!!showReviewPane}
+            onToggleReviewPane={() => onToggleReviewPane?.()}
             protectActive={protectActive}
             onProtectDoc={onProtectDoc}
             onCompare={onCompare}

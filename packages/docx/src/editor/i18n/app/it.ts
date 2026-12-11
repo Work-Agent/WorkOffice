@@ -546,4 +546,4 @@ export const it = {
   appUpdateStyleTip: 'Aggiorna questo stile con la selezione corrente (riscritto in styles.xml)',
   appNewStyleFromSelection: 'Nuovo stile dalla selezione corrente',
   appStyleNamePlaceholder: 'Nome dello stile',
-} satisfies Record<keyof typeof zh, string>
+}

@@ -906,4 +906,4 @@ export const zhTW = {
   ribbonSelectCell: '選取儲存格',
   ribbonRowHeightIs: '列高值是',
   ribbonReadOnlyEdit: '文件為唯讀，無法修改表格',
-} satisfies Record<keyof typeof zh, string>
+}

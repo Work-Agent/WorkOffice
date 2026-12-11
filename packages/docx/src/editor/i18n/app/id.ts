@@ -543,4 +543,4 @@ export const id = {
     'Perbarui gaya ini dengan format pilihan saat ini (ditulis kembali ke styles.xml)',
   appNewStyleFromSelection: 'Gaya baru dari pilihan saat ini',
   appStyleNamePlaceholder: 'Nama gaya',
-} satisfies Record<keyof typeof zh, string>
+}

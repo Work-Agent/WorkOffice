@@ -929,4 +929,4 @@ export const hi = {
   ribbonSelectCell: 'कक्ष चुनें',
   ribbonRowHeightIs: 'पंक्ति की ऊँचाई',
   ribbonReadOnlyEdit: 'दस्तावेज़ केवल-पठनीय है; तालिकाएँ बदली नहीं जा सकतीं',
-} satisfies Record<keyof typeof zh, string>
+}

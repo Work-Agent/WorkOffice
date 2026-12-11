@@ -378,11 +378,22 @@ import {
   collectRevisions,
   nextRevision,
   selectRevision,
+  type RevisionRange,
   type TrackChangesStorage,
 } from './editor/revisions'
 import { initialMarkupMode, revisionHiddenIn } from './editor/revision-view'
+import { formattingMarksPluginKey, sectionBreakMap } from './editor/formatting-marks'
 import { NavPane } from './components/NavPane'
 import { StylesPane } from './components/StylesPane'
+import { ReviewingPane } from './components/ReviewingPane'
+import { TrackChangesOptionsDialog } from './components/TrackChangesOptionsDialog'
+import {
+  loadTrackChangesOptions,
+  saveTrackChangesOptions,
+  trackChangesOptionsCss,
+  trackChangesOptionsState,
+  type TrackChangesOptions,
+} from '@docs/editor/track-changes-options'
 import { Ruler } from './components/Ruler'
 import { docBodyFont, docHasCjk, docLineFactor, docStyleCss, docThemeCss } from './doc-style-css'
 import { isDocDirty, runGuardedCandidate, runGuardedDocumentAction } from './doc-dirty'
@@ -966,6 +977,7 @@ export function App() {
   }>({})
   const [showComments, setShowComments] = useState(false)
   const [showStylesPane, setShowStylesPane] = useState(false)
+  const [showReviewPane, setShowReviewPane] = useState(false)
   const [commentFocus, setCommentFocus] = useState<{ id: string; nonce: number } | null>(null)
   /** Style definitions pending write-back (key = styleId), saved via SaveOptions.styleUpserts */
   const [defaultFonts, setDefaultFonts] = useState<DefaultFonts>()
@@ -1048,6 +1060,9 @@ export function App() {
   const [themeColorsDirty, setThemeColorsDirty] = useState(false)
   const [commentComposing, setCommentComposing] = useState(false)
   const [trackChanges, setTrackChanges] = useState(false)
+  const [tcOptions, setTcOptions] = useState<TrackChangesOptions>(loadTrackChangesOptions)
+  const [showTcOptions, setShowTcOptions] = useState(false)
+  const [revisions, setRevisions] = useState<RevisionRange[]>([])
   const [revisionDisplay, setRevisionDisplay] = useState<RevisionDisplayMode>('all')
   /** the user picked a Markup view this session: opening another document keeps it */
   const markupPickedRef = useRef(false)
@@ -1886,6 +1901,56 @@ export function App() {
       storage.author = authorName()
     })
   }, [editor, trackChanges])
+
+  // Outline view: fold/expand headings in the page (Word View → Outline).
+  useEffect(() => {
+    if (!editor) return
+    editor.commands.setOutlineViewActive(viewMode === 'outline')
+  }, [editor, viewMode])
+
+  // Story view: one column of text, document formatting hidden.
+  useEffect(() => {
+    if (!editor) return
+    editor.commands.setStoryViewActive(viewMode === 'story')
+  }, [editor, viewMode])
+
+  // Track Changes Options: application preference, never written into the document.
+  const tcOptionsStyle = useMemo(() => trackChangesOptionsCss(tcOptions), [tcOptions])
+  useEffect(() => {
+    saveTrackChangesOptions(tcOptions)
+    trackChangesOptionsState.current = tcOptions
+    if (!editor) return
+    const storage = editor.storage.trackChanges as TrackChangesStorage
+    storage.trackFormatting = tcOptions.trackFormatting
+    storage.trackMoves = tcOptions.trackMoves
+  }, [tcOptions, editor])
+  const revisionAuthorNames = useMemo(
+    () => [...new Set(revisions.map((r) => r.author))],
+    [revisions],
+  )
+  const revisionAuthorCss = useMemo(
+    () =>
+      revisionAuthorNames
+        .map((author, i) => {
+          if (i === 0) return ''
+          const ink = i % 8
+          const raw = author.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
+          return `.doc-ins[data-ins-author="${raw}"],.doc-del[data-del-author="${raw}"]{--docs-paper-rev-ink:var(--docs-paper-rev-ink-${ink})}`
+        })
+        .filter(Boolean)
+        .join('\n'),
+    [revisionAuthorNames],
+  )
+
+  // Formatting marks: section-break chips need the section table, so the App syncs it.
+  useEffect(() => {
+    if (!editor) return
+    editor.view.dispatch(
+      editor.state.tr
+        .setMeta(formattingMarksPluginKey, { on: showMarks, breaks: sectionBreakMap(sections) })
+        .setMeta('addToHistory', false),
+    )
+  }, [editor, showMarks, sections])
 
   // forms protection locks the body but the form's own checkboxes stay
   // clickable; Read Mode and a still-loading document keep them read-only
@@ -3149,13 +3214,15 @@ export function App() {
   // open comment threads add the markup column right of the paper: width-fit
   // zoom must count it or the canvas overflows the pane
   // (Simple Markup collapses threads to glyphs inside the page margin: no column)
-  const markupExtra = useMemo(
-    () =>
+  const markupExtra = useMemo(() => {
+    const commentsW =
       revisionDisplay !== 'simple' && comments.some((c) => !c.parentId && !c.done)
         ? MARKUP_AREA_W
-        : 0,
-    [comments, revisionDisplay],
-  )
+        : 0
+    const balloonsW =
+      revisionDisplay === 'all' && viewMode === 'print' ? tcOptions.balloonWidth : 0
+    return Math.max(commentsW, balloonsW)
+  }, [comments, revisionDisplay, tcOptions.balloonWidth, viewMode])
 
   /** Uncapped width-fit ratio (%) from the scroller's measured size */
   const rawFitWidth = useCallback(() => {
@@ -5478,7 +5545,9 @@ export function App() {
     const refresh = () => {
       timer = 0
       setWordCount(wordCountOfDoc(editor.state.doc))
-      setRevisionCount(doc ? revisionCountOfDoc(editor.state.doc) : 0)
+      const next = doc ? collectRevisions(editor.state.doc) : []
+      setRevisions(next)
+      setRevisionCount(next.length)
       setSelectionWordCount(selectedWordCount(editor.state.doc, editor.state.selection))
     }
     const onUpdate = () => {
@@ -6428,6 +6497,7 @@ export function App() {
     },
     onAcceptRevision: (all: boolean) => handleRevision('accept', all),
     onRejectRevision: (all: boolean) => handleRevision('reject', all),
+    onTrackChangesOptions: () => setShowTcOptions(true),
     onGotoRevision: (dir: 1 | -1) => {
       if (!editor) return
       const target = nextRevision(editor, dir)
@@ -6874,6 +6944,8 @@ export function App() {
     >
       <ToastHost />
       {docCss && <style data-doc-css="">{docCss}</style>}
+      {tcOptionsStyle && <style data-rev-options="">{tcOptionsStyle}</style>}
+      {revisionAuthorCss && <style data-rev-authors="">{revisionAuthorCss}</style>}
       {liveLineFactor != null && (
         <style data-doc-css="">{`.doc-page { --doc-line-factor:${liveLineFactor} }`}</style>
       )}
@@ -6930,6 +7002,24 @@ export function App() {
         mirrorMargins={mirrorMargins}
         pageColor={pageColor}
         watermark={watermark}
+        watermarkStyle={watermarkStyle}
+        watermarkPicture={watermarkPicture}
+        onApplyWatermark={applyWatermark}
+        onPageBorderAll={(props) => {
+          const apply = (settings: SectionSettings): SectionSettings => {
+            const { pageBorderProps: _drop, ...rest } = settings
+            return props
+              ? { ...rest, pageBorder: true, pageBorderProps: props }
+              : { ...rest, pageBorder: false }
+          }
+          setSections((prev) => prev.map((s) => ({ ...s, settings: apply(s.settings) })))
+          if (section) {
+            setSection(apply(section))
+            setSectionDirty(true)
+          }
+          const earlier = sections.slice(0, -1).map((_, i) => i)
+          if (earlier.length > 0) setSectionsDirty((d) => [...new Set([...d, ...earlier])])
+        }}
         themeFonts={themeFonts}
         themeColors={themeColors}
         inkTool={inkTool}
@@ -6951,6 +7041,8 @@ export function App() {
         showNav={showNav}
         showStylesPane={showStylesPane}
         onShowStylesPane={setShowStylesPane}
+        showReviewPane={showReviewPane}
+        onToggleReviewPane={() => setShowReviewPane((v) => !v)}
         commentCount={comments.length}
         openCommentCount={comments.filter((c) => !c.parentId && c.done !== true).length}
         resolvedCommentCount={comments.filter((c) => !c.parentId && c.done === true).length}
@@ -7297,6 +7389,9 @@ export function App() {
                 onClose={closeCommentsPanel}
                 focus={commentFocus}
               />
+            )}
+            {doc && showReviewPane && (
+              <ReviewingPane editor={editor} revisions={revisions} onClose={() => setShowReviewPane(false)} />
             )}
             {doc && showStylesPane && (
               <StylesPane
@@ -7729,7 +7824,15 @@ export function App() {
         />
       )}
 
-      {doc && showPrintDialog && <PrintDialog onClose={closePrintDialog} setStatus={setStatus} />}
+      {doc && showPrintDialog && <PrintDialog editor={editor} onClose={closePrintDialog} setStatus={setStatus} />}
+
+      {showTcOptions && (
+        <TrackChangesOptionsDialog
+          options={tcOptions}
+          onApply={setTcOptions}
+          onClose={() => setShowTcOptions(false)}
+        />
+      )}
 
       {stats && <WordCountDialog stats={stats} onClose={() => setStats(null)} />}
 

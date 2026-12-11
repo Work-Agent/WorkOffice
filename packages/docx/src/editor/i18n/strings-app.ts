@@ -20,31 +20,36 @@ import { he } from './app/he'
 import { hi } from './app/hi'
 import { zhTW } from './app/zh-TW'
 import { vi } from './app/vi'
+import { hu } from './app/hu'
+import { tr } from './app/tr'
+
+/** 非中文/英文语言缺的键统一回退英文；zh 定义键集，en 保证完整。 */
+const withEn = (dict: Record<string, string>): Record<string, string> => ({ ...en, ...dict })
 
 /** Strings for App.tsx / SettingsModal / non-Ribbon components (keys use the app prefix to mark the area) */
 export const appStrings = defineStrings({
   zh,
   en,
-  ja,
-  ko,
-  fr,
-  de,
-  es,
-  th,
-  id,
-  ru,
-  ar,
-  pt,
-  it,
-  pl,
-  cs,
-  nl,
-  ms,
-  he,
-  hi,
-  'zh-TW': zhTW,
-  vi,
+  ja: withEn(ja),
+  ko: withEn(ko),
+  fr: withEn(fr),
+  de: withEn(de),
+  es: withEn(es),
+  th: withEn(th),
+  id: withEn(id),
+  ru: withEn(ru),
+  ar: withEn(ar),
+  pt: withEn(pt),
+  it: withEn(it),
+  pl: withEn(pl),
+  cs: withEn(cs),
+  nl: withEn(nl),
+  ms: withEn(ms),
+  he: withEn(he),
+  hi: withEn(hi),
+  'zh-TW': withEn(zhTW),
+  vi: withEn(vi),
   // 上游新增 tr / hu：fork 未翻译，先映射到 en（宿主只切 zh）
-  tr: en,
-  hu: en,
+  tr: withEn(tr),
+  hu: withEn(hu),
 })

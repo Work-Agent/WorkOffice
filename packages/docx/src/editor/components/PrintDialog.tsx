@@ -11,12 +11,15 @@
  * preview source, so what the dialog shows is exactly what prints.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
+import type { Editor } from '@tiptap/core'
 import type { PrintDuplex, PrinterInfo } from '../../shared/ipc'
 import { useI18n } from '../i18n/locale'
+import { blockIdAtSelection, initialPrintPageIndex, pageBlockIds } from '@docs/print-page-of-selection'
 import { parsePrintRange } from '../print-range'
+import { hasSelectionForPrint, printSelection } from '../print-selection'
 import { clearPrintZoom, setPrintZoom } from '../print-zoom'
 
-type RangeMode = 'all' | 'current' | 'custom'
+type RangeMode = 'all' | 'current' | 'custom' | 'selection'
 
 /// Printer option values that are not device names (Electron: '' = OS default).
 const DEFAULT_PRINTER = ''
@@ -33,13 +36,17 @@ const pvPages = (): HTMLElement[] => [
 export function PrintDialog({
   onClose,
   setStatus,
+  editor,
 }: {
   onClose: () => void
   setStatus: (s: string) => void
+  editor: Editor | null
 }) {
   const { t } = useI18n()
   const [pageCount, setPageCount] = useState(0)
   const [page, setPage] = useState(0)
+  /** The initial preview page is resolved once the sheets exist; later navigation wins. */
+  const initialPageRef = useRef(false)
   const [rangeMode, setRangeMode] = useState<RangeMode>('all')
   const [customRange, setCustomRange] = useState('')
   const [printing, setPrinting] = useState(false)
@@ -57,12 +64,24 @@ export function PrintDialog({
   useEffect(() => {
     let last = -1
     const timer = window.setInterval(() => {
-      const n = pvPages().length
-      if (n > 0 && n === last) setPageCount(n)
+      const sheets = pvPages()
+      const n = sheets.length
+      if (n > 0 && n === last) {
+        setPageCount(n)
+        if (!initialPageRef.current) {
+          initialPageRef.current = true
+          // Functional update: navigation the reader already did wins.
+          setPage((shown) =>
+            shown === 0
+              ? initialPrintPageIndex(pageBlockIds(sheets), blockIdAtSelection(editor))
+              : shown,
+          )
+        }
+      }
       last = n
     }, 250)
     return () => window.clearInterval(timer)
-  }, [])
+  }, [editor])
 
   useEffect(() => {
     let alive = true
@@ -99,6 +118,7 @@ export function PrintDialog({
         ? [current]
         : parsePrintRange(customRange, pageCount)
   const rangeInvalid = rangeMode === 'custom' && selected === null
+  const selectionPrintable = hasSelectionForPrint(editor?.state.selection ?? { empty: true })
 
   /** Scale the cloned page so the whole sheet fits the preview pane (Word-style single-page fit) */
   const applyZoom = useCallback(() => {
@@ -141,6 +161,20 @@ export function PrintDialog({
 
   const doPrint = async () => {
     const els = pvPages()
+    if (rangeMode === 'selection') {
+      if (!selectionPrintable || printing) return
+      setPrinting(true)
+      try {
+        const result = await printSelection(() =>
+          window.desktop.print(1, systemDialog ? { deviceName: null } : { deviceName, copies, collate, duplex }),
+        )
+        if (result.ok) onClose()
+        else if (result.error && result.error !== 'no-selection') setStatus(result.error)
+      } finally {
+        setPrinting(false)
+      }
+      return
+    }
     if (!selected || selected.length === 0 || printing) return
     const sel = new Set(selected)
     setPrinting(true)
@@ -283,6 +317,16 @@ export function PrintDialog({
                   onChange={() => setRangeMode('current')}
                 />
                 {t('appPrintRangeCurrent')}
+              </label>
+              <label className="print-radio">
+                <input
+                  type="radio"
+                  name="print-range"
+                  checked={rangeMode === 'selection'}
+                  disabled={!selectionPrintable}
+                  onChange={() => setRangeMode('selection')}
+                />
+                {t('appPrintRangeSelection')}
               </label>
               <label className="print-radio">
                 <input

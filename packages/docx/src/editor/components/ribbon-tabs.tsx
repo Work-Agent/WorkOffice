@@ -51,6 +51,7 @@ import {
   IconMoon,
   IconNavPane,
   IconOutlineView,
+  IconStoryView,
   IconPageWidth,
   IconGridlines,
   IconNewWindow,
@@ -155,6 +156,21 @@ const DIRECT_PARA_ATTRS: Record<string, unknown> = {
 /** Word's Ctrl+Q: reset the paragraph to its style, keeping the text and its character formatting */
 export function clearParagraphFormatting(editor: Editor): void {
   setParaAttrs(editor, { ...DIRECT_PARA_ATTRS })
+}
+
+/** Word's Clear All Formatting: character + paragraph direct formatting. */
+export function clearAllFormatting(editor: Editor, sub: Editor | null, styles?: StyleMap): void {
+  const ed = sub ?? editor
+  const { $from, empty } = ed.state.selection
+  const chain = ed.chain().focus()
+  if (empty && $from.parent.isTextblock)
+    chain.setTextSelection({ from: $from.start(), to: $from.end() })
+  chain.unsetAllMarks()
+  if (empty) chain.setTextSelection($from.pos)
+  chain.run()
+  if (sub) return
+  applyParagraphStyleId(editor, defaultParagraphStyleId(styles) ?? null, null)
+  clearParagraphFormatting(editor)
 }
 
 /** Word's Quick Style gallery keys on the shortcuts (Opt+Cmd+0..3) */
@@ -791,6 +807,7 @@ interface ReviewTabProps extends TabProps {
   revisionCount: number
   onAcceptRevision: (all: boolean) => void
   onRejectRevision: (all: boolean) => void
+  onTrackChangesOptions: () => void
   onGotoRevision: (dir: 1 | -1) => void
   /** an editing restriction or write lock makes the body read-only */
   isProtected: boolean
@@ -798,6 +815,8 @@ interface ReviewTabProps extends TabProps {
   commentsAllowed: boolean
   /** trackedChanges restriction: the recorder is forced on (toggle and accept/reject disabled) */
   trackChangesForced: boolean
+  showReviewPane: boolean
+  onToggleReviewPane: () => void
   /** any protection is configured (highlights the Protect Document button) */
   protectActive: boolean
   onProtectDoc: () => void
@@ -828,10 +847,13 @@ export function ReviewTab({
   revisionCount,
   onAcceptRevision,
   onRejectRevision,
+  onTrackChangesOptions,
   onGotoRevision,
   isProtected,
   commentsAllowed,
   trackChangesForced,
+  showReviewPane,
+  onToggleReviewPane,
   protectActive,
   onProtectDoc,
   onCompare,
@@ -967,6 +989,17 @@ export function ReviewTab({
             </span>
             <span>{t('ribbonTrackChanges')}</span>
           </button>
+          <button
+            className="rb-big"
+            disabled={!hasDoc}
+            data-tip={t('ribbonTcOptions')}
+            onClick={onTrackChangesOptions}
+          >
+            <span className="rb-big-icon">
+              <IconTrackChanges size={BIG} />
+            </span>
+            <span>{t('ribbonTcOptions')}</span>
+          </button>
           <div className="rb-split-wrap">
             <button
               className={`rb-big ${revisionDisplay === 'none' || revisionDisplay === 'original' ? 'active' : ''}`}
@@ -1094,6 +1127,17 @@ export function ReviewTab({
             </span>
             <span>{t('ribbonNextChange')}</span>
           </button>
+          <button
+            className={`rb-big ${showReviewPane ? 'active' : ''}`}
+            disabled={!hasDoc}
+            data-tip={t('ribbonReviewingPaneTip')}
+            onClick={onToggleReviewPane}
+          >
+            <span className="rb-big-icon">
+              <IconNavPane size={BIG} />
+            </span>
+            <span>{t('ribbonReviewingPane')}</span>
+          </button>
         </div>
         <div className="ribbon-group-label">{t('ribbonGroupTracking')}</div>
       </div>
@@ -1142,7 +1186,7 @@ export function ReviewTab({
 /* ================= View ================= */
 
 /** document rendering modes: Print Layout / Web Layout / Outline */
-export type ViewMode = 'print' | 'web' | 'outline'
+export type ViewMode = 'print' | 'web' | 'outline' | 'story'
 
 interface ViewTabProps {
   hasDoc: boolean
@@ -1248,6 +1292,17 @@ export function ViewTab({
               <IconOutlineView size={BIG} />
             </span>
             <span>{t('ribbonOutlineView')}</span>
+          </button>
+          <button
+            className={`rb-big ${viewMode === 'story' ? 'active' : ''}`}
+            disabled={!hasDoc}
+            data-tip={t('ribbonStoryViewTip')}
+            onClick={() => onViewMode(viewMode === 'story' ? 'print' : 'story')}
+          >
+            <span className="rb-big-icon">
+              <IconStoryView size={BIG} />
+            </span>
+            <span>{t('ribbonStoryView')}</span>
           </button>
           <button
             className={`rb-big ${readMode ? 'active' : ''}`}

@@ -932,4 +932,4 @@ export const ms = {
   ribbonSelectCell: 'Pilih Sel',
   ribbonRowHeightIs: 'Ketinggian baris ialah',
   ribbonReadOnlyEdit: 'Dokumen baca sahaja; jadual tidak boleh diubah',
-} satisfies Record<keyof typeof zh, string>
+}

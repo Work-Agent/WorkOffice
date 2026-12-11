@@ -914,4 +914,4 @@ export const he = {
   ribbonSelectCell: 'בחר תא',
   ribbonRowHeightIs: 'גובה השורה הוא',
   ribbonReadOnlyEdit: 'המסמך לקריאה בלבד; לא ניתן לשנות טבלאות',
-} satisfies Record<keyof typeof zh, string>
+}

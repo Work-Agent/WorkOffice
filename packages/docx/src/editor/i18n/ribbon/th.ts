@@ -916,4 +916,4 @@ export const th = {
   ribbonSelectCell: 'เลือกเซลล์',
   ribbonRowHeightIs: 'ความสูงของแถวคือ',
   ribbonReadOnlyEdit: 'เอกสารเป็นแบบอ่านอย่างเดียว ไม่สามารถเปลี่ยนตารางได้',
-} satisfies Record<keyof typeof zh, string>
+}

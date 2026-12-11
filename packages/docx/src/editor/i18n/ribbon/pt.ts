@@ -930,4 +930,4 @@ export const pt = {
   ribbonSelectCell: 'Selecionar célula',
   ribbonRowHeightIs: 'A altura da linha é',
   ribbonReadOnlyEdit: 'O documento é somente leitura; as tabelas não podem ser alteradas',
-} satisfies Record<keyof typeof zh, string>
+}

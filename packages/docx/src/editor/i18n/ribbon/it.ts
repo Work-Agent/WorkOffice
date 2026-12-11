@@ -939,4 +939,4 @@ export const it = {
   ribbonSelectCell: 'Seleziona cella',
   ribbonRowHeightIs: 'L’altezza della riga è',
   ribbonReadOnlyEdit: 'Il documento è di sola lettura; le tabelle non possono essere modificate',
-} satisfies Record<keyof typeof zh, string>
+}

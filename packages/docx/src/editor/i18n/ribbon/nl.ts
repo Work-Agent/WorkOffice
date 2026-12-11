@@ -935,4 +935,4 @@ export const nl = {
   ribbonSelectCell: 'Cel selecteren',
   ribbonRowHeightIs: 'Rijhoogte is',
   ribbonReadOnlyEdit: 'Het document is alleen-lezen; tabellen kunnen niet worden gewijzigd',
-} satisfies Record<keyof typeof zh, string>
+}

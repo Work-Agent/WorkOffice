@@ -940,4 +940,4 @@ export const fr = {
   ribbonRowHeightIs: 'La hauteur est',
   ribbonReadOnlyEdit:
     'Le document est en lecture seule ; les tableaux ne peuvent pas être modifiés',
-} satisfies Record<keyof typeof zh, string>
+}

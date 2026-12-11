@@ -4,6 +4,7 @@ import react from '@vitejs/plugin-react'
 import { defineConfig, type Plugin } from 'vite'
 
 const vendor = resolve(__dirname, '../../vendor/genoffice')
+const docsRenderer = resolve(vendor, 'apps/docs/src/renderer')
 
 /** 官方 GenOffice 包以源码形式在 monorepo 内互相引用；按包名映射到 vendor 源码。 */
 function genofficeSource(): Plugin {
@@ -39,6 +40,14 @@ export default defineConfig({
   plugins: [genofficeSource(), react()],
   resolve: {
     alias: [
+      {
+        find: /^@docs\/(.*)$/,
+        replacement: join(docsRenderer, '$1'),
+      },
+      {
+        find: '@genoffice/font-metrics/word-faces.json',
+        replacement: join(vendor, 'packages/font-metrics/word-faces.json'),
+      },
       {
         find: /^@genoffice\/([^/]+)\/(.*)$/,
         replacement: join(vendor, 'packages/$1/src/$2'),

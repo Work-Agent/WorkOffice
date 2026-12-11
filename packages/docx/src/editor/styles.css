@@ -126,6 +126,13 @@
   --docs-paper-field-bg: rgb(0 0 0 / 7%);
   --docs-paper-watermark: rgb(128 128 128 / 18%);
   --docs-paper-rev-ink: #b91c1c;
+  --docs-paper-rev-ink-1: #1d4ed8;
+  --docs-paper-rev-ink-2: #15803d;
+  --docs-paper-rev-ink-3: #7e22ce;
+  --docs-paper-rev-ink-4: #0e7490;
+  --docs-paper-rev-ink-5: #c2410c;
+  --docs-paper-rev-ink-6: #be185d;
+  --docs-paper-rev-ink-7: #4d7c0f;
   --docs-paper-ins-bg: rgb(22 163 74 / 8%);
   --docs-paper-del-bg: rgb(220 38 38 / 8%);
   --docs-paper-del-line: #dc2626;
@@ -4535,6 +4542,13 @@ th.cell-rev-del {
     --docs-paper-field-bg: rgb(255 255 255 / 7%);
     --docs-paper-watermark: rgb(142 142 142 / 18%);
     --docs-paper-rev-ink: #ff8a8a;
+    --docs-paper-rev-ink-1: #5a86ff;
+    --docs-paper-rev-ink-2: #96f4b9;
+    --docs-paper-rev-ink-3: #9746dd;
+    --docs-paper-rev-ink-4: #6ac4dd;
+    --docs-paper-rev-ink-5: #ff996a;
+    --docs-paper-rev-ink-6: #f25f9c;
+    --docs-paper-rev-ink-7: #c4ed8d;
     --docs-paper-ins-bg: rgb(122 246 168 / 8%);
     --docs-paper-del-bg: rgb(255 114 114 / 8%);
     --docs-paper-del-line: #ff7272;
@@ -11400,21 +11414,6 @@ body.docs-crop-active
   margin-left: 130px;
 }
 
-/* Word outline view marks each heading with a ⊕ handle */
-.view-outline .doc-page h1::before,
-.view-outline .doc-page h2::before,
-.view-outline .doc-page h3::before,
-.view-outline .doc-page h4::before,
-.view-outline .doc-page h5::before,
-.view-outline .doc-page h6::before {
-  content: '⊕';
-  position: absolute;
-  left: 0;
-  color: var(--docs-paper-ink-faint);
-  font-size: 0.8em;
-  top: 0.25em;
-}
-
 /* ---- Gridlines: alignment grid inside the text area (content-box = inside margins) ---- */
 
 .show-grid .doc-page {
@@ -13701,4 +13700,1025 @@ tr > .page-gap-cut {
   padding: 4px 6px;
   margin-bottom: 14px;
   word-break: break-all;
+}
+/* Page Border dialog (Design > Page Borders > Page Border…): Word's Borders
+   and Shading > Page Border tab. The preview paints the document's border
+   through the same pageBorderStyleOf as the canvas, so color/width come inline. */
+.pb-dialog {
+  width: min(760px, calc(100vw - 48px));
+  max-height: calc(100vh - 48px);
+  overflow: auto;
+}
+
+.pb-columns {
+  display: grid;
+  grid-template-columns: 140px 200px 1fr;
+  gap: 12px;
+}
+
+.pb-dialog fieldset {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 6px 12px 10px;
+  margin: 0;
+  min-width: 0;
+}
+
+.pb-dialog legend {
+  padding: 0 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-dim);
+}
+
+.pb-dialog .fld {
+  margin-bottom: 10px;
+}
+
+.pb-dialog .fld input,
+.pb-dialog .fld select {
+  height: 28px;
+}
+
+.pb-dialog .modal-desc {
+  margin: 0 0 8px;
+  font-size: 12px;
+}
+
+.pb-setting {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 4px 6px;
+  margin: 2px 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: none;
+  color: var(--text);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pb-setting:hover {
+  background: var(--hover);
+}
+
+.pb-setting.active {
+  border-color: var(--word-blue);
+  background: var(--accent-soft);
+}
+
+.pb-setting-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 40px;
+  flex: none;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.pb-setting-icon i {
+  display: block;
+  width: 22px;
+  height: 26px;
+  background: repeating-linear-gradient(to bottom, var(--text-dim) 0 1px, transparent 1px 4px);
+  background-size: 14px 100%;
+  background-repeat: no-repeat;
+  background-position: center;
+}
+
+.pb-setting-box i,
+.pb-setting-shadow i,
+.pb-setting-3d i {
+  border: 1px solid var(--text);
+}
+
+.pb-setting-shadow i {
+  box-shadow: 2px 2px 0 var(--text);
+}
+
+.pb-setting-3d i {
+  border-width: 3px;
+  border-style: ridge;
+}
+
+.pb-setting-custom i {
+  border-top: 1px dashed var(--text);
+  border-bottom: 3px solid var(--text);
+}
+
+.pb-style-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  height: 180px;
+  overflow-y: auto;
+  margin-bottom: 10px;
+  padding: 4px;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.pb-style {
+  display: flex;
+  align-items: center;
+  flex: none;
+  height: 22px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 3px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.pb-style:hover {
+  background: var(--hover);
+}
+
+.pb-style.active {
+  background: var(--accent-soft);
+}
+
+.pb-style > span {
+  display: block;
+  width: 100%;
+  height: 0;
+}
+
+.pb-color-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.pb-dialog .pb-color-row input[type='color'] {
+  width: 44px;
+  height: 28px;
+  margin: 0;
+  padding: 2px;
+}
+
+.pb-auto {
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.pb-auto.active {
+  border-color: var(--word-blue);
+  background: var(--accent-soft);
+}
+
+.pb-auto:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.pb-preview {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.pb-preview-side-col {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 24px 0 44px;
+}
+
+.pb-preview-page-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pb-preview-side-row {
+  display: flex;
+  justify-content: space-between;
+  padding: 0 14px;
+}
+
+.pb-side-btn {
+  width: 28px;
+  height: 28px;
+  padding: 3px;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.pb-side-btn:hover {
+  background: var(--hover);
+}
+
+.pb-side-btn.active {
+  border-color: var(--word-blue);
+  background: var(--accent-soft);
+}
+
+.pb-side-btn > span {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 1px dotted var(--text-dim);
+}
+
+.pb-side-top > span {
+  border-top: 2px solid var(--text);
+}
+
+.pb-side-bottom > span {
+  border-bottom: 2px solid var(--text);
+}
+
+.pb-side-left > span {
+  border-left: 2px solid var(--text);
+}
+
+.pb-side-right > span {
+  border-right: 2px solid var(--text);
+}
+
+/* the sheet is document data (white paper, black lines), same as the canvas */
+.pb-preview-page {
+  position: relative;
+  --pb-paper: #fff;
+  width: 150px;
+  height: 190px;
+  background: var(--pb-paper);
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+
+.pb-preview-border {
+  position: absolute;
+}
+
+.pb-preview-text {
+  position: absolute;
+  inset: 44px 36px;
+  background: repeating-linear-gradient(to bottom, var(--text-dim) 0 2px, transparent 2px 8px);
+  opacity: 0.6;
+}
+
+.pb-options-toggle {
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.pb-options-toggle:hover {
+  background: var(--hover);
+}
+
+.pb-options {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.pb-margin-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 10px;
+}
+
+.pb-dialog .pb-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.pb-dialog .pb-check input {
+  width: auto;
+  height: auto;
+  margin: 0;
+}
+
+/* ---- Design → Watermark dialog (Word's Insert Watermark) ---- */
+.modal.watermark-dialog {
+  width: 820px;
+  max-width: calc(100vw - 48px);
+}
+
+.watermark-dialog .wm-body {
+  display: flex;
+  gap: 24px;
+  align-items: flex-start;
+}
+
+.watermark-dialog .wm-form {
+  flex: 1;
+  min-width: 0;
+}
+
+.watermark-dialog label.wm-mode {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.watermark-dialog .wm-mode input {
+  width: auto;
+  height: auto;
+  margin: 0;
+}
+
+.watermark-dialog .wm-fields {
+  padding: 0 0 12px 24px;
+}
+
+.watermark-dialog .wm-fields[aria-disabled='true'] {
+  opacity: 0.55;
+}
+
+.watermark-dialog .wm-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.watermark-dialog .wm-row input,
+.watermark-dialog .wm-row select {
+  margin-top: 0;
+}
+
+.watermark-dialog .wm-row select {
+  width: auto;
+  min-width: 160px;
+  height: 30px;
+}
+
+.watermark-dialog .wm-row select.wm-size {
+  min-width: 90px;
+}
+
+.watermark-dialog .wm-row input[type='text'] {
+  height: 30px;
+}
+
+.watermark-dialog .wm-label {
+  width: 100px;
+  flex: none;
+  text-align: right;
+  color: var(--text-dim);
+}
+
+.watermark-dialog label.wm-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.watermark-dialog .wm-check input {
+  width: auto;
+  height: auto;
+  margin: 0;
+}
+
+.watermark-dialog input[type='range'] {
+  flex: 1;
+  height: auto;
+  border: none;
+  padding: 0;
+}
+
+.watermark-dialog input.wm-pct {
+  width: 64px;
+  height: 30px;
+}
+
+.watermark-dialog input.wm-color {
+  width: 120px;
+  height: 30px;
+}
+
+.watermark-dialog .wm-pick {
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.watermark-dialog .wm-pick:disabled {
+  cursor: default;
+}
+
+.watermark-dialog .wm-pick-name {
+  color: var(--text-dim);
+}
+
+/* document preview: the paper stays white in both themes */
+.watermark-dialog .wm-preview {
+  --wm-paper: #fff;
+  --wm-ink: #444;
+  --wm-shadow: rgb(0 0 0 / 15%);
+  position: relative;
+  flex: none;
+  background: var(--wm-paper);
+  box-shadow:
+    0 0 0 1px var(--border),
+    0 2px 8px var(--wm-shadow);
+  overflow: hidden;
+}
+
+.watermark-dialog .wm-preview-margin {
+  position: absolute;
+  isolation: isolate;
+}
+
+.watermark-dialog .wm-preview-mark {
+  position: absolute;
+  z-index: 0;
+  display: block;
+  pointer-events: none;
+}
+
+.watermark-dialog .wm-preview-mark svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.watermark-dialog .wm-preview-lines {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 2px;
+}
+
+.watermark-dialog .wm-preview-lines span {
+  display: block;
+  height: 3px;
+  width: 100%;
+  background: var(--wm-ink);
+  border-radius: 1px;
+}
+
+.watermark-dialog .wm-preview-lines span:nth-child(4n) {
+  margin-bottom: 5px;
+}
+
+
+.zoom-dialog-group {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 14px 12px;
+  margin: 0 0 14px;
+}
+.doc-fmt-mark {
+  user-select: none;
+  pointer-events: none;
+}
+
+.doc-fmt-glyph {
+  color: var(--docs-paper-mark);
+  opacity: 0.55;
+  font-size: 0.85em;
+}
+
+.doc-fmt-br::before {
+  content: '\21B5';
+}
+
+.doc-fmt-wrapbr::before {
+  content: '\2193';
+}
+
+.doc-fmt-chip {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+  width: 60px;
+  min-width: max-content;
+  max-width: 100%;
+  margin-left: 2px;
+  font-size: 10px;
+  line-height: 13px;
+  text-indent: 0;
+  white-space: nowrap;
+  color: var(--text-dim);
+}
+
+.doc-fmt-rule {
+  flex: 1;
+  height: 3px;
+  border-top: 1px dotted var(--text-dim);
+  border-bottom: 1px dotted var(--text-dim);
+}
+
+.doc-fmt-label {
+  padding: 0 4px;
+}
+
+.show-marks .doc-page :is(p, h1, h2, h3, h4).doc-sect-break-mark::after {
+  content: none;
+}
+
+/* an empty section-break paragraph is zero-height until marks are on: then it
+   is its own labelled line, like Word's */
+.show-marks .doc-protected-sectbreak.doc-sect-break-mark {
+  height: 13px;
+}
+
+.show-marks .doc-protected-sectbreak.doc-sect-break-mark .doc-sectbreak-label {
+  display: none;
+}
+
+.show-marks .doc-protected-sectbreak.doc-sect-break-mark::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 5px;
+  height: 3px;
+  border-top: 1px dotted var(--text-dim);
+  border-bottom: 1px dotted var(--text-dim);
+}
+
+.show-marks .doc-protected-sectbreak.doc-sect-break-mark::after {
+  content: attr(data-sect-break-label);
+  position: relative;
+  display: table;
+  margin: 0 auto;
+  padding: 0 4px;
+  height: 13px;
+  font-size: 10px;
+  line-height: 13px;
+  color: var(--text-dim);
+  background: var(--page-bg, var(--docs-paper));
+  user-select: none;
+}
+
+/* Reviewing Pane (自定义轻量版) */
+.review-pane-count {
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 9px;
+  background: var(--accent-soft);
+  color: var(--word-blue);
+  font-size: 11px;
+}
+.review-pane-meta { padding: 8px 12px 4px; border-bottom: 1px solid var(--border); }
+.review-pane-summary { display: flex; gap: 12px; margin: 0; font-size: 12px; color: var(--text-dim); }
+.review-pane-summary div { display: flex; gap: 4px; }
+.review-pane-summary dt, .review-pane-summary dd { margin: 0; }
+.review-pane-summary dd { color: var(--text); font-weight: 600; }
+.review-pane-list { padding: 6px; }
+.review-row {
+  padding: 8px 10px; margin-bottom: 6px; border: 1px solid var(--border);
+  border-radius: 6px; background: var(--surface); cursor: pointer;
+}
+.review-row:hover, .review-row:focus-visible { border-color: var(--word-blue); outline: none; }
+.review-row-head { display: flex; gap: 8px; align-items: baseline; font-size: 11px; }
+.review-kind { font-weight: 600; color: var(--word-heading); }
+.review-kind-ins, .review-kind-moveTo, .review-kind-rowIns, .review-kind-cellIns, .review-kind-blockIns { color: #166534; }
+.review-kind-del, .review-kind-moveFrom, .review-kind-rowDel, .review-kind-cellDel, .review-kind-blockDel { color: #b91c1c; }
+.review-row-author { color: var(--text-dim); }
+.review-row-date { margin-left: auto; color: var(--text-dim); font-size: 10px; }
+.review-row-text { margin: 5px 0 7px; font-size: 12px; color: var(--text); overflow-wrap: anywhere; }
+.review-row-actions { display: flex; gap: 6px; align-items: center; }
+.review-row-actions button {
+  height: 24px; padding: 0 8px; border: 1px solid var(--border-strong);
+  border-radius: 4px; background: var(--surface); color: var(--text); font-size: 11px; cursor: pointer;
+}
+.review-row-actions button:hover { background: var(--accent-soft); }
+.review-row-index { margin-left: auto; color: var(--text-dim); font-size: 10px; }
+.view-outline .doc-page > .inferred-heading {
+  display: block;
+}
+
+.view-outline .doc-page .inferred-heading {
+  position: relative;
+  padding-left: 22px;
+  opacity: 0.62;
+}
+
+.view-outline .doc-page .inferred-heading.inferred-h1 {
+  margin-left: 0;
+}
+.view-outline .doc-page .inferred-heading.inferred-h2 {
+  margin-left: 26px;
+}
+.view-outline .doc-page .inferred-heading.inferred-h3 {
+  margin-left: 52px;
+}
+.view-outline .doc-page .inferred-heading.inferred-h4 {
+  margin-left: 78px;
+}
+.view-outline .doc-page .inferred-heading.inferred-h5 {
+  margin-left: 104px;
+}
+.view-outline .doc-page .inferred-heading.inferred-h6 {
+  margin-left: 130px;
+}
+
+/* Word outline view marks each heading with a collapse handle. The glyph is a
+   real DOM widget (editor/outline-view.ts) — the old ::before had no click
+   target — positioned into the indent gutter the heading padding reserves. */
+.view-outline .doc-page .outline-handle {
+  position: absolute;
+  left: 0;
+  top: 0.25em;
+  color: var(--docs-paper-ink-faint);
+  font-size: 0.8em;
+  cursor: pointer;
+  user-select: none;
+}
+
+/* a heading with nothing under it cannot fold: keep the mark, drop the affordance */
+.view-outline .doc-page .outline-handle.is-leaf {
+  cursor: default;
+  opacity: 0.55;
+}
+
+/* folding hides the deeper heading rows of the folded heading; body blocks are
+   already hidden by the :not(h1…) rule above */
+.view-outline .doc-page .outline-collapsed {
+  display: none;
+}
+
+.tco-dialog {
+  width: min(560px, calc(100vw - 48px));
+  max-height: calc(100vh - 48px);
+  overflow: auto;
+}
+
+.tco-dialog fieldset {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 6px 12px 10px;
+  margin: 0 0 10px;
+}
+
+.tco-dialog legend {
+  padding: 0 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-dim);
+}
+
+.tco-grid {
+  display: grid;
+  grid-template-columns: minmax(96px, auto) 1fr auto 1fr;
+  gap: 6px 10px;
+  align-items: center;
+}
+
+.tco-grid > span {
+  font-size: 13px;
+  color: var(--text);
+}
+
+/* scoped above the generic .modal label rule */
+.tco-dialog .tco-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 6px;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.tco-dialog .tco-check input {
+  width: auto;
+  height: auto;
+  margin: 0;
+}
+
+.tco-dialog .tco-grid select,
+.tco-dialog .tco-grid input {
+  margin-top: 0;
+  height: 28px;
+  min-width: 0;
+}
+
+.tco-color-cell {
+  font-size: 12px;
+  color: var(--text-dim);
+  text-align: right;
+}
+
+.tco-dialog .modal-actions {
+  justify-content: space-between;
+}
+
+.tco-dialog .modal-actions .tco-actions-right {
+  display: flex;
+  gap: 8px;
+}
+.styles-pane-section {
+  margin: 8px 10px 2px;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.styles-pane-current {
+  width: auto;
+  margin: 0 10px;
+  cursor: default;
+}
+
+.styles-pane-actions {
+  display: flex;
+  gap: 8px;
+  margin: 8px 10px 0;
+}
+
+.styles-pane-actions .styles-pane-new {
+  flex: 1;
+}
+
+.styles-pane-clear .style-card-preview {
+  font-size: 12.5px;
+}
+
+.styles-pane-search {
+  margin: 2px 10px 4px;
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12.5px;
+}
+
+.styles-pane-search:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.styles-pane-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 4px 10px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.style-pane-card,
+.style-pane-row {
+  flex-direction: row;
+  justify-content: space-between;
+  width: 100%;
+  height: auto;
+  min-height: 34px;
+  padding: 5px 8px;
+  gap: 8px;
+  text-align: left;
+}
+
+.style-pane-card .style-card-preview,
+.style-pane-row .style-card-preview {
+  flex: 1;
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+
+.style-pane-kind {
+  flex: none;
+  font-size: 11px;
+  color: var(--text-dim);
+}
+
+.styles-pane-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px 8px;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.styles-pane-foot label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.styles-pane-foot select {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+
+/* Reviewing Pane: Show Markup filters + author legend */
+.review-pane-filters { padding: 8px 12px; border-bottom: 1px solid var(--border); font-size: 11px; color: var(--text-dim); }
+.review-pane-filters label { display: inline-flex; align-items: center; gap: 5px; margin-right: 12px; }
+.review-pane-bulk { display: flex; gap: 6px; margin-top: 7px; }
+.review-pane-bulk button, .review-pane-author button {
+  height: 22px; padding: 0 7px; border: 1px solid var(--border-strong); border-radius: 4px;
+  background: var(--surface); color: var(--text); font-size: 10px; cursor: pointer;
+}
+.review-pane-authors { display: flex; flex-direction: column; gap: 4px; margin-top: 7px; }
+.review-pane-author { display: flex; align-items: center; gap: 5px; }
+.review-pane-author label { flex: 1; margin: 0; display: inline-flex; align-items: center; gap: 5px; }
+
+.tco-note {
+  margin: 2px 0 8px;
+  padding: 6px 8px;
+  border-radius: 5px;
+  background: var(--docs-paper-ppr-bg, #fef3c7);
+  color: var(--docs-paper-ppr-ink, #b45309);
+  font-size: 11px;
+  line-height: 1.45;
+}
+/* ---- Story view: one column of text, the document's formatting hidden ----
+   The way InDesign's story editor and iA Writer show it: the words in one
+   column, the document's own look gone. It is a pure view — nothing in the
+   document changes. The run formatting rides the docTextStyle mark and the
+   paragraph formatting rides the block's own style, so hiding it is CSS over
+   the view class; the margin markers (editor/story-view.ts) carry the
+   structure the hidden formatting used to show. */
+
+.view-story {
+  --story-gutter: 3.25rem;
+  --story-marker-ink: var(--docs-paper-ink-faint);
+  --story-face: system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --story-size: 16px;
+  --story-leading: 1.7;
+}
+
+/* the canvas shrinks to the column: no page, no margins, no header/footer */
+.view-story .doc-zoom {
+  width: auto;
+}
+
+.view-story .doc-page {
+  width: auto;
+  max-width: 46rem;
+  margin: 0 auto;
+  min-height: 0;
+  /* the gutter on the left holds the markers, the right one balances it */
+  padding: 2.5rem 3.25rem 6rem;
+  background: none;
+  box-shadow: none;
+  font-family: var(--story-face);
+  font-size: var(--story-size);
+  line-height: var(--story-leading);
+  color: var(--docs-paper-ink);
+}
+
+.view-story .page-hf,
+.view-story .page-margin-annotations {
+  display: none;
+}
+
+/* the document's own paragraph formatting: the style's face, the indent, the
+   spacing. The view brings one gap of its own (padding), so the document's
+   margins never fight it. */
+.view-story .doc-page :is(p, h1, h2, h3, h4, h5, h6, .doc-li) {
+  margin: 0 !important;
+  padding-bottom: 0.8em;
+  padding-inline-start: 0 !important;
+  text-indent: 0 !important;
+  font-family: inherit !important;
+  font-size: inherit !important;
+  font-weight: inherit !important;
+  font-style: inherit !important;
+  color: inherit !important;
+  background-color: transparent !important;
+  letter-spacing: normal !important;
+  word-spacing: normal !important;
+  text-transform: none !important;
+  font-variant-caps: normal !important;
+  text-shadow: none !important;
+}
+
+/* all headings share one look; the level shows in the margin marker. A heading
+   that is a styled paragraph (Word's numbered headings) gets the same look
+   through the class story-view.ts puts on it. */
+.view-story .doc-page :is(h1, h2, h3, h4, h5, h6),
+.view-story .doc-page .story-heading {
+  padding-top: 1em;
+  padding-bottom: 0.35em;
+  font-size: 1.2em !important;
+  font-weight: 600 !important;
+  font-style: inherit !important;
+}
+
+/* an inferred heading is a guess read from the paragraph's shape, not a style
+   in the file: it takes the same look, faded so the guess stays
+   distinguishable from a real style */
+.view-story .doc-page .story-heading-inferred {
+  opacity: 0.62;
+}
+
+/* the run's own formatting: the docTextStyle mark carries the font, the size,
+   the colour, the highlight and the spacing. The bold, italic, underline and
+   strike marks are separate elements, so they stay. */
+.view-story .doc-page [data-doc-style] {
+  font-family: inherit !important;
+  font-size: inherit !important;
+  font-weight: inherit !important;
+  font-style: inherit !important;
+  color: inherit !important;
+  background-color: transparent !important;
+  letter-spacing: normal !important;
+  word-spacing: normal !important;
+  text-transform: none !important;
+  font-variant-caps: normal !important;
+  text-shadow: none !important;
+}
+
+/* a raised run keeps its raised, smaller self */
+.view-story .doc-page [data-doc-style][style*='vertical-align'] {
+  font-size: 0.75em !important;
+}
+
+/* a table stays a table; only its text goes plain */
+.view-story .doc-page .doc-table {
+  max-width: 100%;
+  font-family: inherit !important;
+  font-size: inherit !important;
+  color: inherit !important;
+}
+
+/* the margin markers: a faded '#' per heading level, a '>' for a quote */
+.view-story .doc-page :is(p, h1, h2, h3, h4, h5, h6, .doc-li) {
+  position: relative;
+}
+
+.view-story .story-marker {
+  position: absolute;
+  right: 100%;
+  width: var(--story-gutter);
+  margin-right: 0.9rem;
+  text-align: right;
+  color: var(--story-marker-ink);
+  font-family: var(--story-face);
+  font-size: 0.85em;
+  line-height: 1;
+  white-space: pre;
+  user-select: none;
+  pointer-events: none;
+}
+
+.view-story .story-marker-inferred {
+  opacity: 0.62;
+}
+
+/* the list's own marker moves into the gutter, unchanged: a numbered list
+   keeps its numbers, a bullet list keeps its bullet */
+.view-story .doc-li {
+  padding-inline-start: 0 !important;
+}
+
+.view-story .doc-li::before {
+  position: absolute;
+  right: 100%;
+  min-width: 0;
+  margin-inline-start: 0;
+  margin-right: 0.9rem;
+  text-align: right;
+  color: var(--story-marker-ink);
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  font-style: inherit;
 }

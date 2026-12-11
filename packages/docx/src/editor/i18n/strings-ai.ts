@@ -20,6 +20,8 @@ import { he } from './ai/he'
 import { hi } from './ai/hi'
 import { zhTW } from './ai/zh-TW'
 import { vi } from './ai/vi'
+import { hu } from './ai/hu'
+import { tr } from './ai/tr'
 
 /** User-visible strings for the ai/ panel and tool feedback (LLM prompts are not here) */
 export const aiStrings = defineStrings({
@@ -45,6 +47,6 @@ export const aiStrings = defineStrings({
   'zh-TW': zhTW,
   vi,
   // 上游新增 tr / hu：fork 未翻译，先映射到 en（宿主只切 zh）
-  tr: en,
-  hu: en,
+  tr: { ...en, ...tr },
+  hu: { ...en, ...hu },
 })

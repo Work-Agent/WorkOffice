@@ -9,6 +9,10 @@
  * the offline pagination model (lo-fonts measures the same set of files).
  */
 
+/* Metric aliases ('X GO' size-adjusted faces) are generated from
+   packages/font-metrics/measurements by tools/build-font-aliases.mjs. */
+@import '@docs/fonts/fonts.generated.css';
+
 /* "Carlito GO": Carlito with Vietnamese stacked diacritics fixed at build time
    (tools/patch-carlito-vi.py); renamed per OFL Reserved Font Name clause */
 @font-face {

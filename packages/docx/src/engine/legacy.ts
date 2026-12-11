@@ -162,6 +162,9 @@ async function stableDocxBytes(bytes: Uint8Array): Promise<Uint8Array> {
           `${open}${ZIP_EPOCH_ISO}${close}`,
       ),
     )
+    // zip.file() 替换条目会重新带一个“现在”的 mtime，必须再固定一次。
+    const replaced = zip.file(CORE_PATH)
+    if (replaced) replaced.date = ZIP_EPOCH
   }
   return new Uint8Array(
     await zip.generateAsync({

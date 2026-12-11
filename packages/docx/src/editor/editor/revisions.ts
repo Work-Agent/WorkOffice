@@ -588,6 +588,10 @@ export function gotoRevision(editor: Editor, dir: 1 | -1): RevisionRange | null 
 export interface TrackChangesStorage {
   enabled: boolean
   author: string
+  /** Track Changes Options: record live format edits (w:rPrChange / w:pPrChange) */
+  trackFormatting: boolean
+  /** Track Changes Options: cut + paste pairs as a move (fork 暂不记录 move，保留开关) */
+  trackMoves: boolean
 }
 
 declare module '@tiptap/core' {
@@ -610,7 +614,7 @@ export const TrackChangesExtension = Extension.create<object, TrackChangesStorag
   name: 'trackChanges',
 
   addStorage() {
-    return { enabled: false, author: authorName() }
+    return { enabled: false, author: authorName(), trackFormatting: true, trackMoves: true }
   },
 
   addKeyboardShortcuts() {
@@ -1048,7 +1052,7 @@ export const TrackChangesExtension = Extension.create<object, TrackChangesStorag
               TRACKED_FORMAT_MARKS.has(step.mark.type.name)
             ) {
               const rprType = newState.schema.marks.rprChange
-              if (!rprType) return
+              if (!rprType || !storage.trackFormatting) return
               const tail = mapping.slice(idx + 1)
               docBefore.nodesBetween(step.from, step.to, (node, pos) => {
                 if (!node.isText) return

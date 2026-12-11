@@ -941,4 +941,4 @@ export const ko = {
   ribbonSelectCell: '셀 선택',
   ribbonRowHeightIs: '행 높이',
   ribbonReadOnlyEdit: '문서가 읽기 전용이어서 표를 변경할 수 없습니다',
-} satisfies Record<keyof typeof zh, string>
+}

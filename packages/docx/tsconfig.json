@@ -3,6 +3,9 @@
   "compilerOptions": {
     "baseUrl": ".",
     "paths": {
+      "@docs/*": [
+        "../../vendor/genoffice/apps/docs/src/renderer/*"
+      ],
       "@genoffice/agent-core": [
         "../../vendor/genoffice/packages/agent-core/src/index.ts"
       ],
@@ -35,6 +38,12 @@
       ],
       "@genoffice/font-metrics": [
         "../../vendor/genoffice/packages/font-metrics/src/index.ts"
+      ],
+      "@genoffice/font-metrics/resolve": [
+        "../../vendor/genoffice/packages/font-metrics/src/resolve.ts"
+      ],
+      "@genoffice/font-metrics/word-faces.json": [
+        "../../vendor/genoffice/packages/font-metrics/word-faces.json"
       ],
       "@genoffice/i18n": [
         "../../vendor/genoffice/packages/i18n/src/index.ts"

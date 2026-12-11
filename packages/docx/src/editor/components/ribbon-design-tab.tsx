@@ -1,6 +1,14 @@
 import { useState } from 'react'
-import { type SectionSettings, type ThemeColors, type ThemeFonts } from '@genoffice/docx-engine'
-import { PromptModal } from './PromptModal'
+import {
+  type PictureWatermarkSpec,
+  type SectionSettings,
+  type ThemeColors,
+  type ThemeFonts,
+  type Watermark,
+  type WatermarkSpec,
+} from '@genoffice/docx-engine'
+import { PageBorderDialog, type PageBorderScope } from './PageBorderDialog'
+import { WatermarkDialog, type WatermarkPageBox } from './WatermarkDialog'
 import { useI18n, type StringKey } from '../i18n/locale'
 import {
   IconCaret,
@@ -199,6 +207,10 @@ interface DesignTabProps extends TabProps {
   onSection: (next: SectionSettings) => void
   watermark: string | null
   onWatermark: (text: string | null) => void
+  watermarkStyle: Omit<WatermarkSpec, 'text'> | null
+  watermarkPicture: PictureWatermarkSpec | null
+  onApplyWatermark: (spec: WatermarkSpec | PictureWatermarkSpec | null) => void
+  onPageBorderAll: (props: SectionSettings['pageBorderProps'] | null) => void
   themeFonts: ThemeFonts | null
   onThemeFonts: (fonts: ThemeFonts) => void
   onThemeColors: (colors: ThemeColors) => void
@@ -214,23 +226,49 @@ export function DesignTab({
   onSection,
   watermark,
   onWatermark,
+  watermarkStyle,
+  watermarkPicture,
+  onApplyWatermark,
+  onPageBorderAll,
   themeFonts,
   onThemeFonts,
   onThemeColors,
 }: DesignTabProps) {
   const { t, lang } = useI18n()
+  const [pageBorderDialog, setPageBorderDialog] = useState(false)
+  const [watermarkDialogOpen, setWatermarkDialogOpen] = useState(false)
   const watermarkPresets = [
     ...WATERMARK_KEYS.map((key) => t(key)),
     ...(lang !== 'en' ? ['CONFIDENTIAL', 'DRAFT'] : []),
   ]
-  const [watermarkPromptOpen, setWatermarkPromptOpen] = useState(false)
+  const watermarkPageBox: WatermarkPageBox | null = section
+    ? {
+        pageWidthPt: section.pageWidth / 20,
+        pageHeightPt: section.pageHeight / 20,
+        marginWidthPt: (section.pageWidth - section.marginLeft - section.marginRight) / 20,
+        marginHeightPt: (section.pageHeight - section.marginTop - section.marginBottom) / 20,
+      }
+    : null
+  const applyPageBorder = (
+    props: SectionSettings['pageBorderProps'] | null,
+    scope: PageBorderScope,
+  ) => {
+    if (scope === 'whole') return onPageBorderAll(props)
+    if (!section) return
+    const { pageBorderProps: _drop, ...rest } = section
+    onSection(
+      props
+        ? { ...rest, pageBorder: true, pageBorderProps: props }
+        : { ...rest, pageBorder: false },
+    )
+  }
   const applyTheme = (preset: (typeof THEME_PRESETS)[number]) => {
     onThemeFonts(preset.fonts)
     onThemeColors(preset.colors)
     setDropdown(() => null)
   }
   const customWatermark = () => {
-    setWatermarkPromptOpen(true)
+    setWatermarkDialogOpen(true)
     setDropdown(() => null)
   }
   return (
@@ -450,6 +488,14 @@ export function DesignTab({
                 >
                   {t('ribbonNone')}
                 </button>
+                <button
+                  onClick={() => {
+                    setPageBorderDialog(true)
+                    setDropdown(() => null)
+                  }}
+                >
+                  {t('ribbonPageBorderDialog')}
+                </button>
               </div>
             )}
           </div>
@@ -457,14 +503,25 @@ export function DesignTab({
         <div className="ribbon-group-label">{t('ribbonGroupPageBackground')}</div>
       </div>
 
-      {watermarkPromptOpen && (
-        <PromptModal
-          title={t('ribbonWatermarkCustomTitle')}
-          placeholder={t('ribbonWatermarkPh')}
-          initial={watermark ?? ''}
-          allowEmpty
-          onSubmit={(text) => onWatermark(text || null)}
-          onClose={() => setWatermarkPromptOpen(false)}
+      {pageBorderDialog && section && (
+        <PageBorderDialog
+          section={section}
+          onApply={applyPageBorder}
+          onClose={() => setPageBorderDialog(false)}
+        />
+      )}
+      {watermarkDialogOpen && (
+        <WatermarkDialog
+          current={{
+            text: watermark,
+            style: watermarkStyle,
+            picture: watermarkPicture,
+            docImage: null,
+          }}
+          presets={watermarkPresets}
+          pageBox={watermarkPageBox}
+          onApply={(spec) => onApplyWatermark(typeof spec === 'string' ? { text: spec } : spec)}
+          onClose={() => setWatermarkDialogOpen(false)}
         />
       )}
     </>

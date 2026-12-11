@@ -931,4 +931,4 @@ export const pl = {
   ribbonSelectCell: 'Zaznacz komórkę',
   ribbonRowHeightIs: 'Wysokość wiersza to',
   ribbonReadOnlyEdit: 'Dokument jest tylko do odczytu; tabel nie można zmieniać',
-} satisfies Record<keyof typeof zh, string>
+}

@@ -1,6 +1,20 @@
 import { ScriptFonts } from './script-fonts'
 import { MultiSelect } from './multi-select'
+import { CrossCellDrag } from '@docs/editor/cross-cell-drag'
+import { DoubleClickWordExtension } from '@docs/editor/dblclick-word'
+import { selectionHighlightOverlay } from '@docs/editor/selection-highlight'
+import { FormattingMarksExtension } from './formatting-marks'
+import { OutlineViewExtension } from '@docs/editor/outline-view'
+import { StoryViewExtension } from '@docs/editor/story-view'
 import { Editor, Extension, Node } from '@tiptap/core'
+
+/** Chromium paints CJK/Latin selection seams as separate glyph boxes; fill the gap. */
+const SelectionHighlightExtension = Extension.create({
+  name: 'selectionHighlight',
+  addProseMirrorPlugins() {
+    return [selectionHighlightOverlay()]
+  },
+})
 import { SHAPE_INLINE_WRAP } from './floating-z-order'
 import { StreamingTailGuardExtension } from './streaming-tail-guard'
 import { newBlockId } from './block-id'
@@ -7153,6 +7167,12 @@ export const editorExtensions = [
   DelMark,
   UndoRedo.configure({ depth: 1000, newGroupDelay: 500 }),
   MultiSelect,
+  CrossCellDrag,
+  DoubleClickWordExtension,
+  SelectionHighlightExtension,
+  FormattingMarksExtension,
+  OutlineViewExtension,
+  StoryViewExtension,
   SearchHighlightExtension,
   PendingCommentHighlightExtension,
   ResolvedCommentsExtension,

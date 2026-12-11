@@ -686,7 +686,15 @@ export interface PageBorderStyle {
   display?: 'firstPage' | 'notFirstPage'
   /** w:zOrder="back": paint behind the page text */
   zOrder?: 'back'
+  /** w:shadow: Word's bottom-right drop shadow */
+  boxShadow?: string
   sides: Partial<Record<PageBorderSideName, PageBorderSide>>
+}
+
+/** Word offsets the shadow by the line width, at least two points. */
+function pageBorderShadowCss(widthPt: number, color: string): string {
+  const offset = Math.max(2, widthPt)
+  return `${offset}px ${offset}px 0 ${color}`
 }
 
 /** Two/three-line OOXML border styles: CSS `double` is the closest match. */
@@ -708,7 +716,7 @@ const DOUBLE_BORDER_VALS = new Set([
 const DASHED_BORDER_VALS = new Set(['dashed', 'dashSmallGap', 'dotDash', 'dotDotDash'])
 
 /** OOXML page-border line → CSS border shorthand. */
-function pageBorderLineCss(val: string, widthPt: number, color: string): string {
+export function pageBorderLineCss(val: string, widthPt: number, color: string): string {
   const px = Math.max(1, Math.round((widthPt * 96) / 72))
   if (DASHED_BORDER_VALS.has(val)) return `${px}px dashed ${color}`
   if (val === 'dotted' || val === 'dotDashSlanted') return `${px}px dotted ${color}`
@@ -938,6 +946,7 @@ export function pageBorderStyleOf(section: PageBorderSection): PageBorderStyle |
     ...(p?.color ? { color: p.color } : {}),
   }
   const declared = p?.sides && Object.keys(p.sides).length > 0 ? p.sides : null
+  let boxShadow: string | undefined
   for (const name of ['top', 'right', 'bottom', 'left'] as const) {
     const line = declared ? declared[name] : fallback
     if (!line) continue
@@ -950,10 +959,13 @@ export function pageBorderStyleOf(section: PageBorderSection): PageBorderStyle |
     // w:color absent/auto on a parsed side = automatic (black), never a sibling side's color
     const color = `#${line.color ?? '000000'}`
     sides[name] = { css: pageBorderLineCss(line.val, line.widthPt, color), insetPx }
+    if ((line as { shadow?: true }).shadow && !boxShadow)
+      boxShadow = pageBorderShadowCss(line.widthPt, color)
   }
   return {
     ...(p?.display ? { display: p.display } : {}),
     ...(p?.zOrder ? { zOrder: p.zOrder } : {}),
+    ...(boxShadow ? { boxShadow } : {}),
     sides,
   }
 }
