@@ -1,5 +1,5 @@
 import { Extension } from '@tiptap/core'
-import { Plugin, PluginKey } from '@tiptap/pm/state'
+import { Plugin, PluginKey, type EditorState } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import type { EditorView } from '@tiptap/pm/view'
 import type { LineAnchor } from '../pagination'
@@ -349,6 +349,28 @@ export function setFloatVShifts(
       )
     }
   }
+}
+
+export interface FloatShiftState {
+  /** applied --tblp-dy (px, signed); 0 for a flowed table */
+  dyPx: number
+  flow: boolean
+}
+
+/** the engine's float shifts in `state` by top-level node position: the plan's
+ *  model-side twin of `dataset.tblpDy` / the doc-table-float-flow class */
+export function floatShiftsOf(
+  state: EditorState,
+): (pos: number) => FloatShiftState | undefined {
+  const set = floatVKey.getState(state)
+  if (!set) return () => undefined
+  const byPos = new Map<number, FloatShiftState>()
+  for (const d of set.find()) {
+    const spec = d.spec as { flow?: boolean; dy?: number }
+    if (spec.flow) byPos.set(d.from, { dyPx: 0, flow: true })
+    else if (typeof spec.dy === 'number') byPos.set(d.from, { dyPx: spec.dy, flow: false })
+  }
+  return (pos) => byPos.get(pos)
 }
 
 export interface GapMetrics {
@@ -1820,3 +1842,5 @@ export function clearFloatShifts(pm: HTMLElement): void {
     delete el.dataset.pageFloatDy
   }
 }
+
+export const PAGE_TURN_SEL = '.page-gap:not(.page-gap-carry)'

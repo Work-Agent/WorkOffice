@@ -984,6 +984,9 @@ export const en = {
   ribbonInkDrawTip:
     'Draw: ink on the document with the selected pen (saved as ink floating above the text); click again to stop',
   ribbonPencil: 'Pencil',
+  ribbonPencilTip: 'Pencil: graphite grain strokes, good for handwriting',
+  ribbonInkPresets: 'Pens',
+  ribbonInkAddPreset: 'Save current pen as a preset',
   ribbonInkAdd: 'Add',
   ribbonInkAddTip: 'Add a pen, highlighter or pencil',
   ribbonInkDelete: 'Delete',

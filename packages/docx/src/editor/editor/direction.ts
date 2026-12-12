@@ -1,5 +1,6 @@
 import type { Editor } from '@tiptap/core'
 import type { Lang } from '@genoffice/i18n'
+import type { ParaFormat, Run } from '@genoffice/docx-engine'
 import { Extension } from '@tiptap/core'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { Mapping } from '@tiptap/pm/transform'
@@ -24,6 +25,14 @@ export function firstStrongDir(text: string): 'ltr' | 'rtl' | null {
     return RTL_CHAR.test(ch) ? 'rtl' : 'ltr'
   }
   return null
+}
+
+/** render-only RTL for a paragraph without w:bidi: first strong character, else any w:rtl run */
+export function inferredBidi(format: ParaFormat | undefined, runs: Run[] | undefined): boolean {
+  if (format?.bidi || !runs?.length) return false
+  const strong = firstStrongDir(runs.map((r) => r.text).join(''))
+  if (strong) return strong === 'rtl'
+  return runs.some((r) => r.rtl)
 }
 
 /** effective direction: explicit w:bidi or the render-only inferred flag */

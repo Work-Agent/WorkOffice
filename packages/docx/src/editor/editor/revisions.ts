@@ -646,7 +646,7 @@ export interface TrackChangesStorage {
   author: string
   /** Track Changes Options: record live format edits (w:rPrChange / w:pPrChange) */
   trackFormatting: boolean
-  /** Track Changes Options: cut + paste pairs as a move (fork 暂不记录 move，保留开关) */
+  /** Track Changes Options: cut + paste / drop pairs recorded as one move (w:moveFrom / w:moveTo) */
   trackMoves: boolean
 }
 

@@ -687,3 +687,23 @@ export interface UserCliRun {
 
 /** mirrors VIEW_IMAGE_CHANNEL in @genoffice/electron-utils (kept literal so the preload stays free of main-only deps) */
 export const VIEW_IMAGE_CHANNEL = 'genoffice:view-image'
+
+/**
+ * 邮件合并的数据源。
+ *
+ * 与上游 `apps/docs/src/shared/ipc.ts` 同形，但**由插件自己生产**：宿主提供“选文件”时从
+ * 宿主拿，否则由 `mail-merge/csv-source.ts` 解析用户粘贴的 CSV 得到。
+ */
+export interface MergeDataSource {
+  /** 源文件的路径（粘贴来源时为空串，UI 只展示 name） */
+  path: string
+  /** 展示用的名字 */
+  name: string
+  /** 列名，按文件顺序 */
+  fields: string[]
+  /** 每条记录的字段值 */
+  records: Record<string, string>[]
+}
+
+/** 合并结果的去向：一份文档 / 每记录一份 / 标签纸 / 信封 */
+export type MergeOutputMode = 'single' | 'perRecord' | 'labels' | 'envelopes'

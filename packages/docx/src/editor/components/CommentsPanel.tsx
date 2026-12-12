@@ -2,6 +2,7 @@ import { memo, useEffect, useMemo, useRef, useState, type KeyboardEvent } from '
 import type { Node as PmNode } from '@tiptap/pm/model'
 import type { CommentInfo } from '@genoffice/docx-engine'
 import { useI18n } from '../i18n/locale'
+import { authorInitials } from '../editor/comment-card'
 import { IconComment, IconPencil, IconTrash } from './icons'
 
 function formatDate(iso?: string): string {
@@ -172,7 +173,7 @@ export const CommentsPanel = memo(function CommentsPanel({
     const replies = repliesOf(c.id)
     const head = (
       <div className="comment-card-head">
-        <span className="comment-avatar">{(c.initials || c.author || '?').slice(0, 2)}</span>
+        <span className="comment-avatar">{authorInitials(c)}</span>
         <span className="comment-author">{c.author || t('appUnknownAuthor')}</span>
         <span className="comment-date">{formatDate(c.date)}</span>
         {c.done && <span className="comment-resolved-badge">{t('appResolved')}</span>}
@@ -255,7 +256,7 @@ export const CommentsPanel = memo(function CommentsPanel({
         {replies.map((r) => (
           <div key={r.id} className="comment-reply">
             <div className="comment-card-head">
-              <span className="comment-avatar">{(r.initials || r.author || '?').slice(0, 2)}</span>
+              <span className="comment-avatar">{authorInitials(r)}</span>
               <span className="comment-author">{r.author || t('appUnknownAuthor')}</span>
               <span className="comment-date">{formatDate(r.date)}</span>
               <span

@@ -62,6 +62,8 @@ import {
   type FontMetricsProvider,
   wordKerns,
 } from '../line-metrics'
+import { expandAutofitColWidths as nextExpandAutofitColWidths } from '../table-layout'
+import { usesNextTableLayout } from '../layout-kernel'
 import { firstStrongDir } from './direction'
 import { splitCellBoxGroup } from './protected-render'
 import { newBlockId } from './block-id'
@@ -580,15 +582,33 @@ function cellMaxWordPx(
 }
 
 /**
- * Word autofit (tblW auto/absent, no fixed tblLayout): a column grows to its
- * min-content — the widest unbreakable word — so narrow declared widths don't
- * shatter words char by char (heuristic estimate, see maxWordWidthPx). Growth
- * past the fit width, like a declared total already past it, is reclaimed
- * proportionally from columns with surplus over their own min-content; any
- * remainder spills and is bounded by clampTableColWidths. Display-only, like
- * the clamp.
+ * Word autofit 的接缝：默认走 fork 的旧实现（`expandAutofitColWidthsLegacy`）；
+ * `?layoutKernel=next` 或 localStorage 里设了 `aidocs.layoutKernel=next` 时改走
+ * 新内核 `table-layout/*` —— 两者同签名，差异可用
+ * `pnpm -C packages/docx compare:kernels` 并排看。
+ *
+ * 切默认前必须：compare:kernels 的 3 处列宽差异逐条对照 Word/WPS golden 截图确认。
  */
 export function expandAutofitColWidths(
+  model: TableModel,
+  availTwips: number,
+  fitTwips: number = availTwips,
+  metrics: FontMetricsProvider | null = canvasMetrics(),
+  nested = false,
+  legacy = false,
+  defaults?: RunDefaults,
+): TableModel {
+  if (usesNextTableLayout()) {
+    return nextExpandAutofitColWidths(model, availTwips, fitTwips, metrics, nested, legacy, defaults)
+  }
+  return expandAutofitColWidthsLegacy(model, availTwips, fitTwips, metrics, nested, legacy, defaults)
+}
+
+/**
+ * fork 的旧实现（默认路径）：Word autofit —— 列长到 min-content（最宽的不可断词），
+ * 增长按各列高出自身 min-content 的余量回收，剩余由 clampTableColWidths 兜住。
+ */
+export function expandAutofitColWidthsLegacy(
   model: TableModel,
   availTwips: number,
   fitTwips: number = availTwips,

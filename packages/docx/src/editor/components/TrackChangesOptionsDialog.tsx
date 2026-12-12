@@ -71,7 +71,7 @@ interface Props {
 
 /** Word's Review ▸ Tracking ▸ Track Changes Options ▸ Advanced Options. */
 export function TrackChangesOptionsDialog({ options, onApply, onClose }: Props) {
-  const { t, lang } = useI18n()
+  const { t } = useI18n()
   const keys = useModalKeys(onClose)
   const [o, setO] = useState<TrackChangesOptions>(options)
   const [width, setWidth] = useState(String(options.balloonWidth))
@@ -175,11 +175,6 @@ export function TrackChangesOptionsDialog({ options, onApply, onClose }: Props) 
         <fieldset>
           <legend>{t('ribbonTcMoves')}</legend>
           {check('ribbonTcTrackMoves', 'trackMoves')}
-          <div className="tco-note">
-            {lang === 'zh'
-              ? '当前 fork 还不记录 move；该开关暂不生效。'
-              : 'Move tracking is not recorded by this build yet; this switch has no effect.'}
-          </div>
           <div className="tco-grid">
             {row('ribbonTcMovedFrom', 'moveFromMark', 'moveFromColor', 'move-from')}
             {row('ribbonTcMovedTo', 'moveToMark', 'moveToColor', 'move-to')}

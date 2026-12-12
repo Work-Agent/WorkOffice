@@ -806,13 +806,21 @@ function deriveAutoFileName(editor: Editor): string | null {
  * serialization half of save(); no dialogs, no state changes. Also used for
  * crash-recovery copies.
  */
-export async function buildDocBytes(ctx: FileActionContext): Promise<Uint8Array | null> {
+/**
+ * 序列化当前文档。`pmOverride` 用于“不是编辑器当前内容”的场景（邮件合并：
+ * 每条记录一份替换过合并域的文档）；它必须来自同一份文档的克隆，
+ * `docxIndex` 锚点才和 `parsed.blocks` 对得上。
+ */
+export async function buildDocBytes(
+  ctx: FileActionContext,
+  pmOverride?: PmNode,
+): Promise<Uint8Array | null> {
   const generation = docGeneration
   if (ctx.settleFontSettings) ctx = await ctx.settleFontSettings()
   if (docGeneration !== generation) return null
   const { doc, editor } = ctx
   if (!doc || !editor) return null
-  const pmJson = editor.getJSON() as PmNode
+  const pmJson = (pmOverride ?? editor.getJSON()) as PmNode
   const plan = pmDocToSavePlan(
     pmJson,
     doc.parsed.blocks,

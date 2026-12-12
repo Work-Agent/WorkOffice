@@ -313,7 +313,14 @@ export const SymMark = Mark.create({
 })
 
 /** Revision display mode (synced by App; in original mode the extension below restores old formatting via decorations) */
-export const revisionDisplayState = { mode: 'all' as RevisionDisplayMode }
+/** 全局渲染开关：App 每次变更后写入，装饰/标记插件读它决定画什么。
+ *  `balloons` / `balloonsActive` 是上游「Show Markup → Balloons」的两级开关：
+ *  Active = 当前视图允许气球（All Markup + 打印布局），fork 由 App 同步。 */
+export const revisionDisplayState = {
+  mode: 'all' as RevisionDisplayMode,
+  balloons: 'comments' as import('./revision-view').BalloonMode,
+  balloonsActive: false,
+}
 
 const revisionOriginalKey = new PluginKey('revisionOriginal')
 

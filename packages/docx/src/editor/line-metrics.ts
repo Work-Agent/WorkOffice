@@ -24,6 +24,7 @@
  */
 
 import type { DocGrid, Run } from '@genoffice/docx-engine'
+import { declaredFaceMetrics } from './text-layout/font-rules/face-classes'
 
 // ─── Font metrics interface (same interface as pptx-render/metrics.ts) ─────
 
@@ -819,6 +820,18 @@ export function takeSettledMetricFaces(): boolean {
   }
   if (settled) chainMetricsCache.clear()
   return settled
+}
+
+export function gridStrutMetricsPct(
+  face: string,
+): { ascentPct: number; descentPct: number } | null {
+  const m = declaredFaceMetrics(face)
+  if (m && m.ascent > 0 && m.descent >= 0) {
+    const lead = (lineHeightFactor(face) - m.ascent - m.descent) / 2
+    const pct = (v: number) => Math.round(v * 10000) / 100
+    return { ascentPct: pct(m.ascent + lead), descentPct: pct(m.descent + lead) }
+  }
+  return fontChainMetricsPct(cssFontFamily(face))
 }
 
 export function fontChainMetricsPct(
@@ -2522,8 +2535,8 @@ export interface LineMetricsResultEx extends LineMetricsResult {
   lineBoxes: LineBox[]
 }
 
-const DEFAULT_FONT_FAMILY = 'Calibri'
-const DEFAULT_FONT_SIZE_PT = 12
+export const DEFAULT_FONT_FAMILY = 'Calibri'
+export const DEFAULT_FONT_SIZE_PT = 12
 
 /** global default HeuristicMetrics instance (avoids rebuilding per call) */
 const defaultMetrics = new HeuristicMetrics()

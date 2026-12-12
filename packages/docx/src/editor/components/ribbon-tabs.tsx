@@ -34,6 +34,14 @@ import { insertPictureAtSelection } from '../editor/insert-picture'
 import { isStraightLineKind } from '../editor/shape-svg'
 import type { InkTool } from '../editor/ink'
 import { t, useI18n, type StringKey } from '../i18n/locale'
+import {
+  colorsFor,
+  loadInkPresets,
+  newInkPreset,
+  saveInkPresets,
+  widthsFor,
+  type InkPreset,
+} from '../editor/ink-presets'
 import type { RevisionDisplayMode } from '../editor/revision-view'
 import {
   IconAccept,
@@ -47,6 +55,7 @@ import {
   IconEraser,
   IconHighlighterPen,
   IconPen,
+  IconPencil,
   IconLock,
   IconMoon,
   IconNavPane,
@@ -1543,21 +1552,8 @@ export interface InkPenSettings {
   width: number
 }
 
-const INK_COLORS = [
-  '000000',
-  'C00000',
-  'FF0000',
-  'FFC000',
-  'FFFF00',
-  '92D050',
-  '00B050',
-  '00B0F0',
-  '0070C0',
-  '7030A0',
-]
-
-const PEN_WIDTHS = [1, 2, 3.5, 5]
-const HIGHLIGHTER_WIDTHS = [6, 10, 16]
+/** 调色板与笔宽来自上游 `ink-presets`（Word 的 16 色 + 荧光笔专用色板 + 8/22/30 笔宽），
+ *  不再在这里维护第二份。 */
 
 interface DrawTabProps {
   hasDoc: boolean
@@ -1587,7 +1583,30 @@ export function DrawTab({
   const editingHighlighter = tool === 'highlighter'
   const active = editingHighlighter ? highlighter : pen
   const setActive = editingHighlighter ? onHighlighter : onPen
-  const widths = editingHighlighter ? HIGHLIGHTER_WIDTHS : PEN_WIDTHS
+  const editingKind = editingHighlighter ? 'highlighter' : tool === 'pencil' ? 'pencil' : 'pen'
+  const widths = widthsFor(editingKind)
+  const colors = colorsFor(editingKind)
+  const [presets, setPresets] = useState<InkPreset[]>(() => loadInkPresets())
+  const applyPreset = (preset: InkPreset): void => {
+    const settings = { color: preset.color, width: preset.width }
+    if (preset.kind === 'highlighter') onHighlighter(settings)
+    else onPen(settings)
+    onTool(preset.kind)
+  }
+  /** 把当前笔存成一格（Word 的笔收藏夹）；满 8 格时替换最后一格 */
+  const rememberPreset = (): void => {
+    const kind: InkPreset['kind'] = editingHighlighter
+      ? 'highlighter'
+      : tool === 'pencil'
+        ? 'pencil'
+        : 'pen'
+    const next = [
+      ...presets.filter((p) => !(p.kind === kind && p.color === active.color && p.width === active.width)),
+      { ...newInkPreset(kind), color: active.color, width: active.width },
+    ].slice(-8)
+    setPresets(next)
+    saveInkPresets(next)
+  }
 
   return (
     <>
@@ -1633,6 +1652,17 @@ export function DrawTab({
             <span>{t('ribbonHighlighter')}</span>
           </button>
           <button
+            className={`rb-big ${tool === 'pencil' ? 'active' : ''}`}
+            disabled={!hasDoc}
+            data-tip={t('ribbonPencilTip')}
+            onClick={() => onTool('pencil')}
+          >
+            <span className="rb-big-icon" style={{ color: `#${pen.color}` }}>
+              <IconPencil size={BIG} />
+            </span>
+            <span>{t('ribbonPencil')}</span>
+          </button>
+          <button
             className={`rb-big ${tool === 'eraser' ? 'active' : ''}`}
             disabled={!hasDoc}
             data-tip={t('ribbonEraserTip')}
@@ -1650,7 +1680,7 @@ export function DrawTab({
       <div className="ribbon-group">
         <div className="ribbon-group-items ink-settings">
           <div className="ink-swatches">
-            {INK_COLORS.map((hex) => (
+            {colors.map((hex) => (
               <button
                 key={hex}
                 className={`ink-swatch ${active.color === hex ? 'active' : ''}`}
@@ -1687,6 +1717,44 @@ export function DrawTab({
         <div className="ribbon-group-label">
           {editingHighlighter ? t('ribbonHighlighterStyle') : t('ribbonPenStyle')}
         </div>
+      </div>
+      <div className="ribbon-sep" />
+      <div className="ribbon-group">
+        <div className="ribbon-group-items ink-presets">
+          {presets.map((preset) => (
+            <button
+              key={preset.id}
+              className={`ink-preset ${
+                active.color === preset.color && active.width === preset.width ? 'active' : ''
+              }`}
+              data-tip={`#${preset.color} · ${preset.width}px`}
+              aria-label={`#${preset.color} ${preset.width}px`}
+              disabled={!hasDoc}
+              onClick={() => applyPreset(preset)}
+            >
+              <span
+                className="ink-preset-dot"
+                style={{
+                  width: Math.min(16, preset.width * 2 + 2),
+                  height: Math.min(16, preset.width * 2 + 2),
+                  background: `#${preset.color}`,
+                  opacity: preset.kind === 'highlighter' ? 0.45 : 1,
+                  borderRadius: preset.kind === 'pencil' ? 2 : '50%',
+                }}
+              />
+            </button>
+          ))}
+          <button
+            className="ink-preset ink-preset-add"
+            disabled={!hasDoc}
+            data-tip={t('ribbonInkAddPreset')}
+            aria-label={t('ribbonInkAddPreset')}
+            onClick={rememberPreset}
+          >
+            +
+          </button>
+        </div>
+        <div className="ribbon-group-label">{t('ribbonInkPresets')}</div>
       </div>
       <div className="ribbon-sep" />
       <div className="ribbon-group">

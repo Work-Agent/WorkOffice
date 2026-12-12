@@ -8,6 +8,13 @@ import {
   rejectCurrentRevision,
   type RevisionRange,
 } from '../editor/revisions'
+import {
+  DEFAULT_REVISION_FILTER,
+  filterRevisions,
+  revisionShown,
+  summarizeRevisions,
+  type RevisionFilter,
+} from '../editor/revision-filters'
 
 const KIND_LABEL: Record<RevisionRange['kind'], StringKey> = {
   ins: 'editorInsertedBy',
@@ -26,11 +33,6 @@ const KIND_LABEL: Record<RevisionRange['kind'], StringKey> = {
   blockIns: 'editorInsertedBy',
   blockDel: 'editorRevDeleted',
 }
-
-const INS = new Set(['ins', 'moveTo', 'rowIns', 'cellIns', 'blockIns', 'paraMarkIns'])
-const DEL = new Set(['del', 'moveFrom', 'rowDel', 'cellDel', 'blockDel', 'paraMarkDel'])
-const FMT = new Set(['both', 'pPrChange', 'rPrChange'])
-const FORMAT_KINDS = new Set<RevisionRange['kind']>(['pPrChange', 'rPrChange'])
 
 function snippet(editor: Editor, rev: RevisionRange & { story?: { text: string } }): string {
   if (rev.story?.text) return rev.story.text
@@ -62,33 +64,44 @@ export function ReviewingPane({
   onStoryAction,
   onStoryBulk,
   onStoryLocate,
+  filter: filterProp,
+  onFilterChange,
   onClose,
 }: {
   editor: Editor
   /** App 已经算过修订列表时复用，避免每次渲染重新遍历文档 */
   revisions?: RevisionRange[]
   onStoryAction?: (mode: 'accept' | 'reject', rev: RevisionRange & { story?: { text: string } }) => void
-  onStoryBulk?: (mode: 'accept' | 'reject', author?: string) => void
+  onStoryBulk?: (
+    mode: 'accept' | 'reject',
+    author?: string,
+    keep?: (rev: RevisionRange) => boolean,
+  ) => void
   onStoryLocate?: (rev: RevisionRange & { story?: { kind: string; id: string } }) => void
+  /** App 持有筛选（隐藏作者要在文档里也生效）；不传就自己管 */
+  filter?: RevisionFilter
+  onFilterChange?: (filter: RevisionFilter) => void
   onClose: () => void
 }) {
   const { t } = useI18n()
   const listRef = useRef<HTMLDivElement>(null)
   const liveRevisions = useMemo(() => collectRevisions(editor.state.doc), [editor.state.doc])
   const revisions = providedRevisions ?? liveRevisions
-  const [showInsDel, setShowInsDel] = useState(true)
-  const [showFormat, setShowFormat] = useState(true)
-  const [hiddenAuthors, setHiddenAuthors] = useState<string[]>([])
+  const [ownFilter, setOwnFilter] = useState<RevisionFilter>(DEFAULT_REVISION_FILTER)
+  const filter = filterProp ?? ownFilter
+  const setFilter = (patch: Partial<RevisionFilter>): void => {
+    const next = { ...filter, ...patch }
+    if (onFilterChange) onFilterChange(next)
+    else setOwnFilter(next)
+  }
   const authors = useMemo(() => [...new Set(revisions.map((r) => r.author))], [revisions])
   const inkFor = (author: string): string => {
     const i = authors.indexOf(author)
     return i <= 0 ? 'var(--docs-paper-rev-ink)' : `var(--docs-paper-rev-ink-${i % 8})`
   }
-  const shown = revisions.filter(
-    (r) =>
-      !hiddenAuthors.includes(r.author) &&
-      (FORMAT_KINDS.has(r.kind) ? showFormat : showInsDel),
-  )
+  const shown = filterRevisions(revisions, filter)
+  const summary = summarizeRevisions(revisions)
+  const hidden = revisions.length - shown.length
   const count = (kinds: Set<string>) => revisions.filter((r) => kinds.has(r.kind)).length
 
   const handle = (mode: 'accept' | 'reject', rev: RevisionRange): void => {
@@ -119,22 +132,22 @@ export function ReviewingPane({
     listRef.current?.focus()
   }
 
+  /** 批量处理当前显示（或某个作者）的修订：每轮重新取末尾一条，位置不会失效。
+   *  故事修订（页眉页脚/脚注尾注/文本框）不在正文坐标里，只能把同一套筛选
+   *  条件交给 App —— 否则“全部接受·当前显示”会顺带处理被隐藏作者、被过滤
+   *  掉类型的故事修订。 */
   const applyAll = (mode: 'accept' | 'reject', author?: string): void => {
+    const keep = (rev: RevisionRange): boolean =>
+      revisionShown(filter, rev) && (!author || rev.author === author)
     for (let guard = 0; guard < 2000; guard += 1) {
-      const current = collectRevisions(editor.state.doc)
-        .filter(
-          (r) =>
-            !hiddenAuthors.includes(r.author) &&
-            (FORMAT_KINDS.has(r.kind) ? showFormat : showInsDel) &&
-            (!author || r.author === author),
-        )
+      const current = collectRevisions(editor.state.doc).filter(keep)
       const rev = current[current.length - 1]
       if (!rev) break
       selectRevision(editor, rev)
       if (mode === 'accept') acceptCurrentRevision(editor)
       else rejectCurrentRevision(editor)
     }
-    onStoryBulk?.(mode, author)
+    onStoryBulk?.(mode, author, keep)
     listRef.current?.focus()
   }
 
@@ -156,18 +169,30 @@ export function ReviewingPane({
       </div>
       <div className="review-pane-meta">
         <dl className="review-pane-summary">
-          <div><dt>{t('appReviewSumInsertions')}:</dt><dd>{count(INS)}</dd></div>
-          <div><dt>{t('appReviewSumDeletions')}:</dt><dd>{count(DEL)}</dd></div>
-          <div><dt>{t('appReviewSumFormatting')}:</dt><dd>{count(FMT)}</dd></div>
+          <div><dt>{t('appReviewSumInsertions')}:</dt><dd>{summary.insertions}</dd></div>
+          <div><dt>{t('appReviewSumDeletions')}:</dt><dd>{summary.deletions}</dd></div>
+          <div><dt>{t('appReviewSumMoves')}:</dt><dd>{summary.moves}</dd></div>
+          <div><dt>{t('appReviewSumFormatting')}:</dt><dd>{summary.formatting}</dd></div>
         </dl>
+        {hidden > 0 && (
+          <p className="review-pane-hidden">{t('appReviewPaneHidden', { n: hidden })}</p>
+        )}
       </div>
       <div className="review-pane-filters">
         <label>
-          <input type="checkbox" checked={showInsDel} onChange={(e) => setShowInsDel(e.target.checked)} />
+          <input
+            type="checkbox"
+            checked={filter.insDel}
+            onChange={(e) => setFilter({ insDel: e.target.checked })}
+          />
           {t('ribbonTcInsertions')} / {t('ribbonTcDeletions')}
         </label>
         <label>
-          <input type="checkbox" checked={showFormat} onChange={(e) => setShowFormat(e.target.checked)} />
+          <input
+            type="checkbox"
+            checked={filter.format}
+            onChange={(e) => setFilter({ format: e.target.checked })}
+          />
           {t('editorRevFormatted')}
         </label>
         <div className="review-pane-bulk">
@@ -184,11 +209,13 @@ export function ReviewingPane({
                 <label>
                   <input
                     type="checkbox"
-                    checked={!hiddenAuthors.includes(author)}
+                    checked={!filter.hiddenAuthors.includes(author)}
                     onChange={(e) =>
-                      setHiddenAuthors((prev) =>
-                        e.target.checked ? prev.filter((a) => a !== author) : [...prev, author],
-                      )
+                      setFilter({
+                        hiddenAuthors: e.target.checked
+                          ? filter.hiddenAuthors.filter((a) => a !== author)
+                          : [...filter.hiddenAuthors, author],
+                      })
                     }
                   />
                   {author || t('editorUnknownAuthor')}

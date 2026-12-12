@@ -35,6 +35,12 @@ import {
   useAutoSavePref,
 } from '@genoffice/ui'
 import { wordRangeAtCaret } from './editor/comments'
+import { isCommandLetter } from './command-letter'
+import {
+  DEFAULT_REVISION_FILTER,
+  revisionAuthorCss as revisionAuthorCssFor,
+  type RevisionFilter,
+} from './editor/revision-filters'
 import { setFieldInstr, toggleAllFieldCodes, type FieldRange } from './editor/field-codes'
 import { linkTarget } from './editor/link-actions'
 import { FieldDialog } from './components/FieldDialog'
@@ -135,6 +141,7 @@ import {
   selectedWordCount,
 } from './word-count'
 import { CommentsPanel } from './components/CommentsPanel'
+import { usePaneWidth } from './components/pane-width'
 import { EquationModal } from './components/EquationModal'
 import { HeaderFooterArea } from './components/HeaderFooterArea'
 import { PageFootnotes, PageEndnotes } from './components/PageNoteAreas'
@@ -988,7 +995,12 @@ export function App() {
   }>({})
   const [showComments, setShowComments] = useState(false)
   const [showStylesPane, setShowStylesPane] = useState(false)
+  // 侧栏宽度可拖拽（Word 的窗格宽度记忆），落 localStorage
+  const commentsPane = usePaneWidth('aidocs.commentsPaneWidth', 264, 200, 560)
+  const stylesPane = usePaneWidth('aidocs.stylesPaneWidth', 264, 200, 560)
   const [showReviewPane, setShowReviewPane] = useState(false)
+  // 审阅窗格的筛选提到 App：隐藏作者同时作用于文档渲染（Word 的 Specific People）
+  const [revisionFilter, setRevisionFilter] = useState<RevisionFilter>(DEFAULT_REVISION_FILTER)
   const [commentFocus, setCommentFocus] = useState<{ id: string; nonce: number } | null>(null)
   /** Style definitions pending write-back (key = styleId), saved via SaveOptions.styleUpserts */
   const [defaultFonts, setDefaultFonts] = useState<DefaultFonts>()
@@ -1996,8 +2008,16 @@ export function App() {
     [storyRevisions, footnotes, endnotes, hfState, commitHfAt, editor],
   )
   const handleStoryBulk = useCallback(
-    (mode: 'accept' | 'reject', author?: string): void => {
-      const all = author ? storyRevisions.filter((r) => r.author === author) : storyRevisions
+    (
+      mode: 'accept' | 'reject',
+      author?: string,
+      keep?: (rev: RevisionRange) => boolean,
+    ): void => {
+      // 审阅窗格的筛选（隐藏作者 / 插入删除 / 格式）由窗格算成 keep：故事修订不
+      // 在正文坐标里，正文循环的过滤对它不生效，只能在这里再叠一次。
+      const all = storyRevisions.filter((r) =>
+        keep ? keep(r as unknown as RevisionRange) : !author || r.author === author,
+      )
       if (all.length === 0) return
       for (const kind of ['footnote', 'endnote'] as const) {
         const targets = all.filter((r) => r.story.kind === kind).map((r) => r.story)
@@ -2065,18 +2085,10 @@ export function App() {
     () => [...new Set(allRevisions.map((r) => r.author))],
     [allRevisions],
   )
+  // Show Markup → Specific People：被取消勾选的作者在文档里也按“已接受”渲染
   const revisionAuthorCss = useMemo(
-    () =>
-      revisionAuthorNames
-        .map((author, i) => {
-          if (i === 0) return ''
-          const ink = i % 8
-          const raw = author.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
-          return `.doc-ins[data-ins-author="${raw}"],.doc-del[data-del-author="${raw}"],.has-rpr-change[data-rpr-author="${raw}"]{--docs-paper-rev-ink:var(--docs-paper-rev-ink-${ink})}`
-        })
-        .filter(Boolean)
-        .join('\n'),
-    [revisionAuthorNames],
+    () => revisionAuthorCssFor(revisionAuthorNames, revisionFilter.hiddenAuthors),
+    [revisionAuthorNames, revisionFilter.hiddenAuthors],
   )
 
   // Formatting marks: section-break chips need the section table, so the App syncs it.
@@ -5782,11 +5794,11 @@ export function App() {
     }
     const handler = (e: KeyboardEvent) => {
       const canEdit = !!editor?.isEditable && focusInEditor()
-      if ((e.metaKey || e.ctrlKey) && e.key === 's') {
+      if ((e.metaKey || e.ctrlKey) && isCommandLetter(e, 's')) {
         e.preventDefault()
         void save(false)
       }
-      if ((e.metaKey || e.ctrlKey) && e.key === 'f') {
+      if ((e.metaKey || e.ctrlKey) && isCommandLetter(e, 'f')) {
         e.preventDefault()
         if (doc) {
           // bump even when the panel is already open: focus returns to the find box
@@ -5796,7 +5808,7 @@ export function App() {
       }
       // Word's replace: Ctrl+H everywhere (macOS Cmd+H is the system hide role,
       // which never reaches the renderer, so this branch is Ctrl+H there too)
-      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key === 'h') {
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && isCommandLetter(e, 'h')) {
         e.preventDefault()
         if (doc) {
           setShowFind(true)
@@ -5816,7 +5828,14 @@ export function App() {
         setFindFocusGoTo((n) => n + 1)
       }
       // Word dialog shortcuts: Font ⌘D / Paragraph ⌥⌘M / Hyperlink ⌘K
-      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key === 'd' && doc && canEdit) {
+      if (
+        (e.metaKey || e.ctrlKey) &&
+        !e.shiftKey &&
+        !e.altKey &&
+        isCommandLetter(e, 'd') &&
+        doc &&
+        canEdit
+      ) {
         e.preventDefault()
         setShowFontDialog(true)
       }
@@ -5824,7 +5843,7 @@ export function App() {
         e.preventDefault()
         setShowParaDialog(true)
       }
-      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key === 'k' && doc && canEdit) {
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && isCommandLetter(e, 'k') && doc && canEdit) {
         e.preventDefault()
         setShowLinkModal(true)
       }
@@ -6267,6 +6286,30 @@ export function App() {
         )
         if (strip) startGapHfEditRef.current(strip)
         else openHfEditor(kind)
+      }
+      return
+    }
+    if (story.textbox) {
+      /* 文本框修订的 story 坐标是持有 textboxes 属性的块节点位置（与
+         handleStoryRevision 里的 nodeAt 一致），不是正文的修订区间：选中该块、
+         把框滚进视野，与页脚/脚注的定位手感保持一致。 */
+      const size = editor.state.doc.content.size
+      const pos = Math.max(0, Math.min(story.textbox.pos, size))
+      const tr = editor.state.tr
+      tr.setSelection(TextSelection.near(tr.doc.resolve(pos), 1))
+      tr.scrollIntoView()
+      tr.setMeta(TRACK_IGNORE, true)
+      editor.view.dispatch(tr)
+      editor.view.focus()
+      const host = editor.view.nodeDOM(pos)
+      const box =
+        host && typeof (host as HTMLElement).querySelector === 'function'
+          ? (host as HTMLElement).querySelector<HTMLElement>('.doc-textbox')
+          : null
+      if (box) {
+        box.scrollIntoView({ block: 'center' })
+        box.classList.add('rev-target')
+        window.setTimeout(() => box.classList.remove('rev-target'), 1500)
       }
       return
     }
@@ -7116,6 +7159,7 @@ export function App() {
 
   return (
     <div
+      style={{ '--comments-pane-w': `${commentsPane.width}px`, '--styles-pane-w': `${stylesPane.width}px` } as React.CSSProperties}
       className={`app ${readMode ? 'read-mode' : ''}${revisionDisplay !== 'all' ? ` rev-display-${revisionDisplay}` : ''}${revisionDisplay === 'all' && viewMode === 'print' ? ' rev-balloon' : ''}`}
     >
       <ToastHost />
@@ -7552,6 +7596,14 @@ export function App() {
               </button>
             )}
             {doc && showComments && (
+              <div
+                className="pane-resizer"
+                role="separator"
+                aria-orientation="vertical"
+                onPointerDown={commentsPane.onResizeStart}
+              />
+            )}
+            {doc && showComments && (
               <CommentsPanel
                 comments={comments}
                 docNode={editor.state.doc}
@@ -7566,6 +7618,14 @@ export function App() {
                 focus={commentFocus}
               />
             )}
+            {doc && showReviewPane && !showComments && (
+              <div
+                className="pane-resizer"
+                role="separator"
+                aria-orientation="vertical"
+                onPointerDown={commentsPane.onResizeStart}
+              />
+            )}
             {doc && showReviewPane && (
               <ReviewingPane
                 editor={editor}
@@ -7577,12 +7637,22 @@ export function App() {
                   ) => void
                 }
                 onStoryBulk={handleStoryBulk}
+                filter={revisionFilter}
+                onFilterChange={setRevisionFilter}
                 onStoryLocate={
                   locateStoryRevision as unknown as (
                     rev: RevisionRange & { story?: { kind: string; id: string } },
                   ) => void
                 }
                 onClose={() => setShowReviewPane(false)}
+              />
+            )}
+            {doc && showStylesPane && (
+              <div
+                className="pane-resizer"
+                role="separator"
+                aria-orientation="vertical"
+                onPointerDown={stylesPane.onResizeStart}
               />
             )}
             {doc && showStylesPane && (
