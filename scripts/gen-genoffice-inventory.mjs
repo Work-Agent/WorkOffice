@@ -3,26 +3,27 @@
 //
 //   node scripts/gen-genoffice-inventory.mjs
 //
-// 输出：
-//   docs/docx-genoffice-inventory.csv   逐文件（可直接给脚本/表格用）
-//   docs/docx-genoffice-inventory.md    按处置分组的清单
+// 输出（生成物，不入 docs/）：
+//   .tmp-docs/docx-genoffice-inventory.csv   逐文件（可直接给脚本/表格用）
+//   .tmp-docs/docx-genoffice-inventory.md    按处置分组的清单
 //
-// 判定口径见 docs/docx-genoffice-audit.md §1：
+// 判定口径就是本脚本的分类规则（大写常量表 + classifyFork / classifyUpstream）：
 //   direct-*        直接 git：submodule 包 / 数据 / 资产，不维护本地副本
 //   upstream-ready  文件 + 相对 import 闭包全一致；可整流取，但先别混用路径
 //   fork-*          必须保留本地副本并维护改动
 //   delete-*        不取/删除
 //   upstream-*      上游有、本地没有；未来取 = 一次 fork 变更
 
-import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const FORK = resolve(root, 'packages/docx/src/editor')
 const UP = resolve(root, 'vendor/genoffice/apps/docs/src/renderer')
-const OUT_CSV = resolve(root, 'docs/docx-genoffice-inventory.csv')
-const OUT_MD = resolve(root, 'docs/docx-genoffice-inventory.md')
+const OUT_CSV = resolve(root, '.tmp-docs/docx-genoffice-inventory.csv')
+const OUT_MD = resolve(root, '.tmp-docs/docx-genoffice-inventory.md')
+mkdirSync(dirname(OUT_CSV), { recursive: true })
 
 if (!existsSync(FORK) || !existsSync(UP)) {
   console.error('缺少 fork 或 vendor/genoffice/apps/docs；先跑 pnpm setup。')
@@ -322,7 +323,7 @@ const lines = []
 lines.push('# docx ↔ GenOffice 逐文件处置清单')
 lines.push('')
 lines.push('> 由 `node scripts/gen-genoffice-inventory.mjs` 生成，请勿手改。')
-lines.push('> 判定口径与原因见 [`docx-genoffice-audit.md`](./docx-genoffice-audit.md)。')
+lines.push('> 判定口径即本脚本的分类规则；生成物不入库，别手改。')
 lines.push('')
 lines.push('## 怎么用')
 lines.push('')

@@ -599,8 +599,7 @@ export const ASSET_BASE = new URL('assets/pdfjs/', document.baseURI).href
 ## 7. 文本抽取
 
 > 本节只描述一期「能取到文本」的最小实现；质量（行 / 栏 / 表重建）、结构化
-> 返回、错误码、游标与 OCR 的完整方案见
-> [`pdf-text-extraction.md`](./pdf-text-extraction.md)。
+> 返回、错误码、游标与 OCR 的完整方案尚未成文，暂以代码与测试为准。
 
 ### 7.1 为什么放在 engine
 

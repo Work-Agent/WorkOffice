@@ -1,20 +1,47 @@
 # WorkStudio Office 插件
 
-四个 WorkStudio SDK 文档页插件：`docx` / `xlsx` / `pptx` / `pdf`。页面层复用 GenOffice
+四个 WorkStudio SDK 文档页插件 `docx` / `xlsx` / `pptx` / `pdf`，加一个不认领扩展名的搜索插件 `search`。
+页面层复用 GenOffice
 的 renderer、engine 与操作层，宿主侧只接 `window.workStudio.command` / `subscribe` /
 `onUpdate`：写一律是命令，页面不在场就不写。
+
+## 怎么读这份文档
+
+| 你想…… | 去这里 |
+| --- | --- |
+| 装插件 / 打包 / 发版 | 本文件的「开发」「打包 / 安装」「发布」 |
+| 看某个插件能做什么、不做什么 | 各包 README（下表）——「定位与边界」「限制与已知缺口」 |
+| 排障：某个错误码是什么意思 | 各包 README 的「故障排查」 |
+| 接宿主 / 写新插件 | 各包 README 的「安装与启用」（manifest 契约）+ [`docs/architecture.md`](./docs/architecture.md) |
+| 改架构 / fork 策略 / 迁移顺序 | [`docs/architecture.md`](./docs/architecture.md) 与各插件 design 文档 |
 
 整体架构、GenOffice 源码分层、Office 功能解构与封装方式：
 
 → [`docs/architecture.md`](./docs/architecture.md)
 
+各包 README 统一骨架：定位与边界 / 安装与启用 / 命令（含通道）/ 数据与安全 / 构建 / 限制 /
+故障排查 / 依赖与许可。
+
+各插件的实现方案（范围 / 契约映射 / 通讯 / 页面接缝 / 验收）：
+
+| 插件 | 包 README | 方案 |
+| --- | --- | --- |
+| docx | [`packages/docx`](./packages/docx/README.md) | [`docs/docx-runtime.md`](./docs/docx-runtime.md) · [`docs/docx-comm-protocol.md`](./docs/docx-comm-protocol.md) |
+| xlsx | [`packages/xlsx`](./packages/xlsx/README.md) | [`docs/xlsx-design.md`](./docs/xlsx-design.md) |
+| pptx | [`packages/pptx`](./packages/pptx/README.md) | [`docs/pptx-design.md`](./docs/pptx-design.md) |
+| pdf  | [`packages/pdf`](./packages/pdf/README.md) | [`docs/pdf-design.md`](./docs/pdf-design.md) |
+| search | [`packages/search`](./packages/search/README.md) | —（复用各插件解析代码） |
+
+**功能缺口**（对照上游：哪些功能根本还没有入口，卡在哪，要不要等宿主）→
+[`docs/genoffice-feature-gap.md`](./docs/genoffice-feature-gap.md)（docx §3 / pptx §4 / xlsx §5 / pdf §6 / 宿主壳 §7）
+
 ## 插件
 
 | 包 | id | 页面 | 说明 |
 | --- | --- | --- | --- |
-| `@workstudio/plugin-docx` | `docx` | GenOffice Docs 编辑器 fork | 完整编辑器 + 块命令引擎：11 个命令（`guide` / `read` / `create` / `apply` / `load` / `save` + 租约 `attach` / `pending` / `report` / `detach` / `ack`）、54 条 op（含批注 / 脚注 / 页眉页脚 / 页面设置 / 样式 / 水印）；有页面走编辑器事务，无页面走块级 XML 切片；打开旧版 `.doc/.dot` 时经 `doc2docx` 转为同名 `.docx` 副本，编辑只写副本 |
+| `@workstudio/plugin-docx` | `docx` | GenOffice Docs 编辑器 fork | 完整编辑器 + 块命令引擎：12 个命令（`guide` / `read` / `locate` / `create` / `apply` / `load` / `save` + 租约 `attach` / `pending` / `report` / `detach` / `ack`）、54 条 op（含批注 / 脚注 / 页眉页脚 / 页面设置 / 样式 / 水印）；有页面走编辑器事务，无页面走块级 XML 切片；打开旧版 `.doc/.dot` 时经 `doc2docx` 转为同名 `.docx` 副本，编辑只写副本 |
 | `@workstudio/plugin-xlsx` | `xlsx` | GenOffice Sheets 页面层 + `__xlsxPlus` 桥 | 单工作簿、命令 + 租约令牌；wasm 流式打开，保存/另存/自动保存/恢复副本，agent 读与写 |
-| `@workstudio/plugin-pptx` | `pptx` | GenOffice Slides 编辑器 | 13 个命令；打开一次 `load`、保存一次 `save`，助手写经页面队列（无页面即拒） |
+| `@workstudio/plugin-pptx` | `pptx` | GenOffice Slides 编辑器 fork | 19 个命令（11 助手 + 8 页面通道）、63 条 op（7 组，上游 75 条注册里暴露 62 条 + `editChart`）；打开一次 `load`（>8 MB 走分片）、保存一次 `save`，助手写经页面队列（无页面即拒，只 `create` 例外）；`assets → create → render → review` 构成"先看再修"状态机 |
 | `@workstudio/plugin-pdf` | `pdf` | PDF.js 查看器 + GenOffice 版面重建 | 只读：`pdf.read`（context / outline / pages / text / blocks / tables / find，可选 `ocr:true`）、`pdf.load` / `pdf.chunk` / `pdf.saveCopy`；渲染、大纲、搜索、打印、复制全文、导出 TXT / Markdown、另存副本；查看器内置中英文离线 OCR |
 
 > 四个插件都用 `claims` 认领扩展名并设 `priority: 100`：`docx/docm/dotx/doc/dot`、`xlsx/xlsm/xltx`、
@@ -22,7 +49,8 @@
 
 配套的 `search` 插件通过 WorkStudio 的「搜索文件内容」检索普通文本和四种 Office 格式。
 首次搜索构建本地内存索引，后续只重新读取变化的文件。结果使用已保存内容，点击可定位原文。
-扫描 PDF 的 OCR 由 PDF 插件按需执行。助手启用 `search` 技能后共用同一索引。
+扫描 PDF 的 OCR 由 PDF 插件按需执行。助手启用 `search` 技能后共用同一索引
+（[`packages/search/README.md`](./packages/search/README.md)）。
 
 > 插件入口统一是 `definePlugin`（`export const workstudio = ...`），不注册 codec / presenter /
 > sidecar，也没有 `ura.page` / `window.extension`。旧 URA 代际与历史 `*-pro` 包已删除，
@@ -46,7 +74,7 @@ scripts/
 ├─ install.mjs                # 装到 WorkStudio 插件目录
 ├─ pack.mjs                   # 产出 release/<id>-<version>.zip + sha256
 └─ write-registry-entry.mjs   # 写 PluginRegistry 的 plugins/<id>.json
-docs/architecture.md          # 唯一架构文档
+docs/                         # 架构与各插件方案（architecture / docx-* / xlsx-design / pptx-design / pdf-design）
 ```
 
 `workstudio.id` 与目录名一致（`docx` / `xlsx` / `pptx` / `pdf`）；每个包的
@@ -61,6 +89,7 @@ pnpm typecheck      # 四个文档插件和搜索插件
 pnpm build          # 插件的 engine + 页面 bundle
 pnpm test           # 各包 tests/
 pnpm verify         # 清单 / 产物 / 静态命令 / 旧面残留
+pnpm verify:readme  # 各包 README 与 commands.json / package.json 不漂移
 ```
 
 单独构建、验证与测试：
@@ -99,7 +128,7 @@ WorkStudio 新插件机制：
 - zip 自包含，不执行 `npm install`；构建产物只包含 `package.json` 与 `dist/`。
 - `pnpm install:plugins` 直接复制到 `installed/` 是开发快捷方式；需要来源、卸载和安装状态时，用 WorkStudio 设置 → 插件添加本地目录或 zip。
 - 运行档（profile）有两份且互不可见：正式档 `WorkStudio`、开发档 `WorkStudio Dev`。
-  `pnpm dev` 跑的是开发档 —— 装到正式档里看着成功，应用里却还是旧副本，所以
+  WorkStudio 开发档里跑的是另一份安装副本 —— 装到正式档里看着成功，应用里却还是旧副本，所以
   `install.mjs` 现在会打印目标路径，两个档都在时必须显式 `--profile`。
 
 ### 产物指纹与版本
@@ -110,7 +139,7 @@ WorkStudio 新插件机制：
 `dist/build.json`：
 
 ```json
-{ "version": "0.3.7", "repoCommit": "<本仓库 HEAD>", "dirty": false,
+{ "version": "<package.json 的 version>", "repoCommit": "<本仓库 HEAD>", "dirty": false,
   "vendorCommit": "…", "vendorUsed": false,
   "distHash": "<dist 内容 sha256>", "builtAt": "…" }
 ```
@@ -125,11 +154,11 @@ WorkStudio 新插件机制：
 
 四个文档插件和 `search` 共用**同一个版本**和**同一个 tag**：
 所有 `packages/*/package.json` 的 `version` 必须与根 `package.json` 一致，也要与 tag 一致
-（`v0.3.7` 或 `0.3.7`，短 tag `0.3` 也接受）。
+（`v<version>` 或 `<version>`，短 tag `0.3` 也接受）。
 
 ```bash
-git tag v0.3.7
-git push origin v0.3.7
+git tag v0.3.10
+git push origin v0.3.10
 ```
 
 `.github/workflows/release.yml` 会：
@@ -150,14 +179,14 @@ git push origin v0.3.7
 ```bash
 REGISTRY_DIR=../PluginRegistry \
 REPO_URL=https://github.com/Work-Agent/WorkOffice \
-RELEASE_BASE_URL=https://github.com/Work-Agent/WorkOffice/releases/download/v0.3.7 \
+RELEASE_BASE_URL=https://github.com/Work-Agent/WorkOffice/releases/download/v<version> \
 node scripts/write-registry-entry.mjs            # 可加 --only docx,xlsx
 ```
 
 安装入口归 WorkStudio 管理；本仓库只负责产出自包含的插件 zip、校验值与注册表条目。
 
 仓库只有一条 workflow（`.github/workflows/release.yml`）：推 tag 才跑，普通分支/PR 不跑 CI。
-本地提交前请自行跑 `pnpm typecheck && pnpm test && pnpm verify && pnpm pack:plugins`。
+本地提交前请自行跑 `pnpm typecheck && pnpm test && pnpm verify && pnpm verify:readme && pnpm pack:plugins`。
 
 ## 运行时约束
 
@@ -196,8 +225,19 @@ node scripts/write-registry-entry.mjs            # 可加 --only docx,xlsx
   原 `.doc/.dot` 永不被覆盖；也没有 `.docx → .doc` 导出；
 - PPTX 观众窗口是独立的 Document PiP 窗口，可手动拖到第二显示器；自动全屏/交换显示器需要宿主提供 screen API；
 - XLSX：`xlsx` 走 wasm 流式打开（`meta + range`），无 wasm 时回退整份字节（≤64 MB）；页面关闭不弹保存确认，依赖自动保存与恢复副本。
-- PDF：查看器和助手均支持离线 OCR。`pdf.read {ocr:true, what:"find"}` 返回可打开并高亮的原文位置。引擎配置与协议见 [`docs/pdf-ocr.md`](./docs/pdf-ocr.md)。
-- XLSX：认领 `xlsx / xlsm / xltx`，以及独立一条 priority 90 的 `csv`。`.csv` 可双击打开、编辑、保存回同一个文件（引擎把 CSV 物化成临时 XLSX 基线，保存时按源方言写回文本：分隔符 / 行尾 / BOM 原样保留）；不支持多表、格式、合并、对象——这类 op 整批拒绝并提示另存为 `.xlsx`。方案与验收见 [`docs/xlsx-csv.md`](./docs/xlsx-csv.md)。
+  认领 `xlsx / xlsm / xltx`，以及独立一条 priority 90 的 `csv / tsv`：`.csv` 可双击打开、编辑、保存回同一个文件
+  （引擎把 CSV 物化成临时 XLSX 基线，保存时按源方言写回文本：分隔符 / 行尾 / BOM 原样保留）；
+  不支持多表、格式、合并、对象——这类 op 整批拒绝并提示另存为 `.xlsx`。
+- PDF：查看器和助手均支持离线 OCR。`pdf.read {ocr:true, what:"find"}` 返回可打开并高亮的原文位置。
+
+## 文档维护
+
+- 各包 README 是**该插件的唯一权威说明**：主 README 只留总览与跨插件约定，不再重复命令细节。
+- 新增 / 改名命令先跑 `pnpm gen:commands`（或各包的 `gen:commands`），再改 README。
+- README 里的数字必须来自源码常量，并在括号里写上常量名，便于失效时定位。
+- `pnpm verify:readme` 会断言 README 与代码不漂移：命令名存在于 `commands.json`、包名存在、
+  `claims` 扩展名齐全、版本号与 `package.json` 一致、`pnpm --filter` 调用的脚本真实存在。
+  发布前与本文件一起跑。
 
 ## 许可
 

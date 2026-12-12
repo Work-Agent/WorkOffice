@@ -38,6 +38,9 @@ const SPARSE_PATHS = [
   // docx 的 i18n / 字体复用来源，同时供 scripts/audit-genoffice-fork.mjs
   // 对齐上游；不取 apps/docs 的 Electron main 与页面入口。
   'apps/docs',
+  // pptx 的同步源：sync-upstream.mjs 与 audit-upstream-drift.mjs 直接读
+  // apps/slides/src/renderer 与 src/shared。
+  'apps/slides',
   // wasm 引擎源码（xlsx 插件编译 wasm32-wasip1 reactor）。不做原生
   // sidecar，只要源码。
   'apps/sheets/native/xlsx-engine',

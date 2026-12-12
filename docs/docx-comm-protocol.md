@@ -2,7 +2,7 @@
 
 > 对象：`packages/docx`（v1.0.4）
 > 依据：`src/engine/index.ts`、`src/page/main.ts`、`src/page/lease.ts`、`src/page/host.ts`、`commands.json`；
-> 宿主侧（preload / Dispatcher / DomainRegistry）不在本仓库，按 `docs/docx-runtime.md`、`docs/docx-remediation.md` 的核对结论描述。
+> 宿主侧（preload / Dispatcher / DomainRegistry）不在本仓库，按 `docs/docx-runtime.md` 的设计描述。
 >
 > 本文只回答两件事：**谁发送、谁接收**；**Agent 编辑与人工编辑的时序**。
 

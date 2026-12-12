@@ -13,11 +13,10 @@
 > | URA（apiVersion 1/2，已删除） | 旧 `docx` / `xlsx` / `pptx` | `window.extension.ura.page.*` + `codec / presenter / sidecar` + `plan` 写 |
 > | SDK（`definePlugin`） | `docx` `pptx` `xlsx` `pdf` | `window.workStudio.command/subscribe/onUpdate`，写是命令；**没有** `ura.page` / `window.extension` |
 >
-> `docx`、`pptx`、`xlsx`、`pdf` 统一为版本 `0.3.6`，均已就地改造成 SDK 文档页插件，见
-> [`docx-remediation.md`](./docx-remediation.md) 与 [`pptx-remediation.md`](./pptx-remediation.md)。
-> 其余新实现见 [`xlsx-design.md`](./xlsx-design.md)、[`pdf-design.md`](./pdf-design.md)；
-> PDF 文本提取的补全方案（版面重建 / 结构化返回 / OCR）见
-> [`pdf-text-extraction.md`](./pdf-text-extraction.md)。
+> `docx`、`pptx`、`xlsx`、`pdf` 统一为版本 `0.3.6`，均已就地改造成 SDK 文档页插件。
+> docx 见 [`docx-runtime.md`](./docx-runtime.md)、[`docx-comm-protocol.md`](./docx-comm-protocol.md)；
+> xlsx 见 [`xlsx-design.md`](./xlsx-design.md)；pdf 见 [`pdf-design.md`](./pdf-design.md)。
+> PDF 文本提取的质量补全（版面重建 / 结构化返回 / OCR）尚未成文，暂以代码与测试为准。
 
 ---
 

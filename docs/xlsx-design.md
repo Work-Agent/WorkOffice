@@ -31,8 +31,10 @@
 页面里对应的 Ribbon 入口与 `desktopApi.selectWorkbook(s)` 在 fork 中删掉或返回 `null`。
 
 > **CSV 补充**：本节只覆盖 XLSX 包。`.csv` 的打开 / 编辑 / 保存、
-> 导入导出与“CSV → 物化 XLSX 基线”的方案见 [`xlsx-csv.md`](./xlsx-csv.md)。
-> `claims` 现已包含 `csv`（独立一条，priority 90），实施状态以那份文档为准。
+> 导入导出与“CSV → 物化 XLSX 基线”的方案未单独成文，以
+> `packages/xlsx/src/engine/read.ts`、`src/editor/workstudio-host.ts` 与
+> `tests/csv-encoding.test.mjs` 的实现注释为准。
+> `claims` 现已包含 `csv`（独立一条，priority 90）。
 
 ---
 
@@ -73,7 +75,7 @@ vendor/genoffice                        ← git submodule，钉 commit
 packages/xlsx/build/sheets/src/    ← 构建期物化视图（gitignore）
   renderer/  shared/                    ← vendor 全量 + 下面两层覆盖
 
-packages/xlsx/src/editor/          ← 只放「我们改过的」renderer 文件（125 个）
+packages/xlsx/src/editor/          ← 只放「我们改过的」renderer 文件（97 个）
 packages/xlsx/src/editor-shared/   ← 与渲染层同版本的 shared 类型（desktop-api / ipc-channels）
 ```
 
@@ -111,9 +113,9 @@ node scripts/editor-diff.mjs --check   # CI：清单外有差异 / 清单内文�
    渲染层只碰 `window.__xlsxPlus` 与 `window.__xlsxProBoot`；
 4. `verify.mjs` 扫描 `src/**`，禁止旧 URA 面（`window.extension` / `ura.page` / `agent-request` / `registerCodec`）。
 
-当前 125 个 fork 文件的分组：`App.tsx`（去 AI + 宿主接缝）、`workstudio-host.ts` /
+当前 97 个 fork 文件的分组：`App.tsx`（去 AI + 宿主接缝）、`workstudio-host.ts` /
 `workstudio-save.ts`（页面 I/O，全部改到 `__xlsxPlus`）、`shims/`（浏览器侧 node 兼容）、
-`i18n/*`（上游新增键未跟）。其余 245 个渲染层文件、全部 `shared/` 类型与所有
+`i18n/*`（23 种语言译文，含 hu/tr；`strings-app`/`strings-dialogs` 与上游一致、已回落 vendor）。其余渲染层文件、全部 `shared/` 类型与所有
 `@genoffice/*` 包都直接来自 vendor。
 
 #### 为什么不继续削减 fork（实测）
@@ -122,7 +124,7 @@ node scripts/editor-diff.mjs --check   # CI：清单外有差异 / 清单内文�
 `@genoffice/*` 的 import 只出现在具体实现文件里（不再包一层 barrel）—— 也就是说
 「复制上游代码」这条已经清零，剩下的只有「改过的页面文件」。
 
-又试过一次激进削减：把 125 个 fork 里 87 个「正文没有宿主接缝字样」的文件移回 vendor，
+又试过一次激进削减：把当时的 125 个 fork 里 87 个「正文没有宿主接缝字样」的文件移回 vendor，
 让上游版本接管。结果 48 个类型错误，全部来自上游漂移而不是接缝本身：
 
 - 上游 `ExcelShell`/`App` 重新引入 AI 面板，fork 已删；
@@ -130,9 +132,10 @@ node scripts/editor-diff.mjs --check   # CI：清单外有差异 / 清单内文�
 - `SaveTickState` / `PivotActionContext` 结构变了；
 - i18n 键被上游改名（`appComboNoSelectData`、`appTableFilterNoEdit`、`appSaveErr*`）。
 
-所以 **125 就是这个 vendor pin（f6c2358c）下的最小安全集**。要真正缩小，只有一条路：
-一次性把 fork 基线升到当前上游（AI 移除、i18n、desktop-api 同一批做掉），再跑
-`fork-diff --write`；逐文件回落会被上游漂移拖垮。
+所以不能按「正文有没有接缝」机械回落。**2026-12 这轮换了口径**：只回落在上游已修好、
+与我们改动重叠的「纯旧快照」（styles / print / numfmt / pivot / toast / shortcuts 等 29 个），
+fork 127 → 98，并把上游修复接回来。再往下削就只有一条路：一次性把 fork 基线升到当前上游
+（AI 移除、i18n、desktop-api 同一批做掉），再跑 `fork-diff --write`；逐文件回落会被上游漂移拖垮。
 
 另外 `scripts/setup-genoffice.mjs` 的 sparse 列表已补上
 `apps/sheets/src/renderer` 与 `apps/sheets/src/shared`：前者是物化视图的来源，
@@ -146,7 +149,7 @@ node scripts/editor-diff.mjs --check   # CI：清单外有差异 / 清单内文�
 - 源码路径只认 `vendor/genoffice/apps/sheets/native/xlsx-engine`（`--source` 仅作应急覆盖）；
 - 产物 `dist/xlsx-engine.wasm` + `.json`（sha256/体积/导出面），`verify.mjs` 校验导出面与体积。
 - `wasm.lock.json` 固定已发布插件包中的 WASM 文件、字节数和 SHA‑256。构建只提取指定的 WASM 文件，校验后再缓存。离线构建可以提供同一份 ZIP 或原始 WASM。
-  **`url` / `zipEntry` / `sha256` / `size` 必须是同一份产物，且该产物要能由本仓库源码复现**（vendor `f6c2358c` + rustc 1.99.1 → `8d700c…`，与 `release/xlsx-0.3.{4,7}.zip` 逐字节相同）；只改 sha 不改 url（或反之）会让每台机器都报「与固定版本不一致」。
+  **`url` / `zipEntry` / `sha256` / `size` 必须是同一份产物，且要么能由本仓库源码复现、要么能证明就是发布包里的那一份**（包内 `dist/xlsx-engine.json` 自证）。当前钉 `af4308…`（v0.3.4/v0.3.7 发布包实际内容）；历史上钉过 `8d700c…`，2026-12 复核发现任何发布包都不含它，全新克隆 + `XLSX_REQUIRE_WASM=1` 会失败，已改锚。
 
 页面侧不再有"页面内 gateway 产字节"这条路径，因此 `workstudio-save.ts` 里的 `assembleWithJsZip` 调用删除；页面只保留 `planWorkbookSave`（请求映射），字节只由引擎产生。
 
@@ -168,7 +171,7 @@ packages/xlsx/
 │  ├─ build-wasm.mjs             现脚本，改读 vendor.manifest.json
 │  └─ verify.mjs                 清单/产物/往返自检
 ├─ src/
-│  ├─ editor/                    fork 的页面文件（125 个）
+│  ├─ editor/                    fork 的页面文件（97 个）
 │  ├─ editor-shared/             与渲染层同版本的 shared 类型
 │  ├─ engine/                    Node 侧（definePlugin）
 │  │  ├─ index.ts                workstudio = definePlugin({...})
