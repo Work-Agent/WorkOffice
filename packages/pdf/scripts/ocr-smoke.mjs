@@ -154,7 +154,7 @@ async function main() {
     console.log('\n检查：')
     console.log('  1. tesseract --version')
     console.log('  2. pdftoppm -v 或 mutool -v 或 gs --version')
-    console.log('  3. 或设置 WORKSTUDIO_PDF_OCR_CMD（见 docs/pdf-ocr.md）')
+    console.log('  3. 或设置 WORKSTUDIO_PDF_OCR_CMD')
     process.exitCode = 1
   } finally {
     await rm(work, { recursive: true, force: true })
