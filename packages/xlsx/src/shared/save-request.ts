@@ -5,6 +5,7 @@
 
 import type {
   BulkConstantFill,
+  ExternalLinkOps,
   CellEdit,
   SheetCfState,
   SheetCellImageAddition,
@@ -15,6 +16,7 @@ import type {
   SheetPivotAddition,
   SheetProtectedRangesState,
   SheetProtectionState,
+  SheetSlicerState,
   SheetStructuralOps,
   SheetTabColorState,
   SheetTableAddition,
@@ -64,4 +66,8 @@ export interface XlsxSaveRequest {
   /// 脱敏标记（整份替换）。`null`/缺省 = 「不知道」，保存时保持文件里原有的部件
   /// 不动 —— 读失败时不能按空集合写，否则会抹掉用户藏起来的东西。
   redactionStates?: SheetRedactionState[] | null
+  /// 切片器控件（x14 部件）。`null`/缺省 = 本次保存不碰切片器部件。
+  slicerState?: SheetSlicerState | null
+  /// 外部链接的断开/改源（一次保存消费一次）。
+  externalLinkOps?: ExternalLinkOps | null
 }

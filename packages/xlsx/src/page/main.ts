@@ -35,6 +35,48 @@ function showError(message: string): void {
   root.textContent = message
 }
 
+/** 加密工作簿的极简解锁界面（启动早期，编辑器还没挂载）。 */
+function showPasswordPrompt(channel: Channel): void {
+  const root = rootEl()
+  root.innerHTML = ''
+  root.className = 'boot'
+  root.removeAttribute('data-error')
+  const form = document.createElement('form')
+  form.style.cssText = 'display:flex;flex-direction:column;gap:8px;max-width:320px;margin:24px auto;font:14px system-ui,sans-serif;'
+  const title = document.createElement('p')
+  title.textContent = '该工作簿已加密，请输入密码'
+  const input = document.createElement('input')
+  input.type = 'password'
+  input.autocomplete = 'current-password'
+  input.placeholder = '密码'
+  input.style.cssText = 'padding:6px 8px;border:1px solid #bbb;border-radius:4px;'
+  const submit = document.createElement('button')
+  submit.type = 'submit'
+  submit.textContent = '打开'
+  submit.style.cssText = 'padding:6px 8px;border-radius:4px;border:1px solid #888;cursor:pointer;'
+  const error = document.createElement('p')
+  error.style.cssText = 'color:#c62828;margin:0;'
+  form.append(title, input, submit, error)
+  form.onsubmit = (event) => {
+    event.preventDefault()
+    const password = input.value
+    if (password === '') {
+      error.textContent = '请输入密码'
+      return
+    }
+    submit.disabled = true
+    void channel
+      .read<{ size: number }>('unlock', { password })
+      .then(() => location.reload())
+      .catch((reason: unknown) => {
+        submit.disabled = false
+        error.textContent = reason instanceof Error ? reason.message : String(reason)
+      })
+  }
+  root.append(form)
+  input.focus()
+}
+
 function watchTheme(): void {
   const bridge = window.workStudio
   if (!bridge) return
@@ -101,7 +143,14 @@ async function boot(): Promise<void> {
       hash: string
       format?: 'xlsx' | 'csv'
       baselineSize?: number
+      passwordRequired?: boolean
     }>('status')
+
+    // 加密工作簿：先要密码，解密成功再 reload 重新走一遍启动（解密结果留在引擎内存）。
+    if (status.passwordRequired === true) {
+      showPasswordPrompt(channel)
+      return
+    }
 
     try {
       await channel.attach()

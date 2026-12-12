@@ -68,6 +68,18 @@ export interface EditorBridge {
     error?: string
     source?: 'part'
   }>
+  /** 透视表定义（刷新透视表 / 恢复切片器时要）：只读，无令牌。 */
+  pivotDefinition(request: { path: string; cachePath: string }): Promise<unknown>
+  /** 文件里携带的切片器控件（打开时恢复面板）；没有就是空数组。 */
+  slicers(): Promise<unknown[]>
+  /** 外部链接列表（只读，不探测源文件）。 */
+  externalLinks(): Promise<unknown>
+  /** 引用各链接的公式单元格（断开前冻结字面量用）。 */
+  externalLinkUsage(): Promise<unknown>
+  /** 查询与连接列表（只读）。 */
+  queries(): Promise<unknown[]>
+  /** 加密工作簿：用密码解密到引擎内存（成功后可 reload 重新打开）。 */
+  unlock(password: string): Promise<{ size: number }>
   /** 引擎侧车重算：只交 edits/reads，不写文件。 */
   recalc(request: { edits: unknown[]; reads: unknown[] }): Promise<{ cells: unknown[] }>
   bytes(): Promise<OpenBytes>
@@ -187,6 +199,19 @@ export function createBridge(
         error?: string
         source?: 'part'
       }>('redactions'),
+
+    pivotDefinition: (request) =>
+      channel.read('pivotDefinition', { path: request.path, cachePath: request.cachePath }),
+
+    slicers: () => channel.read<unknown[]>('slicers'),
+
+    externalLinks: () => channel.read('externalLinks'),
+
+    externalLinkUsage: () => channel.read('externalLinkUsage'),
+
+    queries: () => channel.read<unknown[]>('queries'),
+
+    unlock: (password) => channel.read<{ size: number }>('unlock', { password }),
 
     recalc: (request) => channel.call<{ cells: unknown[] }>('recalc', request),
 

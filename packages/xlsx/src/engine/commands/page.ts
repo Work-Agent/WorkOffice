@@ -20,6 +20,10 @@ import { DEFAULT_CSV_DIALECT, encodeCsvBytes, type CsvDialect } from '../../shar
 import type { XlsxSaveRequest } from '../../shared/save-request'
 import { baselineOf, csvTextFromView, isCsvPath, sourceOf } from '../csv-source'
 import { readRedactions } from '../redactions'
+import { readPivotDefinition, readSlicerState } from '../pivots'
+import { readExternalLinks, readExternalLinkUsage } from '../links'
+import { readQueries } from '../queries'
+import { assertWritable, unlockedBytes, unlockPath, workbookIsEncrypted, passwordRequired } from '../crypto'
 import { isTsvPath } from '../ref'
 import { CommandError, invalid, stale } from '../errors'
 import { assertXlsxPackage, bytesOfPlan, bytesOfSaveRequest, planSaveRequest } from '../gateway'
@@ -60,6 +64,17 @@ const READ_OPS = new Set([
   'draftLoad',
   // 脱敏部件：只读、无令牌（打开时读一次；读不出来就报 unreadable）。
   'redactions',
+  // 透视表定义：页面刷新与切片器恢复要读它；纯读，无令牌。
+  'pivotDefinition',
+  // 切片器控件：打开时恢复面板要读它；纯读，无令牌。
+  'slicers',
+  // 外部链接：面板列表与「断开」前的引用单元格扫描；纯读，无令牌。
+  'externalLinks',
+  'externalLinkUsage',
+  // 查询与连接（只读列表）；纯读，无令牌。
+  'queries',
+  // 加密工作簿：用密码解密到内存。打开前就要用，所以不要求令牌。
+  'unlock',
 ])
 const SAVE_OPS = new Set(['save', 'saveAs', 'saveBegin', 'saveChunk', 'saveCommit'])
 const TOKEN_OPS = new Set(['report', 'detach', 'pending', 'ack', 'draft', 'draftClear'])
@@ -147,9 +162,17 @@ async function readOp(op: string, file: XlsxFile, args: AnyRecord): Promise<unkn
   // CSV 会话：磁盘上的是 CSV，读的是物化基线。哈希始终是**磁盘 CSV** 的
   // （CAS / `baseHash` 靠它），只有体积与切片来自基线（§4.5）。
   const csv = await sourceOf(file)
-  const total = csv ? csv.baseline.byteLength : file.size
+  // 加密工作簿：解密后的字节在内存里，体积/切片都以它为准。
+  const plain = csv ? undefined : unlockedBytes(file.path)
+  const total = csv ? csv.baseline.byteLength : plain ? plain.byteLength : file.size
 
   if (op === 'status' || op === 'open') {
+    // 加密包不是 zip：open/status 先如实报“要密码”，页面据此弹输入框。
+    if ((await workbookIsEncrypted(file.path)) && unlockedBytes(file.path) === undefined) {
+      if (op === 'status')
+        return { ref: file.ref, name: file.name, size: file.size, passwordRequired: true }
+      passwordRequired()
+    }
     const hash = await hashOfFile(file)
     return {
       ref: file.ref,
@@ -175,13 +198,26 @@ async function readOp(op: string, file: XlsxFile, args: AnyRecord): Promise<unkn
     const length = Math.min(numberArg(args.length ?? 1024 * 1024, 'length') || 1, MAX_CHUNK_BYTES)
     if (offset > total) invalid(`offset 越界：${offset} > ${total}`)
     const end = Math.min(offset + length, total)
-    const bytes = csv ? csv.baseline.subarray(offset, end) : await readSlice(file.path, offset, end - offset)
+    const bytes = csv
+      ? csv.baseline.subarray(offset, end)
+      : plain
+        ? plain.subarray(offset, end)
+        : await readSlice(file.path, offset, end - offset)
     const next = offset + bytes.byteLength
     return { ref: file.ref, hash: actual, bytes, offset, next, eof: next >= total, size: total }
   }
 
+  // 加密工作簿：解密并缓存到内存（页面 reload 后 open/meta 就能读到）。
+  if (op === 'unlock') return { size: await unlockPath(file.path, args['password']) }
+
   // 脱敏标记：只读、无令牌。放在 meta 之前，因为它不需要整份哈希。
   if (op === 'redactions') return readRedactions(file.path)
+  if (op === 'pivotDefinition')
+    return readPivotDefinition(file.path, args['path'], args['cachePath'])
+  if (op === 'slicers') return readSlicerState(file.path)
+  if (op === 'externalLinks') return readExternalLinks(file.path)
+  if (op === 'externalLinkUsage') return readExternalLinkUsage(file.path)
+  if (op === 'queries') return readQueries(file.path)
 
   const hash = await hashOfFile(file)
   if (op === 'meta') return pageMeta(file, hash)
@@ -275,6 +311,8 @@ async function saveOp(
   const token = String(input.token ?? args.token ?? '')
   verifyLease(file.ref, token)
   if (!ctx?.fs) throw new CommandError('command.unsupported', '宿主未提供写入通道')
+  // 加密工作簿暂不支持写回（写明文会把加密文件静默降级）。
+  await assertWritable(file.path)
 
   if (op === 'saveBegin') {
     const transferId = randomUUID()
@@ -327,7 +365,7 @@ async function saveOp(
       // 目标是 .tsv 时方言由扩展名决定：源是 xlsx 时默认方言是逗号，写进去会错列。
       const dialect = isTsvPath(target) ? { ...source, delimiter: '\t' as const } : source
       const text = await csvTextOfSave(file, args, dialect)
-      const csvBytes = encodeCsvBytes(text, { bom: dialect.bom })
+      const csvBytes = encodeCsvBytes(text, { bom: dialect.bom, encoding: dialect.encoding })
       if (csvBytes.byteLength > MAX_FILE_BYTES)
         invalid(`CSV 产物 ${csvBytes.byteLength} 字节超过 ${MAX_FILE_BYTES} 上限`)
       await ctx.fs.write(ref, csvBytes)
@@ -447,7 +485,7 @@ async function saveCsv(
   const source = await sourceOf(file)
   const dialect = source?.dialect ?? DEFAULT_CSV_DIALECT
   const text = await csvTextOfSave(file, args, dialect)
-  const bytes = encodeCsvBytes(text, { bom: dialect.bom })
+  const bytes = encodeCsvBytes(text, { bom: dialect.bom, encoding: dialect.encoding })
   const applied = Array.isArray((args.request as XlsxSaveRequest | null)?.edits)
     ? ((args.request as XlsxSaveRequest).edits?.length ?? 1)
     : 1

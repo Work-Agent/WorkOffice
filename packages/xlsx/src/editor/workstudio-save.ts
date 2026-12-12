@@ -231,6 +231,17 @@ export function planWorkbookSave(request: any, file: any): XlsxSaveRequest {
     newOutputRef: update.newOutputRef,
     relayout: update.relayout,
   }))
+  // 切片器部件按表名寻主表（gateway SheetSlicerAddition）。
+  const slicerState =
+    request.slicerState === null || request.slicerState === undefined
+      ? null
+      : {
+          slicers: (request.slicerState.slicers ?? []).map(({ sheetId, ...slicer }: any) => ({
+            sheetName: resolveSheetName(sheetId, file, addedSheetNames),
+            ...slicer,
+          })),
+          removals: request.slicerState.removals ?? [],
+        }
 
   return {
     edits,
@@ -264,6 +275,9 @@ export function planWorkbookSave(request: any, file: any): XlsxSaveRequest {
     ...(tabColorStates.length > 0 ? { tabColorStates } : {}),
     ...(tableEdits.length > 0 ? { tableEdits } : {}),
     ...(cellImageAdditions.length > 0 ? { cellImageAdditions } : {}),
+    ...(request.redactionStates === undefined ? {} : { redactionStates: request.redactionStates }),
+    ...(request.externalLinkOps ? { externalLinkOps: request.externalLinkOps } : {}),
+    ...(slicerState === null ? {} : { slicerState }),
   }
 }
 
@@ -306,6 +320,9 @@ export async function saveWorkbookEdits(
       plan.tabColorStates ?? [],
       plan.tableEdits ?? [],
       plan.cellImageAdditions ?? [],
+      plan.externalLinkOps ?? null,
+      plan.redactionStates ?? null,
+      plan.slicerState ?? null,
     ),
   )
 

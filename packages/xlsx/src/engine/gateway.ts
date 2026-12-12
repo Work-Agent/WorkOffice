@@ -54,9 +54,10 @@ export async function planSaveRequest(
       request.tabColorStates ?? [],
       request.tableEdits ?? [],
       request.cellImageAdditions ?? [],
-      // externalLinkOps：外链接线前始终 null（不传 = 不改外部链接）
-      null,
+      // 外链断开/改源：null = 本次不碰（见 ExternalLinksPanel 的「断开链接」）。
+      request.externalLinkOps ?? null,
       request.redactionStates ?? null,
+      request.slicerState ?? null,
     )
   } catch (error) {
     invalid(`保存请求无法应用：${error instanceof Error ? error.message : String(error)}`)

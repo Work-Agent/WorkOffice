@@ -5,7 +5,12 @@
  * Extracted from App.tsx; the App component passes a SaveContext built fresh
  * per call so refs and state never go stale.
  */
-import type { WorkbookFile, WorkbookFilterState } from '../shared/desktop-api'
+import type { WorkbookFile, WorkbookFilterState, WorkbookSaveRequest } from '../shared/desktop-api'
+import { currentSettings } from '@xlsx/shared/settings-store'
+
+/// 保存请求的 slicerState 形状（zod 推导，避免手写两份）。
+type WorkbookSlicerSaveState = NonNullable<WorkbookSaveRequest['slicerState']>
+type WorkbookExternalLinkOps = NonNullable<WorkbookSaveRequest['externalLinkOps']>
 import {
   carryLateJournalCells,
   isSheetRemoved,
@@ -75,6 +80,11 @@ export interface SaveContext {
   readCells?: (addresses: string[], sheetId: string) => Record<string, CellState>
   /// 脱敏标记（文件坐标）。`null` = 打开时读不出来 → 请求发 null，保持部件原样。
   redactionStates?: () => readonly SheetRedactionState[] | null
+  /// 切片器面板（x14 部件）。`null` = 本会话没改过切片器 → 文件部件保持原样。
+  /// 时间线仍是会话内状态，不随保存落盘。
+  slicerState?: () => WorkbookSlicerSaveState | null
+  /// 外部链接的断开/改源（一次保存消费一次，调用方在保存结束后清）。
+  externalLinkOps?: () => WorkbookExternalLinkOps | null
   /** Saving swaps the session and reinstalls the workbook, which resets the
       view to the first sheet's A1 — stash where the user was so the
       reinstall lands there instead. `viewRow`/`viewColumn` is the viewport's
@@ -501,11 +511,16 @@ export async function handleSave(
     structuralOps.length > 0 ? tableEdits.filter((edit) => edit.area !== undefined) : []
   const phaseOneTableEdits = tableEdits.filter((edit) => !heldTableEdits.includes(edit))
   const heldNames = hasShifts ? definedNamesState : null
+  // 切片器部件按表名索主表；与透视表同样的改名风险，所以随二阶段保存。
+  const slicerState = ctx.slicerState?.() ?? null
+  const externalLinkOps = ctx.externalLinkOps?.() ?? null
+  const heldSlicerState = hasShifts ? slicerState : null
   const splitSave =
     heldPivots.length > 0 ||
     heldTables.length > 0 ||
     heldTableEdits.length > 0 ||
-    heldNames !== null
+    heldNames !== null ||
+    heldSlicerState !== null
   if (splitSave) {
     const addedSheetIds = state.editJournal.sheets.added
     const strandedHeld = [
@@ -526,6 +541,8 @@ export async function handleSave(
   const redactionStatesForSave = ctx.redactionStates?.() ?? null
   const total =
     (redactionStatesForSave === null ? 0 : redactionStatesForSave.length) +
+    (slicerState === null ? 0 : 1) +
+    (externalLinkOps === null ? 0 : 1) +
     edits.length +
     bulkConstantFills.length +
     structuralOps.length +
@@ -612,6 +629,7 @@ export async function handleSave(
               active.sheet.getSheetId(),
               state.file.date1904 === true,
             ),
+            sanitizeFormulas: currentSettings().csv.sanitizeFormulas,
           })
     if (serialized === 'too-large') {
       ctx.setMessage(t('appCsvExportTooLarge'))
@@ -688,6 +706,15 @@ export async function handleSave(
     themeState,
     workbookProtectionState,
     protectedRangeStates,
+    redactionStates:
+      redactionStatesForSave === null
+        ? null
+        : redactionStatesForSave.map((state) => ({
+            sheetName: state.sheetName,
+            marks: state.marks.map((mark) => ({ ...mark })),
+          })),
+    slicerState,
+    externalLinkOps,
   }
   if (mode === 'recovery') {
     // Best-effort; a failure only means this tick's copy is skipped — but an
@@ -751,6 +778,9 @@ export async function handleSave(
               sheetName: state.sheetName,
               marks: state.marks.map((mark) => ({ ...mark })),
             })),
+      // 切片器：有结构变化时留到二阶段（部件按表名寻主表）。
+      slicerState: splitSave ? null : slicerState,
+      externalLinkOps,
     })
     if (ctx.lazyWorkbookRef.current !== state) return { ok: false }
     if (result.canceled) {
@@ -833,6 +863,9 @@ export async function handleSave(
         protectedRangeStates: [],
         // 第一阶段已经写过标记；这里发 null 表示"别动脱敏部件"。
         redactionStates: null,
+        slicerState: heldSlicerState,
+        // 断开/改源已随第一阶段落盘；二阶段再发一次会重复处理。
+        externalLinkOps: null,
       })
       if (ctx.lazyWorkbookRef.current !== state) return { ok: false }
       if (second.canceled) {

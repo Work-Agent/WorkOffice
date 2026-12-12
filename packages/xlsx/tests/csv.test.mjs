@@ -27,7 +27,7 @@ await build({
   outfile,
   logLevel: 'error',
 })
-const { CSV_BOM, csvField, csvFromRows, csvTextTooLong, detectNewline, encodeCsvBytes } =
+const { DEFAULT_CSV_DIALECT, CSV_BOM, csvField, csvFromRows, csvTextTooLong, detectNewline, encodeCsvBytes } =
   await import(pathToFileURL(outfile).href)
 
 after(async () => {
@@ -131,4 +131,32 @@ test('bom:false 时不写 BOM（源没有 BOM 就别给它加）', () => {
   const bytes = encodeCsvBytes('a,b\r\n', { bom: false })
   assert.notDeepEqual([...bytes.slice(0, 3)], [0xef, 0xbb, 0xbf])
   assert.equal(new TextDecoder('utf-8', { ignoreBOM: true }).decode(bytes), 'a,b\r\n')
+})
+
+test('UTF-16 LE / BE：按源编码写回（BOM 字节随方言）', () => {
+  const le = encodeCsvBytes('a,b\r\n列\r\n', { encoding: 'utf-16le' })
+  assert.deepEqual([...le.slice(0, 2)], [0xff, 0xfe])
+  assert.equal(new TextDecoder('utf-16le').decode(le.slice(2)), 'a,b\r\n列\r\n')
+
+  const be = encodeCsvBytes('a\r\n', { encoding: 'utf-16be' })
+  assert.deepEqual([...be.slice(0, 2)], [0xfe, 0xff])
+  assert.deepEqual([...be.slice(2)], [0x00, 0x61, 0x00, 0x0d, 0x00, 0x0a])
+
+  const noBom = encodeCsvBytes('x', { encoding: 'utf-16le', bom: false })
+  assert.equal(noBom.byteLength, 2)
+  assert.deepEqual([...noBom], [0x78, 0x00])
+})
+
+test('公式注入防护：= + @ 加前导单引号，负数/普通文本不动', () => {
+  assert.equal(csvField('=1+1', ',', true), "'=1+1")
+  assert.equal(csvField('+1', ',', true), "'+1")
+  assert.equal(csvField('@SUM(A1)', ',', true), "'@SUM(A1)")
+  assert.equal(csvField('=1,2', ',', true), '"\'=1,2"')
+  assert.equal(csvField('-5', ',', true), '-5')
+  assert.equal(csvField('-1,234.00', ',', true), '"-1,234.00"')
+  assert.equal(csvField('=1+1', ',', false), '=1+1')
+  assert.equal(
+    csvFromRows([['=1+1', 'b'], ['-5', 'c']], DEFAULT_CSV_DIALECT, { sanitizeFormulas: true }),
+    "'=1+1,b\r\n-5,c\r\n",
+  )
 })

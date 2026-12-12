@@ -19,6 +19,7 @@ import { saveViaWasm } from '../archive'
 import { loadWasmEngine } from '../wasm'
 import { getScope } from '../scope'
 import { CommandError, invalid, stale } from '../errors'
+import { assertWritable } from '../crypto'
 import { hashOfFile, rememberHash, sha256Hex } from '../hash'
 import { withLock } from '../lock'
 import { recalcFormulaValues } from '../recalc'
@@ -93,6 +94,8 @@ export async function apply(input: AnyRecord, ctx: PluginContext): Promise<Apply
   if (raw.length > MAX_COMMANDS) invalid(`批上限 ${MAX_COMMANDS} 条（收到 ${raw.length}）`)
 
   const file = await assertXlsxFile(ref)
+  // 加密工作簿暂不支持写回（写明文会把加密文件静默降级）。
+  await assertWritable(file.path)
   const normalized = normalize(raw)
   const dryRun = input['dryRun'] === true
   const baseHash = typeof input['baseHash'] === 'string' ? input['baseHash'] : ''
@@ -217,7 +220,10 @@ async function headless(
       throw new CommandError('command.too-large', `保存产物 ${bytes.byteLength} 字节超过上限`)
     // CSV 会话：XLSX 结果只是中间产物，落盘的是序列化后的单表文本。
     const output = csv
-      ? encodeCsvBytes(await csvTextFromView(bytes, csv.dialect), { bom: csv.dialect.bom })
+      ? encodeCsvBytes(await csvTextFromView(bytes, csv.dialect), {
+          bom: csv.dialect.bom,
+          encoding: csv.dialect.encoding,
+        })
       : bytes
     await ctx.fs.write(file.ref, output)
     const info = await stat(file.path)

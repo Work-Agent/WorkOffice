@@ -12,8 +12,8 @@ export type CalcMode = 'auto' | 'manual'
 /**
  * `auto` = 跟随系统语言（`normalizeLang`），其余为显式覆盖。
  *
- * 这里列出的是**编辑器真正带语言包**的全部 21 种（`i18n/app` 与 `i18n/dialogs`
- * 各 21 份，键集由 `defineStrings` 约束）。Univer 自带面板对 th/nl/ms/he/hi/cs
+ * 这里列出的是**编辑器真正带语言包**的全部 23 种（`i18n/app` 与 `i18n/dialogs`
+ * 各 23 份，键集由 `defineStrings` 约束）。Univer 自带面板对 th/nl/ms/he/hi/cs/hu/tr
  * 没有语言包（见 `univer-locales.ts`），那几种语言下只有插件自己的界面会切换。
  */
 export type LocaleChoice =
@@ -39,6 +39,8 @@ export type LocaleChoice =
   | 'vi'
   | 'id'
   | 'ms'
+  | 'hu'
+  | 'tr'
 
 export interface XlsxSettings {
   version: number
@@ -52,6 +54,9 @@ export interface XlsxSettings {
     /// Data ▸ 导入 CSV 的单文件上限（MB）。打开 .csv 文件走另一条链路，
     /// 受 `PAGE_PARSE_BYTES`（物化基线）约束，与此项无关。
     importLimitMb: number
+    /// 导出/保存 CSV 时给公式注入加前导 `'`（Excel 会把 `=`/`+`/`-`/`@` 开头的
+    /// 文本当公式执行）。默认关：不擅自改写用户文本。
+    sanitizeFormulas: boolean
   }
 }
 
@@ -61,7 +66,7 @@ export const DEFAULT_SETTINGS: XlsxSettings = {
   calcMode: 'auto',
   autoSave: { on: true, intervalSec: 30 },
   // 页面侧导入会把整张表读进内存，默认比 gateway 的 256MB 保守。
-  csv: { importLimitMb: 64 },
+  csv: { importLimitMb: 64, sanitizeFormulas: false },
 }
 
 export const LOCALE_CHOICES: readonly LocaleChoice[] = [
@@ -87,6 +92,8 @@ export const LOCALE_CHOICES: readonly LocaleChoice[] = [
   'vi',
   'id',
   'ms',
+  'hu',
+  'tr',
 ]
 
 export const AUTO_SAVE_MIN_SEC = 5
@@ -138,6 +145,7 @@ export function normalizeSettings(raw: unknown): XlsxSettings {
         CSV_IMPORT_MAX_MB,
         DEFAULT_SETTINGS.csv.importLimitMb,
       ),
+      sanitizeFormulas: bool(csv['sanitizeFormulas'], DEFAULT_SETTINGS.csv.sanitizeFormulas),
     },
   }
 }
@@ -236,6 +244,13 @@ export const SETTINGS_FIELDS: readonly SettingsField[] = [
     hint: 'Data ▸ 导入 CSV 的单文件上限；超过时直接拒绝（打开 .csv 文件走另一条链路）。',
   },
   {
+    kind: 'boolean',
+    key: 'csv.sanitizeFormulas',
+    group: 'data',
+    label: 'CSV 公式注入防护',
+    hint: '导出/保存 CSV 时，给以 = + @ 开头的文本加一个前导单引号，避免在 Excel 里被当成公式执行；负数等显示值不受影响。',
+  },
+  {
     kind: 'select',
     key: 'locale',
     group: 'language',
@@ -264,9 +279,11 @@ export const SETTINGS_FIELDS: readonly SettingsField[] = [
       { value: 'vi', label: 'Tiếng Việt' },
       { value: 'id', label: 'Bahasa Indonesia' },
       { value: 'ms', label: 'Bahasa Melayu' },
+      { value: 'hu', label: 'Magyar' },
+      { value: 'tr', label: 'Türkçe' },
     ],
     hint:
       '影响 Ribbon、对话框与公式菜单文案；公式语言跟随同一项。'
-      + '（泰语/荷兰语/马来语/希伯来语/印地语/捷克语 下 Univer 自带面板仍是英文。）',
+      + '（泰语/荷兰语/马来语/希伯来语/印地语/捷克语/匈牙利语/土耳其语 下 Univer 自带面板仍是英文。）',
   },
 ]

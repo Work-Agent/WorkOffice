@@ -6,15 +6,15 @@
     "single-thread"
   ],
   "vendor": "f6c2358c",
-  "builtWith": "rustc 1.99.1",
-  "builtAt": "2026-12-10T05:31:34.761Z",
+  "builtWith": "rustc 1.99.1 (release artifact)",
+  "builtAt": "2026-12-03T02:03:40.641Z",
   "url": "https://github.com/Work-Agent/WorkOffice/releases/download/v0.3.7/xlsx-0.3.7.zip",
   "zipEntry": "dist/xlsx-engine.wasm",
-  "sha256": "8d700c3825dd2dd04a5b200a97714426a7ea238118314cfca7e914c5495e08ec",
-  "size": 6975352,
+  "sha256": "af43087ab1134d6fddbde33ecc070fbfa9a7d5e5406a5d3e4cff41218e2e8c72",
+  "size": 6972792,
   "compile": {
     "rustc": "1.99.1",
     "reason": "1.100.0 起 wasm32-wasip1 会链接 crt1-reactor.o（自带 _initialize），与 rust/xlsx-engine/wasm.rs 显式导出的 _initialize 撞 duplicate symbol"
   },
-  "note": "锁定的是「本仓库可复现的那一份」：vendor f6c2358c + rustc 1.99.1 编出的 sha256 8d700c…，与 release/xlsx-0.3.7.zip 里的 dist/xlsx-engine.wasm 逐字节相同（release/xlsx-0.3.4.zip 也是同一份）。上一版 lock 曾钉住 v0.3.9 包里的 af4308…（6972792 字节），但那份来自不同的依赖集、无法从 vendor f6c2358c 复现，也没有随仓库分发，导致本机与 CI 必然对不上；若日后拿到 v0.3.9 的 zip，改 url/sha256/size 三行即可钉回。"
+  "note": "2026-12-12 复核：v0.3.4 与 v0.3.7 的发布包都带这一份（af4308…，6,972,792 字节；包内 dist/xlsx-engine.json 自证 source=built、builtAt 2026-12-03T02:03:40Z）。上一版锁定 8d700c…（6,975,352 字节）在任何发布包里都找不到，也无法用仓库当前工具链复现，导致全新克隆 + XLSX_REQUIRE_WASM=1 必然失败；这里改钉实际分发的产物。若要回到「源码可复现」的字节，需在 rustc 1.99.1 下跑 node scripts/build-wasm.mjs，再 node scripts/fetch-wasm.mjs --file <wasm> --update-lock 重新锚定。"
 }

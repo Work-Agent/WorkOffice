@@ -870,14 +870,47 @@ export async function installWorkStudioHost(options: HostOptions): Promise<void>
       return bridge.recalc({ edits: request?.edits ?? [], reads: request?.reads ?? [] })
     },
     readWorkbookMedia: async () => null,
-    readPivotDefinition: async () => null,
+    // 透视表定义：页面刷新透视表、恢复切片器 panel 都靠它。旧页面桥没有这个
+    // op 时仍然返回 null（调用方会报 appPivotDefNotLoaded，不静默）。
+    readPivotDefinition: async (request: any) => {
+      const bridge = window.__xlsxPlus
+      if (!bridge?.pivotDefinition) return null
+      return bridge.pivotDefinition({
+        path: String(request?.path ?? ''),
+        cachePath: String(request?.cachePath ?? ''),
+      })
+    },
+    // 切片器控件（打开时恢复面板）。旧页面桥没有这个 op 时返回空数组：
+    // 没有 restored 控件就不会被标记 dirty，保存也不会碰文件里的部件。
+    readSlicerState: async () => {
+      const bridge = window.__xlsxPlus
+      if (!bridge?.slicers) return []
+      return bridge.slicers()
+    },
+    // 外部链接列表：旧页面桥没有 op 时返回空列表（面板显示“没有链接”）。
+    listExternalLinks: async () => {
+      const bridge = window.__xlsxPlus
+      if (!bridge?.externalLinks) return { links: [] }
+      return bridge.externalLinks()
+    },
+    readExternalLinkUsage: async () => {
+      const bridge = window.__xlsxPlus
+      if (!bridge?.externalLinkUsage) return { links: [] }
+      return bridge.externalLinkUsage()
+    },
+    // 查询与连接：旧页面桥没有 op 时返回空列表。
+    readWorkbookQueries: async () => {
+      const bridge = window.__xlsxPlus
+      if (!bridge?.queries) return []
+      return bridge.queries()
+    },
     readLocalImage: async () => null,
     captureScreenSources: async () => ({ status: 'denied', sources: [] }),
     captureScreenSource: async () => null,
     saveWorkbookEdits: async (rawRequest: any) => {
       const request = takeStagedEdits(rawRequest)
       if (request?.mode === 'save-as') return saveAsToFile(request)
-      // CSV 会话：产物是文本，没有 XLSX 可组包（docs/xlsx-csv.md §4.2）。
+      // CSV 会话：产物是文本，没有 XLSX 可组包。
       if (currentFile?.csvPath !== undefined && typeof request?.csvContent === 'string')
         return saveCsvText(request)
       const plan = planWorkbookSave(request, currentFile)

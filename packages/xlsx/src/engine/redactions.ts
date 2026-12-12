@@ -6,6 +6,7 @@
 // 让 gateway 保持文件里原有的部件不动。
 
 import { readFile } from 'node:fs/promises'
+import { bytesOfPath } from './crypto'
 import { inflateSync } from 'fflate'
 
 import {
@@ -36,7 +37,7 @@ export async function readRedactions(path: string): Promise<RedactionsReadResult
   if (isCsvPath(path)) return { status: 'absent' }
   let bytes: Uint8Array
   try {
-    bytes = new Uint8Array(await readFile(path))
+    bytes = await bytesOfPath(path)
   } catch (error) {
     return {
       status: 'unreadable',

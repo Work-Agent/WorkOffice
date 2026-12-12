@@ -67,7 +67,7 @@ export async function loadView(file: XlsxFile): Promise<LoadedView> {
 
 /** 页面 `meta`：wasm 可用时给 open 的完整元数据，否则给薄清单（页面回退整份字节）。 */
 export async function pageMeta(file: XlsxFile, hash: string): Promise<Record<string, unknown>> {
-  // CSV：强制 TS 底座。理由见 docs/xlsx-csv.md §4.1——CSV 保存需要
+  // CSV：强制 TS 底座。理由：CSV 保存需要
   // `preloadComplete`（renderer 现有逻辑），流式会话永远到不了那一步；
   // 而物化基线只有一份，整份字节最稳。
   const csv = await sourceOf(file, hash)

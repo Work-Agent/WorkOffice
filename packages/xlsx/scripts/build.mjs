@@ -46,6 +46,11 @@ async function buildEngine() {
     platform: 'node',
     target: 'node22',
     external: ['node:*'],
+    // 有些 CommonJS 依赖（officecrypto-tool → crypto-js）会在运行时 require('crypto')；
+    // ESM 输出里没有 require，注入一个 createRequire 让它们走 Node 原生模块。
+    banner: {
+      js: "import { createRequire as __createRequire } from 'node:module'; const require = __createRequire(import.meta.url);",
+    },
     plugins: [esbuildGenoffice()],
     logLevel: 'info',
   })

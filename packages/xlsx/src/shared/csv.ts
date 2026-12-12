@@ -11,7 +11,7 @@
 
 export type CsvDelimiter = ',' | ';' | '\t'
 export type CsvNewline = '\r\n' | '\n' | '\r'
-/** 源编码。v1 写回统一 UTF-8（§6.8）；其余值只用于提示“原编码是什么”。 */
+/** 源编码。UTF-8 / UTF-16 LE·BE 按原编码写回；`legacy`（GB18030 等）仍统一写 UTF-8。 */
 export type CsvEncoding = 'utf-8' | 'utf-16le' | 'utf-16be' | 'legacy'
 
 export interface CsvDialect {
@@ -50,9 +50,21 @@ export function detectNewline(text: string, fallback: CsvNewline = '\r\n'): CsvN
 /**
  * 一个 CSV 字段。含分隔符、引号或换行时整体加引号，内部 `"` → `""`；
  * 字段内换行统一成 `\n`（Excel 也是这样：CRLF 只属于行分隔）。
+ *
+ * `sanitizeFormulas`：以 `= + - @ \t \r` 开头的文本在 Excel 里会被当成公式
+ *（CSV 注入），开启时前置一个 `'` 强制成文本。默认关，不擅自改写用户数据。
  */
-export function csvField(text: string, delimiter: CsvDelimiter = ','): string {
-  const normalized = text.replace(/\r\n|\r/g, '\n')
+/**
+ * 会触发 Excel 公式解析的前缀。`-` 不在这里：显示值里的 `-5` / `-1,234.00`
+ * 是合法负数，加前缀会把数字写成文本（宁可让用户自己处理少见的 `-2+3`）。
+ */
+function formulaLike(text: string): boolean {
+  return /^[=+@\t\r]/.test(text)
+}
+
+export function csvField(text: string, delimiter: CsvDelimiter = ',', sanitizeFormulas = false): string {
+  const guarded = sanitizeFormulas && formulaLike(text) ? `'${text}` : text
+  const normalized = guarded.replace(/\r\n|\r/g, '\n')
   const needsQuote = normalized.includes(delimiter) || /[",\n]/.test(normalized)
   return needsQuote ? `"${normalized.replace(/"/g, '""')}"` : normalized
 }
@@ -61,22 +73,49 @@ export function csvField(text: string, delimiter: CsvDelimiter = ','): string {
 export function csvFromRows(
   rows: readonly (readonly string[])[],
   dialect: CsvDialect = DEFAULT_CSV_DIALECT,
+  options: { readonly sanitizeFormulas?: boolean } = {},
 ): string {
+  const sanitize = options.sanitizeFormulas === true
   let out = ''
   for (const row of rows) {
-    out += row.map((cell) => csvField(cell, dialect.delimiter)).join(dialect.delimiter) + dialect.newline
+    out +=
+      row.map((cell) => csvField(cell, dialect.delimiter, sanitize)).join(dialect.delimiter) +
+      dialect.newline
   }
   return out
 }
 
 /**
- * CSV 文本 → 落盘字节（UTF-8；`bom` 决定是否带 BOM）。
+ * CSV 文本 → 落盘字节。
+ *
+ * `encoding` 决定写回哪种码：源是 UTF-16 LE/BE 就写回 UTF-16（BOM 用对应的
+ * FF FE / FE FF），否则统一 UTF-8（`legacy` 的 GB18030 等需要反向编码表，v1
+ * 仍写 UTF-8，由页面状态栏提示）。
  *
  * 不做换行/引号规范化、不补结尾行：那是序列化方的事，编码方“帮忙”就会
  * 和页面看到的文本分叉。
  */
-export function encodeCsvBytes(text: string, options?: { bom?: boolean }): Uint8Array {
+export function encodeCsvBytes(
+  text: string,
+  options?: { bom?: boolean; encoding?: CsvEncoding },
+): Uint8Array {
   const bom = options?.bom !== false
+  const encoding = options?.encoding ?? 'utf-8'
+  if (encoding === 'utf-16le' || encoding === 'utf-16be') {
+    const little = encoding === 'utf-16le'
+    const bytes = new Uint8Array(text.length * 2 + (bom ? 2 : 0))
+    let at = 0
+    if (bom) {
+      bytes[at++] = little ? 0xff : 0xfe
+      bytes[at++] = little ? 0xfe : 0xff
+    }
+    for (let index = 0; index < text.length; index += 1) {
+      const code = text.charCodeAt(index)
+      bytes[at++] = little ? code & 0xff : code >> 8
+      bytes[at++] = little ? code >> 8 : code & 0xff
+    }
+    return bytes
+  }
   return new TextEncoder().encode(bom ? CSV_BOM + text : text)
 }
 

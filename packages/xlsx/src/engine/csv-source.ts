@@ -28,6 +28,7 @@ import {
 import { a1Of, parseWorkbook, readRange, usedRange } from '../shared/workbook'
 import { CommandError, invalid } from './errors'
 import { hashOfFile } from './hash'
+import { bytesOfPath } from './crypto'
 import { PAGE_PARSE_BYTES, isCsvPath, isTsvPath, type XlsxFile } from './ref'
 
 /** 物化结果：基线 + 方言 + 空表标记，一次解码的产物全留在这里。 */
@@ -75,19 +76,22 @@ export function csvSheetName(path: string): string {
 
 function dialectOf(bytes: Uint8Array, text: string, tabSeparated = false): CsvDialect {
   // BOM 先判：`decodeCsvBuffer` 会吃掉 BOM，但“要不要写回去”得看原始字节。
-  const bom = bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf
-  const encoding: CsvDialect['encoding'] =
-    bytes[0] === 0xff && bytes[1] === 0xfe
-      ? 'utf-16le'
-      : bytes[0] === 0xfe && bytes[1] === 0xff
-        ? 'utf-16be'
-        : bom
-          ? 'utf-8'
-          : // 没有 BOM 的 UTF-8 与本地编码在字节上不可区分：按 UTF-8 读（解码失败由
-            // TextDecoder 的替换字符兜住），写回统一 UTF-8（§6.8），这里只做标注。
-            text.includes('\uFFFD')
-            ? 'legacy'
-            : 'utf-8'
+  // UTF-16 的 BOM 也算 BOM（FF FE / FE FF）—— 否则保存会把它的 BOM 丢掉。
+  const utf16le = bytes[0] === 0xff && bytes[1] === 0xfe
+  const utf16be = bytes[0] === 0xfe && bytes[1] === 0xff
+  const utf8 = bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf
+  const bom = utf16le || utf16be || utf8
+  const encoding: CsvDialect['encoding'] = utf16le
+    ? 'utf-16le'
+    : utf16be
+      ? 'utf-16be'
+      : utf8
+        ? 'utf-8'
+        : // 没有 BOM 的 UTF-8 与本地编码在字节上不可区分：按 UTF-8 读（解码失败由
+          // TextDecoder 的替换字符兜住），写回统一 UTF-8（§6.8），这里只做标注。
+          text.includes('\uFFFD')
+          ? 'legacy'
+          : 'utf-8'
   return {
     // `.tsv` 的方言由扩展名给定：内容里出现逗号不该把列切成逗号。
     delimiter: tabSeparated ? '\t' : normalizeDelimiter(resolveImportDelimiter(text)),
@@ -151,7 +155,8 @@ export async function sourceOf(file: XlsxFile, knownHash?: string): Promise<CsvS
 export async function baselineOf(file: XlsxFile): Promise<Uint8Array> {
   const source = await sourceOf(file)
   if (source) return source.baseline
-  return new Uint8Array(await readFile(file.path))
+  // 加密工作簿：解密后的字节在内存里；还没解密就抛 password-required。
+  return bytesOfPath(file.path)
 }
 
 /**

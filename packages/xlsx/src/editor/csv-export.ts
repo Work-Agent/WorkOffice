@@ -9,6 +9,7 @@ import { INumfmtService } from '@univerjs/sheets'
 import { ConditionalFormattingService } from '@univerjs/preset-sheets-conditional-formatting'
 
 import { MAX_CSV_EXPORT_CHARS } from '../shared/ipc-channels'
+import { currentSettings } from '@xlsx/shared/settings-store'
 import {
   DEFAULT_CSV_DIALECT,
   csvField as sharedCsvField,
@@ -66,8 +67,9 @@ export function csvField(text: string, delimiter: ',' | ';' | '\t' = ','): strin
 export function csvFromDisplayRows(
   rows: readonly (readonly string[])[],
   dialect: CsvDialect = DEFAULT_CSV_DIALECT,
+  options: { readonly sanitizeFormulas?: boolean } = {},
 ): string {
-  return csvFromRows(rows, dialect)
+  return csvFromRows(rows, dialect, options)
 }
 
 /// Runs `read` with the sheet dropped from the formula-view set, restoring it
@@ -160,9 +162,13 @@ const isHashOverflow = (text: string): boolean => text.length > 0 && /^#+$/.test
 export function serializeActiveSheetCsv(
   sheet: CsvWorksheet,
   state: LazyWorkbookState | null,
-  options: { readonly dialect?: CsvDialect; readonly patternOf?: CellPatternLookup } = {},
+  options: {
+    readonly dialect?: CsvDialect
+    readonly patternOf?: CellPatternLookup
+    readonly sanitizeFormulas?: boolean
+  } = {},
 ): string | 'too-large' {
-  const { dialect = DEFAULT_CSV_DIALECT, patternOf } = options
+  const { dialect = DEFAULT_CSV_DIALECT, patternOf, sanitizeFormulas = false } = options
   const rowCount = Math.max(sheet.getLastRow(), 0) + 1
   const columnCount = Math.max(sheet.getLastColumn(), 0) + 1
   const parts: string[] = []
@@ -195,7 +201,7 @@ export function serializeActiveSheetCsv(
           }
         }
       }
-      const part = csvFromDisplayRows(displays, dialect)
+      const part = csvFromDisplayRows(displays, dialect, { sanitizeFormulas })
       length += part.length
       if (length > MAX_CSV_EXPORT_CHARS) return true
       parts.push(part)
@@ -258,6 +264,7 @@ export async function handleExportCsv(ctx: CsvExportContext, targetPath?: string
     const content = serializeActiveSheetCsv(sheet, state, {
       dialect: state?.file.csvDialect ?? DEFAULT_CSV_DIALECT,
       patternOf: cellPatternLookup(runtime, sheet.getSheetId(), state?.file.date1904 === true),
+      sanitizeFormulas: currentSettings().csv.sanitizeFormulas,
     })
     if (content === 'too-large') {
       ctx.setMessage(t('appCsvExportTooLarge'))
