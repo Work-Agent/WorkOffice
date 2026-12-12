@@ -417,6 +417,12 @@ export function installWorkStudioSlidesHost(options: HostOptions): SlidesHost {
     return slides
   }
 
+  /** 页面 API 统一返回 order + slides；宿主广播以后可以只传变更页。 */
+  const updateOf = (next: RenderSlide[]) => ({
+    order: next.map((slide) => slide.partPath),
+    slides: next,
+  })
+
   const runEdit = async (ops: any[], slideIndex?: number): Promise<RenderSlide | null> => {
     const rendered = applyOps(ops, slideIndex)
     if (!rendered) {
@@ -887,7 +893,7 @@ export function installWorkStudioSlidesHost(options: HostOptions): SlidesHost {
         ...(op.clearText ? { clearText: true } : {}),
       },
     ])
-    return next ? { slides: next, index: op.sourceIndex + 1 } : null
+    return next ? { ...updateOf(next), index: op.sourceIndex + 1 } : null
   }
 
   api.addBlankSlide = async (op: any) => {
@@ -899,7 +905,7 @@ export function installWorkStudioSlidesHost(options: HostOptions): SlidesHost {
         : []),
     ])
     return next
-      ? { slides: next, index: op.before ? op.sourceIndex : op.sourceIndex + 1 }
+      ? { ...updateOf(next), index: op.before ? op.sourceIndex : op.sourceIndex + 1 }
       : null
   }
 
@@ -917,14 +923,14 @@ export function installWorkStudioSlidesHost(options: HostOptions): SlidesHost {
     }
     const next = await runDeckEdit(ops)
     const index = op.before ? op.sourceIndex : op.sourceIndex + 1
-    return next ? { slides: next, index } : null
+    return next ? { ...updateOf(next), index } : null
   }
 
   api.moveSlide = async (op: any) => {
     const next = await runDeckEdit([
       { op: 'moveSlide', target: { slide: op.fromIndex }, to: op.toIndex },
     ])
-    return next ? { slides: next, index: op.toIndex } : null
+    return next ? { ...updateOf(next), sections: getSections(opened) } : null
   }
 
   api.moveSlides = async (op: any) => {
@@ -937,12 +943,12 @@ export function installWorkStudioSlidesHost(options: HostOptions): SlidesHost {
       insertAt += 1
     }
     const next = await runDeckEdit(ops)
-    return next ? { slides: next, sections: getSections(opened) } : null
+    return next ? { ...updateOf(next), sections: getSections(opened) } : null
   }
 
   api.moveSection = async (op: any) => {
     const next = await runDeckEdit([{ op: 'moveSection', id: op.id, dir: op.dir }])
-    return next ? { slides: next, sections: getSections(opened) } : null
+    return next ? { ...updateOf(next), sections: getSections(opened) } : null
   }
 
   api.removeSectionSlides = async (op: any) => {
@@ -977,7 +983,7 @@ export function installWorkStudioSlidesHost(options: HostOptions): SlidesHost {
       .map((i) => ({ op: 'deleteSlide', target: { slide: i } }))
     ops.push({ op: 'setSections', sections: rebuilt })
     const next = await runDeckEdit(ops)
-    return next ? { slides: next, sections: getSections(opened) } : null
+    return next ? { ...updateOf(next), sections: getSections(opened) } : null
   }
 
   api.deleteSlide = async (slideIndex: number) =>
@@ -986,7 +992,10 @@ export function installWorkStudioSlidesHost(options: HostOptions): SlidesHost {
   api.deleteSlides = async (op: any) => {
     const indexes = [...new Set(op.slideIndexes as number[])].sort((a, b) => b - a)
     if (!indexes.length || indexes.length >= opened.deck.slides.length) return null
-    return runDeckEdit(indexes.map((i) => ({ op: 'deleteSlide', target: { slide: i } })))
+    const next = await runDeckEdit(
+      indexes.map((i) => ({ op: 'deleteSlide', target: { slide: i } })),
+    )
+    return next ? updateOf(next) : null
   }
 
   api.duplicateSlides = async (op: any) => {
@@ -1001,7 +1010,7 @@ export function installWorkStudioSlidesHost(options: HostOptions): SlidesHost {
     }
     // The duplicate lands directly after its source; move it into the copied block.
     const next = await runDeckEdit(ops)
-    return next ? { slides: next, index: Math.max(...indexes) + 1 } : null
+    return next ? { ...updateOf(next), index: Math.max(...indexes) + 1 } : null
   }
 
   api.reorderSlides = async (op: any) => {
@@ -1023,14 +1032,16 @@ export function installWorkStudioSlidesHost(options: HostOptions): SlidesHost {
     return runDeckEdit(ops)
   }
 
-  api.setSlidesHidden = async (op: any) =>
-    runDeckEdit(
+  api.setSlidesHidden = async (op: any) => {
+    const next = await runDeckEdit(
       op.slideIndexes.map((i: number) => ({
         op: 'setHidden',
         target: { slide: i },
         hidden: op.hidden,
       })),
     )
+    return next ? updateOf(next) : null
+  }
 
   api.addElement = async (op: any) => {
     await ensureOpened()
@@ -1354,7 +1365,7 @@ export function installWorkStudioSlidesHost(options: HostOptions): SlidesHost {
     const next = await runDeckEdit(
       targets.map((i) => ({ op: 'setBackground', target: { slide: i }, ...common })),
     )
-    return next
+    return next ? updateOf(next) : null
   }
 
   const newSourceId = (
@@ -1582,13 +1593,13 @@ export function installWorkStudioSlidesHost(options: HostOptions): SlidesHost {
         },
       ],
     })
-    if (!result.applied) return { count: 0, slides: null }
+    if (!result.applied) return { count: 0, update: null }
     dirty = true
     notifyHistory()
     rebuildAllSlides()
     notifyDeck()
     const count = (result.records?.[0]?.after as { count?: number } | undefined)?.count ?? 0
-    return { count, slides }
+    return { count, update: updateOf(slides) }
   }
 
   api.setLink = async (op: any) =>

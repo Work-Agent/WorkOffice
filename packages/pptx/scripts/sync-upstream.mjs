@@ -23,6 +23,8 @@ const vendor = resolve(root, '../../vendor/genoffice')
 const files = [
   // 打印整页拼装（4/9 讲义、打印顺序）与打印对话框共用
   { from: 'apps/slides/src/shared/print-html.ts', to: 'src/shared/print-html.ts' },
+  // 共享会话：部分更新按 partPath 合并（宿主广播端仍待接）
+  { from: 'apps/slides/src/shared/slide-update.ts', to: 'src/shared/slide-update.ts' },
 
   // 画布字距：Konva 的 fontKerning 修正
   { from: 'apps/slides/src/renderer/canvas-kerning.ts', to: 'src/editor/canvas-kerning.ts' },
@@ -95,11 +97,18 @@ const check = process.argv.includes('--check')
 let drift = 0
 let written = 0
 
+/** Windows checkout 常见 CRLF；上游 `git show` 是 LF，比较前统一换行。 */
+function normalizeNewlines(text) {
+  return text.replace(/\r\n?/g, '\n')
+}
+
 for (const file of files) {
-  const upstream = execFileSync('git', ['-C', vendor, 'show', `HEAD:${file.from}`], { encoding: 'utf8' })
+  const upstream = normalizeNewlines(
+    execFileSync('git', ['-C', vendor, 'show', `HEAD:${file.from}`], { encoding: 'utf8' }),
+  )
   const expected = file.transform ? file.transform(upstream) : upstream
   const target = join(root, file.to)
-  const current = existsSync(target) ? readFileSync(target, 'utf8') : null
+  const current = existsSync(target) ? normalizeNewlines(readFileSync(target, 'utf8')) : null
   if (current === expected) continue
   if (check) {
     drift++

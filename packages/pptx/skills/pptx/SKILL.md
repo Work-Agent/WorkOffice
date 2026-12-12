@@ -228,6 +228,10 @@ pptx_check({ ref, deliver: true })                         # 无回执 / 回执�
 - `pick` 里 `visionApproved` 不是 `true` → `assets` 报 `asset.unconfirmed`；
 - 没 render 就 `review` → `visual.not-rendered`；apply 后没重评就 `check --deliver` → `visual.stale-review`。
 
+`pick` 每项建议带 `source` 和 `license`：`source` 取 `local` / `brand` / `web` / `stock` / `generated` / `graphic` / `provided`；
+不填时按 `visual` 和图片地址推断（`web` 图→`web`，data URL→`provided`，本地路径→`local`）。
+`license` 记录许可或使用限制（如 `CC BY 4.0` / `internal only`）；`web`/`stock` 图仍必须有 `domain` + `pageUrl`。
+
 渲染产物**不落在 deck 旁边**：默认写进工作区隐藏目录 `.workstudio/tmp/pptx/<8位hash>/pNN.png`
 （`out: "beside"` 才写到 deck 旁的 `-render/`）。这些文件不进资源树，也不该用 `open` 打开。
 `read` 一个 PNG 会得到图像本身（视觉模型）；用返回的 `pages[].ref` 去读，不要拼路径。

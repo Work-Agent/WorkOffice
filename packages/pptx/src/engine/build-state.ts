@@ -24,6 +24,22 @@ export interface PlannedPage {
   queries: string[]
 }
 
+/** 素材来源：落到每张入选图，不再只靠整份 deck 的 visual。 */
+export const ASSET_SOURCE_KINDS = [
+  'local',
+  'brand',
+  'web',
+  'stock',
+  'generated',
+  'graphic',
+  'provided',
+] as const
+export type AssetSource = (typeof ASSET_SOURCE_KINDS)[number]
+
+export function isAssetSource(value: string): value is AssetSource {
+  return (ASSET_SOURCE_KINDS as readonly string[]).includes(value)
+}
+
 /** 一张入选素材：出处与"真的看过"都要留痕。 */
 export interface PickedAsset {
   page: number
@@ -32,6 +48,10 @@ export interface PickedAsset {
   query?: string
   domain?: string
   pageUrl?: string
+  /** local / brand / web / stock / generated / graphic / provided */
+  source?: AssetSource
+  /** 许可或使用限制（如 "CC BY 4.0" / "internal only"）；不强制，但建议记录。 */
+  license?: string
   /** 必须为 true 才会被 create 接受；无视觉能力的模型拿不到 true。 */
   visionApproved: boolean
   pickedAt: number
@@ -276,6 +296,8 @@ export interface ImageSource {
   pageUrl: string
   query: string
   caption: string
+  source: AssetSource | ''
+  license: string
 }
 
 export function imageSourcesOf(state: BuildState): ImageSource[] {
@@ -288,6 +310,8 @@ export function imageSourcesOf(state: BuildState): ImageSource[] {
       pageUrl: asset.pageUrl ?? '',
       query: asset.query ?? '',
       caption: asset.caption ?? '',
+      source: asset.source ?? '',
+      license: asset.license ?? '',
     }))
 }
 
@@ -296,9 +320,13 @@ export function imageSourcesOf(state: BuildState): ImageSource[] {
  * 本地/用户提供的图不做要求（路径本身就是出处）。
  */
 export function provenanceGate(state: BuildState): BuildProblem | null {
-  if (state.visual !== 'web' && state.visual !== 'stock') return null
+  const networkVisual = state.visual === 'web' || state.visual === 'stock'
+  const isNetwork = (asset: PickedAsset): boolean =>
+    asset.source === 'web' ||
+    asset.source === 'stock' ||
+    (!asset.source && networkVisual)
   const offenders = state.assets
-    .filter((asset) => asset.visionApproved)
+    .filter((asset) => asset.visionApproved && isNetwork(asset))
     .filter((asset) => !asset.pageUrl || !asset.domain)
     .map((asset) => asset.page)
   if (offenders.length === 0) return null

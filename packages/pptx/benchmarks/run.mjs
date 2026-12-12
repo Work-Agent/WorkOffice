@@ -5,7 +5,7 @@
 // 不做人工评分，也不替代视觉回归；它只回答“多长度生成是否稳定”。
 
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
-import { createHarness, loadEngine, slidePathsOf } from '../tests/harness.mjs'
+import { createHarness, loadEngine, slidePathsOf, slideXmlOf } from '../tests/harness.mjs'
 
 const seed = new Uint8Array(await readFile(new URL('../dist/seed.pptx', import.meta.url)))
 const contribution = await loadEngine()
@@ -273,7 +273,7 @@ function closing(kind, copy) {
     : { layout: 'closing_thank_you', type: 'closing', title: copy.closingThanks, subtitle: copy.closingQa }
 }
 
-function buildPages(length, kind, lang, withAssets) {
+function buildPages(length, kind, lang, withAssets, density) {
   const copy = COPY[lang]
   const content = lang === 'en' ? CONTENT_EN : CONTENT_ZH
   // 素材页占一页：内容页少生成一页，总页数仍等于契约长度
@@ -314,7 +314,7 @@ function buildPages(length, kind, lang, withAssets) {
     })
   }
   pages.push(closing(kind, copy))
-  return pages
+  return density ? pages.map((page) => ({ ...page, density })) : pages
 }
 
 const CASES = [
@@ -322,6 +322,8 @@ const CASES = [
   { id: 'pitch-8-zh', length: 8, kind: 'pitch', style: 'bold-red', lang: 'zh' },
   { id: 'pitch-8-en', length: 8, kind: 'pitch', style: 'bold-red', lang: 'en' },
   { id: 'report-12-zh', length: 12, kind: 'report', style: 'consulting-navy', lang: 'zh' },
+  { id: 'report-12-zh-airy', length: 12, kind: 'report', style: 'consulting-navy', lang: 'zh', density: 'airy' },
+  { id: 'report-12-zh-dense', length: 12, kind: 'report', style: 'consulting-navy', lang: 'zh', density: 'dense' },
   { id: 'report-12-en', length: 12, kind: 'report', style: 'consulting-navy', lang: 'en' },
   { id: 'report-12-zh-assets', length: 12, kind: 'report', style: 'consulting-navy', lang: 'zh', withAssets: true },
   { id: 'training-24-zh', length: 24, kind: 'training', style: 'fresh-teal', lang: 'zh' },
@@ -331,10 +333,19 @@ const CASES = [
 ]
 
 const results = []
+/** 取正文页元素宽度之和：density 对比用，不是质量分。 */
+function contentWidthOf(bytes, index = 2) {
+  if (slidePathsOf(bytes).length < index) return null
+  const widths = [...slideXmlOf(bytes, index).matchAll(/<a:ext cx="(\d+)"/g)].map((match) =>
+    Number(match[1]),
+  )
+  return widths.length > 0 ? widths.reduce((sum, width) => sum + width, 0) : null
+}
+
 for (const item of CASES) {
   const harness = createHarness(contribution, seed)
   const ref = `file:///bench/${item.id}.pptx`
-  const pages = buildPages(item.length, item.kind, item.lang, Boolean(item.withAssets))
+  const pages = buildPages(item.length, item.kind, item.lang, Boolean(item.withAssets), item.density)
   const started = performance.now()
   try {
     const created = await harness.run('create', {
@@ -359,22 +370,32 @@ for (const item of CASES) {
     })
     const bytes = harness.files.get(ref)
     const pageCount = slidePathsOf(bytes).length
-    const warnings = String(checked)
+    const issueLines = String(checked)
       .split('\n')
       .filter((line) => line.includes('warning:') || line.includes('blocking:'))
+    const blocking = issueLines.filter((line) => line.includes('blocking:')).length
+    const fontFallbacks = issueLines.filter((line) => line.includes('字体不在安全清单')).length
+    const rhythmFindings = issueLines.filter((line) =>
+      /版式 .* 连续出现|纯项目符号页|信息密度偏高|没有视觉焦点/.test(line),
+    ).length
     results.push({
       id: item.id,
       lang: item.lang,
       assets: Boolean(item.withAssets),
+      density: item.density ?? 'normal',
       length: item.length,
       pages: pageCount,
       contractOk: pageCount === item.length,
       bytes: bytes.byteLength,
+      contentWidth: contentWidthOf(bytes),
       createMs,
       checkMs,
       notes: created.notes?.length ?? 0,
-      warnings: warnings.length,
-      warningLines: warnings.slice(0, 4),
+      warnings: issueLines.length,
+      blocking,
+      fontFallbacks,
+      rhythmFindings,
+      warningLines: issueLines.slice(0, 4),
       missingAssets: assets.pages.filter((page) => page.missing).length,
       nativeCharts: created.notes?.filter((note) => note.includes('原生图表')).length ?? 0,
       nativeTables: created.notes?.filter((note) => note.includes('原生表格')).length ?? 0,
@@ -394,11 +415,27 @@ const summary = {
   generatedAt: new Date().toISOString(),
   node: process.version,
   cases: results,
+  densityComparison: ['airy', 'dense'].map((density) => {
+    const base = results.find((item) => item.id === 'report-12-zh')
+    const row = results.find((item) => item.id === `report-12-zh-${density}`)
+    return {
+      density,
+      baseBytes: base?.bytes ?? null,
+      bytes: row?.bytes ?? null,
+      deltaBytes: row?.bytes != null && base?.bytes != null ? row.bytes - base.bytes : null,
+      baseContentWidth: base?.contentWidth ?? null,
+      contentWidth: row?.contentWidth ?? null,
+      warnings: row?.warnings ?? null,
+    }
+  }),
   totals: {
     decks: results.length,
     failed: results.filter((item) => item.error).length,
     contractBreaches: results.filter((item) => item.contractOk === false).length,
     warnings: results.reduce((n, item) => n + (item.warnings ?? 0), 0),
+    blocking: results.reduce((n, item) => n + (item.blocking ?? 0), 0),
+    fontFallbacks: results.reduce((n, item) => n + (item.fontFallbacks ?? 0), 0),
+    rhythmFindings: results.reduce((n, item) => n + (item.rhythmFindings ?? 0), 0),
     createMs: results.reduce((n, item) => n + (item.createMs ?? 0), 0),
     checkMs: results.reduce((n, item) => n + (item.checkMs ?? 0), 0),
   },

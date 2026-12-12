@@ -40,6 +40,8 @@ import {
   saveState,
   statePathOf,
   unverifiedImages,
+  isAssetSource,
+  type AssetSource,
   type PickedAsset,
   type ReviewVerdict,
 } from './build-state'
@@ -301,9 +303,15 @@ function picksOf(value: unknown): PickedAsset[] {
     const item = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {}
     const page = Number(item['page'])
     const image = textOf(item['image']).trim()
+    const source = textOf(item['source']).trim().toLowerCase()
     if (!Number.isInteger(page) || page < 0)
       fail('command.invalid', `pick[${index}].page 必须是 0-based 页码`)
     if (!image) fail('command.invalid', `pick[${index}].image 不能为空`)
+    if (source && !isAssetSource(source))
+      fail(
+        'command.invalid',
+        `pick[${index}].source 只能是 ${['local', 'brand', 'web', 'stock', 'generated', 'graphic', 'provided'].join(' / ')}`,
+      )
     return {
       page,
       image,
@@ -313,8 +321,29 @@ function picksOf(value: unknown): PickedAsset[] {
       ...(textOf(item['query']) ? { query: textOf(item['query']) } : {}),
       ...(textOf(item['domain']) ? { domain: textOf(item['domain']) } : {}),
       ...(textOf(item['pageUrl']) ? { pageUrl: textOf(item['pageUrl']) } : {}),
+      ...(source ? { source: source as AssetSource } : {}),
+      ...(textOf(item['license']) ? { license: textOf(item['license']) } : {}),
     }
   })
+}
+
+/** 全局 visual → 单图 source；未给 source 时用它补默认值。 */
+function sourceFromVisual(
+  visual: 'web' | 'stock' | 'ai' | 'graphic' | 'provided' | undefined,
+): AssetSource | undefined {
+  if (visual === 'web') return 'web'
+  if (visual === 'stock') return 'stock'
+  if (visual === 'ai') return 'generated'
+  if (visual === 'graphic') return 'graphic'
+  if (visual === 'provided') return 'provided'
+  return undefined
+}
+
+/** 没给 visual 也没给 source：按图片地址推断，保证每张入选图都有来源。 */
+function inferAssetSource(image: string): AssetSource {
+  if (/^(https?:)?\/\//i.test(image)) return 'web'
+  if (/^data:/i.test(image)) return 'provided'
+  return 'local'
 }
 
 function verdictsOf(value: unknown): ReviewVerdict[] {
@@ -865,7 +894,10 @@ const commands: Record<string, PluginCommand> = {
         state.assets = state.assets.filter(
           (asset) => !(asset.page === pick.page && asset.image === pick.image),
         )
-        state.assets.push(pick)
+        state.assets.push({
+          ...pick,
+          source: pick.source ?? sourceFromVisual(state.visual) ?? inferAssetSource(pick.image),
+        })
       }
       const saved = await saveState(ctx, ref, state)
       return {

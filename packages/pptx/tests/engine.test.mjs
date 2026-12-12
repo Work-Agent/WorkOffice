@@ -902,17 +902,38 @@ test('assets 记录 visual 与 picks，未确认的 pick 被拒', async () => {
           caption: '图源：example.com',
           query: '第十六届中国航展 歼-35A',
           domain: 'example.com',
+          source: 'web',
+          license: 'CC BY 4.0',
           visionApproved: true,
         },
       ]),
     })
     assert.equal(plan.visual, 'web')
     assert.equal(plan.assets.length, 1)
+    assert.equal(plan.assets[0].source, 'web')
+    assert.equal(plan.assets[0].license, 'CC BY 4.0')
     assert.deepEqual(plan.pages[0].queries, ['第十六届中国航展 歼-35A'])
     // 计划本身要知道这一页需不需要图
     assert.equal(plan.pages[0].requiresImage, true)
     // 状态写在隐藏目录，不进资源树
     assert.match(plan.statePath, /\/\.workstudio\/tmp\/pptx\/[0-9a-f]{8}\/build\.json$/)
+
+    // 没显式给 source 时，按 visual 补默认值（web → web），保证每张图都有来源。
+    const inferred = await harness.run('assets', {
+      ref,
+      pages: PAGES_ONE_IMAGE,
+      visual: 'web',
+      pick: JSON.stringify([
+        {
+          page: 0,
+          image: 'https://example.com/a.jpg',
+          domain: 'example.com',
+          pageUrl: 'https://example.com/post',
+          visionApproved: true,
+        },
+      ]),
+    })
+    assert.equal(inferred.assets[0].source, 'web')
   } finally {
     harness.stop()
   }

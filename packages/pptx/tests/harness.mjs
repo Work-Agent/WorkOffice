@@ -134,7 +134,8 @@ let opsBundle = null
 async function vendorOps() {
   if (opsBundle) return opsBundle
   const { build } = await import('esbuild')
-  const outfile = join(tmpdir(), 'pptx-test-ops.mjs')
+  // 每个 node --test 子进程用独立文件：多文件并行时同一个文件名会被别的进程覆盖。
+  const outfile = join(tmpdir(), `pptx-test-ops-${process.pid}.mjs`)
   await build({
     stdin: {
       contents: [
