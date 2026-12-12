@@ -151,6 +151,10 @@ jobs:
         working-directory: plugin
         run: pnpm verify
 
+      - name: Verify READMEs
+        working-directory: plugin
+        run: pnpm verify:readme
+
       - name: Test plugins
         working-directory: plugin
         run: pnpm test

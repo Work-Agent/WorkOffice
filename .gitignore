@@ -154,6 +154,9 @@ vite.config.ts.timestamp-*
 # plugin distribution zips
 release/
 
+# 临时生成物 / 一次性清单（审计脚本输出、待删文档备份）
+.tmp-docs/
+
 # wasm 构建中间产物（Rust 副本 + cargo target）
 packages/xlsx-pro/build/
 
@@ -167,3 +170,8 @@ packages/pptx/benchmarks/.actual/
 packages/pptx/benchmarks/.render/
 packages/pptx/benchmarks/.report/
 packages/pptx/benchmarks/.build/
+
+# 临时脚本 / 迁移期草稿
+.tmp/
+.tmp-*.mjs
+packages/*/.tmp/

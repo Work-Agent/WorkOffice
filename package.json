@@ -23,6 +23,7 @@
     "verify:xlsx": "pnpm --filter @workstudio/plugin-xlsx verify",
     "verify:pptx": "pnpm --filter @workstudio/plugin-pptx verify",
     "verify:pdf": "pnpm --filter @workstudio/plugin-pdf verify",
+    "verify:readme": "node scripts/check-readme.mjs",
     "clean": "pnpm --filter \"./packages/*\" run clean",
     "pack:plugins": "node scripts/pack.mjs",
     "pack:docx": "node scripts/pack.mjs --only docx",
