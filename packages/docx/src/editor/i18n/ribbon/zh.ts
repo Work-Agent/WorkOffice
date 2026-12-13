@@ -1251,4 +1251,12 @@ export const zh = {
   ribbonIconsNone: '没有符合搜索条件的图标。',
   ribbonIconsPicked: '已选择 {n} 个',
   ribbonIconsSearch: '搜索图标',
+  ribbonPgAutoReading: '默认读音',
+  ribbonPgBase: '基准文字',
+  ribbonPgCentered: '居中',
+  ribbonPgClear: '清除读音',
+  ribbonPgDistance: '拼音文字偏移量',
+  ribbonPgRuby: '拼音文字',
+  ribbonPhoneticGuide: '拼音指南',
+  ribbonPgSelect: '请先选中要加拼音的文字（同一段内，不超过 30 个字符）',
 }

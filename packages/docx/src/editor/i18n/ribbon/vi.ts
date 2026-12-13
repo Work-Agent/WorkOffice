@@ -1066,4 +1066,13 @@ export const vi = {
   ribbonIconsNone: 'Không có biểu tượng nào khớp với tìm kiếm.',
   ribbonIconsPicked: 'Đã chọn {n}',
   ribbonIconsSearch: 'Tìm biểu tượng',
+  ribbonPgAutoReading: 'Cách đọc mặc định',
+  ribbonPgBase: 'Văn bản gốc',
+  ribbonPgCentered: 'Căn giữa',
+  ribbonPgClear: 'Xóa phiên âm',
+  ribbonPgDistance: 'Khoảng cách chữ phiên âm',
+  ribbonPgRuby: 'Văn bản phiên âm',
+  ribbonPhoneticGuide: 'Hướng dẫn Ngữ âm',
+  ribbonPgSelect:
+    'Hãy chọn văn bản cần thêm hướng dẫn phiên âm trước (trong một đoạn, tối đa 30 ký tự)',
 }

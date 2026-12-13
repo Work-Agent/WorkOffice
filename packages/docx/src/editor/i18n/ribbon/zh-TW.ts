@@ -1048,4 +1048,12 @@ export const zhTW = {
   ribbonIconsNone: '沒有符合搜尋條件的圖示。',
   ribbonIconsPicked: '已選取 {n} 個',
   ribbonIconsSearch: '搜尋圖示',
+  ribbonPgAutoReading: '預設讀音',
+  ribbonPgBase: '基本文字',
+  ribbonPgCentered: '置中',
+  ribbonPgClear: '清除讀音',
+  ribbonPgDistance: '注音文字位移',
+  ribbonPgRuby: '注音標示',
+  ribbonPhoneticGuide: '注音標示',
+  ribbonPgSelect: '請先選取要加注音的文字（同一段內，不超過 30 個字元）',
 }

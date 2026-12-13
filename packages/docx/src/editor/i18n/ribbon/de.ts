@@ -1080,4 +1080,13 @@ export const de = {
   ribbonIconsNone: 'Keine Symbole entsprechen Ihrer Suche.',
   ribbonIconsPicked: '{n} ausgewählt',
   ribbonIconsSearch: 'Symbole suchen',
+  ribbonPgAutoReading: 'Standard-Lesung',
+  ribbonPgBase: 'Basistext',
+  ribbonPgCentered: 'Zentriert',
+  ribbonPgClear: 'Lesehilfen löschen',
+  ribbonPgDistance: 'Abstand des Rubytexts',
+  ribbonPgRuby: 'Rubytext',
+  ribbonPhoneticGuide: 'Phonetische Leitzeichen',
+  ribbonPgSelect:
+    'Markieren Sie zuerst den Text für die Lesehilfe (innerhalb eines Absatzes, höchstens 30 Zeichen)',
 }

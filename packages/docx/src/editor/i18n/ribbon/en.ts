@@ -1249,4 +1249,13 @@ export const en = {
   ribbonIconsNone: 'No icons match your search.',
   ribbonIconsPicked: '{n} selected',
   ribbonIconsSearch: 'Search icons',
+  ribbonPgAutoReading: 'Default reading',
+  ribbonPgBase: 'Base text',
+  ribbonPgCentered: 'Centered',
+  ribbonPgClear: 'Clear Readings',
+  ribbonPgDistance: 'Ruby text distance',
+  ribbonPgRuby: 'Ruby text',
+  ribbonPhoneticGuide: 'Phonetic Guide',
+  ribbonPgSelect:
+    'Select the text to add a phonetic guide to first (within one paragraph, up to 30 characters)',
 }

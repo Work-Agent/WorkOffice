@@ -1072,4 +1072,13 @@ export const hi = {
   ribbonIconsNone: 'आपकी खोज से कोई आइकन मेल नहीं खाता।',
   ribbonIconsPicked: '{n} चयनित',
   ribbonIconsSearch: 'आइकन खोजें',
+  ribbonPgAutoReading: 'डिफ़ॉल्ट रीडिंग',
+  ribbonPgBase: 'आधार पाठ',
+  ribbonPgCentered: 'केंद्रित',
+  ribbonPgClear: 'पठन साफ़ करें',
+  ribbonPgDistance: 'रूबी पाठ की दूरी',
+  ribbonPgRuby: 'ध्वन्यात्मक पाठ',
+  ribbonPhoneticGuide: 'ध्वन्यात्मक मार्गदर्शिका',
+  ribbonPgSelect:
+    'पहले वह पाठ चुनें जिसमें ध्वन्यात्मक मार्गदर्शिका जोड़नी है (एक ही अनुच्छेद में, अधिकतम 30 वर्ण)',
 }

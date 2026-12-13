@@ -1057,4 +1057,12 @@ export const he = {
   ribbonIconsNone: 'אין סמלים התואמים לחיפוש.',
   ribbonIconsPicked: '{n} נבחרו',
   ribbonIconsSearch: 'חיפוש סמלים',
+  ribbonPgAutoReading: 'קריאת ברירת מחדל',
+  ribbonPgBase: 'טקסט בסיס',
+  ribbonPgCentered: 'ממורכז',
+  ribbonPgClear: 'נקה קריאות',
+  ribbonPgDistance: 'מרחק הטקסט הפונטי',
+  ribbonPgRuby: 'טקסט פונטי',
+  ribbonPhoneticGuide: 'מדריך פונטי',
+  ribbonPgSelect: 'בחר תחילה את הטקסט שאליו יתווסף מדריך פונטי (בתוך פיסקה אחת, עד 30 תווים)',
 }

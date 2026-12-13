@@ -1074,4 +1074,13 @@ export const ru = {
   ribbonIconsNone: 'Нет значков, соответствующих запросу.',
   ribbonIconsPicked: 'Выбрано: {n}',
   ribbonIconsSearch: 'Поиск значков',
+  ribbonPgAutoReading: 'Чтение по умолчанию',
+  ribbonPgBase: 'Основной текст',
+  ribbonPgCentered: 'По центру',
+  ribbonPgClear: 'Очистить чтения',
+  ribbonPgDistance: 'Расстояние до фонетического текста',
+  ribbonPgRuby: 'Фонетический текст',
+  ribbonPhoneticGuide: 'Фонетическое руководство',
+  ribbonPgSelect:
+    'Сначала выделите текст для фонетического руководства (в пределах одного абзаца, до 30 знаков)',
 }

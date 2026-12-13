@@ -1183,4 +1183,13 @@ export const hu = {
   ribbonIconsNone: 'Nincs a keresésnek megfelelő ikon.',
   ribbonIconsPicked: '{n} kijelölve',
   ribbonIconsSearch: 'Ikonok keresése',
+  ribbonPgAutoReading: 'Alapértelmezett olvasat',
+  ribbonPgBase: 'Alapszöveg',
+  ribbonPgCentered: 'Középre',
+  ribbonPgClear: 'Olvasatok törlése',
+  ribbonPgDistance: 'Fonetikus szöveg távolsága',
+  ribbonPgRuby: 'Fonetikus szöveg',
+  ribbonPhoneticGuide: 'Fonetikus útmutató',
+  ribbonPgSelect:
+    'Előbb jelölje ki a szöveget a fonetikus útmutatóhoz (egy bekezdésen belül, legfeljebb 30 karakter)',
 }

@@ -348,6 +348,8 @@ import {
 import { PropertiesDialog } from './components/PropertiesDialog'
 import { FootnoteOptionsDialog } from './components/FootnoteOptionsDialog'
 import { TextEffectsDialog } from './components/TextEffectsDialog'
+import { PhoneticGuideDialog } from './components/PhoneticGuideDialog'
+import { applyRuby, rubyTargetOf, type RubyTarget } from './editor/phonetic-guide'
 import { SortDialog } from './components/SortDialog'
 import { AutoTextDialog } from './components/AutoTextDialog'
 import {
@@ -1271,6 +1273,8 @@ export function App() {
   const [showCellBsDialog, setShowCellBsDialog] = useState(false)
   /** 文字效果 dialog: the opening selection's effects, edited then applied as a mark patch */
   const [showTextEffects, setShowTextEffects] = useState(false)
+  /** 拼音指南：要加注音的那段文字（打开对话框时从选区算出来） */
+  const [rubyTarget, setRubyTarget] = useState<RubyTarget | null>(null)
   const [textEffectsInitial, setTextEffectsInitial] =
     useState<TextEffectsValue>(DEFAULT_TEXT_EFFECTS)
   /** 排序 dialog: what the selection offers as keys, captured on open */
@@ -6914,6 +6918,16 @@ export function App() {
       setSortDialogScope(scope)
       setShowSort(true)
     },
+    onPhoneticGuide: () => {
+      const active = getActiveSubEditor() ?? editor
+      if (!active) return
+      const target = rubyTargetOf(active.state)
+      if (!target) {
+        showToast(t('ribbonPgSelect'), 'error')
+        return
+      }
+      setRubyTarget(target)
+    },
     onTextEffectsDialog: () => {
       const active = getActiveSubEditor() ?? editor
       setTextEffectsInitial(
@@ -8170,6 +8184,25 @@ export function App() {
             active?.chain().focus().setMark('docTextStyle', textEffectsAttrs(value)).run()
           }}
           onClose={() => setShowTextEffects(false)}
+        />
+      )}
+      {doc && editor && rubyTarget && (
+        <PhoneticGuideDialog
+          base={rubyTarget.base}
+          rt={rubyTarget.rt}
+          align={rubyTarget.align}
+          reading={rubyTarget.reading}
+          onApply={(edit) => {
+            const active = getActiveSubEditor() ?? editor
+            if (active)
+              applyRuby(
+                active,
+                rubyTarget,
+                edit,
+                String(doc.parsed.docDefaults?.eastAsiaLang ?? 'zh-CN'),
+              )
+          }}
+          onClose={() => setRubyTarget(null)}
         />
       )}
       {doc && editor && showFnOptions && (

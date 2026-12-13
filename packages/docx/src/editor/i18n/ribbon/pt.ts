@@ -1073,4 +1073,13 @@ export const pt = {
   ribbonIconsNone: 'Nenhum ícone corresponde à pesquisa.',
   ribbonIconsPicked: '{n} selecionados',
   ribbonIconsSearch: 'Pesquisar ícones',
+  ribbonPgAutoReading: 'Leitura padrão',
+  ribbonPgBase: 'Texto base',
+  ribbonPgCentered: 'Centralizado',
+  ribbonPgClear: 'Limpar leituras',
+  ribbonPgDistance: 'Distância do texto fonético',
+  ribbonPgRuby: 'Texto fonético',
+  ribbonPhoneticGuide: 'Guia Fonético',
+  ribbonPgSelect:
+    'Selecione primeiro o texto para a guia fonética (dentro de um parágrafo, até 30 caracteres)',
 }

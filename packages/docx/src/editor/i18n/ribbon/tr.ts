@@ -1178,4 +1178,13 @@ export const tr = {
   ribbonIconsNone: 'Aramanızla eşleşen simge yok.',
   ribbonIconsPicked: '{n} seçildi',
   ribbonIconsSearch: 'Simge ara',
+  ribbonPgAutoReading: 'Varsayılan okuma',
+  ribbonPgBase: 'Temel metin',
+  ribbonPgCentered: 'Ortalanmış',
+  ribbonPgClear: 'Okunuşları Temizle',
+  ribbonPgDistance: 'Fonetik metin uzaklığı',
+  ribbonPgRuby: 'Fonetik metin',
+  ribbonPhoneticGuide: 'Fonetik Kılavuz',
+  ribbonPgSelect:
+    'Önce fonetik kılavuz eklenecek metni seçin (tek paragraf içinde, en çok 30 karakter)',
 }

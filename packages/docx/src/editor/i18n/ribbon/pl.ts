@@ -1074,4 +1074,13 @@ export const pl = {
   ribbonIconsNone: 'Żadna ikona nie pasuje do wyszukiwania.',
   ribbonIconsPicked: 'Wybrano: {n}',
   ribbonIconsSearch: 'Szukaj ikon',
+  ribbonPgAutoReading: 'Domyślny odczyt',
+  ribbonPgBase: 'Tekst podstawowy',
+  ribbonPgCentered: 'Do środka',
+  ribbonPgClear: 'Wyczyść odczyty',
+  ribbonPgDistance: 'Odległość tekstu fonetycznego',
+  ribbonPgRuby: 'Tekst fonetyczny',
+  ribbonPhoneticGuide: 'Przewodnik fonetyczny',
+  ribbonPgSelect:
+    'Najpierw zaznacz tekst, do którego chcesz dodać przewodnik fonetyczny (w jednym akapicie, do 30 znaków)',
 }

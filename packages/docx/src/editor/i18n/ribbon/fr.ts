@@ -1083,4 +1083,13 @@ export const fr = {
   ribbonIconsNone: 'Aucune icône ne correspond à votre recherche.',
   ribbonIconsPicked: '{n} sélectionnée(s)',
   ribbonIconsSearch: 'Rechercher des icônes',
+  ribbonPgAutoReading: 'Lecture par défaut',
+  ribbonPgBase: 'Texte de base',
+  ribbonPgCentered: 'Centré',
+  ribbonPgClear: 'Effacer les lectures',
+  ribbonPgDistance: 'Distance du texte phonétique',
+  ribbonPgRuby: 'Texte phonétique',
+  ribbonPhoneticGuide: 'Guide phonétique',
+  ribbonPgSelect:
+    'Sélectionnez d’abord le texte à annoter (dans un seul paragraphe, 30 caractères au plus)',
 }

@@ -1063,4 +1063,12 @@ export const ar = {
   ribbonIconsNone: 'لا توجد أيقونات تطابق بحثك.',
   ribbonIconsPicked: 'تم تحديد {n}',
   ribbonIconsSearch: 'البحث عن أيقونات',
+  ribbonPgAutoReading: 'القراءة الافتراضية',
+  ribbonPgBase: 'النص الأساسي',
+  ribbonPgCentered: 'توسيط',
+  ribbonPgClear: 'مسح القراءات',
+  ribbonPgDistance: 'مسافة النص الصوتي',
+  ribbonPgRuby: 'النص الصوتي',
+  ribbonPhoneticGuide: 'دليل صوتي',
+  ribbonPgSelect: 'حدد أولاً النص المراد إضافة دليل صوتي إليه (ضمن فقرة واحدة وحتى 30 حرفاً)',
 }

@@ -1082,4 +1082,13 @@ export const it = {
   ribbonIconsNone: 'Nessuna icona corrisponde alla ricerca.',
   ribbonIconsPicked: '{n} selezionate',
   ribbonIconsSearch: 'Cerca icone',
+  ribbonPgAutoReading: 'Lettura predefinita',
+  ribbonPgBase: 'Testo base',
+  ribbonPgCentered: 'Centrato',
+  ribbonPgClear: 'Cancella letture',
+  ribbonPgDistance: 'Distanza del testo fonetico',
+  ribbonPgRuby: 'Testo fonetico',
+  ribbonPhoneticGuide: 'Guida fonetica',
+  ribbonPgSelect:
+    'Seleziona prima il testo a cui aggiungere la guida fonetica (in un solo paragrafo, fino a 30 caratteri)',
 }

@@ -1078,4 +1078,13 @@ export const nl = {
   ribbonIconsNone: 'Geen pictogrammen komen overeen met uw zoekopdracht.',
   ribbonIconsPicked: '{n} geselecteerd',
   ribbonIconsSearch: 'Pictogrammen zoeken',
+  ribbonPgAutoReading: 'Standaardlezing',
+  ribbonPgBase: 'Basistekst',
+  ribbonPgCentered: 'Gecentreerd',
+  ribbonPgClear: 'Lezingen wissen',
+  ribbonPgDistance: 'Afstand van fonetische tekst',
+  ribbonPgRuby: 'Fonetische tekst',
+  ribbonPhoneticGuide: 'Fonetische gids',
+  ribbonPgSelect:
+    'Selecteer eerst de tekst voor de fonetische aanwijzing (binnen één alinea, hoogstens 30 tekens)',
 }

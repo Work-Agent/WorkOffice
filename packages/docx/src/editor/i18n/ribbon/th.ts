@@ -1059,4 +1059,12 @@ export const th = {
   ribbonIconsNone: 'ไม่มีไอคอนที่ตรงกับการค้นหา',
   ribbonIconsPicked: 'เลือกแล้ว {n} รายการ',
   ribbonIconsSearch: 'ค้นหาไอคอน',
+  ribbonPgAutoReading: 'การอ่านเริ่มต้น',
+  ribbonPgBase: 'ข้อความฐาน',
+  ribbonPgCentered: 'กึ่งกลาง',
+  ribbonPgClear: 'ล้างคำอ่าน',
+  ribbonPgDistance: 'ระยะห่างของข้อความกำกับเสียง',
+  ribbonPgRuby: 'ข้อความออกเสียง',
+  ribbonPhoneticGuide: 'คำแนะนำการออกเสียง',
+  ribbonPgSelect: 'โปรดเลือกข้อความที่จะเพิ่มคำอ่านก่อน (ภายในย่อหน้าเดียว ไม่เกิน 30 อักขระ)',
 }

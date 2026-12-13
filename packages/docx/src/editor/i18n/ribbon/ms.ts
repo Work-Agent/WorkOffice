@@ -1075,4 +1075,13 @@ export const ms = {
   ribbonIconsNone: 'Tiada ikon yang sepadan dengan carian.',
   ribbonIconsPicked: '{n} dipilih',
   ribbonIconsSearch: 'Cari ikon',
+  ribbonPgAutoReading: 'Bacaan lalai',
+  ribbonPgBase: 'Teks asas',
+  ribbonPgCentered: 'Tengah',
+  ribbonPgClear: 'Kosongkan Bacaan',
+  ribbonPgDistance: 'Jarak teks fonetik',
+  ribbonPgRuby: 'Teks fonetik',
+  ribbonPhoneticGuide: 'Panduan Fonetik',
+  ribbonPgSelect:
+    'Pilih dahulu teks untuk panduan fonetik (dalam satu perenggan, sehingga 30 aksara)',
 }

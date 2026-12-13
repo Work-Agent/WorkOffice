@@ -1084,4 +1084,12 @@ export const ko = {
   ribbonIconsNone: '검색과 일치하는 아이콘이 없습니다.',
   ribbonIconsPicked: '{n}개 선택됨',
   ribbonIconsSearch: '아이콘 검색',
+  ribbonPgAutoReading: '기본 읽기',
+  ribbonPgBase: '대상 텍스트',
+  ribbonPgCentered: '가운데',
+  ribbonPgClear: '윗주 지우기',
+  ribbonPgDistance: '윗주 간격',
+  ribbonPgRuby: '윗주 텍스트',
+  ribbonPhoneticGuide: '윗주 달기',
+  ribbonPgSelect: '먼저 윗주를 달 텍스트를 선택하세요(한 단락 안에서 30자까지)',
 }

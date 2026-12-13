@@ -1072,4 +1072,13 @@ export const id = {
   ribbonIconsNone: 'Tidak ada ikon yang cocok dengan pencarian.',
   ribbonIconsPicked: '{n} dipilih',
   ribbonIconsSearch: 'Cari ikon',
+  ribbonPgAutoReading: 'Bacaan bawaan',
+  ribbonPgBase: 'Teks dasar',
+  ribbonPgCentered: 'Tengah',
+  ribbonPgClear: 'Hapus Bacaan',
+  ribbonPgDistance: 'Jarak teks fonetik',
+  ribbonPgRuby: 'Teks fonetik',
+  ribbonPhoneticGuide: 'Panduan Fonetik',
+  ribbonPgSelect:
+    'Pilih dulu teks yang akan diberi panduan fonetik (dalam satu paragraf, paling banyak 30 karakter)',
 }

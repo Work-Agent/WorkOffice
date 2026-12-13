@@ -1066,4 +1066,13 @@ export const cs = {
   ribbonIconsNone: 'Hledání neodpovídají žádné ikony.',
   ribbonIconsPicked: 'Vybráno: {n}',
   ribbonIconsSearch: 'Hledat ikony',
+  ribbonPgAutoReading: 'Výchozí čtení',
+  ribbonPgBase: 'Základní text',
+  ribbonPgCentered: 'Na střed',
+  ribbonPgClear: 'Vymazat čtení',
+  ribbonPgDistance: 'Vzdálenost fonetického textu',
+  ribbonPgRuby: 'Fonetický text',
+  ribbonPhoneticGuide: 'Fonetický průvodce',
+  ribbonPgSelect:
+    'Nejprve vyberte text pro fonetický průvodce (v jednom odstavci, nejvýše 30 znaků)',
 }

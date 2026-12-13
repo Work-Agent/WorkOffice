@@ -1085,4 +1085,12 @@ export const ja = {
   ribbonIconsNone: '検索条件に一致するアイコンはありません。',
   ribbonIconsPicked: '{n} 個選択',
   ribbonIconsSearch: 'アイコンの検索',
+  ribbonPgAutoReading: '既定の読み',
+  ribbonPgBase: '対象文字列',
+  ribbonPgCentered: '中央揃え',
+  ribbonPgClear: 'ルビの解除',
+  ribbonPgDistance: 'ルビの間隔',
+  ribbonPgRuby: 'ルビ',
+  ribbonPhoneticGuide: 'ルビ',
+  ribbonPgSelect: '先にルビを付ける文字列を選択してください（同じ段落内、30 文字まで）',
 }

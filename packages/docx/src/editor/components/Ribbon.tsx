@@ -289,6 +289,8 @@ interface RibbonProps {
   onCellBordersShadingDialog?: () => void
   /** Home ▸ font group ▸ 文字效果 (w14 outline / glow, legacy effects) */
   onTextEffectsDialog?: () => void
+  /** 开始 › 字体 › 拼音指南（选中文字加注音） */
+  onPhoneticGuide?: () => void
   /** Home ▸ paragraph group / table layout ▸ data ▸ 排序 */
   onSortDialog?: () => void
   /** Home ▸ styles group ▸ 显示格式 (Shift+F1) */
@@ -663,6 +665,7 @@ function RibbonInner({
   onBordersShadingDialog,
   onCellBordersShadingDialog,
   onTextEffectsDialog,
+  onPhoneticGuide,
   onSortDialog,
   onRevealFormatting,
   onHyphenation,
@@ -3474,6 +3477,17 @@ function RibbonInner({
                       onClick={() => onTextEffectsDialog()}
                     >
                       <span className="rb-txe-glyph">A</span>
+                    </button>
+                  )}
+                  {onPhoneticGuide && (
+                    <button
+                      className="rb-icon rb-ruby-btn"
+                      disabled={!canEdit}
+                      data-tip={t('ribbonPhoneticGuide')}
+                      aria-label={t('ribbonPhoneticGuide')}
+                      onClick={() => onPhoneticGuide()}
+                    >
+                      <span className="rb-txe-glyph">ㄅ</span>
                     </button>
                   )}
                   {/* font color: main button applies pen color, caret opens palette */}
