@@ -189,6 +189,21 @@ pin 已升到 `f444c55a`（xlsx 那批一起升的），但 **pptx 的页面层�
   页面侧要补 106 · 宿主能力 28 · 宿主事件 18 · AI（不做）21
 ```
 
+**进度（2026-12-13）**
+
+| 步骤 | 状态 | 证据 |
+| --- | --- | --- |
+| 1 页面桥补 106 个页面侧方法 | ✅ commit `9cade80` | `audit-host-surface.mjs` 现在报「上游 281 / 我们 294 / 缺 0」；真实现 43（走 op + 事务）、只读投影 44、带原因拒绝 86 |
+| 2 语言包跟到 f444c55a | ✅ commit `230752d` | 按「上游原文 + 插件自有键」重生成 69 个语言包（ribbon 426 / panes 43 / app 58 个新键），`check-i18n` ok |
+| 3 物化 40 个新模块 + rebaseline 依赖它的 fork | 下一步 | 已实测：物化 → 122 错；再升 `shared/ipc.ts` → 88 错；剩下的都是「旧 App 引用旧 API」 |
+| 4 Ribbon/App 升级（AI 重删 + 5 个自有入口接回） | 下一步 | 直接拷上游 App 后会剩 **316 错**，其中 AI 模块 250+（`ai/slides-skill` 122、`ai/AiPanel` 101、`AiAskPopover` 25）——说明这一段的工作量主要就是 **把 AI 再删一遍**（AiPanel/AiAskPopover/aiSettings/showAi/EditQueue 约 15 处），再把网格/录制音频/符号/表格布局/图片格式五个自有入口接回 |
+| 5 i18n | ✅ 已并进步骤 2 | — |
+| 6 清 `DEFERRED_DRIFT` | 最后一步 | 12 条，清完 `sync-upstream --check` 全绿 |
+
+**踩坑**：`port-i18n-keys.mjs` 一次插几十上百个键时，个别语言包会被写到 `} satisfies` 之后
+（语法错误）。补大批键时不要用它逐键插，直接按「上游原文 + 插件自有键」重生成整份 shard
+（本轮用的 `.tmp/pptx-i18n-regen.mjs` 就是这个做法，可提升为 `scripts/` 的正式工具）。
+
 因此 pptx 的 pin 跟随（pptx-2 + pptx-3）按这个顺序做，**每步独立过闸门**：
 
 1. **`src/page/host.ts` 补 106 个页面侧方法**（画布/模型/事务/历史/导出渲染；
