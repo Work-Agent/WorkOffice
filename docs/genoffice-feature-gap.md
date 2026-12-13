@@ -43,16 +43,23 @@ console.log('本地',L.size,'上游',U.size,'缺',[...U].filter(k=>!L.has(k)).le
 
 ## 1. 数字先摆出来（UI 功能面）
 
-| 范围 | 本地文案键 | 上游文案键 | 缺 |
+| 范围 | 本地文案键 | 上游文案键 | 差 |
 | --- | ---: | ---: | ---: |
-| docx — Ribbon | 1103 | 1760 | **764** |
-| docx — 对话框/提示（app） | 576 | 870 | **306** |
-| pptx — Ribbon | 773 | 1621 | **946** |
-| pptx — 对话框/提示（app） | 279 | 437 | **164** |
-| pdf — 查看器 UI | 129 | 130 | **1** |
+| docx — Ribbon | 1223 | 1760 | **缺 537** |
+| docx — 对话框/提示（app） | 587 | 870 | **缺 283** |
+| pptx — Ribbon | 1719 | 1621 | **多 98**（插件自有键，见下） |
+| pptx — 对话框/提示（app） | 443 | 437 | **多 6**（插件自有键） |
+| pptx — panes | 341 | 341 | 0 |
+| pdf — 查看器 UI | 129 | 130 | **缺 1**（本地内联 zh/en 字典，不引 `@genoffice/i18n`） |
 | xlsx | 物化上游整棵树 | — | 缺口 = pin 后上游新增（§5） |
 
-这些键里 AI 相关只有 2 个（`slides-ribbon`），**不是"AI 没做"造成的**。
+pptx 的两处「多」是 pin 跟随后的正常状态：分片内容 = **上游文案 + 插件自有键**
+（Ribbon 98 条是打印顺序、录制音频、网格选项、表格布局等本插件自加入口），
+`sync-i18n-shards --check` 会校验这个等式。docx 这两行则如实反映 fork 深度：
+Ribbon 还缺 537 条上游文案（主要在目录/索引/引文、比较文档、样式管理器那几簇）。
+
+这些键里 AI 相关已经清零：pptx 的 AI 面板文案随 AI 一起删除，docx 侧**保留** 68 条
+（`aiCmd*`/`aiSum*`，是 agent/MCP 命令的回执文案，不是聊天 UI）。
 
 ---
 
@@ -78,6 +85,12 @@ console.log('本地',L.size,'上游',U.size,'缺',[...U].filter(k=>!L.has(k)).le
 
 `0` = 本地 `i18n/ribbon/zh.ts` 里该前缀的键数为 0（入口不存在），组件文件也对不上。
 
+> **状态更新（2026-12-13）**：docx 没跟 pin，改走「**功能切片**」（原因见优化方案 §3.5：
+> 269 个有差异文件里大量是老版本 fork，按依赖闭包物化会炸出 680 条 tsc 错误）。
+> 已交付的切片：**选择窗格**（`5d00894`）、**图标库**（`793a0e2`）、
+> **拼音指南**（`69cc3d5`）、**中文版式-段落级**（`93c6c1f`）、**AI 残留清理**（`086d7f0`）。
+> 下表里对应的行已改判；仍未做的都注明了卡点。
+
 | 功能（用户看到的） | 上游证据 | 本地 | 判断 |
 | --- | --- | --- | --- |
 | **边框和底纹**（`BordersShadingDialog`、`ribbonBs*` 19 键、边框画笔） | 有 | **段落与单元格都已实现**：段落用 `components/BordersShadingDialog.tsx` + `borders-shading.ts`；单元格用 `components/CellBordersShadingDialog.tsx` + `cell-borders-shading.ts`（逐边开关、线型/线宽/颜色、底纹、预览；表格设计选项卡与开始▸边框都按选区自动选范围），另有 7 条回归测试；缺「应用于：表格」与画笔式逐边点选 | **已交付（单元格对话框）** |
@@ -85,7 +98,7 @@ console.log('本地',L.size,'上游',U.size,'缺',[...U].filter(k=>!L.has(k)).le
 | **比较文档**（`CompareDocumentsDialog`、24 键：浏览/字符级/合并） | 有 | 0 键 | 确认缺 |
 | **交叉引用**（`Crossref`、24 键） | 有 | 3 键（只有极简入口） | **部分** |
 | **文档属性**（`PropertiesDialog`、23 键：摘要/自定义） | 有 | **已交付**：`components/PropertiesDialog.tsx` + `doc-properties.ts`（摘要/自定义/统计三页；保存走引擎 `SaveOptions.properties`，缺 docProps 部件由引擎连 content-type/rels 一起补），9 条回归测试 | **已交付** |
-| **图标库**（`IconsDialog`、21 键、按类别分组） | 有 | 0 键 | 确认缺 |
+| **图标库**（`IconsDialog`、21 键、按类别分组） | 有 | **已交付**：物化上游 `icon-library/`（476 个 Fluent 图标，懒加载）+ `IconsDialog` + `insert-icons`（先栅格化再一次性插入），入口在插入▸插图；25 条文案取自上游 23 个语言包；4 条回归 | **已交付** |
 | **链接/域编辑**（`LinksDialog`、21 键：更新/断开/自动） | 有 | 0 键 | 确认缺 |
 | **公式选项**（`Eq`、20 键：断行/对齐/分数线） | 有 | 0 键 | 确认缺 |
 | **排序**（`Sort`、20 键：按段落/表格排序） | 有 | **已交付**：`editor/sort-paragraphs.ts`（按上游移植，去掉修订分支）+ `components/SortDialog.tsx`（最多 3 键、类型/方向、标题行、分隔符、区分大小写），入口在开始▸段落与表格布局▸数据；7 条回归 | **已交付** |
@@ -100,9 +113,9 @@ console.log('本地',L.size,'上游',U.size,'缺',[...U].filter(k=>!L.has(k)).le
 | **题注**（`InsertCaption`、`Caption` 共 16 键） | 有 | 7 键 | 部分 |
 | **字体替换**（`FontSub`、11 键：永久转换） | 有 | 5 键 | 部分 |
 | **断字**（`Hyph`、11 键：自动断字/区域） | 有 | **已交付**：`hyphenation.ts`（settings.xml 四项：`w:autoHyphenation`/`consecutiveHyphenLimit`/`hyphenationZone`/`doNotHyphenateCaps`，屏幕用 CSS 近似）+ `components/HyphenationDialog.tsx`，入口在布局▸页面设置▸断字；6 条回归 | **已交付** |
-| **对象对齐/排列**（`Obj`、`Arrange*` 共 26 键：旋转/组合/对齐对象） | 有 | 0 键 | 确认缺 |
-| **中文版式**（`AsianLayoutDialogs`、`ribbonAsian*`） | 有 | 0 键 | 确认缺 |
-| **选择窗格**（`SelectionPane`） | 有 | 0 键 | 确认缺 |
+| **对象对齐/排列**（`Obj`、`Arrange*` 共 26 键：旋转/组合/对齐对象） | 有 | 0 键 | **确认缺（有明确卡点）**：上游 `object-align`/`object-group` 依赖本插件 `extensions.ts` 没有的导出（`setObjectDragFollower`/`setSharedDrawingDrag`/`imageDropPages`）与 `obstacle-plan.ts`，要先 rebaseline 扩展文件 → 优化方案 §3.5 |
+| **中文版式**（`AsianLayoutDialogs`、`ribbonAsian*`） | 有 | **部分交付**：段落级——`docParagraph` 加 `kinsoku`/`topLinePunct`/`textAlignment` 三个属性 + convert 三处往返，段落对话框新增「中文版式」页（禁则/允许西文断词/标点悬挂/行首标点压缩/中西文与数字间距/文字对齐），4 条回归。缺：文档级「排版选项…」（settings.xml `characterSpacingControl` + 自定义禁则表）、纵横混排/合并字符 | **部分（本轮交付段落级）** |
+| **选择窗格**（`SelectionPane`） | 有 | **已交付**：物化上游 `page-objects`/`object-multi-select`/`SelectionPane`，入口在开始▸样式组（本地上游组件放在 Arrange 组，我们那组还没有）；点一项即选中，4 条回归 | **已交付** |
 | **符号插入**（`SymbolDialog`） | 有 | 0 键 | 确认缺 |
 | **自动图文集**（`AutoTextDialog`） | 有 | **已交付（本机条目）**：`components/AutoTextDialog.tsx` + `auto-text.ts`（新建存选区、插入、删除；条目存 PM fragment JSON 到 localStorage，插入不丢格式），入口在插入▸文本组；5 条回归。缺文档内 glossary 部件（等 pin） | **部分（本轮交付）** |
 | **表单域/控件**（`Forms`、`Pull` 类） | 有 | 0 键 | 确认缺 |
@@ -121,47 +134,51 @@ console.log('本地',L.size,'上游',U.size,'缺',[...U].filter(k=>!L.has(k)).le
 
 ## 4. pptx：缺的功能
 
-> **状态更新 2（2026-12-13，pin 跟随完成）**：pptx 页面层已与 vendor `f444c55a` 对齐，
-> **AI 全部移除**（App/Ribbon 的 AI 面板、Ask 弹层、AI 起名、Translate 组；`ai/` 只留
-> 最小替身），12 项物化镜像与 `DEFERRED_DRIFT` 全部清空，`sync-upstream --check` 干净。
-> 保留的插件自有能力：图片格式（校正/重新着色/重设）、符号库、表格布局组（厘米输入）、
-> 绘图网格、录制音频、打印顺序「横向/纵向」（`print-html.ts` 是 fork）。
-> 闸门：全仓 tsc 0 · pptx 112/112 · build · verify 19/8/8 · check-i18n · sync-i18n-shards。
-> 明细见优化方案 §4.3.1。
+> **状态更新 3（2026-12-13，pin 跟随完成）**：pptx 页面层已**整体对齐** vendor `f444c55a`
+> （App / Ribbon / 组件全量取上游），本节下面那些「0 键 · 确认缺」的历史判断**已经失效**。
+> 机械校验：`audit-host-surface.mjs` 上游用到 281 个 `slidesApi` 成员 / 我们实现 294 / 缺 0；
+> `sync-upstream --check` 干净；`check-i18n` 与 `sync-i18n-shards --check` ok。
+> AI 全删（面板、Ask 弹层、编辑队列、翻译、拼写检查、AI 起名、`AudienceView`）。
+> 过程与决策见优化方案 §4.3.1。
 
-| 功能（用户看到的） | 上游证据 | 本地 | 判断 |
-| --- | --- | --- | --- |
-| **形状/图片效果（3D、棱台、材质、光照、旋转）** | `ribbonFx*` 107 键、`Fx` 面板 | 0 键 | **确认缺** |
-| **图片格式（校正/颜色/艺术效果/透明色/压缩/重设）** | `ribbonPic*` 105 键 | **校正（亮度/对比度 5×5）、重新着色（灰度/黑白阈值/褐色/冲蚀/双色调）与「重设图片」已实现**：写原生 `<a:lum>` / `<a:grayscl>` / `<a:biLevel>` / `<a:duotone>`，页面自定义 op `setPictureAdjust`（顺手修好原来空转的「透明度」，`editPictureOpacity` 之前没有页面映射） | **部分（本轮交付）**：艺术效果、饱和度/色温、设置透明色、压缩图片要用 pin 之后才有的 `formatPicture`（像素级重编码）→ 等 pin |
-| **幻灯片切换库 + 切换声音** | `ribbonTrans*` 83 键、`TransitionCanvas`、`use-transition-sound` | 14 键（基础切换） | **部分**：缺切换库大半 + 声音 |
-| **SmartArt 深度编辑**（添加助理/项目符号、文本窗格、内联编辑、新选项卡） | `RibbonSmartArtTab`、`SmartArt*Pane/InlineEdit`、67 键 | 27 键（能插入） | **部分**：缺编辑 |
-| **动画库（更多进入/强调/退出/路径）** | `ribbonAnim*` 55 键 | 42 键 | 部分 |
-| **表格设计（分布行列/边框底纹/单元格边距/设计选项卡）** | `ribbonTd*` 55 键、`ribbonTbl*` 19 键、`ribbonCell*` 13 键 | 43 键（插入表格/尺寸/7 个内置样式/RTL + **本轮表格布局组**：插入/删除行列、合并向右/向下/拆分、平均分布行列、行高列宽（cm）、单元格垂直对齐，活动单元格来自编辑/右键点选） | **部分（本轮交付布局组）**：缺单元格边距与「选择行/列/表格」 |
-| **图表类型/格式（组合、层级、散点等）** | `ribbonChart*` 54 键 | 27 键 | 部分 |
-| **动作按钮 / 动作设置** | `ActionSettingsDialog`、`ribbonAction*` 47 键 | 0 键 | 确认缺 |
-| **形状库（更多预设形状/箭头/星旗）** | `ribbonPath*` 89 键 | 5 键 | **部分（差距很大）** |
-| **设置放映方式**（循环、自定义放映、排练计时、显示选项） | `SetUpShowDialog`、`ribbonSetupShow*` 17 键 | 0 键；Ribbon 里有位置但包在 `DisabledBig`（**禁用态**） | 确认缺；**等 pin**：`getShowSetup` / `setShowSetup`（读写在 `presentation.xml` 的 `<p:showPr>`）是 pin 之后才有的 pptx-ops op，pin 的引擎里没有对应函数，按 R1 不在升级前重造 |
-| **屏幕截图**（插入 → 截图） | `ScreenshotDialog`、`ribbonScreenshot*` 8 键 | 0 键 | 确认缺 |
-| **插入对象（OLE）** | `InsertObjectDialog`、`ribbonObject*` 8 键 | 0 键 | 确认缺 |
-| **选择性粘贴（图片/HTML/对象）** | `PasteSpecialDialog`、`ribbonPasteFormat*` 7 键 | 2 键 | 部分 |
-| **符号库** | `SymbolDialog`、`ribbonSym*` 7 键 | **已实现**（`components/SymbolDialog.tsx` + `symbols.ts` 按上游移植；7 个子集 + 最近使用；插在文本编辑光标处，23 个语言包文案取上游） | **已交付** |
-| **形状布尔（合并/拆分/相交）** | `ribbonMerge*` 6 键 | 0 键 | 确认缺 |
-| **颜色（色相板/主题变体）** | `ribbonHue*` 19 键、`VariantSwatch`、`ThemeColorsDialog` | 0 键 | 部分（主题色有基础） |
-| **裁剪（按比例/填充/自动）** | `ribbonCrop*` 9 键、`CropOverlay` | 1 键 | 部分 |
-| **墨迹橡皮（按笔型/分段擦除）** | `ribbonEraser*` 5 键 | 1 键 | 部分 |
-| **录制音频 / 备注页视图 / 重用幻灯片 / 同义词库 / 替换字体 / 参考线设置 / 网格设置 / 幻灯片排列视图** | `RecordAudioDialog`、`NotesPageView`、`ReuseSlidesPane`、`ThesaurusPane`、`ReplaceFontsDialog`、`GuideLines`、`GridOptionsDialog`、`ReorderObjectsView` | **录制音频 + 网格选项已交付**（录制音频：`record-audio.ts` + `RecordAudioDialog.tsx`，麦克风 → PCM WAV → `addMediaBytes`；网格选项：`grid-prefs.ts` + `GridSettingsDialog.tsx`）（`grid-prefs.ts` + `GridSettingsDialog.tsx`：网格间距按「每厘米 n 个网格」、显示网格、对象与网格对齐、显示绘图参考线、智能参考线；对齐网格把网格线并入 `snap.ts` 的吸附目标，偏好落 localStorage），入口在视图▸显示▸网格设置；其余组件仍缺 | **部分（网格选项本轮交付）** |
-| **公式（二项式/泰勒展开等高级结构）** | `ribbonEq*` | 12 键 | 部分 |
+pin 跟随后的实际状态（上游有 = 我们有）：
 
-本轮（P1-A 第一批）实际交付与遗留：
+| 功能域 | 落点 |
+| --- | --- |
+| 形状/图片效果（3D、棱台、材质、光照、旋转、阴影/发光/映像/柔边） | `effects-actions.ts` + `effect-presets.ts` + `FormatPane` 效果页；棱台/光照/材质由 `pptx-render` 画 |
+| 图片格式（校正/颜色/艺术效果/透明色/压缩/重设） | `picture-effects.ts` + `picture-format-actions.ts` + `picture-presets.ts` + `picture-projection.ts` |
+| 切换库 + 切换声音 | `transition-options.ts` + `transition-sounds.ts` + `use-transition-sound.ts` + `TransitionCanvas` |
+| SmartArt 深度编辑 | `RibbonSmartArtTab` + `SmartArtTextPane` + `SmartArtInlineEdit` + `smartart-design/convert/picture` |
+| 动画（进入/强调/退出/路径、动画窗格、动画刷、Morph） | `anim-gallery.ts`、`anim-effect-options.ts`、`anim-draw.ts`、`anim-text.ts`、`MotionPath*`、`AnimationPane`、`morph-*` |
+| 图表类型/格式/数据表 | `ChartTypeDialog`、`ChartDataDialog`、`chart-quick-layouts.ts`、`ChartBody` |
+| 动作按钮 / 动作设置 | `ActionSettingsDialog` + `show-object-actions.ts` + `shared/action-buttons.ts` |
+| 形状库（预设形状全集/箭头/星旗） | `ShapeGalleryPopover` + `insert-presets` + `draw-shape.ts` |
+| 设置放映方式 / 自定义放映 | `SetUpShowDialog` + `CustomShowDialog`（`getShowSetup`/`setShowSetup` 随 pin 进 IPC） |
+| 屏幕截图 / 插入对象 / 选择性粘贴 | `ScreenshotDialog`（取源仍要宿主，见下）/ `InsertObjectDialog` / `PasteSpecialDialog` + `PasteOptionsFloater` |
+| 形状布尔（合并/拆分/相交/剪除） | 引擎 `pptx-render/merge-shapes.ts`（`polygon-clipping` 已在 `packages/pptx` 显式声明） |
+| 颜色（主题色/变体/色相板） | `ThemeColorsDialog` + `VariantSwatch` + `theme-variants.ts` |
+| 裁剪（按比例/填充/自动） | `CropOverlay` + `crop-frame.ts` + `CutoutDialog` |
+| 墨迹橡皮（按笔型/分段） | `ink-erase.ts` + `ink-presets.ts` + `InkOverlay` |
+| 备注页视图 / 重用幻灯片 / 同义词库 / 替换字体 / 参考线 / 对象排列 | `NotesPageView`、`ReuseSlidesPane`、`ThesaurusPane`（词表 `assets/thesaurus-en.txt` 随包）、`ReplaceFontsDialog`、`GuideLines`、`ReorderObjectsView` |
+| 公式（二项式/泰勒展开等） | `EquationDialog` + 上游公式预设（`insert-presets`） |
 
-- 交付：符号库（插入选项卡「符号」）、图片格式的校正 / 重新着色 / 重设图片（图片工具选项卡「调整」组）。
-- 顺手修掉：图片「透明度」菜单此前调 `editPictureOpacity`，页面侧没有对应实现（Proxy 直接返回 null，点击无反应）。
+插件自有（pin 跟随里**刻意保留**的，不是上游的东西）：
 
-P1-A 第二批（表格布局 + 网格选项）：
+- **打印顺序「横向/纵向」**：`shared/print-html.ts` 是 fork（上游硬编码 row-first，没有这个选项），
+  因此从 `sync-upstream` 的镜像清单里移除
+- **绘图网格偏好**：`grid-prefs.ts` + `GridSettingsDialog` + `SlideCanvas` 网格吸附
+  （上游同位置是 `GridOptionsDialog` 的简化版）
+- **录制音频**：`record-audio.ts` + `RecordAudioDialog`（麦克风 → PCM WAV → `addMediaBytes`）
 
-- 交付：表格布局组（表格设计选项卡内：插入/删除行列、合并向右/向下/拆分、平均分布行列、行高列宽（cm）、单元格垂直对齐）；网格选项对话框（视图▸显示▸网格设置：每厘米网格数、显示网格、对象与网格对齐、显示绘图参考线、智能参考线）。
-- 落点：`editor/table-layout-actions.ts`（组合 op）、`components/Ribbon.tsx` 的表格组、`editor/grid-prefs.ts` + `components/GridSettingsDialog.tsx`、`SlideCanvas` 的网格吸附目标。
-- 未做（有明确理由，见优化方案 §4.1/§4.3）：设置放映方式（引擎 op 在 pin 之后）；图片格式的艺术效果/压缩（`formatPicture` 在 pin 之后）；3D/棱台/材质（`setEffects` 只到阴影/发光/映像/柔边）；切换声音（`setTransition` 无 sound 字段）；单元格边距（无 op）。
+仍然不做 / 等宿主：
+
+| 项 | 原因 |
+| --- | --- |
+| 共享会话（`SlideUpdate` 广播端） | 宿主缺跨窗口广播 → 工单 H4（合并逻辑已在） |
+| 第二屏放映 / 自动全屏 / 交换显示器 | 宿主缺屏幕枚举 → H5（上游 `AudienceView` 因此删除） |
+| 视频流式写盘 | 宿主缺流式 IPC → H6 |
+| 屏幕截图取源 | 宿主 `captureScreenSource` 返回 denied → H8 |
+| 打印驱动参数（份数/双面/选机） | 宿主打印参数 → H9 |
 
 ---
 
@@ -251,8 +268,9 @@ xlsx 是「物化整棵上游树」，所以缺的就是 **pin 之后上游加�
 
 ## 9. pin 偏低到什么程度（量化）
 
-本地 pin `f6c2358c`（2026-11-17）↔ 上游 `f444c55a`（2026-12-11），**221 个提交**。
-分三层看，结论很不均匀。
+**当前 pin 已是 `f444c55a`**（xlsx 与 pptx 都已跟上，见 §5 与 §4）。下面这节保留的是
+「从 `f6c2358c` 到 `f444c55a` 那 221 个提交」的量化结论——它解释了当初为什么必须升 pin，
+以及为什么 docx 至今仍按功能切片推进而不是一次性 rebaseline。
 
 ### 9.1 包 API：几乎全兼容（不是瓶颈）
 
@@ -274,14 +292,18 @@ pptx-render `+3`、font-metrics `+1`。
 
 ### 9.2 页面层 fork：这才是真成本
 
-| 应用 | 我们 fork | 上游 HEAD | 可直接取 `take` | 需合并 `conflict` | 未实现 `missing` |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| docs | 460 | **714** | 132 | **154** | **243** |
-| slides | 247 | **360** | 125 | **69** | **109** |
-| pdf | 本地重写（64 文件） | 138 | — | 0 | 121 |
-| xlsx | 物化整树 + 97 fork | 385 | 升级 = 换物化源 | 0 | 33（新功能） |
+**现在的位置（2026-12-13，pin `f444c55a`）**，用仓内工具复跑：
 
-复跑：`node scripts/audit-genoffice-drift3.mjs --app docs|slides|pdf --head D:/DevProgram/genoffice`
+| 应用 | 工具 | 读数 |
+| --- | --- | --- |
+| slides | `node packages/pptx/scripts/audit-host-surface.mjs` | 上游 281 / 我们 294 / **缺 0**；`sync-upstream --check` 干净 |
+| slides | `node packages/pptx/scripts/sync-upstream.mjs --check` | 无漂移（`DEFERRED_DRIFT` 已清空） |
+| docs | `node packages/docx/scripts/audit-upstream.mjs` | 上游 630 / fork 432：一致 119 · 有差异 269 · **仅上游 242**（`ai` 15 + `zotero` 2 不做） |
+| sheets | `node packages/xlsx/scripts/audit-features.mjs` | ok 10 · degraded 2 · missing 0，见 `xlsx-feature-status.md` |
+| pdf | `node packages/pdf/scripts/audit-upstream-coverage.mjs` | 未覆盖 104（编辑层/表单/签名，P4 明确不做） |
+
+历史读数（升 pin 之前，仅供对照）：docs 460 fork / 714 上游（take 132 · conflict 154 ·
+missing 243）；slides 247 / 360（125 · 69 · 109）；pdf 本地重写 64 / 138；xlsx 物化整树 + 97 fork。
 
 ### 9.3 引擎实现：符号在，修 bug 拿不到
 
@@ -311,8 +333,8 @@ pipelines 51、xlsx-gateway 28。`fix(docs)` 41 个、`fix(sheets)` 20 个、`fi
 | 阶段 | 内容 | 状态 |
 | --- | --- | --- |
 | P0 | 解升级阻断点（`bibliographyLine` / `SourceInfo`） | ✅ 已完成 |
-| P1 | 当前 pin 上补功能（docx / pptx / pdf，不动 pin） | 进行中。已交付：docx 边框和底纹（段落+单元格）、文档属性、脚注/尾注选项、文字效果、排序、显示格式、断字、压缩图片、绘图网格、垂直标尺、AI 残留清理；pptx 符号库、图片格式-校正/重新着色/重设、表格布局组（插入/删除行列、合并拆分、平均分布、行高列宽、垂直对齐）、网格选项（间距/显示/对齐网格/参考线/智能参考线）；pdf 六项（打印对话框+预览+页面设置/手动双面、双页、标题式大纲、夜间+手形、表格线校正、缺字形提示） |
-| P2 | 分批升 pin（xlsx → pdf 挑 → slides → docs） | 未开始 |
+| P1 | 就地补功能（docx / pptx / pdf） | ✅ docx：边框和底纹（段落+单元格）、文档属性、脚注/尾注选项、文字效果、排序、显示格式、断字、压缩图片、绘图网格、垂直标尺、**选择窗格**、**图标库**、**拼音指南**、**中文版式-段落级**、**AI 残留清理**；pptx：符号库、图片格式-校正/重新着色/重设、表格布局组、网格选项、录制音频；pdf 六项（打印对话框+预览+页面设置/手动双面、双页、标题式大纲、夜间+手形、表格线校正、缺字形提示） |
+| P2 | 分批升 pin（xlsx → pptx → docx） | ✅ **xlsx**（`bc3d5dd` wasm 重锚；R3 审计 ok 10 · degraded 2）· ✅ **pptx**（`b0f3f26` 页面层对齐 + `f1bd04b` AI 拆除）· **docx 改走功能切片**（§3.5：按依赖闭包物化会炸 680 条 tsc 错误；已交付 4 片） |
 | P3 | 宿主工单（11 项，优先 4） | 待提交 |
 | P4 | 明确不做（pdf 编辑层 / 三个新应用 / 转换包 / pptx 布尔与 OLE） | 已确认 |
 

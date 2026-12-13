@@ -157,48 +157,43 @@ P0 解阻断点 ────► P1 当前 pin 补功能 ────► P2 分�
 
 ## 4. PPTX 明细
 
-### 4.1 缺口清单（按媒体/DOM 簇，键数为上游文案量）
+### 4.1 缺口清单（pin 跟随后已清空）
 
-| 功能域 | 缺口 | 本地现状 | 路径 | 量 | 优先级 |
-| --- | --- | --- | --- | --- | --- |
-| 形状/图片效果 | 3D 格式与旋转、棱台/材质/光照、阴影/发光/映像（`ribbonFx*` 107 键） | 0 入口 | 本地实现（`pptx-render` 的 `extrusionFrontFace`/`BevelEdge`/`RenderGlow`/`RenderReflection`） | L | P1-A |
-| 图片格式 | 校正、颜色、艺术效果、透明色、压缩、重设（`ribbonPic*` 105 键） | **校正（5×5 亮度/对比度）、重新着色（灰度/黑白阈值/褐色/冲蚀/双色调）、重设图片已交付**；艺术效果/饱和/色温/透明色/压缩仍缺 | 本地实现：页面 op `setPictureAdjust` 写 `<a:lum>`/`<a:grayscl>`/`<a:biLevel>`/`<a:duotone>`（`shared/picture-adjust.ts` + `shared/ops-picture-adjust.ts`）；其余项要 HEAD 的 `formatPicture`（像素重编码）→ 等 pin | L（已交 S 级子集） | P1-A |
-| 表格设计 | 分发行列、边框底纹、单元格边距、设计选项卡（`Td`55/`Tbl`19/`Cell`13） | 插入 + 7 样式 | 本地实现（`pptx-ops` 表格 op + `tblPr` 补丁） | M | P1-A |
-| 切换 | 切换库大半 + 切换声音（`Trans`83；已有 14 键） | 基础切换 | 本地实现（`setSlideTransition`；声音走 `addMedia`） | M | P1-B |
-| SmartArt | 添加助理/项目符号、文本窗格、内联编辑（`Smart`67；已有 27 键） | 可插入 | 本地实现（依赖上游 `SmartArt*` 组件 → 需逐文件评估） | M | P1-B |
-| 动画 | 更多进入/强调/退出/路径（`Anim`55；已有 42 键） | 基础动画 | 本地实现（`setAnimations`） | M | P1-B |
-| 图表 | 组合/层级/散点等类型与格式（`Chart`54；已有 27 键） | 基础图表 | 本地实现 | M | P1-C |
-| 动作 | 动作按钮 + 动作设置（`Action`47） | 0 入口 | 本地实现（`applyNativeCharts` 类似路径？需评估 `hlinkClick`） | M | P1-C |
-| 形状库 | 预设形状全集（`Path`89；已有 5 键） | 少量形状 | 取上游（`pptx-render` 的 `SHAPE_GALLERY_GROUPS`/`presetPath` 已在用） | L | P1-C |
-| 放映 | 设置放映方式（`Setup`17） | 入口被 `DisabledBig` 禁用 | **阻塞**：读写 `<p:showPr>` 的 `getShowSetup`/`setShowSetup` 是 pin 之后的 pptx-ops op，pin 的引擎无对应函数 → 按 R1 等 pin（不在升级前重造一遍） | S | P2（原 P1-A，改判为等 pin） |
-| 插入 | 符号库（`Sym`7）、选择性粘贴（`Paste`7）、插入对象 OLE（`Object`8） | **符号库已交付**（`SymbolDialog` + `symbols.ts` + 23 语言文案，插在文本编辑光标处）；选择性粘贴仍缺 | 符号库：按上游移植（纯 renderer，无需新引擎 op）；选择性粘贴：本地；OLE：引擎无 → P4 | S / S / — | P1-B |
-| 颜色 | 色相板、主题颜色、主题变体（`Hue`19 + `ThemeColorsDialog`/`VariantSwatch`） | 主题色基础 | 本地实现 | S–M | P1-B |
-| 裁剪 | 按比例/填充/自动（`Crop`9；已有 1 键） | 自由裁剪 | 本地实现（`CropOverlay` 已有） | S | P1-B |
-| 墨迹 | 橡皮按笔型/分段擦除（`Eraser`5） | 1 键 | 本地实现（`ink.ts`） | S | P1-C |
-| 视图/组件 | 备注页视图、重用幻灯片、同义词库、替换字体、参考线设置、网格设置、对象排列视图、录制音频 | 组件文件均无 | 备注页/替换字体/参考线/网格：本地（S–M）；录制音频：本地（MediaRecorder）；重用/同义词库：L，P2 | S–M / L | P1-B/C |
-| 形状布尔 | 合并/拆分/相交（`Merge`6） | 无 | 引擎无几何布尔 → **P4 不做**（或等 pin） | — | P4 |
+pptx 在 `b0f3f26` 整体对齐了 vendor `f444c55a`，本表原先按「`ribbonFx*` 107 键 → 0 入口」
+列出的缺口**全部消失**：形状/图片效果、图片格式、表格设计、切换库与声音、SmartArt 编辑、
+动画库、图表类型、动作设置、形状库全集、放映设置、屏幕截图、插入对象、选择性粘贴、
+颜色变体、裁剪、墨迹橡皮、备注页视图、重用幻灯片、同义词库、替换字体、参考线、
+对象排列、公式——现在都是上游实现（`effects-actions`/`picture-*`/`anim-*`/`smartart-*`/
+`SetUpShowDialog`/`SetUpShow`/`ThesaurusPane` …）。
+
+| 项 | 现状 |
+| --- | --- |
+| 与 pin 的机械校验 | `audit-host-surface.mjs` 缺 0 · `sync-upstream --check` 干净 · `check-i18n` ok |
+| 插件自有（保留，不算缺口） | 打印顺序「横向/纵向」（`print-html.ts` fork）· 绘图网格偏好（`grid-prefs.ts`）· 录制音频（`record-audio.ts`） |
+| 等宿主 | 共享会话（H4）· 第二屏（H5）· 流式写盘（H6）· 截图取源（H8）· 打印参数（H9） |
 
 ### 4.2 等宿主
 
 | 项 | 卡点 | 处置 |
 | --- | --- | --- |
-| `file-naming.ts`（AI 命名 / `modelSaveAsName`） | 命名需宿主模型服务 | 工单 H5 |
+| ~~`file-naming.ts`（AI 命名）~~ | 已随 AI 拆除：存副本时用当前文件名（无名用日期），用户仍可在保存框里改 | — |
 | `shared/slide-update.ts` 广播端 | 宿主缺跨窗口广播 | 工单 H4（合并逻辑已在） |
-| 屏幕截图 | 需 `captureScreenSource`（现返回 denied） | 工单 H6 |
+| 屏幕截图 | 对话框已随 pin 进来（`ScreenshotDialog`），取源仍需 `captureScreenSource`（现返回 denied） | 工单 H8 |
 
 ### 4.3 批次
 
 | 批次 | 内容 | 完成判据 |
 | --- | --- | --- |
-| pptx-1 | 表格设计 + 图片格式（先用 `applyBlipStyle` 打通链路）+ 放映设置 + 符号库 | **基本完成**：符号库 ✅；图片格式的校正/重新着色/重设/透明度 ✅；表格设计：样式/底纹/边框/首行镶边 + **表格布局组**（插入删除行列、合并向右/向下/拆分、平均分布行列、行高列宽 cm、单元格垂直对齐）✅，单元格边距仍缺（无 op）；放映设置改判等 pin。闸门：`typecheck` / `npm test`（112 条）/ `verify` / `build` 全绿 |
-| pptx-2 | 切换库 + 切换声音 + 动画库补全 + 颜色/主题变体 + 裁剪增强 | 未开始；切换声音缺 op（`setTransition` 无 sound 字段），需等 pin |
-| pptx-3 | 3D/形状效果（L，先做棱台+阴影+发光，不做材质贴图） | 渲染对照：同 deck 新旧截图无回归 |
-| pptx-4 | SmartArt 编辑 + 图表类型扩展 + 动作设置 + 备注页视图 + 替换字体 + 录制音频 + **网格选项** | 网格选项 ✅（`grid-prefs.ts` + `GridSettingsDialog`，3 条回归；网格线并入吸附目标）；录制音频 ✅（`record-audio.ts` + `RecordAudioDialog`：麦克风 → PCM WAV → `addMediaBytes`）；动作设置等价入口在「链接」对话框（url/幻灯片/动作）；其余未做 |
-| pptx-5（P2）| 形状库全集 + 重用幻灯片 + 同义词库 | 按 `audit-upstream-drift` 的 take 桶取 |
+| pptx-1 | 表格设计 + 图片格式 + 放映设置 + 符号库 | ✅ 已随 pin 跟随交付（`b0f3f26`）：符号库、图片格式全套、表格设计全套（含单元格边距）、放映设置 |
+| pptx-2 | 切换库 + 切换声音 + 动画库补全 + 颜色/主题变体 + 裁剪增强 | ✅ 已交付：`transition-options`/`transition-sounds`/`use-transition-sound`、`anim-*` 全套、`ThemeColorsDialog`/`VariantSwatch`、`CropOverlay`/`crop-frame` |
+| pptx-3 | 3D/形状效果（棱台/阴影/发光/映像/材质/光照） | ✅ 已交付：`effects-actions.ts` + `effect-presets.ts` + 渲染侧 |
+| pptx-4 | SmartArt 编辑 + 图表类型 + 动作设置 + 备注页视图 + 替换字体 + 录制音频 + 网格选项 | ✅ 除录制音频/网格选项是**插件自有**外，其余随 pin 交付（`RibbonSmartArtTab`/`SmartArtTextPane`/`ChartTypeDialog`/`ActionSettingsDialog`/`NotesPageView`/`ReplaceFontsDialog`） |
+| pptx-5 | 形状库全集 + 重用幻灯片 + 同义词库 | ✅ 已交付（`ShapeGalleryPopover`/`insert-presets`、`ReuseSlidesPane`、`ThesaurusPane` 含词表资源） |
+| pptx-6 | AI 拆除 | ✅ `f1bd04b`：面板/Ask/队列/翻译/拼写/AI 起名/草稿页全删（App −11.6k 字符），`menu-commands` 三个 AI 入口留签名空实现 |
 
-### 4.3.1 与 pin 的距离（2026-12-13 实测，pptx 仍未跟上 f444c55a）
+### 4.3.1 与 pin 的距离（2026-12-13，**已跟上 `f444c55a`**；下面是当初的实测与决策记录）
 
-pin 已升到 `f444c55a`（xlsx 那批一起升的），但 **pptx 的页面层还停在 pin**。实测：
+下面是不做 pin 跟随时的实测与当时的决策记录（**结论已执行完毕**，见上面 §4.1/§4.3）。实测：
 
 | 实测项 | 结果 |
 | --- | --- |
@@ -581,6 +576,12 @@ pnpm --filter @workstudio/plugin-pptx bench            # 涉及渲染时
 ---
 
 ## 10. 排期建议（按依赖排序，不按插件）
+
+> **实际执行情况（2026-12-13）**：下表是开工时按「不按插件、按依赖」排的；
+> 执行顺序被两件事改写了——① xlsx 的升 pin 是全局动作，先做掉（`50577e6`）；
+> ② pptx 页面层随之整体跟 pin（`b0f3f26`），于是 pptx 下面 5 个批次一次清空；
+> docx 因为「有差异文件多为老 fork」不能整树物化，改成按功能切片（§3.5），
+> 已完成 4 片 + AI 清理。pdf 的 P1 在更早一轮就交付完了。
 
 | 周 | docx | pptx | xlsx | pdf | 壳 |
 | --- | --- | --- | --- | --- | --- |
