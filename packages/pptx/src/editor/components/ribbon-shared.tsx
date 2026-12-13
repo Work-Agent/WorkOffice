@@ -820,29 +820,6 @@ export interface Props {
   tableStyleFlags?: { firstRow: boolean; bandRow: boolean; rtl?: boolean } | null
   /** A cell is being edited or cells are picked in the selected table */
   tableActiveCell?: { row: number; col: number } | null
-  /** 表格布局组：选中表格的网格尺寸 / 行列高宽与活动单元格 */
-  tableLayout?: {
-    rows: number
-    cols: number
-    rowHeightsPx: number[]
-    colWidthsPx: number[]
-    active: { row: number; col: number } | null
-  } | null
-  /** 插入/删除行或列（index = 目标行/列，before = 插在其前） */
-  onTableStructure?: (
-    kind: 'insert-row' | 'delete-row' | 'insert-col' | 'delete-col',
-    index: number,
-    before?: boolean,
-  ) => void
-  /** 合并向右 / 合并向下 / 拆分 */
-  onTableMerge?: (kind: 'merge-right' | 'merge-down' | 'split', row: number, col: number) => void
-  /** 平均分布各行 / 各列 */
-  onTableDistribute?: (axis: 'rows' | 'cols') => void
-  /** 行高 / 列宽（px；作用于活动行/列，没有活动单元格时作用于整表） */
-  onTableRowHeight?: (px: number) => void
-  onTableColWidth?: (px: number) => void
-  /** 单元格垂直对齐 */
-  onTableCellAnchor?: (anchor: 'top' | 'middle' | 'bottom') => void
   /** What the table tabs act on: the picked cells (null = the whole table) and what applies to them */
   tableInfo?: {
     cells: Array<{ row: number; col: number }> | null
