@@ -15,7 +15,6 @@
 import { readFile } from 'node:fs/promises'
 import { bytesOfPath } from './crypto'
 import { dirname, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { inflateSync } from 'fflate'
 
 import { parseAddress } from '@genoffice/xlsx-gateway/domain/cell-address'
@@ -123,17 +122,39 @@ function sourceRelationship(relsXml: string | null): RelationshipRead | null {
   return null
 }
 
+/**
+ * `file:` Target → 绝对路径。
+ *
+ * 不能用 `fileURLToPath`：它按**宿主**平台解释 URL，同一份工作簿在 Linux 上会把
+ * `file:///C:/data/source.xlsx` 读成 `/C:/data/source.xlsx`，在 Windows 上读成
+ * `C:\data\source.xlsx`。Target 是文件里记录下来的值，形态自带答案：盘符 URL 是
+ * Windows 路径，带 host 的是 UNC，其余按 posix 绝对路径。
+ */
+function pathOfFileTarget(target: string): string | null {
+  let url: URL
+  try {
+    url = new URL(target)
+  } catch {
+    return null
+  }
+  if (url.protocol !== 'file:') return null
+  let pathname: string
+  try {
+    pathname = decodeURIComponent(url.pathname)
+  } catch {
+    return null
+  }
+  const toWindows = (value: string) => value.replace(/\//g, '\\')
+  if (/^\/[A-Za-z]:([/\\]|$)/.test(pathname)) return toWindows(pathname.slice(1))
+  if (url.host !== '') return toWindows(`\\\\${url.host}${pathname}`)
+  return pathname
+}
+
 /** 源 Target → 本地绝对路径；web 源（或无法解析）返回 null。 */
 function sourcePathOf(target: string, targetMode: string | null, workbookPath: string): string | null {
   if (target === '') return null
   if (/^https?:/i.test(target)) return null
-  if (/^file:/i.test(target)) {
-    try {
-      return fileURLToPath(target)
-    } catch {
-      return null
-    }
-  }
+  if (/^file:/i.test(target)) return pathOfFileTarget(target)
   if (targetMode !== null && targetMode !== 'External') return null
   const asPath = target.replace(/\\/g, '/')
   if (/^[A-Za-z]:\//.test(asPath)) return asPath

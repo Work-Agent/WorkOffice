@@ -47,7 +47,7 @@ const sheetXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
   </sheetData>
 </worksheet>`
 
-async function linkWorkbook(path) {
+async function linkWorkbook(path, target = 'file:///C:/data/source.xlsx') {
   const entries = unzipSync(new Uint8Array(await readFile(join(root, 'assets/seed.xlsx'))))
   const text = (name) => strFromU8(entries[name])
   entries['xl/workbook.xml'] = strToU8(
@@ -68,7 +68,7 @@ async function linkWorkbook(path) {
 </externalLinks>`)
   entries[LINK_RELS] = strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/externalLinkPath" Target="file:///C:/data/source.xlsx" TargetMode="External"/>
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/externalLinkPath" Target="${target}" TargetMode="External"/>
 </Relationships>`)
   entries['xl/worksheets/sheet1.xml'] = strToU8(sheetXml)
   await writeFile(path, zipSync(entries))
@@ -84,6 +84,23 @@ test('externalLinks：列出索引 / rawTarget / 解析后的源路径 / 源表�
   assert.equal(link.rawTarget, 'file:///C:/data/source.xlsx')
   assert.equal(link.source, 'C:\\data\\source.xlsx')
   assert.deepEqual(link.sheetNames, ['Data'])
+})
+
+// Target 是文件里写死的值，解析不能跟着宿主平台变（CI 是 Linux，开发机是 Windows）。
+test('externalLinks：file:// Target 按 URL 自身形态解析，不随宿主平台变', async () => {
+  const cases = [
+    ['file:///C:/data/source.xlsx', 'C:\\data\\source.xlsx'],
+    ['file:///D:/a%20b/%E8%A1%A8.xlsx', 'D:\\a b\\表.xlsx'],
+    ['file://server/share/source.xlsx', '\\\\server\\share\\source.xlsx'],
+    ['file:///srv/share/source.xlsx', '/srv/share/source.xlsx'],
+    ['https://example.com/source.xlsx', null],
+  ]
+  for (const [at, [target, expected]] of cases.entries()) {
+    const ref = await linkWorkbook(join(tempDir, `target-${at}.xlsx`), target)
+    const [link] = (await call(ref, 'externalLinks')).links
+    assert.equal(link.rawTarget, target)
+    assert.equal(link.source, expected, `Target ${target}`)
+  }
 })
 
 test('externalLinkUsage：按缓存值定型 number / text / bool / error', async () => {
