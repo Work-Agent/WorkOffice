@@ -171,16 +171,37 @@ pin 已升到 `f444c55a`（xlsx 那批一起升的），但 **pptx 的页面层�
 | 物化镜像漂移 | 12 个文件（`sync-upstream.mjs` 的 `DEFERRED_DRIFT`）：动画 / 墨迹 / 打印三条链 |
 | 依赖链（真正的成本） | `AnimatedSlide.tsx` 要上游 `animation-play.ts`（903 行 vs 我们 431）与 morph 一族；`DrawTab`/`InkOverlay` 要新版 ink；`PrintDialog` 要新版 `print-html`；`video-export/*` 四件套互相咬 |
 
-结论：pptx 的 pin 跟随 = **pptx-2 + pptx-3 批次**（切换库/动画库、3D 效果那两行），
-建议按下面的顺序做，每步独立过闸门：
+**结论：顺序必须从页面桥开始，不是从组件开始。** 2026-12-13 又实测了一轮（走了一遍
+「同步 12 个镜像 → 补模块 → 升 ipc → 改 App/Ribbon」），链条是**逐步放大的**：
 
-1. `animation-play.ts` + morph 一族（先让 `AnimatedSlide`/`MorphStage` 对齐）
-2. `video-export/*` 四件套（transitions / timeline / frames / export-video）
-3. `ink` 三件套（ink.ts / InkOverlay / DrawTab）+ `icons`
-4. `print-html` + `PrintDialog` + `slide-size`
-5. `App.tsx` / `Ribbon.tsx` / `ribbon-shared` / `shared/ipc.ts` / `main.tsx` / `styles.css`
-   （AI 区块重删 + 新面接线，参照 xlsx R1 的决策表做法）
-6. 清 `DEFERRED_DRIFT`：`sync-upstream.mjs --check` 全绿即止
+| 阶段 | 做了什么 | tsc 错误 |
+| --- | --- | --- |
+| 1 | 同步 12 个 DEFERRED 镜像（动画/墨迹/打印） | 122 |
+| 2 | 自动物化缺失的上游新模块（共 **40 个**：anim-draw / anim-text / anim-gallery / anim-effect-options / morph-plan / morph-text / show-ink / show-object-actions / linked-show / crop-frame / keep-ink / mesh+spatial transitions / picture-effects / selection-targets …） | 205 |
+| 3 | 把 `shared/ipc.ts` 升到 HEAD（AnimationItem / TransitionKind / AudienceNavAction / 打印类型都变了） | 344 |
+| 4 | 再升 App.tsx（29 处冲突）/ Ribbon.tsx（14 处） | 700（上游 App 还指望 106 个我们没实现的 `slidesApi` 方法） |
+
+也就是说：**页面桥（`src/page/host.ts`）不先补，App/Ribbon 永远编不过**。实测宿主面
+（新增 `scripts/audit-host-surface.mjs`，随时可复跑）：
+
+```
+上游 renderer 用到 slidesApi 281 个成员；我们的 page/host.ts 实现 121；缺 173
+  页面侧要补 106 · 宿主能力 28 · 宿主事件 18 · AI（不做）21
+```
+
+因此 pptx 的 pin 跟随（pptx-2 + pptx-3）按这个顺序做，**每步独立过闸门**：
+
+1. **`src/page/host.ts` 补 106 个页面侧方法**（画布/模型/事务/历史/导出渲染；
+   28 个宿主能力走工单 H3/H5/H9，18 个宿主事件由页面桥现成的事件映射）——
+   先只补签名 + 复用现有实现，让 `slidesApi` 与 HEAD 的 ipc 对齐；
+2. `shared/ipc.ts` + `shared/*`（HEAD）→ 页面组件开始认新类型；
+3. 物化 40 个新模块 + 逐个 rebaseline 依赖它们的 fork（`animation-play` /
+   `action-context` / `slideshow-utils` / `show-keys` / `context-menu-items` …）；
+4. `RibbonHomeTab` / `RibbonInsertTab` / `ribbon-shared` / `Ribbon` / `App`：
+   AI 区块重删 + 我们自己的入口（网格 / 录制音频 / 符号 / 表格布局 / 图片格式）接回来；
+5. i18n：这一轮实测要补 **约 400 个键**（ribbon 383 / panes 12 / app 37），
+   全部可以用 `scripts/port-i18n-keys.mjs` 按语言从上游取，不手抄；
+6. 清 `DEFERRED_DRIFT`：`sync-upstream.mjs --check` 全绿即止。
 
 本轮已交付（commit `2c7de43`，均在 `f6c2358c` 的页面层上）：
 图片格式（校正 / 重新着色 / 重设）端到端打通（op 注册 + `slidesApi.setPictureAdjust`
