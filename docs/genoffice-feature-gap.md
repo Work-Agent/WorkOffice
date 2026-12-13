@@ -165,8 +165,14 @@ xlsx 是「物化整棵上游树」，所以缺的就是 **pin 之后上游加�
 > 代码层面不再「缺」；剩下的是**运行期验收**（页面 op / 宿主 API / wasm 重锚）。
 > 详见 `genoffice-optimization-plan.md` §5.0.1。
 
+> **状态更新 2（2026-12-13，R3 验收）**：12 项都已验证「模块在树 + 从页面入口可达 + 接线符号出现」，
+> 明细见 [`xlsx-feature-status.md`](./xlsx-feature-status.md)（由 `packages/xlsx/scripts/audit-features.mjs`
+> 从页面入口走 ESM 引用图生成，已挂进 `verify`；当前 **fork 66 / vendor f444c55a**）。10 项全到位；2 项页面桥显式降级：
+> **大筛选面板**（缺宿主 `filterWorkbookRows`：需要主进程把整表索引后按列分页）、
+> **查询刷新**（缺宿主 `refreshWorkbookConnection`：需要宿主联网取数）。
+> 两者都会在弹层里显示明确原因，不会抛 TypeError。UI 手测清单见优化方案 §5.0.1。
+
 | 功能 | 上游证据 | 判断 | 现状 |
-| --- | --- | --- | --- |
 | **页面布局视图**（打印分页下的编辑） | `PageLayoutView.tsx`、`use-page-layout.ts` | 确认缺 | 代码已进树，待验收 |
 | **拆分窗口 + 冻结窗格增强** | `sheet-split.ts`、`pinned-panes.ts` | 确认缺 | 代码已进树，待验收 |
 | **Excel 观感：滚动条/表头/选区描边** | `virtual-scrollbar`、`scrollbar-track`、`vertical-thumb-scroll`、`header-echo`、`selection-border`、`gridline-precision` | 确认缺 | 代码已进树，待验收 |

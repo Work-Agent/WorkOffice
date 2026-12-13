@@ -225,7 +225,12 @@ xlsx 是「物化整棵上游树 + 只 fork 改过的文件」，当前 `editor-
 - `WorkbookVisuals.tsx` 合并后与上游一致 → 删除，**fork 67**；页面 shim 补 `randomUUID`，
   宿主桥补 `isCopyEmfAvailable`/`appendCopyEmf` 显式不支持
 - 闸门（vendor `f444c55a`）：`tsc` 0 · `node --test` 51/51 · vite build 过 · `verify` 11/11 ·
-  `editor-diff --check` 67 一致
+  `editor-diff --check` 66 一致（`i18n/locale.tsx` 合并后与上游一致，回落 vendor）
+
+> **踩坑（重要）**：`tsc` 读的是**物化视图** `build/sheets/src`，改完 `src/editor` 不跑
+> `sync-renderer.mjs` 就 `npx tsc --noEmit`，检的是**过期副本**，会给出假绿。本次 R1 的
+> App.tsx 就是因为这个先绿后红（"both" 决策留下的重复声明没被真的编译到）。
+> 一律用包脚本：`pnpm --filter @workstudio/plugin-xlsx typecheck`（= sync + tsc）。
 
 **R1 附加：wasm 重锚（已完成，commit 见下）**
 
@@ -243,8 +248,23 @@ xlsx 是「物化整棵上游树 + 只 fork 改过的文件」，当前 `editor-
 - **R2 宿主 API**：新页面调的 `filterWorkbookRows`（大筛选）/ `duplex`（双面打印）/ 连接刷新
   在 `workstudio-host.ts` 里还没有实现（编译期不报，运行到对应功能会缺失）；
   `getNumberLocale` 已用「插件设置的语言」代替（`main.tsx` 调 `setNumberSeparators`）
-- **R3 功能验收**：下面 12 项代码已随 pin 进树，只过了编译/自检/冒烟，未逐项手测；
-  大筛选面板/拆分窗口/页面布局视图与 `workstudio-host` 的 page op 也要对一遍
+- **R3 功能验收（静态部分已完成，见 commit `e0cbeba`）**：新增 `packages/xlsx/scripts/audit-features.mjs`——
+  从页面入口 `src/page/main.ts` 走 ESM 引用图，逐项判「模块在树 / 从入口可达（接线）/ 接线符号出现 /
+  宿主 API 到位 / 文案齐全」，已挂进 `verify`。结果 **10 项 ok + 2 项页面桥显式降级**
+  （大筛选面板缺 `filterWorkbookRows`、查询刷新缺 `refreshWorkbookConnection`；
+  两者在 host 里是**带明确原因拒绝**的 stub，弹层显示原因而不是 TypeError）。
+  同时确认：新页面实际调用的 64 个 `desktopApi` 成员里只剩 AI 相关的没实现（页面无 AI 入口）。
+  报告落在 `docs/xlsx-feature-status.md`（`--write` 生成），并挂进包的 `verify`。
+
+  **仍需人工手测**（列表进 `docs/xlsx-feature-status.md` 的对照表）：
+  1. 视图 ▸ 页面布局视图（含标尺、页眉页脚、选择框）与拆分窗口
+  2. 大数据表横向滚动（虚拟滚动条 / 表头回显 / 2px 选区描边 / 网格线）
+  3. 公式栏输入函数名时的签名预览；`=GROUPBY(`/`=PIVOTBY(` 的裸函数参数
+  4. 逗号小数语言下输入 `15,68` → 15.68（分隔符跟随插件语言）
+  5. 大表列筛选（应弹「需要宿主索引整张表」的提示，不崩）
+  6. 数据 ▸ 全部刷新（应弹「需要宿主联网取数」，不崩）
+  7. 图表 ▸ 更改图表类型 / 数据源选择（chart-column-read / chart-series-fields）
+  8. 单元格里 Backspace 删整字（emoji / 组合字符）；右键菜单二级展开后状态保持
 - **其它插件**：docx / pdf 在新 pin 下 `tsc` 仍 0 错误；pptx 剩 1 个图表 kind 联合不一致
   （§4.1「图表类型」批次），已补两条 `paths` 映射（commit `762fdee`）
 
