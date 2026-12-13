@@ -200,6 +200,16 @@ pin 已升到 `f444c55a`（xlsx 那批一起升的），但 **pptx 的页面层�
 | 5 i18n | ✅ 已并进步骤 2 | — |
 | 6 清 `DEFERRED_DRIFT` | 最后一步 | 12 条，清完 `sync-upstream --check` 全绿 |
 
+**步骤 3-4 已开工，半成品在分支 \`wip/pptx-pin-follow\`（commit \`affedfd\`，tsc 95 错）**
+
+已完成：55 个干净合并 + 12 个镜像 + 约 40 个模块物化 + ipc 落回 + 24 个冲突文件的决策
++ **App.tsx 的 AI 再删一遍**（AI import / ai 目录 / 舞台 AI 条 / 面板 / Ask 弹层 /
+AI props 全部去掉，只留最小替身 \`ai/AiPanel\`(null) 与 \`ai/edit-queue\`(纯数据结构)）。
+剩 95 错：Ribbon 缺 \`onResetLayout\`/\`onOpenSymbol\` 两个自有入口、App 里三个对话框
+（符号/网格/录制音频）还没接回、FormatPane 的 \`Record<MeasurementUnit,…>\` 索引、
+PresenterView 少 \`renderSlidesToPngBase64\` import。**\`main\` 保持绿**，接着做时
+\`git checkout wip/pptx-pin-follow\` 往上叠，绿了再并回 main。
+
 **步骤 3-4 的施工清单（已核到具体锚点，下一轮照着做）**
 
 要一起动的是「模块 + ipc + Ribbon/App」，顺序与锚点：
