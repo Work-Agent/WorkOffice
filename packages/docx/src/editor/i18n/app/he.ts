@@ -546,4 +546,13 @@ export const he = {
   appParaAsianTextAlign: 'יישור טקסט:',
   appParaAsianAlignBaseline: 'קו בסיס',
   appParaTabAsian: 'טיפוגרפיה אסייתית',
+  appOrganizerSaved: 'הסגנונות נשמרו ב-“{name}”',
+  appOrganizerCloseFile: 'סגור קובץ',
+  appOrganizerIn: 'בתוך {name}:',
+  appOrganizerNameTaken: 'כבר קיים סגנון בשם “{name}”',
+  appOrganizerNoFile: 'אין קובץ פתוח',
+  appOrganizerOpenFile: 'פתח קובץ…',
+  appOrganizerOverwrite: 'להחליף את הסגנון הקיים “{name}”?',
+  appOrganizerSaveConfirm: 'לשמור את שינויי הסגנונות ב-“{name}”?',
+  appStyleDeleteConfirm: 'למחוק את הסגנון “{name}”? טקסט שמשתמש בו יחזור לסגנון ברירת המחדל.',
 }

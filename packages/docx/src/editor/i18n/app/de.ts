@@ -569,4 +569,14 @@ export const de = {
   appParaAsianTextAlign: 'Textausrichtung:',
   appParaAsianAlignBaseline: 'Grundlinie',
   appParaTabAsian: 'Asiatische Typografie',
+  appOrganizerSaved: 'Formatvorlagen in „{name}“ gespeichert',
+  appOrganizerCloseFile: 'Datei schließen',
+  appOrganizerIn: 'In {name}:',
+  appOrganizerNameTaken: 'Eine Formatvorlage namens „{name}“ ist bereits vorhanden',
+  appOrganizerNoFile: 'Keine Datei geöffnet',
+  appOrganizerOpenFile: 'Datei öffnen…',
+  appOrganizerOverwrite: 'Vorhandene Formatvorlage „{name}“ ersetzen?',
+  appOrganizerSaveConfirm: 'Änderungen an den Formatvorlagen in „{name}“ speichern?',
+  appStyleDeleteConfirm:
+    'Formatvorlage „{name}“ löschen? Text, der sie verwendet, erhält wieder die Standardformatvorlage.',
 }

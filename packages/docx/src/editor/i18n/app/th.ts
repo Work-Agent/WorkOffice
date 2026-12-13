@@ -551,4 +551,13 @@ export const th = {
   appParaAsianTextAlign: 'การจัดแนวข้อความ:',
   appParaAsianAlignBaseline: 'เส้นฐาน',
   appParaTabAsian: 'การพิมพ์ภาษาเอเชีย',
+  appOrganizerSaved: 'บันทึกสไตล์ลงใน “{name}” แล้ว',
+  appOrganizerCloseFile: 'ปิดไฟล์',
+  appOrganizerIn: 'ใน {name}:',
+  appOrganizerNameTaken: 'มีสไตล์ชื่อ “{name}” อยู่แล้ว',
+  appOrganizerNoFile: 'ไม่มีไฟล์ที่เปิดอยู่',
+  appOrganizerOpenFile: 'เปิดไฟล์…',
+  appOrganizerOverwrite: 'แทนที่สไตล์ “{name}” ที่มีอยู่หรือไม่',
+  appOrganizerSaveConfirm: 'บันทึกการเปลี่ยนแปลงสไตล์ลงใน “{name}” หรือไม่',
+  appStyleDeleteConfirm: 'ลบสไตล์ “{name}” หรือไม่ ข้อความที่ใช้สไตล์นี้จะกลับไปใช้สไตล์เริ่มต้น',
 }

@@ -1103,4 +1103,6 @@ export const ru = {
   ribbonEqOptTitle: 'Параметры уравнений',
   ribbonEqOptWrapIndent: 'Отступ перенесённых строк:',
   ribbonEqOptWrapRight: 'Выравнивать перенесённые строки по правому краю',
+  ribbonRenameTitle: 'Переименовать',
+  ribbonStyleOrganizer: 'Организатор…',
 }

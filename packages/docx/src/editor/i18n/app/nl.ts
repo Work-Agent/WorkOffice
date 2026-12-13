@@ -565,4 +565,14 @@ export const nl = {
   appParaAsianTextAlign: 'Tekstuitlijning:',
   appParaAsianAlignBaseline: 'Basislijn',
   appParaTabAsian: 'Aziatische typografie',
+  appOrganizerSaved: 'Stijlen opgeslagen in “{name}”',
+  appOrganizerCloseFile: 'Bestand sluiten',
+  appOrganizerIn: 'In {name}:',
+  appOrganizerNameTaken: 'Er bestaat al een stijl met de naam “{name}”',
+  appOrganizerNoFile: 'Geen bestand geopend',
+  appOrganizerOpenFile: 'Bestand openen…',
+  appOrganizerOverwrite: 'Bestaande stijl “{name}” vervangen?',
+  appOrganizerSaveConfirm: 'Stijlwijzigingen opslaan in “{name}”?',
+  appStyleDeleteConfirm:
+    'Stijl “{name}” verwijderen? Tekst die deze gebruikt, krijgt weer de standaardstijl.',
 }

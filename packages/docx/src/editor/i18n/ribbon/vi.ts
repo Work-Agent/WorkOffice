@@ -1095,4 +1095,6 @@ export const vi = {
   ribbonEqOptTitle: 'Tùy chọn phương trình',
   ribbonEqOptWrapIndent: 'Thụt lề các dòng được ngắt:',
   ribbonEqOptWrapRight: 'Căn phải các dòng được ngắt',
+  ribbonRenameTitle: 'Đổi tên',
+  ribbonStyleOrganizer: 'Trình tổ chức…',
 }

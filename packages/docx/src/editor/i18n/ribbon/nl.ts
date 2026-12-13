@@ -1107,4 +1107,6 @@ export const nl = {
   ribbonEqOptTitle: 'Vergelijkingsopties',
   ribbonEqOptWrapIndent: 'Afgebroken regels inspringen met:',
   ribbonEqOptWrapRight: 'Afgebroken regels rechts uitlijnen',
+  ribbonRenameTitle: 'Naam wijzigen',
+  ribbonStyleOrganizer: 'Organizer…',
 }

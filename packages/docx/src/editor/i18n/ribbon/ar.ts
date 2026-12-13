@@ -1091,4 +1091,6 @@ export const ar = {
   ribbonEqOptTitle: 'خيارات المعادلة',
   ribbonEqOptWrapIndent: 'مسافة بادئة للأسطر الملتفة:',
   ribbonEqOptWrapRight: 'محاذاة الأسطر الملتفة إلى اليمين',
+  ribbonRenameTitle: 'إعادة تسمية',
+  ribbonStyleOrganizer: 'المنظّم…',
 }

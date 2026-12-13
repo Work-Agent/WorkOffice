@@ -8,6 +8,7 @@ import {
   type StyleUpsert,
 } from '@genoffice/docx-engine'
 import { useI18n } from '../i18n/locale'
+import { StyleOrganizerDialog } from './StyleOrganizerDialog'
 import {
   activeStyleKey,
   allStyleEntries,
@@ -99,6 +100,9 @@ interface Props {
   /** pending style definition, written to styles.xml on save; returns an error message or null */
   onUpsert: (up: StyleUpsert) => string | null
   onNotice: (message: string) => void
+  /** 文件显示名与原始字节：样式管理器读 styles.xml、从别的文件导入样式要用 */
+  docName: string
+  docBytes: Uint8Array | null
   onClose: () => void
 }
 
@@ -116,6 +120,8 @@ export function StylesPane({
   pending,
   onUpsert,
   onNotice,
+  docName,
+  docBytes,
   onClose,
 }: Props) {
   const { t } = useI18n()
@@ -126,6 +132,7 @@ export function StylesPane({
     target: StyleInfo | null
     initial: StyleFormValues
   } | null>(null)
+  const [organizer, setOrganizer] = useState(false)
   const map = useMemo<StyleMap>(() => styles ?? new Map(), [styles])
   const used = useMemo(() => collectUsedStyleIds(fs.doc, map), [fs.doc, map])
   const entries = useMemo(() => {
@@ -260,6 +267,9 @@ export function StylesPane({
         >
           {t('ribbonSelectAll')}
         </button>
+        <button className="styles-pane-new" disabled={!canEdit} onClick={() => setOrganizer(true)}>
+          {t('ribbonStyleOrganizer')}
+        </button>
       </div>
       <div className="styles-pane-section">{t('ribbonStylesApply')}</div>
       <input
@@ -386,6 +396,17 @@ export function StylesPane({
             </button>
           </div>
         </div>
+      )}
+      {organizer && (
+        <StyleOrganizerDialog
+          editor={editor}
+          docName={docName}
+          docBytes={docBytes}
+          pending={pending}
+          onUpsert={onUpsert}
+          onNotice={onNotice}
+          onClose={() => setOrganizer(false)}
+        />
       )}
       {dialog && (
         <StyleDialog

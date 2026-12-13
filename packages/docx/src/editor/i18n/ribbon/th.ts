@@ -1087,4 +1087,6 @@ export const th = {
   ribbonEqOptTitle: 'ตัวเลือกสมการ',
   ribbonEqOptWrapIndent: 'เยื้องบรรทัดที่ตัดขึ้นใหม่:',
   ribbonEqOptWrapRight: 'จัดชิดขวาบรรทัดที่ตัดขึ้นใหม่',
+  ribbonRenameTitle: 'เปลี่ยนชื่อ',
+  ribbonStyleOrganizer: 'ตัวจัดระเบียบ…',
 }

@@ -1103,4 +1103,6 @@ export const pl = {
   ribbonEqOptTitle: 'Opcje równań',
   ribbonEqOptWrapIndent: 'Wcięcie zawiniętych wierszy:',
   ribbonEqOptWrapRight: 'Wyrównaj zawinięte wiersze do prawej',
+  ribbonRenameTitle: 'Zmień nazwę',
+  ribbonStyleOrganizer: 'Organizator…',
 }

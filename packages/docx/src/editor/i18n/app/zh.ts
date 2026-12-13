@@ -620,4 +620,14 @@ export const zh = {
   appParaAsianTextAlign: '文本对齐方式：',
   appParaAsianAlignBaseline: '基线',
   appParaTabAsian: '中文版式',
+  appOrganizerSaved: '样式已保存到「{name}」',
+  appOrganizerCloseFile: '关闭文件',
+  appOrganizerIn: '在 {name} 中：',
+  appOrganizerNameTaken: '已存在名为「{name}」的样式',
+  // Page number format
+  appOrganizerNoFile: '未打开文件',
+  appOrganizerOpenFile: '打开文件…',
+  appOrganizerOverwrite: '替换已有样式「{name}」？',
+  appOrganizerSaveConfirm: '将样式更改保存到「{name}」？',
+  appStyleDeleteConfirm: '删除样式「{name}」？使用该样式的文字将恢复为默认样式。',
 }

@@ -554,4 +554,14 @@ export const cs = {
   appParaAsianTextAlign: 'Zarovnání textu:',
   appParaAsianAlignBaseline: 'Účaří',
   appParaTabAsian: 'Asijská typografie',
+  appOrganizerSaved: 'Styly uloženy do „{name}“',
+  appOrganizerCloseFile: 'Zavřít soubor',
+  appOrganizerIn: 'V {name}:',
+  appOrganizerNameTaken: 'Styl s názvem „{name}“ už existuje',
+  appOrganizerNoFile: 'Není otevřen žádný soubor',
+  appOrganizerOpenFile: 'Otevřít soubor…',
+  appOrganizerOverwrite: 'Nahradit existující styl „{name}“?',
+  appOrganizerSaveConfirm: 'Uložit změny stylů do „{name}“?',
+  appStyleDeleteConfirm:
+    'Odstranit styl „{name}“? Text, který ho používá, se vrátí k výchozímu stylu.',
 }

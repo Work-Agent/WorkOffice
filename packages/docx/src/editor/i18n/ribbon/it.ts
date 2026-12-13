@@ -1111,4 +1111,6 @@ export const it = {
   ribbonEqOptTitle: 'Opzioni equazione',
   ribbonEqOptWrapIndent: 'Rientro delle righe a capo:',
   ribbonEqOptWrapRight: 'Allinea a destra le righe a capo',
+  ribbonRenameTitle: 'Rinomina',
+  ribbonStyleOrganizer: 'Libreria…',
 }

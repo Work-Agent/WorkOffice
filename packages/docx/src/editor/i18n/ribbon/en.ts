@@ -1278,4 +1278,6 @@ export const en = {
   ribbonEqOptTitle: 'Equation Options',
   ribbonEqOptWrapIndent: 'Indent wrapped lines by:',
   ribbonEqOptWrapRight: 'Right align wrapped lines',
+  ribbonRenameTitle: 'Rename',
+  ribbonStyleOrganizer: 'Organizer…',
 }

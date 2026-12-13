@@ -1207,4 +1207,6 @@ export const tr = {
   ribbonEqOptTitle: 'Denklem Seçenekleri',
   ribbonEqOptWrapIndent: 'Kaydırılan satırların girintisi:',
   ribbonEqOptWrapRight: 'Kaydırılan satırları sağa hizala',
+  ribbonRenameTitle: 'Yeniden Adlandır',
+  ribbonStyleOrganizer: 'Düzenleyici…',
 }

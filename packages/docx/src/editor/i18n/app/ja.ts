@@ -580,4 +580,15 @@ export const ja = {
   appParaAsianTextAlign: '文字の配置:',
   appParaAsianAlignBaseline: '英字下揃え',
   appParaTabAsian: '体裁',
+  appOrganizerSaved: 'スタイルを「{name}」に保存しました',
+  appOrganizerCloseFile: 'ファイルを閉じる',
+  appOrganizerIn: '{name} 内:',
+  appOrganizerNameTaken: '「{name}」という名前のスタイルは既にあります',
+  // Page number format
+  appOrganizerNoFile: 'ファイルが開かれていません',
+  appOrganizerOpenFile: 'ファイルを開く…',
+  appOrganizerOverwrite: '既存のスタイル「{name}」を置き換えますか？',
+  appOrganizerSaveConfirm: 'スタイルの変更を「{name}」に保存しますか？',
+  appStyleDeleteConfirm:
+    'スタイル「{name}」を削除しますか？ このスタイルを使っている文字は既定のスタイルに戻ります。',
 }

@@ -1095,4 +1095,6 @@ export const cs = {
   ribbonEqOptTitle: 'Možnosti rovnic',
   ribbonEqOptWrapIndent: 'Odsazení zalomených řádků:',
   ribbonEqOptWrapRight: 'Zarovnat zalomené řádky vpravo',
+  ribbonRenameTitle: 'Přejmenovat',
+  ribbonStyleOrganizer: 'Organizátor…',
 }

@@ -1104,4 +1104,6 @@ export const ms = {
   ribbonEqOptTitle: 'Pilihan Persamaan',
   ribbonEqOptWrapIndent: 'Inden baris yang dibalut sebanyak:',
   ribbonEqOptWrapRight: 'Jajar kanan baris yang dibalut',
+  ribbonRenameTitle: 'Namakan Semula',
+  ribbonStyleOrganizer: 'Penyusun…',
 }

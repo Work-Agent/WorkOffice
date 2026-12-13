@@ -552,4 +552,13 @@ export const vi = {
   appParaAsianTextAlign: 'Căn chỉnh văn bản:',
   appParaAsianAlignBaseline: 'Đường cơ sở',
   appParaTabAsian: 'Kiểu chữ châu Á',
+  appOrganizerSaved: 'Đã lưu kiểu vào “{name}”',
+  appOrganizerCloseFile: 'Đóng tệp',
+  appOrganizerIn: 'Trong {name}:',
+  appOrganizerNameTaken: 'Đã có kiểu tên “{name}”',
+  appOrganizerNoFile: 'Chưa mở tệp nào',
+  appOrganizerOpenFile: 'Mở tệp…',
+  appOrganizerOverwrite: 'Thay thế kiểu “{name}” hiện có?',
+  appOrganizerSaveConfirm: 'Lưu các thay đổi kiểu vào “{name}”?',
+  appStyleDeleteConfirm: 'Xóa kiểu “{name}”? Văn bản dùng kiểu này sẽ trở về kiểu mặc định.',
 }

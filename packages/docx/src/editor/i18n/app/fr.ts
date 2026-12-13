@@ -568,4 +568,14 @@ export const fr = {
   appParaAsianTextAlign: 'Alignement du texte :',
   appParaAsianAlignBaseline: 'Ligne de base',
   appParaTabAsian: 'Typographie asiatique',
+  appOrganizerSaved: 'Styles enregistrés dans « {name} »',
+  appOrganizerCloseFile: 'Fermer le fichier',
+  appOrganizerIn: 'Dans {name} :',
+  appOrganizerNameTaken: 'Un style nommé « {name} » existe déjà',
+  appOrganizerNoFile: 'Aucun fichier ouvert',
+  appOrganizerOpenFile: 'Ouvrir un fichier…',
+  appOrganizerOverwrite: 'Remplacer le style existant « {name} » ?',
+  appOrganizerSaveConfirm: 'Enregistrer les modifications de styles dans « {name} » ?',
+  appStyleDeleteConfirm:
+    'Supprimer le style « {name} » ? Le texte qui l’utilise reprend le style par défaut.',
 }

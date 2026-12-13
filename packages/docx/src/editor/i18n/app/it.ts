@@ -560,4 +560,14 @@ export const it = {
   appParaAsianTextAlign: 'Allineamento testo:',
   appParaAsianAlignBaseline: 'Linea di base',
   appParaTabAsian: 'Tipografia asiatica',
+  appOrganizerSaved: 'Stili salvati in “{name}”',
+  appOrganizerCloseFile: 'Chiudi file',
+  appOrganizerIn: 'In {name}:',
+  appOrganizerNameTaken: 'Esiste già uno stile denominato “{name}”',
+  appOrganizerNoFile: 'Nessun file aperto',
+  appOrganizerOpenFile: 'Apri file…',
+  appOrganizerOverwrite: 'Sostituire lo stile esistente “{name}”?',
+  appOrganizerSaveConfirm: 'Salvare le modifiche agli stili in “{name}”?',
+  appStyleDeleteConfirm:
+    'Eliminare lo stile “{name}”? Il testo che lo usa torna allo stile predefinito.',
 }

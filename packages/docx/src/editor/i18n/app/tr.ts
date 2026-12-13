@@ -607,4 +607,14 @@ export const tr = {
   appParaAsianTextAlign: 'Metin Hizalama:',
   appParaAsianAlignBaseline: 'Taban çizgisi',
   appParaTabAsian: 'Asya Dilleri Tipografisi',
+  appOrganizerSaved: 'Stiller “{name}” dosyasına kaydedildi',
+  appOrganizerCloseFile: 'Dosyayı Kapat',
+  appOrganizerIn: '{name} içinde:',
+  appOrganizerNameTaken: '“{name}” adlı bir stil zaten var',
+  appOrganizerNoFile: 'Açık dosya yok',
+  appOrganizerOpenFile: 'Dosya Aç…',
+  appOrganizerOverwrite: 'Var olan “{name}” stili değiştirilsin mi?',
+  appOrganizerSaveConfirm: 'Stil değişiklikleri “{name}” dosyasına kaydedilsin mi?',
+  appStyleDeleteConfirm:
+    '“{name}” stili silinsin mi? Bu stili kullanan metin varsayılan stile döner.',
 }

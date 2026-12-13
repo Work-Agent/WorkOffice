@@ -1076,4 +1076,6 @@ export const zhTW = {
   ribbonEqOptTitle: '方程式選項',
   ribbonEqOptWrapIndent: '換行後的行縮排：',
   ribbonEqOptWrapRight: '換行後的行靠右對齊',
+  ribbonRenameTitle: '重新命名',
+  ribbonStyleOrganizer: '組合管理…',
 }

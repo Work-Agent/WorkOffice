@@ -1112,4 +1112,6 @@ export const es = {
   ribbonEqOptTitle: 'Opciones de ecuación',
   ribbonEqOptWrapIndent: 'Aplicar sangría a las líneas ajustadas de:',
   ribbonEqOptWrapRight: 'Alinear a la derecha las líneas ajustadas',
+  ribbonRenameTitle: 'Cambiar nombre',
+  ribbonStyleOrganizer: 'Organizador…',
 }

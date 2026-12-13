@@ -1112,4 +1112,6 @@ export const fr = {
   ribbonEqOptTitle: 'Options d’équation',
   ribbonEqOptWrapIndent: 'Retrait des lignes renvoyées :',
   ribbonEqOptWrapRight: 'Aligner à droite les lignes renvoyées',
+  ribbonRenameTitle: 'Renommer',
+  ribbonStyleOrganizer: 'Organiser…',
 }

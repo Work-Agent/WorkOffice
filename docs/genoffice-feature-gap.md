@@ -14,7 +14,7 @@
 | --- | --- | --- | --- | --- |
 | **xlsx** | 物化整树跟 pin + 新功能验收 | ✅ 已跟 pin（wasm 重锚 `bc3d5dd`，R3 审计完成） | **0** 项缺口 | `node packages/xlsx/scripts/audit-features.mjs` → ok 10 · 降级 2 · 缺 0；`docs/xlsx-feature-status.md`；51 tests |
 | **pptx** | 页面层跟 pin，AI 全不做 | ✅ 已跟 pin（`b0f3f26`），AI 已拆除（`f1bd04b`） | **0** 个缺的宿主成员 | `node packages/pptx/scripts/audit-host-surface.mjs` → 上游 281 / 我们 294 / 缺 0；`sync-upstream --check` 干净；`check-i18n`、`sync-i18n-shards --check` ok；112 tests |
-| **docx** | 按功能切片跟 pin（不整树 rebaseline） | 🚧 已交付 **13 个功能入口 + 6 个 pin 切片**（入口逐个核过：组件文件在，且 App/Ribbon 里有渲染点） | 上游 630 文件 / 本地 445：一致 130 · **有差异 269**（多为老 fork）· **仅上游 231**（`ai` 15 + `zotero` 2 不做 → 实际 214） | `node packages/docx/scripts/audit-upstream.mjs`（加 `--list` 看清单）；175 tests · verify（12 命令） |
+| **docx** | 按功能切片跟 pin（不整树 rebaseline） | 🚧 已交付 **14 个功能入口 + 7 个 pin 切片**（入口逐个核过：组件文件在，且 App/Ribbon 里有渲染点） | 上游 630 文件 / 本地 447：一致 131 · **有差异 270**（多为老 fork）· **仅上游 229**（`ai` 15 + `zotero` 2 不做 → 实际 212） | `node packages/docx/scripts/audit-upstream.mjs`（加 `--list` 看清单）；180 tests · verify（12 命令） |
 | **pdf** | 只做 renderer 页面侧；编辑层/表单/签名明确不做 | ✅ P1 六项已交付（打印套件、双页、标题大纲、夜间+手形、表格线校正、缺字形提示） | 上游 137 文件 / 已接 28 / **未覆盖 109**（编辑层/表单/签名/脱敏属 P4） | `node packages/pdf/scripts/audit-upstream-coverage.mjs`；91 tests |
 | **壳（宿主）** | 11 项工单，先提 H1/H2 | ⏸ 工单未提交（等本仓功能面收口） | 11 项全未提 | 本文 §7；优化方案 §9 |
 
@@ -22,7 +22,7 @@
 
 ```text
 pnpm typecheck                          0 错误
-docx 175 · pptx 112 · xlsx 51 · pdf 91  全部通过（合计 429）
+docx 180 · pptx 112 · xlsx 51 · pdf 91  全部通过（合计 434）
 docx verify（12 命令）· pptx verify（19 命令 / 8 agent / 8 page）· build 全绿
 pptx：check-i18n / sync-i18n-shards --check / sync-upstream --check 三闸门干净
 ```
@@ -31,8 +31,8 @@ pptx：check-i18n / sync-i18n-shards --check / sync-upstream --check 三闸门�
 
 | 范围 | 本地 | 上游 | 差 |
 | --- | ---: | ---: | --- |
-| docx Ribbon | 1243 | 1760 | 缺 517 |
-| docx app | 587 | 870 | 缺 283 |
+| docx Ribbon | 1245 | 1760 | 缺 515 |
+| docx app | 596 | 870 | 缺 274 |
 | pptx Ribbon | 1719 | 1621 | 多 98（插件自有键） |
 | pptx app | 443 | 437 | 多 6（插件自有键） |
 | pptx panes | 341 | 341 | 0 |
@@ -45,8 +45,8 @@ docx 那 537 条缺口集中在**目录/索引/引文、比较文档、样式管
 
 | 顺序 | 事项 | 依据 |
 | --- | --- | --- |
-| 1 | docx **样式管理器**（复制/删除/重命名/导入导出） | M 级，不动 `extensions.ts`；公式选项已交付（`a4f0b1c`） |
-| 2 | docx **目录/索引/引文** | 要先 rebaseline `toc-update` 等老 fork（§3.5 切片表） |
+| 1 | docx **目录/索引/引文** | 要先 rebaseline `toc-update` 等老 fork（§3.5 切片表） |
+| 2 | docx **样式管理器的「写回另一个文件」** | 需要宿主 `organizerOpen/organizerSave` → 并入壳工单（§7） |
 | 3 | docx **图形对象**（对齐/组合/排列） | 卡在 `extensions.ts` 缺 3 个导出 + `obstacle-plan.ts` |
 | 4 | docx **比较文档** / **内核批次 4** | L / XL，需要 golden 语料与开关 |
 | 5 | 宿主工单 **H1（邮件合并数据源）/ H2（本机字体索引）** | 解锁 docx 两个组件与字高精度 |
@@ -153,7 +153,7 @@ Ribbon 还缺 537 条上游文案（主要在目录/索引/引文、比较文档
 | **链接/域编辑**（`LinksDialog`、21 键：更新/断开/自动） | 有 | 0 键 | 确认缺 |
 | **公式选项**（`Eq`、20 键：断行/对齐/分数线） | 有 | **已交付**：`components/EquationOptionsDialog.tsx`（取上游，从 `MenuDialogs` 抽出）+ `editor/math-defaults.ts`；读 `doc.parsed.mathPr`，改过的值经 `SaveOptions.mathPr` 落 `settings.xml` 的 `m:mathPr`（引擎只写变了的字段）；`mathDefaultsCss()` 管显示式公式的对齐/边距/字体，`setMathLimits()` 管 n 元算子上下限；入口在插入▸公式下拉；6 条回归 | **已交付** |
 | **排序**（`Sort`、20 键：按段落/表格排序） | 有 | **已交付**：`editor/sort-paragraphs.ts`（按上游移植，去掉修订分支）+ `components/SortDialog.tsx`（最多 3 键、类型/方向、标题行、分隔符、区分大小写），入口在开始▸段落与表格布局▸数据；7 条回归 | **已交付** |
-| **样式管理器**（`StyleOrganizerDialog`；本地有 StylesPane/32 键） | 有 | 32 键（样式窗格在） | **部分**：缺"管理器/样式集" |
+| **样式管理器**（`StyleOrganizerDialog`；本地有 StylesPane/32 键） | 有 | **已交付（部分能力）**：样式窗格里新增「样式管理器…」——重命名（仅自定义样式）、删除（先把用它的文字退回默认样式，再摘掉定义）、从文件导入（`<input type=file>` 读另一个 .docx/.dotx，经引擎 `styleCopyUpserts` 拷进本文档，同名按 Word 语义先确认覆盖、父样式一起带过来）；写回本文档走 `pending` → 保存时 `upsertStyleXml`。**不做**「写回另一个文件」——上游走宿主 `window.desktop.organizerOpen/organizerSave`，本插件没有这两个 API（等壳工单）；5 条回归 | **部分（本轮交付核心）** |
 | **压缩图片**（`Reduce`、19 键） | 有 | **已实现**（`PictureDialogs.tsx` 的 `CompressDialog`：100/75/50/25% 重采样 + JPEG q0.85 / PNG 保透，入口在图片区「压缩图片」） | **已交付** |
 | **自动更正符号/引号**（`Sp`、18 键） | 有 | 0 键（改走 AutoCorrectDialog 一部分） | 部分 |
 | **脚注/尾注选项**（`FootnoteDialog`、17 键：位置/编号/应用于） | 有 | **已交付（文档级）**：`components/FootnoteOptionsDialog.tsx` + `note-props.ts`（位置/编号格式/起始编号/编号方式写入 `word/settings.xml` 的 `w:footnotePr`/`w:endnotePr`；应用后重排正文上标编号），入口在引用▸脚注组；8 条回归。缺「应用于：本节」与脚注↔尾注转换 | **部分（本轮交付）** |

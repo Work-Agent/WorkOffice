@@ -549,4 +549,13 @@ export const ar = {
   appParaAsianTextAlign: 'محاذاة النص:',
   appParaAsianAlignBaseline: 'خط الأساس',
   appParaTabAsian: 'الطباعة الآسيوية',
+  appOrganizerSaved: 'تم حفظ الأنماط في “{name}”',
+  appOrganizerCloseFile: 'إغلاق الملف',
+  appOrganizerIn: 'في {name}:',
+  appOrganizerNameTaken: 'يوجد نمط باسم “{name}” بالفعل',
+  appOrganizerNoFile: 'لا يوجد ملف مفتوح',
+  appOrganizerOpenFile: 'فتح ملف…',
+  appOrganizerOverwrite: 'هل تريد استبدال النمط الموجود “{name}”؟',
+  appOrganizerSaveConfirm: 'هل تريد حفظ تغييرات الأنماط في “{name}”؟',
+  appStyleDeleteConfirm: 'هل تريد حذف النمط “{name}”؟ سيعود النص الذي يستخدمه إلى النمط الافتراضي.',
 }

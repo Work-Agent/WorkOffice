@@ -554,4 +554,13 @@ export const hi = {
   appParaAsianTextAlign: 'टेक्स्ट संरेखण:',
   appParaAsianAlignBaseline: 'आधार रेखा',
   appParaTabAsian: 'एशियाई टाइपोग्राफ़ी',
+  appOrganizerSaved: 'शैलियाँ “{name}” में सहेजी गईं',
+  appOrganizerCloseFile: 'फ़ाइल बंद करें',
+  appOrganizerIn: '{name} में:',
+  appOrganizerNameTaken: '“{name}” नाम की शैली पहले से मौजूद है',
+  appOrganizerNoFile: 'कोई फ़ाइल खुली नहीं',
+  appOrganizerOpenFile: 'फ़ाइल खोलें…',
+  appOrganizerOverwrite: 'मौजूदा शैली “{name}” बदलें?',
+  appOrganizerSaveConfirm: 'शैली परिवर्तन “{name}” में सहेजें?',
+  appStyleDeleteConfirm: 'शैली “{name}” हटाएँ? इसका उपयोग करने वाला पाठ डिफ़ॉल्ट शैली पर लौट आएगा।',
 }

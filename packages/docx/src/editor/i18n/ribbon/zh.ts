@@ -1279,4 +1279,6 @@ export const zh = {
   ribbonEqOptTitle: '公式选项',
   ribbonEqOptWrapIndent: '换行后的行缩进：',
   ribbonEqOptWrapRight: '换行后的行右对齐',
+  ribbonRenameTitle: '重命名',
+  ribbonStyleOrganizer: '管理器…',
 }

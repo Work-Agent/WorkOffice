@@ -557,4 +557,13 @@ export const id = {
   appParaAsianTextAlign: 'Perataan Teks:',
   appParaAsianAlignBaseline: 'Garis dasar',
   appParaTabAsian: 'Tipografi Asia',
+  appOrganizerSaved: 'Gaya disimpan ke “{name}”',
+  appOrganizerCloseFile: 'Tutup File',
+  appOrganizerIn: 'Di {name}:',
+  appOrganizerNameTaken: 'Gaya bernama “{name}” sudah ada',
+  appOrganizerNoFile: 'Tidak ada file terbuka',
+  appOrganizerOpenFile: 'Buka File…',
+  appOrganizerOverwrite: 'Ganti gaya “{name}” yang sudah ada?',
+  appOrganizerSaveConfirm: 'Simpan perubahan gaya ke “{name}”?',
+  appStyleDeleteConfirm: 'Hapus gaya “{name}”? Teks yang memakainya kembali ke gaya default.',
 }

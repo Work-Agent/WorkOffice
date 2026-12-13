@@ -1113,4 +1113,6 @@ export const ja = {
   ribbonEqOptTitle: '数式オプション',
   ribbonEqOptWrapIndent: '折り返した行のインデント:',
   ribbonEqOptWrapRight: '折り返した行を右揃えにする',
+  ribbonRenameTitle: '名前の変更',
+  ribbonStyleOrganizer: '構成内容変更…',
 }

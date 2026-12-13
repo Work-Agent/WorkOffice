@@ -1112,4 +1112,6 @@ export const ko = {
   ribbonEqOptTitle: '수식 옵션',
   ribbonEqOptWrapIndent: '줄 바꿈된 줄의 들여쓰기:',
   ribbonEqOptWrapRight: '줄 바꿈된 줄을 오른쪽 맞춤',
+  ribbonRenameTitle: '이름 바꾸기',
+  ribbonStyleOrganizer: '구성 도우미…',
 }

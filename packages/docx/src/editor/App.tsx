@@ -7910,6 +7910,8 @@ export function App() {
                 pending={styleUpserts}
                 onUpsert={upsertStyleDef}
                 onNotice={setStatus}
+                docName={doc.fileName}
+                docBytes={doc.parsed.internal.originalBytes}
                 onClose={() => setShowStylesPane(false)}
               />
             )}

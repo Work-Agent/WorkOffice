@@ -612,4 +612,14 @@ export const hu = {
   appParaAsianTextAlign: 'Szövegigazítás:',
   appParaAsianAlignBaseline: 'Alapvonal',
   appParaTabAsian: 'Ázsiai tipográfia',
+  appOrganizerSaved: 'A stílusok mentve ide: „{name}”',
+  appOrganizerCloseFile: 'Fájl bezárása',
+  appOrganizerIn: 'Itt: {name}',
+  appOrganizerNameTaken: 'Már van „{name}” nevű stílus',
+  appOrganizerNoFile: 'Nincs megnyitott fájl',
+  appOrganizerOpenFile: 'Fájl megnyitása…',
+  appOrganizerOverwrite: 'Lecseréli a meglévő „{name}” stílust?',
+  appOrganizerSaveConfirm: 'Menti a stílusmódosításokat ide: „{name}”?',
+  appStyleDeleteConfirm:
+    'Törli a(z) „{name}” stílust? Az ezt használó szöveg visszaáll az alapértelmezett stílusra.',
 }

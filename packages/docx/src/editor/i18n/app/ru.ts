@@ -562,4 +562,14 @@ export const ru = {
   appParaAsianTextAlign: 'Выравнивание текста:',
   appParaAsianAlignBaseline: 'По базовой линии',
   appParaTabAsian: 'Азиатская типографика',
+  appOrganizerSaved: 'Стили сохранены в «{name}»',
+  appOrganizerCloseFile: 'Закрыть файл',
+  appOrganizerIn: 'В {name}:',
+  appOrganizerNameTaken: 'Стиль с именем «{name}» уже существует',
+  appOrganizerNoFile: 'Файл не открыт',
+  appOrganizerOpenFile: 'Открыть файл…',
+  appOrganizerOverwrite: 'Заменить существующий стиль «{name}»?',
+  appOrganizerSaveConfirm: 'Сохранить изменения стилей в «{name}»?',
+  appStyleDeleteConfirm:
+    'Удалить стиль «{name}»? Текст с этим стилем вернётся к стилю по умолчанию.',
 }

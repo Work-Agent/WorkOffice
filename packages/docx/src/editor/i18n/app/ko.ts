@@ -580,4 +580,15 @@ export const ko = {
   appParaAsianTextAlign: '텍스트 맞춤:',
   appParaAsianAlignBaseline: '기준선',
   appParaTabAsian: '한글 입력 체계',
+  appOrganizerSaved: '스타일을 “{name}”에 저장했습니다',
+  appOrganizerCloseFile: '파일 닫기',
+  appOrganizerIn: '{name}에 있는 항목:',
+  appOrganizerNameTaken: '“{name}”(이)라는 스타일이 이미 있습니다',
+  // Page number format
+  appOrganizerNoFile: '열린 파일 없음',
+  appOrganizerOpenFile: '파일 열기…',
+  appOrganizerOverwrite: '기존 스타일 “{name}”을(를) 바꿀까요?',
+  appOrganizerSaveConfirm: '스타일 변경 내용을 “{name}”에 저장할까요?',
+  appStyleDeleteConfirm:
+    '스타일 “{name}”을(를) 삭제할까요? 이 스타일을 사용하는 텍스트는 기본 스타일로 돌아갑니다.',
 }

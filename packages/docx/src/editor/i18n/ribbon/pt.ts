@@ -1102,4 +1102,6 @@ export const pt = {
   ribbonEqOptTitle: 'Opções de equação',
   ribbonEqOptWrapIndent: 'Recuar as linhas quebradas em:',
   ribbonEqOptWrapRight: 'Alinhar à direita as linhas quebradas',
+  ribbonRenameTitle: 'Renomear',
+  ribbonStyleOrganizer: 'Organizador…',
 }

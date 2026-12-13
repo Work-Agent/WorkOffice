@@ -556,4 +556,13 @@ export const pt = {
   appParaAsianTextAlign: 'Alinhamento do Texto:',
   appParaAsianAlignBaseline: 'Linha de base',
   appParaTabAsian: 'Tipografia Asiática',
+  appOrganizerSaved: 'Estilos salvos em “{name}”',
+  appOrganizerCloseFile: 'Fechar arquivo',
+  appOrganizerIn: 'Em {name}:',
+  appOrganizerNameTaken: 'Já existe um estilo chamado “{name}”',
+  appOrganizerNoFile: 'Nenhum arquivo aberto',
+  appOrganizerOpenFile: 'Abrir arquivo…',
+  appOrganizerOverwrite: 'Substituir o estilo existente “{name}”?',
+  appOrganizerSaveConfirm: 'Salvar as alterações de estilos em “{name}”?',
+  appStyleDeleteConfirm: 'Excluir o estilo “{name}”? O texto que o usa volta ao estilo padrão.',
 }

@@ -1101,4 +1101,6 @@ export const hi = {
   ribbonEqOptTitle: 'समीकरण विकल्प',
   ribbonEqOptWrapIndent: 'रैप की गई पंक्तियों का इंडेंट:',
   ribbonEqOptWrapRight: 'रैप की गई पंक्तियों को दाएँ संरेखित करें',
+  ribbonRenameTitle: 'नाम बदलें',
+  ribbonStyleOrganizer: 'व्यवस्थापक…',
 }

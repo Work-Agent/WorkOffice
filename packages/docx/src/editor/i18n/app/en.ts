@@ -602,4 +602,14 @@ export const en = {
   appParaAsianTextAlign: 'Text Alignment:',
   appParaAsianAlignBaseline: 'Baseline',
   appParaTabAsian: 'Asian Typography',
+  appOrganizerSaved: 'Styles saved to “{name}”',
+  appOrganizerCloseFile: 'Close File',
+  appOrganizerIn: 'In {name}:',
+  appOrganizerNameTaken: 'A style named “{name}” already exists',
+  appOrganizerNoFile: 'No file open',
+  appOrganizerOpenFile: 'Open File…',
+  appOrganizerOverwrite: 'Replace the existing style “{name}”?',
+  appOrganizerSaveConfirm: 'Save the style changes to “{name}”?',
+  appStyleDeleteConfirm:
+    'Delete the style “{name}”? Text that uses it goes back to the default style.',
 }

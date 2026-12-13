@@ -1109,4 +1109,6 @@ export const de = {
   ribbonEqOptTitle: 'Formeloptionen',
   ribbonEqOptWrapIndent: 'Umbrochene Zeilen einziehen um:',
   ribbonEqOptWrapRight: 'Umbrochene Zeilen rechtsbündig ausrichten',
+  ribbonRenameTitle: 'Umbenennen',
+  ribbonStyleOrganizer: 'Organisieren…',
 }

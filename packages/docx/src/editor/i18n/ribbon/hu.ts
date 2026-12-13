@@ -1212,4 +1212,6 @@ export const hu = {
   ribbonEqOptTitle: 'Egyenletbeállítások',
   ribbonEqOptWrapIndent: 'Tördelt sorok behúzása:',
   ribbonEqOptWrapRight: 'Tördelt sorok jobbra igazítása',
+  ribbonRenameTitle: 'Átnevezés',
+  ribbonStyleOrganizer: 'Szervező…',
 }

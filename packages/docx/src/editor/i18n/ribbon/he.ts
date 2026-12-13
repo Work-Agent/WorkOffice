@@ -1085,4 +1085,6 @@ export const he = {
   ribbonEqOptTitle: 'אפשרויות משוואה',
   ribbonEqOptWrapIndent: 'הזחת שורות גלושות:',
   ribbonEqOptWrapRight: 'יישר לימין שורות גלושות',
+  ribbonRenameTitle: 'שינוי שם',
+  ribbonStyleOrganizer: 'מארגן…',
 }

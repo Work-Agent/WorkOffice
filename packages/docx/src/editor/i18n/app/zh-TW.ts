@@ -541,4 +541,13 @@ export const zhTW = {
   appParaAsianTextAlign: '文字對齊方式：',
   appParaAsianAlignBaseline: '基準線',
   appParaTabAsian: '中文印刷樣式',
+  appOrganizerSaved: '樣式已儲存到「{name}」',
+  appOrganizerCloseFile: '關閉檔案',
+  appOrganizerIn: '在 {name} 中：',
+  appOrganizerNameTaken: '已有名為「{name}」的樣式',
+  appOrganizerNoFile: '未開啟檔案',
+  appOrganizerOpenFile: '開啟檔案…',
+  appOrganizerOverwrite: '要取代現有樣式「{name}」嗎？',
+  appOrganizerSaveConfirm: '要將樣式變更儲存到「{name}」嗎？',
+  appStyleDeleteConfirm: '要刪除樣式「{name}」嗎？使用該樣式的文字會回到預設樣式。',
 }

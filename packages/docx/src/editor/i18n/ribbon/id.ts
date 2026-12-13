@@ -1101,4 +1101,6 @@ export const id = {
   ribbonEqOptTitle: 'Opsi Persamaan',
   ribbonEqOptWrapIndent: 'Inden baris yang dibungkus sebesar:',
   ribbonEqOptWrapRight: 'Rata kanan baris yang dibungkus',
+  ribbonRenameTitle: 'Ganti Nama',
+  ribbonStyleOrganizer: 'Pengatur…',
 }
