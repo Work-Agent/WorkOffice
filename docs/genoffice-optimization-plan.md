@@ -1,0 +1,484 @@
+# GenOffice 优化方案（分插件 · 可执行版）
+
+配套文档：[`genoffice-feature-gap.md`](./genoffice-feature-gap.md)（缺口事实与证据）、
+[`architecture.md`](./architecture.md)（分层与 fork 策略）、各插件设计方案。
+
+分工：**缺口事实**在 feature-gap；**怎么干、按什么顺序干、每步产出什么**在本文件。
+
+---
+
+## 0. 两条规则（先读）
+
+| # | 规则 | 含义 | 反例（会被拒） |
+| --- | --- | --- | --- |
+| R1 | **先补当前 pin，后升级 pin** | 当前 `vendor/genoffice` 上能做的功能立即做；上游新代码等 pin 升级批次一起取 | 为了一个对话框先去改 submodule |
+| R2 | **能 git 的不要 fork** | 当前 pin 里已有的实现一律从 `vendor/genoffice` 取（import / 物化），本地只写接缝；`vendor/**` 只读 | 把上游 400 行文件抄一遍再改 3 行 |
+
+判定「当前 pin 有没有」的三步法（**不要只比 i18n 键名**，上游会改名）：
+
+```text
+① 组件/模块文件：vendor/genoffice/apps/<app>/src/renderer 里有没有对应文件
+② 文案值：本地 i18n/{app,ribbon}/zh.ts 里搜「中文标签」，有标签基本就有入口
+③ 调用链：菜单/按钮的 onClick 是否接到实现（grep 到组件里）
+```
+
+三步都缺 → 「确认缺」；有标签但没接线 → 「未接线」；有实现但深度不够 → 「部分」。
+
+工作量口径：**S** ≤1 天 / **M** 2–5 天 / **L** 1–3 周 / **XL** >3 周。
+
+---
+
+## 1. 总体路线
+
+```text
+P0 解阻断点 ────► P1 当前 pin 补功能 ────► P2 分批升 pin ────► P3 宿主工单 ────► P4 不做
+（已完成）        （docx / pptx / pdf）      （xlsx→pdf→slides→docs）  （4 项优先）
+```
+
+| 阶段 | 目标 | 关键判据 | 粗估 |
+| --- | --- | --- | --- |
+| P0 | 升级通道在编译层无阻断 | `bibliographyLine` / `SourceInfo` 解耦 | ✅ 已完成 |
+| P1 | 用户可见功能补齐（不动 pin） | 每个插件「确认缺」清单减少 | 4–6 周 |
+| P2 | 跟上上游主流 | `editor-diff` / `sync-upstream` / `audit-*` 指标改善 | 6–9 周 |
+| P3 | 解锁已实现但被宿主卡住的功能 | 宿主 4 张工单交付 | 取决于宿主 |
+| P4 | 范围收口 | 明确书面「不做」 | — |
+
+阶段闸门（gate）统一在 §7；任何批次未过闸门不进入下一批。
+
+---
+
+## 2. 标准优化流程（所有插件通用的 7 步）
+
+| 步 | 动作 | 产物 | 时间盒 |
+| --- | --- | --- | --- |
+| 1 取证 | 跑该插件的审计脚本 + 三步入口法 | 该功能一句话结论（缺 / 未接线 / 部分 / 已有） | ≤30 min |
+| 2 判定 | 按 R1/R2 选实现路径：取上游 / 本地实现 / 等宿主 / 不做 | 工作单里「路径」字段 | ≤15 min |
+| 3 设计 | 定落点文件、需要的引擎 API、i18n 键、是否新增 op | 半页改点说明（写在 PR 描述） | ≤1 h |
+| 4 实现 | 优先复用引擎 op 与上游文件；本地只写接缝 | 代码 + 复用的上游出处注释 | M 级 1–3 天 |
+| 5 接线 | Ribbon / 对话框 / App 状态 / 23 语言 i18n | 入口可用 | ≤半天 |
+| 6 验证 | 纯逻辑抽函数 + `node --test`；跑闸门 | 测试 + 四色结果 | ≤半天 |
+| 7 归档 | 更新 `genoffice-feature-gap.md` 状态；复跑审计脚本 | 文档 diff | ≤15 min |
+
+**只在第 4 步写代码**；第 1–3 步结论写进工作单，避免「写完才发现上游已有」。
+
+---
+
+## 3. DOCX 明细
+
+### 3.1 缺口清单（已用三步法复核）
+
+| 功能域 | 缺口 | 判定 | 路径 | 量 | 优先级 |
+| --- | --- | --- | --- | --- | --- |
+| 段落格式 | 表格单元格「边框和底纹」对话框、边框画笔 | ✅ 已交付对话框（`CellBordersShadingDialog` + `cell-borders-shading.ts`），缺画笔 | 本地实现（`editor/table-borders.ts` + `setCellAttr`） | S（已完成） | P1-A |
+| 表格 | 内置表格样式库（`table-style-gallery` + Word 样式解析） | 部分（只能套用/移除） | 需样式 XML 解析 → 评估后可能等 pin | M–L | P1-B |
+| 文档级 | 文档属性（摘要 / 自定义） | ✅ 已交付（`PropertiesDialog` + `doc-properties.ts`） | 本地实现；**pin 的 `saveDocx` 已有 `SaveOptions.properties`**（缺部件会补 content-type/rels），无需保存后补写 | M（已完成） | P1-A |
+| 段落格式 | 文字效果（发光 / 映像 / 阴影 / 轮廓） | ✅ 轮廓/发光/旧式效果已交付（`TextEffectsDialog`）；映像/3D 缺引擎模型 | 本地实现（引擎已渲染并保存 `w14:textOutline`/`w14:glow`/`w:outline…`） | M（子集完成） | P1-B |
+| 页面 | 绘图网格 | ✅ 已交付（`DrawingGridDialog` + `drawing-grid.ts`） | 本地实现（settings.xml 六项 `w:drawingGrid*` + 视图网格） | S | P1-A |
+| 视图 | 垂直标尺 | ✅ 已交付（`VerticalRuler.tsx`） | 本地实现（`line-metrics` + `pagination-gaps` 页跟随） | S | P1-A |
+| 视图 | 选择窗格（图形列表 + 显隐/排序） | 确认缺 | 本地实现（z-order 那套 op 已有） | M | P1-B |
+| 视图 | 显示格式（Reveal Formatting） | ✅ 已交付（`RevealFormattingDialog`） | 本地实现（读 `RibbonFormatState`） | S（已完成） | P1-C |
+| 插入 | 自动图文集（building blocks） | ✅ 已交付本机条目（`auto-text.ts` + `AutoTextDialog`，5 条回归）；文档内 glossary 等 pin | 本地实现（localStorage 存 PM fragment） | S（已完成子集） | P1-C |
+| 插入 | 图标库（按类别分组的矢量图标） | 确认缺 | 本地实现（SVG 资源 + `insertContent`） | M | P1-C |
+| 编辑 | 排序（段落 / 表格，最多 3 键） | ✅ 已交付（`editor/sort-paragraphs.ts` + `SortDialog`） | 纯逻辑（PM 事务；按上游移植去掉修订分支） | M（已完成） | P1-B |
+| 审阅 | 比较文档（并排 + 合并） | 确认缺 | 纯逻辑（diff）+ UI | L | P2 |
+| 公式 | 公式选项（断行 / 对齐 / 分数线） | 确认缺 | 本地实现（`mathTokensOf`/OMML 已有） | M | P1-C |
+| 版式 | 中文版式（注音 / 纵横混排 / 合并字符…） | 确认缺 | 本地实现（`AutoSpace` 等已有；逐项评估） | L | P2 |
+| 版式 | 断字（自动断字 + 区域） | ✅ 已交付（`hyphenation.ts` + `HyphenationDialog`） | 本地实现（settings.xml 四项 + CSS 近似） | S（已完成） | P1-C |
+| 样式 | 样式管理器（复制/删除/重命名/导入） | 确认缺 | 本地实现 | M | P1-C |
+| 校对 | 校对语言（按选区设语言） | 确认缺；**引擎 pin 无 `Run.w:lang`/`noProof` 模型**（上游 HEAD 才加） | 等 pin（P2 升级批次），不在当前 pin 重复造 | S | P1-A（改等 pin） |
+| 引用 | 引文目录（Table of Authorities） | 确认缺 | 本地实现（`generateIndexFieldXml` 已有索引，ToA 需新域） | M | P1-C |
+| 引用 | 脚注 / 尾注「选项」对话框 | ✅ 已交付（`FootnoteOptionsDialog` + `note-props.ts`，文档级；缺按节/转换） | 本地实现（settings.xml `w:footnotePr`/`w:endnotePr`） | S（已完成） | P1-B |
+| 已物化 | 9 个上游文件（`cross-cell-drag` `selection-highlight` `dblclick-word` `story-view` `outline-view` `structural-headings` `story-revisions` `track-changes-options` `print-page-of-selection`） | **已物化（pin 版本）**：放在 `src/editor/editor/` 与 `src/editor/`，调用点不再走 `@docs/*`（避免 HEAD 页面层的 store 增强与本地 fork 冲突） | 保持本地副本；升级 pin 时再按上游 diff 合并 | — | 已完成 |
+| 内核 | 批次 4（表格列宽 10 / 行内字体 20 / 分页 17 / 排版配套 13 / 新内核 2） | 已移植未接线 | 需 Word/WPS golden 语料后带开关切换 | XL | P2 |
+| 清理 | AI 残留 9 个文件 + 24 个文案 | 待清理 | 纯删除（`ai/tools.ts` 里 `mind-map` 分支同步去掉） | S | P1-A（零风险先做） |
+
+### 3.2 等宿主 / 硬阻塞（不在本仓解）
+
+| 项 | 卡点 | 处置 |
+| --- | --- | --- |
+| 邮件合并 UI（`MailMergePanel` + `ribbon-mailings-tab`） | 数据源由宿主 main 读取 | 工单 H1；本地已用「粘贴 CSV」兜住 |
+| 本机字体索引 `docs:font-metrics` | 宿主未提供 | 工单 H2；当前降级用 `word-faces.json` |
+| `prop-change-restore.ts`（表格属性修订回退） | `RevisionRange` 无 `tblPrChange`/`trPrChange`/`tcPrChange` | 等引擎（pin 升级）或明确不做 |
+
+### 3.3 批次
+
+| 批次 | 内容 | 完成判据 |
+| --- | --- | --- |
+| docx-1 | 清 AI 残留 + 绘图网格 + 垂直标尺 + 9 文件（`dblclick-word`/`selection-highlight`） | ✅ **已交付**：删除 9 个死 AI 文件 + 21 条 ai 文案；绘图网格/垂直标尺各带回归；9 文件物化为 pin 版本（`仅 upstream 有` 56→55）。校对语言改等 pin（引擎无 `Run.w:lang`） |
+| docx-2 | 文档属性 + 表格单元格边框和底纹对话框 + 脚注/尾注选项 | ✅ **已交付**：`doc-properties.ts`/`PropertiesDialog`（9 条回归）、`cell-borders-shading.ts`/`CellBordersShadingDialog`（7 条）、`note-props.ts`/`FootnoteOptionsDialog`（8 条）；属性走引擎 `SaveOptions.properties`，脚注选项走 settings.xml |
+| docx-3 | 排序 + 文字效果 + 选择窗格 + `cross-cell-drag`/`track-changes-options`/`print-page-of-selection` | **部分完成**：排序（7 条回归）、文字效果（5 条）已交付；9 个上游文件在 docx-1 已物化；选择窗格未做（本地缺 `page-objects` 模型，量级 L，见 §3.1 风险） |
+| docx-4 | 图标库 + 自动图文集 + 显示格式 + 样式管理器 + 引文目录 + 断字 + 公式选项 | **部分完成**：显示格式（5 条）、断字（6 条）、自动图文集（5 条）已交付；图标库（需图标资源集）、样式管理器（引擎无删除/重命名样式入口）、引文目录（需新域）、公式选项（需改 OMML）未做 |
+| docx-5（P2） | 批次 4 接线：先切「行盒」（`compare:kernels` 0 差异），再字体/表格 | golden 语料建立 + 差异项逐条结论 |
+
+### 3.4 docx 特有风险
+
+- **保存链路**：`saveDocx` 的 `SaveOptions` 没有属性字段 → 文档属性要么在保存后对字节做一次 `docProps/*.xml` 补丁（用 zip-gate/fflate），要么等引擎；决策写在批次 docx-2 的设计步骤里。
+- **i18n 23 语言**：任何新入口都要 23 个文件同步（`LangDicts` 强制齐全）；先用 `node` 脚本插入，再 typecheck 兜住语法。
+- **fork 混用红线**：不要一半取上游、一半留本地（闭包一致才有意义）。
+
+---
+
+## 4. PPTX 明细
+
+### 4.1 缺口清单（按媒体/DOM 簇，键数为上游文案量）
+
+| 功能域 | 缺口 | 本地现状 | 路径 | 量 | 优先级 |
+| --- | --- | --- | --- | --- | --- |
+| 形状/图片效果 | 3D 格式与旋转、棱台/材质/光照、阴影/发光/映像（`ribbonFx*` 107 键） | 0 入口 | 本地实现（`pptx-render` 的 `extrusionFrontFace`/`BevelEdge`/`RenderGlow`/`RenderReflection`） | L | P1-A |
+| 图片格式 | 校正、颜色、艺术效果、透明色、压缩、重设（`ribbonPic*` 105 键） | **校正（5×5 亮度/对比度）、重新着色（灰度/黑白阈值/褐色/冲蚀/双色调）、重设图片已交付**；艺术效果/饱和/色温/透明色/压缩仍缺 | 本地实现：页面 op `setPictureAdjust` 写 `<a:lum>`/`<a:grayscl>`/`<a:biLevel>`/`<a:duotone>`（`shared/picture-adjust.ts` + `shared/ops-picture-adjust.ts`）；其余项要 HEAD 的 `formatPicture`（像素重编码）→ 等 pin | L（已交 S 级子集） | P1-A |
+| 表格设计 | 分发行列、边框底纹、单元格边距、设计选项卡（`Td`55/`Tbl`19/`Cell`13） | 插入 + 7 样式 | 本地实现（`pptx-ops` 表格 op + `tblPr` 补丁） | M | P1-A |
+| 切换 | 切换库大半 + 切换声音（`Trans`83；已有 14 键） | 基础切换 | 本地实现（`setSlideTransition`；声音走 `addMedia`） | M | P1-B |
+| SmartArt | 添加助理/项目符号、文本窗格、内联编辑（`Smart`67；已有 27 键） | 可插入 | 本地实现（依赖上游 `SmartArt*` 组件 → 需逐文件评估） | M | P1-B |
+| 动画 | 更多进入/强调/退出/路径（`Anim`55；已有 42 键） | 基础动画 | 本地实现（`setAnimations`） | M | P1-B |
+| 图表 | 组合/层级/散点等类型与格式（`Chart`54；已有 27 键） | 基础图表 | 本地实现 | M | P1-C |
+| 动作 | 动作按钮 + 动作设置（`Action`47） | 0 入口 | 本地实现（`applyNativeCharts` 类似路径？需评估 `hlinkClick`） | M | P1-C |
+| 形状库 | 预设形状全集（`Path`89；已有 5 键） | 少量形状 | 取上游（`pptx-render` 的 `SHAPE_GALLERY_GROUPS`/`presetPath` 已在用） | L | P1-C |
+| 放映 | 设置放映方式（`Setup`17） | 入口被 `DisabledBig` 禁用 | **阻塞**：读写 `<p:showPr>` 的 `getShowSetup`/`setShowSetup` 是 pin 之后的 pptx-ops op，pin 的引擎无对应函数 → 按 R1 等 pin（不在升级前重造一遍） | S | P2（原 P1-A，改判为等 pin） |
+| 插入 | 符号库（`Sym`7）、选择性粘贴（`Paste`7）、插入对象 OLE（`Object`8） | **符号库已交付**（`SymbolDialog` + `symbols.ts` + 23 语言文案，插在文本编辑光标处）；选择性粘贴仍缺 | 符号库：按上游移植（纯 renderer，无需新引擎 op）；选择性粘贴：本地；OLE：引擎无 → P4 | S / S / — | P1-B |
+| 颜色 | 色相板、主题颜色、主题变体（`Hue`19 + `ThemeColorsDialog`/`VariantSwatch`） | 主题色基础 | 本地实现 | S–M | P1-B |
+| 裁剪 | 按比例/填充/自动（`Crop`9；已有 1 键） | 自由裁剪 | 本地实现（`CropOverlay` 已有） | S | P1-B |
+| 墨迹 | 橡皮按笔型/分段擦除（`Eraser`5） | 1 键 | 本地实现（`ink.ts`） | S | P1-C |
+| 视图/组件 | 备注页视图、重用幻灯片、同义词库、替换字体、参考线设置、网格设置、对象排列视图、录制音频 | 组件文件均无 | 备注页/替换字体/参考线/网格：本地（S–M）；录制音频：本地（MediaRecorder）；重用/同义词库：L，P2 | S–M / L | P1-B/C |
+| 形状布尔 | 合并/拆分/相交（`Merge`6） | 无 | 引擎无几何布尔 → **P4 不做**（或等 pin） | — | P4 |
+
+### 4.2 等宿主
+
+| 项 | 卡点 | 处置 |
+| --- | --- | --- |
+| `file-naming.ts`（AI 命名 / `modelSaveAsName`） | 命名需宿主模型服务 | 工单 H5 |
+| `shared/slide-update.ts` 广播端 | 宿主缺跨窗口广播 | 工单 H4（合并逻辑已在） |
+| 屏幕截图 | 需 `captureScreenSource`（现返回 denied） | 工单 H6 |
+
+### 4.3 批次
+
+| 批次 | 内容 | 完成判据 |
+| --- | --- | --- |
+| pptx-1 | 表格设计 + 图片格式（先用 `applyBlipStyle` 打通链路）+ 放映设置 + 符号库 | **基本完成**：符号库 ✅；图片格式的校正/重新着色/重设/透明度 ✅；表格设计：样式/底纹/边框/首行镶边 + **表格布局组**（插入删除行列、合并向右/向下/拆分、平均分布行列、行高列宽 cm、单元格垂直对齐）✅，单元格边距仍缺（无 op）；放映设置改判等 pin。闸门：`typecheck` / `npm test`（112 条）/ `verify` / `build` 全绿 |
+| pptx-2 | 切换库 + 切换声音 + 动画库补全 + 颜色/主题变体 + 裁剪增强 | 未开始；切换声音缺 op（`setTransition` 无 sound 字段），需等 pin |
+| pptx-3 | 3D/形状效果（L，先做棱台+阴影+发光，不做材质贴图） | 渲染对照：同 deck 新旧截图无回归 |
+| pptx-4 | SmartArt 编辑 + 图表类型扩展 + 动作设置 + 备注页视图 + 替换字体 + 录制音频 + **网格选项** | 网格选项 ✅（`grid-prefs.ts` + `GridSettingsDialog`，3 条回归；网格线并入吸附目标）；录制音频 ✅（`record-audio.ts` + `RecordAudioDialog`：麦克风 → PCM WAV → `addMediaBytes`）；动作设置等价入口在「链接」对话框（url/幻灯片/动作）；其余未做 |
+| pptx-5（P2）| 形状库全集 + 重用幻灯片 + 同义词库 | 按 `audit-upstream-drift` 的 take 桶取 |
+
+### 4.4 pptx 特有风险
+
+- **元素 id**：保存后必须重新 `openPptx`，旧 `sourceId` 不可复用（设计文档已列）。测试里同样适用：`pic_2` 这类 id 只在一次 parse 内有效。
+- **渲染回归**：效果类改动要有截图对照（`benchmarks/.render` + `visual.mjs`）。
+- **物化清单**：新增「从上游取」的文件要加进 `scripts/sync-upstream.mjs` 的 `files` 表，`--check` 才管得住。
+  上游 pin 里没有的文件（本轮 `symbols.ts` / `SymbolDialog.tsx`）放本地 fork，并在文件头注明出处；
+  `components/icons.tsx`、`i18n/{app,panes,ribbon}/{hu,tr}.ts` 是物化文件，**不能加东西**（会让 `--check` 报漂移）——
+  新增图标放本地 `components/picture-icons.tsx`，新增文案的 hu/tr 走 runtime 回落 en（`scripts/port-i18n-keys.mjs` 默认跳过这两个语言）。
+- **i18n 21 语言**：新入口必须同步 21 个必须齐全的语言包；文案一律用 `node scripts/port-i18n-keys.mjs --group ribbon --keys a,b,c` 从上游取，不手抄。
+- **vendor 被外部切走的征兆**：`sync-upstream --check` 一次报出 18 个漂移（含 `print-html.ts` / `ink.ts` / `AnimatedSlide.tsx` / `hu` / `tr`），说明 submodule 被切到了 pin 之后；
+  本地 `src/editor` 是 pin 的 fork，缺 pin 之后 109 个渲染层文件与新的 IPC 面，直接 `sync-upstream` 物化 HEAD 会让编辑器层编译失败（`anim-text` / `group-members` / `transition-options` 等找不到）。
+  此时应把 gitlink 还原到 pin（`git -C vendor/genoffice checkout f6c2358c`）而不是局部物化。
+
+---
+
+## 5. XLSX 明细
+
+xlsx 是「物化整棵上游树 + 只 fork 改过的文件」，当前 `editor-diff --check` 一致（97 个 fork）。
+所以它的缺口**全部来自 pin 落后**（上游新增 33 个文件），不是本地没做。
+
+### 5.0 实测：这条线是 L，不是 M（2026-12-13 勘测，未动 pin）
+
+按下面 §5.2 走到第 ② 步（升 pin）后停下，原因是实测成本比表里的「换物化源」高一个量级：
+
+| 实测项 | 结果 |
+| --- | --- |
+| fork 的真实基线 | **≈ 上游 2026-10-20（`37fc82e2`）**，不是 pin `f6c2358c`。97 个 fork 里只有 26 个能对 pin 干净三方合并 |
+| pin → `f444c55a` 的语义变更 | 60 个 fork 文件（44 个 i18n shard + 16 个代码文件） |
+| 三方合并冲突 | **67 处**：`App.tsx` 29、`ExcelShell.tsx` 10、`shared/desktop-api.ts` 11、`main.tsx` 9、`csv-export.ts` 5、其余 3 |
+| 冲突性质 | 不只是「上游加了功能」：`App.tsx` 里 681 / 217 / 106 行是上游 AI 规划器与 `handleSend`，我们删过 → 每处都要重做删除并重新对齐；`desktop-api` 还要决定新增宿主 API（大筛选 `filterWorkbookRows`、双面打印 `duplex`、`getNumberLocale`、连接刷新）是页面桥实现还是显式不支持 |
+| i18n shard | 我们的 shard 被重排/删键（24 app + 4 dialog 键），上游又新增 18 + 6 键 → 只能按上游重新生成，不能合并（本轮已试出「上游原样 + 插件自有 3 键」的口径） |
+| 并行会话 | 同一工作区若有会话在跑 docx，会 `git -C vendor/genoffice checkout f6c2358c` 把 pin 拉回（实测 reflog 一会儿一次）；升 pin 与它互踩 |
+
+结论：xlsx 这条线实际是 **L**（三个大文件重接缝 + 11 项功能验收），并且第一步不是升 pin，
+而是**先把 fork 基线对齐到 pin**。建议把 §5.2 拆成：
+
+| 批次 | 内容 | 判据 |
+| --- | --- | --- |
+| xlsx-R0 | 先只把 fork 基线从 `37fc82e2` 对齐到 pin `f6c2358c`（接上游修复，不升 pin、不动功能） | `tsc` / `tests` 绿；`editor-diff --check` 97 一致 |
+| xlsx-R1 | 升 pin 到 `f444c55a` + 重新物化 + wasm 重锚（先让旧功能在新上游上跑通，不接新功能） | `verify` 全绿；`XLSX_REQUIRE_WASM=1` 可构建 |
+| xlsx-R2 | `App.tsx` / `ExcelShell.tsx` / `shared/desktop-api.ts` 接缝重做：页面桥补 4 个宿主 API 或明确不支持 | 无 `as any` 兜底；宿主 API 清单补进 `xlsx-design.md` |
+| xlsx-R3 | 下面表格里的 11 项功能逐项验收（页面布局视图、拆分窗口、大筛选、GROUPBY…） | 表格逐行打勾 |
+| 前置 | 升 pin 必须是**独占窗口**（其它插件批次不要同时跑），提交顺序：只含该批次的 vendor + 包改动 | submodule 不再被拉回 |
+
+可复用的勘察脚本（临时写在 `.tmp/`，未入库）：`r1-rebaseline.mjs`（三方合并到 `.tmp/r1/out`）、
+`xlsx-bestbase.mjs`（按「差异最小」在上游历史里找每个文件的基线）、`xlsx-resolve.mjs` / `xlsx-decide.mjs`
+/ `r1-apply.mjs`（按决策表解冲突）、`r0-i18n.mjs`（按「上游原文 + 插件自有键」重生成 shard）。
+
+#### 5.0.1 实际执行结果（2026-12-13）
+
+**R0（已交付，commit `2174a56` / `2008306` / `049b003`）**
+
+- fork 真实基线确认在上游 `37fc82e2`（2026-10-20）；以「每个文件在 pin 祖先里差异最小的提交」为
+  base 做三方合并：61 个文件上游有变，49 个干净合并，12 个需决策（最大的是 `App.tsx` 26 处）
+- 结果：58 个 fork 对齐到 pin；8 个合并后与上游一致（陈旧 fork）删除；
+  i18n shard 全部按 pin 原文重新生成，只补插件自有 3 键，`dialogs` 整份回落 vendor
+- **fork 97 → 68**；`verify.mjs` 的 i18n 键集校验改成「fork 缺目录时读物化视图」
+
+**R1（已交付，commit `50577e6`）**
+
+- R0 之后再升 pin：冲突从 **67 处降到 7 个文件 25 处**（`App.tsx` 9、`ExcelShell` 4、
+  `main` 4、`csv-export` 5、`WorkbookVisuals` 1、`plan-operations` 1、`ipc-channels` 1），
+  全部按「AI 区块继续删 / 宿主接缝取我们的 / 上游新面取上游」的决策表解掉
+- `WorkbookVisuals.tsx` 合并后与上游一致 → 删除，**fork 67**；页面 shim 补 `randomUUID`，
+  宿主桥补 `isCopyEmfAvailable`/`appendCopyEmf` 显式不支持
+- 闸门（vendor `f444c55a`）：`tsc` 0 · `node --test` 51/51 · vite build 过 · `verify` 11/11 ·
+  `editor-diff --check` 67 一致
+
+**仍未做**
+
+- **wasm 重锚**：`wasm.lock.json` 还是旧发布产物，而引擎源码新增了 `chunks.rs`/`filter.rs`/
+  `preload_ranges.rs` 等 → 需要 `ensure-wasm --refresh` 或重新编译并与 `rust/xlsx-engine/wasm.rs`
+  的 ABI overlay 对齐（本轮 `dist/xlsx-engine.wasm` 未换，旧 ABI 仍自洽）
+- **R2 宿主 API**：新页面调的 `getNumberLocale` / `filterWorkbookRows` / `duplex` / 连接刷新
+  在 `workstudio-host.ts` 里还没有实现（编译期不报，运行到对应功能会缺失）
+- **R3 功能验收**：下面 11 项代码已随 pin 进树，但只过了编译/自检，未逐项手测；
+  大筛选面板/拆分窗口/页面布局视图与 `workstudio-host` 的 page op 也要对一遍
+- **其它插件**：docx / pdf 在新 pin 下 `tsc` 仍 0 错误；pptx 剩 1 个图表 kind 联合不一致
+  （§4.1「图表类型」批次），已补两条 `paths` 映射（commit `762fdee`）
+
+
+| 功能 | 上游证据 | 量 | 依赖 |
+| --- | --- | --- | --- |
+| 页面布局视图 | `PageLayoutView.tsx`、`use-page-layout.ts` | M | 换物化源 |
+| 拆分窗口 + 冻结窗格增强 | `sheet-split.ts`、`pinned-panes.ts` | S–M | 换物化源 |
+| Excel 观感（滚动条/表头/2px 选区/网格线精度） | `virtual-scrollbar` `scrollbar-track` `vertical-thumb-scroll` `header-echo` `selection-border` `gridline-precision` | M | 换物化源 |
+| 公式栏 + 函数输入预览 | `formula-bar-surface.ts`、`function-formula-preview.ts` | S–M | 换物化源 |
+| GROUPBY / PIVOTBY | `excel-365-aggregators.ts` | S | 换物化源 + 引擎 |
+| 数字分隔符 / 前导符号公式 | `number-separators.ts`、`leading-sign-formula*.ts` | S | 换物化源 |
+| 大筛选面板 | `LargeFilterPanel.tsx` + `i18n/large-filter` | M | 换物化源 |
+| 图表字段读取 | `chart-column-read.ts`、`chart-series-fields.ts` | S | 换物化源 |
+| 删除整字 / 右键二级菜单 / 滚动跟随 | `delete-grapheme` `context-submenu-switch` `context-reset` `editor-scroll-follow` | S | 换物化源 |
+| 表格筛选往返 / 查询刷新 / 双面打印 | `feat(sheets)` 提交（#3053/#3101/#3048） | M | 换物化源 + 引擎 |
+
+### 5.1 边界（不是缺口，写清楚避免返工）
+
+- 加密工作簿**只读**（保存/另存/apply 明确拒绝）；
+- CSV 的 legacy 编码统一写 UTF-8（UTF-16 已按源编码回写）；`.tsv` **支持**；
+- 超大工作簿的排序/移动区域不可用（整份字节进内存）；
+- 透视表布局编辑限制（上游模型未覆盖）；
+- 合并工作簿需要宿主文件选择器 → 工单 H3。
+
+### 5.2 优化流程（xlsx 特有）
+
+```text
+① node packages/xlsx/scripts/editor-diff.mjs --check     # 现状基线
+② git -C vendor/genoffice fetch --depth 1 origin <new-sha>（需批准）
+   父仓库更新 gitlink → node scripts/setup-genoffice.mjs（sparse 复核）
+③ node packages/xlsx/scripts/sync-renderer.mjs           # 物化新上游树
+④ node packages/xlsx/scripts/ensure-wasm.mjs --refresh?  # 引擎源码变化 → 重锚 wasm.lock.json
+⑤ node packages/xlsx/scripts/editor-diff.mjs --check     # fork 清单应仍一致
+⑥ pnpm --filter @workstudio/plugin-xlsx test / verify
+⑦ 新功能逐项手测（页面布局视图、GROUPBY…）→ 更新文档
+```
+
+---
+
+## 6. PDF 明细
+
+PDF 是「本地重写的只读查看器」（pin 上 120 个上游文件里同名已接 16）。能自己做的都在页面侧：
+
+| 功能 | 判定 | 路径 | 量 | 优先级 |
+| --- | --- | --- | --- | --- |
+| 打印预览 + 页面设置（纸张/方向/缩放/手动双面） | **已交付**（`PrintDialog` + `PrintPreview`；书册/海报/多页合一仍缺，需 main 拼版） | 本地实现：`shared/print.ts` 版式 + `viewer/print.ts` 栅格输出 | M | P1-A |
+| 双页（spread）视图 | **已交付** | `viewer/spread.ts` + `App.tsx` 行排布（适合宽度按整行、翻页按行） | S | P1-A |
+| 标题式大纲 | **已交付** | `viewer/heading-outline.ts`（无书签时兜底，侧栏标注「自动生成」） | S | P1-A |
+| 夜间模式 / 手形拖动 | **已交付** | `viewer/night-mode-pref.ts`（auto/on/off）+ `viewer/hand-pan.ts`，偏好进插件设置 | S | P1-B |
+| 页面规则 / 未读字符提示 | **已交付** | `viewer/page-rules.ts` + `shared/rule-geom.ts`（表格线校正导出列边界）、`shared/unread-chars.ts`（复制/导出提示） | S | P1-B |
+| 查看器 UI 语言 | **已交付**（zh/en 各 129 键，新功能全部双语文案；其余语种按 en 回落） | `viewer/i18n.ts` | S–M | P1-C |
+
+范围外/宿主（**不改"只读"定位就不做**）：
+
+| 能力 | 数量 | 原因 |
+| --- | --- | --- |
+| 标注/评论/墨迹/盖章/测量 | 17 | 编辑定位；现在只显示已有标注（`annotationMode: ENABLE`） |
+| 表单填写/设计 | 6 | 写回需 main |
+| 签名/证书、脱敏/保护、文本编辑 | 11 / 6 / 10 | Electron main 能力 |
+| 附件、Bates、文档对比、属性 | 4 | main 能力 |
+| 向量打印（`print-to-pdf`） | 1 | 宿主 → 工单 H7 |
+
+### 6.1 本轮交付（P1-A/B/C）
+
+| 项 | 落点 | 回归 |
+| --- | --- | --- |
+| 打印对话框（页码范围 / 奇偶子集 / 纸张 / 方向 / 缩放 / 逆序 / 灰度 / 手动双面 / 预览） | `shared/print.ts`（版式纯函数）、`viewer/print.ts`（`@page` + 每张纸一页）、`components/PrintDialog.tsx`、`components/PrintPreview.tsx` | `tests/print.test.mjs`（范围、奇偶、sizing、纸张、版式、预览矩形） |
+| 双页视图 | `viewer/spread.ts`（复用上游 `@pdf/renderer/spread`，本地只加页码→行号/行首尾） + `App.tsx` 行排布 | `tests/spread.test.mjs`（成行、按行翻页、边界） |
+| 标题式大纲 | `viewer/heading-outline.ts`（复用上游启发式，本地只做节点形状转换） | `tests/heading-outline.test.mjs` |
+| 夜间模式 / 手型工具 | `viewer/night-mode-pref.ts`、`viewer/hand-pan.ts`、设置项 `view.nightMode` / `view.handPan` | 手测：深色主题下自动开启；手型拖动不误触链接 |
+| 页面规则（表格线） | `shared/rule-geom.ts` + `viewer/page-rules.ts`（operator list）+ `layout/tables.ts` 列边界校正 | `tests/rule-geom.test.mjs`、`tests/layout.test.mjs`（列漂移 + 回退） |
+| 缺字形提示 | `shared/unread-chars.ts`（计数 + 修复语义） | `tests/unread-chars.test.mjs` |
+| 手动双面提示 | `components/ManualDuplexDialog.tsx`（翻面步骤 + 继续/完成） | 手测：奇数面后弹窗、继续打偶数面 |
+| 键盘语义 | `viewer/keyNav.ts`（复用上游键位表：空格/PageUp/PageDown 整屏、←→ 按页、缩略图内 ↑↓ 按页） | `tests/key-nav.test.mjs` |
+| 阅读位置精确还原 | `viewer/view-state.ts`（行内比例，跨窗口/缩放） | `tests/view-state.test.mjs` |
+| CJK 部首 / 笔画折叠 | `shared/radicals.ts`（复用上游表）+ `layout/page-entry.ts`、搜索/抽取查询 | `tests/radicals.test.mjs` |
+
+设置页嵌套键改为「带整份父对象」写补丁：宿主的 `settings/set` 是浅合并，否则改 `view.nightMode`
+会把同级的 `defaultZoom` / `remember` 抹掉。
+
+### 6.2 优化流程（pdf 特有）
+
+```text
+① node packages/pdf/scripts/audit-upstream-coverage.mjs   # 未覆盖 104 的分布
+② 只挑「renderer/ 页面侧」项 → 不碰 main/ 与 preload/
+③ 实现（本地重写风格：纯函数 + 组件，不引上游 400 行文件）
+④ pnpm --filter @workstudio/plugin-pdf typecheck / test / verify
+⑤ OCR 相关改动额外跑 pnpm --filter @workstudio/plugin-pdf ocr:smoke
+⑥ 复跑审计：未覆盖数只减不增
+```
+
+---
+
+## 7. 阶段闸门（每批必须全绿）
+
+```bash
+# 通用
+pnpm typecheck && pnpm test
+pnpm --filter @workstudio/<pkg> build && pnpm --filter @workstudio/<pkg> verify
+
+# 插件专属
+node scripts/audit-genoffice-fork.mjs                  # docx：功能项增加；“仅 upstream 有”仅在清理死文件时会上升（按文件计数，见 §8）
+pnpm -C packages/docx compare:kernels                  # docx：行盒 0 差异
+pnpm --filter @workstudio/plugin-pptx verify           # pptx：19 命令 + 物化一致
+node packages/xlsx/scripts/editor-diff.mjs --check     # xlsx：fork 清单一致
+node packages/pdf/scripts/audit-upstream-coverage.mjs  # pdf：未覆盖只减不增
+pnpm --filter @workstudio/plugin-pptx bench            # 涉及渲染时
+```
+
+不通过时的处置：**单文件 revert 优先**，不改共享代码；pin 升级类失败则回退 gitlink
+（`git -C vendor/genoffice checkout <old-sha>` + 父仓库还原），并记录失败原因再排期。
+
+---
+
+## 8. 度量与看板
+
+| 指标 | 采集方式 | 当前 | 目标 |
+| --- | --- | --- | --- |
+| docx `仅 upstream 有` | `audit-genoffice-fork.mjs` | 55（pin；物化 9 文件与删除 9 死文件相抵后 -1） | P1 结束 ≤44；P2 结束 ≤30 |
+| docx 新旧内核差异 | `compare:kernels` | 字体 17/20、表格 3/4 | 有逐条结论后切默认 |
+| docx 回归条数 | `node --test packages/docx/tests` | 147 条（本轮 +47：文档属性 9 / 单元格边框 7 / 脚注 8 / 文字效果 5 / 排序 7 / 显示格式 5 / 断字 6） | 每个新入口至少 1 条 |
+| pptx 回归条数 | `node --test packages/pptx/tests` | 112 条（本轮 +3：网格偏好） | 保持全绿 |
+| pptx 漂移处置率 | `audit-upstream-drift.mjs` | 22/22 已给处置 | 保持 100% |
+| pptx 缺失簇 | 本文 §4.1 | 16 簇 → 12 簇（符号库、表格布局组、网格选项清零；图片格式只剩艺术效果/压缩） | P1 结束 ≤8 |
+| xlsx fork 一致 | `editor-diff --check` | 97 一致 | 保持（升 pin 后仍 97） |
+| pdf 未覆盖文件 | `audit-upstream-coverage.mjs` | pin `f6c2358c` 基线本轮 104 → 98；vendor 切到 `f444c55a` 时上游新增文件，按当次审计重算（109 / 137） | P1 结束 ≤99（可做项清零） |
+| 宿主工单 | 本文 §9 | 11 项 | P3 完成 4 项 |
+
+看板建议：每个插件一行，字段 = 批次 / 功能 / 状态（未开始/进行/待闸门/完成/不做）/ 证据链接。
+
+---
+
+## 9. 壳（宿主）工单
+
+| # | 能力 | 解锁什么 | 现状兜底 | 优先级 |
+| --- | --- | --- | --- | --- |
+| H1 | 邮件合并数据源（选 `.xlsx`/`.csv` → 表头+行） | docx Mailings 2 个组件 | 粘贴 CSV（已实现） | 高 |
+| H2 | 本机字体索引 `docs:font-metrics` | docx 字高/行距精度 | `word-faces.json` 降级 | 高 |
+| H3 | 文件选择器（`openFile`） | xlsx 打开其它文件 / 合并工作簿 | 文件菜单 + 拖拽 | 中 |
+| H4 | 跨窗口广播端（SlideUpdate） | pptx 共享会话 | 单窗口可用 | 中 |
+| H5 | 屏幕枚举 / 第二屏放映 | pptx 自动全屏、交换显示器 | Document PiP 手动拖 | 中 |
+| H6 | 流式写盘 IPC | pptx 视频导出内存占用 | 关闭时一次性下载 | 中 |
+| H7 | `print-to-pdf` / `print-file` | pdf 向量打印 | 栅格 150–200 DPI | 中 |
+| H8 | `captureScreenSource` | pptx 屏幕截图 | 返回 denied | 低 |
+| H9 | 打印驱动参数（份数/双面/选机） | pptx 打印高级项 | 只探测能力 | 低 |
+| H10 | 页面关闭前保存确认 | xlsx 脏态兜底 | 自动保存 + 恢复副本 | 中 |
+| H11 | 工作区外部修改通知 | 四插件冲突提示 | `baseHash` 保存时报 stale | 低 |
+
+工单模板：
+
+```text
+标题：宿主能力：<能力名>
+影响：<插件 / 功能 / 用户可见后果>
+现状兜底：<现在怎么绕>
+需要的 API：<签名草案 + 返回结构>
+验收：<能跑通的具体场景>
+优先级：高/中/低   关联：本章编号
+```
+
+---
+
+## 10. 排期建议（按依赖排序，不按插件）
+
+| 周 | docx | pptx | xlsx | pdf | 壳 |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 清 AI 残留 + 绘图网格 + 垂直标尺（✅ docx-1） | 表格设计 + 放映设置 + 符号库 | — | 双页 + 标题式大纲 | 提 H1/H2 |
+| 2 | 文档属性 + 单元格边框对话框 | 图片格式（链路打通） | — | 打印预览 + 页面设置 | — |
+| 3 | 排序 + 文字效果 | 切换库 + 声音 | — | 夜间模式 + 手形 | H1 验收 |
+| 4 | 选择窗格 + 3 个上游文件移植 | 动画库 + 颜色/主题变体 | — | 页面规则/未读字符 | — |
+| 5 | 脚注选项 + 断字 | 3D/形状效果（棱台+阴影+发光） | 换物化源（升 pin 预演） | 语言补齐 | H2 验收 |
+| 6 | 图标库 + 自动图文集 + 显示格式 | SmartArt 编辑 | xlsx 新功能验收 | — | — |
+| 7+ | 批次 4（需语料） | 形状库全集（取上游） | — | — | H3/H4 |
+
+说明：xlsx 的升 pin 是**全局动作**，一旦执行会同时影响其他插件；安排在 docx/pptx/pdf 的 P1 主体之后，
+避免一处升级把三条线同时打断。
+
+---
+
+## 11. 风险与回滚
+
+| 风险 | 触发点 | 缓解 | 回滚 |
+| --- | --- | --- | --- |
+| pin 升级打爆多条线 | 执行 P2 | 先只升 gitlink 跑四插件 typecheck；分批改 fork | `git -C vendor/genoffice checkout <old>` + 父仓库还原 |
+| wasm lock 失配 | xlsx 升 pin | `ensure-wasm` + `XLSX_REQUIRE_WASM=1` | 保留旧 `wasm.lock.json` 副本 |
+| i18n 23 语言语法错 | 新增入口 | 脚本插入 + typecheck 兜 | 单文件 revert |
+| fork 混用 | 改 docx 页面层 | 闭包一致原则；不混路径 | revert 文件 |
+| 元素 id 失效 | pptx 保存后继续编辑 | 保存后重新 `openPptx` | — |
+| 渲染回归 | pptx 效果类 | `bench` + `visual` 截图对照 | revert 单文件 |
+
+---
+
+## 12. 工作单模板（功能类）
+
+```text
+标题：<插件>：<功能名>
+① 取证：审计脚本输出 / 三步入口法结论（缺 / 未接线 / 部分 / 已有）
+② 判定：R1/R2 → 路径（取上游 / 本地实现 / 等宿主 / 不做）
+③ 设计：落点文件 + 需要的最小引擎 API + i18n 键（是否复用现有）+ op（是否新增）
+④ 实现：复用的上游出处（文件:行）或自研说明
+⑤ 接线：入口位置（Ribbon/菜单/快捷键）
+⑥ 验证：抽出纯函数 + 回归测试名；闸门结果（typecheck/build/test/verify）
+⑦ 归档：feature-gap 状态、审计指标变化、遗留项
+量：S/M/L/XL    依赖：<批次>
+```
+
+---
+
+## 13. P1 收口：已交付与剩余（本轮快照）
+
+已交付（当前 pin，不动 submodule）：
+
+| 插件 | 功能 | 落点 | 回归 |
+| --- | --- | --- | --- |
+| docx | 边框和底纹（单元格） | `cell-borders-shading.ts` + `CellBordersShadingDialog.tsx` | 7 |
+| docx | 文档属性（摘要/自定义/统计） | `doc-properties.ts` + `PropertiesDialog.tsx`（保存走引擎 `SaveOptions.properties`） | 9 |
+| docx | 脚注/尾注选项（文档级） | `note-props.ts` + `FootnoteOptionsDialog.tsx`（settings.xml `w:footnotePr`/`w:endnotePr`） | 8 |
+| docx | 文字效果（轮廓/发光/旧式） | `editor/text-effects.ts` + `TextEffectsDialog.tsx` | 5 |
+| docx | 排序（段落/表格） | `editor/sort-paragraphs.ts` + `SortDialog.tsx` | 7 |
+| docx | 显示格式 | `RevealFormattingDialog.tsx` | 5 |
+| docx | 断字 | `hyphenation.ts` + `HyphenationDialog.tsx`（settings.xml 四项 + CSS 近似） | 6 |
+| docx | 自动图文集（本机条目） | `auto-text.ts` + `AutoTextDialog.tsx` | 5 |
+| pptx | 表格布局组 | `table-layout-actions.ts` + 表格设计选项卡内的行列/合并/单元格大小/文本版式组 | — |
+| pptx | 网格选项（间距/显示/对齐网格/参考线/智能参考线） | `grid-prefs.ts` + `GridSettingsDialog.tsx` + `SlideCanvas` 网格吸附 | 3 |
+| pptx | 录制音频 | `record-audio.ts` + `RecordAudioDialog.tsx`（麦克风 → PCM WAV → `addMediaBytes`） | — |
+
+剩余（按阻塞原因分类，不在本仓继续做）：
+
+| 项 | 原因 |
+| --- | --- |
+| docx 校对语言 / 隐藏文字语言模型 | 引擎 pin 无 `Run.w:lang`/`noProof` 模型 → P2 升 pin |
+| docx 样式管理器（删除/重命名/导入导出） | `SaveOptions.styleUpserts` 只 upsert，无删除/改名入口 → 等引擎 |
+| docx 引文目录（TOA） | 需要新的域与标记（`TA` 域）与引擎域模型 → 等 pin |
+| docx 公式选项（断行/分数线） | 需要重写 OMML 的 `m:mathPr`/`m:oMathParaPr`，本地无模型 → 等 pin |
+| docx 图标库 | 需要一套图标资源与插入为图片的链路（资源量最大）→ 排 P1-C 之后 |
+| docx 选择窗格 | 本地缺 `page-objects` 对象模型（上游 HEAD 才有），量级 L → 等 pin |
+| docx 比较文档 / 中文版式 | L，原计划 P2 |
+| pptx 3D/棱台/材质/光照 | `setEffects` 只到阴影/发光/映像/柔边 → 等 pin |
+| pptx 图片艺术效果/压缩 | 需要 `formatPicture`（像素重编码）→ 等 pin |
+| pptx 切换声音 | `setTransition` 无 sound 字段 → 等 pin |
+| pptx 自定义放映设置 | `getShowSetup`/`setShowSetup` 在 pin 之后 → 等 pin |
+| pptx SmartArt 深度编辑 | 依赖上游 HEAD 的 `SmartArt*Pane` 组件与模型 → 等 pin |
+| pptx 备注页视图 / 替换字体 / 重用幻灯片 / 同义词库 / 选择窗格 | 组件与（部分）引擎面缺失，量级 S–L；备注页视图与替换字体可在 pin 上做，排下一批 |
+| pdf 打印拼版（书册/海报/多页合一）、编辑层、表单/签名/脱敏/附件 | 需 main 侧或宿主能力（H7 等） |
+| xlsx 全部新功能 | 整条线依赖换物化源（升 pin，xlsx-R0…R3） |
+| 宿主 11 项工单 | P3，另行提交 |
