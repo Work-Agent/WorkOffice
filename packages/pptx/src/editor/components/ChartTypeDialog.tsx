@@ -3,6 +3,7 @@
  * Single click selects, double click applies directly; OK calls back onConfirm.
  */
 import { useState, type ReactNode } from 'react'
+import type { ChartStyleInfo } from '@genoffice/pptx-render'
 import type { ChartPresetDef } from '../insert-presets'
 import { useI18n, type StringKey } from '../i18n/locale'
 import { useModalDialog } from './modal-dialog'
@@ -24,6 +25,13 @@ const KINDS: Array<{ kind: ChartKind; label: StringKey }> = [
   { kind: 'radar', label: 'ribbonChartKindRadar' },
   { kind: 'comboBarLine', label: 'ribbonChartKindCombo' },
 ]
+
+/** 只按 KINDS 里有的预设高亮；认不出来（3D 变体 / 2014 chartex 类型）就不预选。 */
+const PRESET_KINDS = new Set<string>(KINDS.map((entry) => entry.kind))
+const presetKindOf = (
+  kind: ChartKind | ChartStyleInfo['kind'] | undefined,
+): ChartKind | undefined =>
+  kind !== undefined && PRESET_KINDS.has(kind) ? (kind as ChartKind) : undefined
 
 const C1 = '#4472C4'
 const C2 = '#ED7D31'
@@ -292,7 +300,12 @@ export function ChartKindThumb({ kind, width = 96 }: { kind: ChartKind; width?: 
 }
 
 interface Props {
-  current?: ChartKind
+  /**
+   * 选中图表的实际类型。上游 pin 之后 `pptx-render` 的 ChartStyleInfo 比这里的预设表更宽
+   * （3D 变体 + treemap/funnel 等 2014 扩展），传进来只用于「高亮当前预设」；
+   * 回调仍然只产出本插件支持的预设 kind。
+   */
+  current?: ChartKind | ChartStyleInfo['kind']
   onConfirm: (kind: ChartKind) => void
   onClose: () => void
 }
@@ -300,7 +313,7 @@ interface Props {
 export function ChartTypeDialog({ current, onConfirm, onClose }: Props) {
   const { t } = useI18n()
   const { titleId, dialogProps } = useModalDialog(onClose)
-  const [selected, setSelected] = useState<ChartKind>(current ?? 'bar')
+  const [selected, setSelected] = useState<ChartKind>(presetKindOf(current) ?? 'bar')
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
