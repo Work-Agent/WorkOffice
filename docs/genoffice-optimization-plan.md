@@ -90,7 +90,7 @@ P0 解阻断点 ────► P1 当前 pin 补功能 ────► P2 分�
 | 引用 | 脚注 / 尾注「选项」对话框 | ✅ 已交付（`FootnoteOptionsDialog` + `note-props.ts`，文档级；缺按节/转换） | 本地实现（settings.xml `w:footnotePr`/`w:endnotePr`） | S（已完成） | P1-B |
 | 已物化 | 9 个上游文件（`cross-cell-drag` `selection-highlight` `dblclick-word` `story-view` `outline-view` `structural-headings` `story-revisions` `track-changes-options` `print-page-of-selection`） | **已物化（pin 版本）**：放在 `src/editor/editor/` 与 `src/editor/`，调用点不再走 `@docs/*`（避免 HEAD 页面层的 store 增强与本地 fork 冲突） | 保持本地副本；升级 pin 时再按上游 diff 合并 | — | 已完成 |
 | 内核 | 批次 4（表格列宽 10 / 行内字体 20 / 分页 17 / 排版配套 13 / 新内核 2） | 已移植未接线 | 需 Word/WPS golden 语料后带开关切换 | XL | P2 |
-| 清理 | AI 残留 9 个文件 + 24 个文案 | 待清理 | 纯删除（`ai/tools.ts` 里 `mind-map` 分支同步去掉） | S | P1-A（零风险先做） |
+| 清理 | AI 残留 | ✅ 已交付（`086d7f0`）：面板文案 97 键 × 23 语言包 + `main.tsx` 的 AI 偏好启动链；`ai/` 目录是 agent/MCP 的 ops 层，保留 | — | 已完成 | — |
 
 ### 3.2 等宿主 / 硬阻塞（不在本仓解）
 
