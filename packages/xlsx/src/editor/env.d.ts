@@ -52,11 +52,9 @@ declare global {
   interface Window {
     readonly desktopApi: DesktopApi
     readonly projectApi: ProjectApi
-    readonly nativeSpell?: NativeSpellBridge
+    /** 编辑器的拼写桥（页面侧由 browser spellcheck 提供，宿主未接时为空）。 */
+    /** the frame's spell engine, bridged from webFrame in the preload */
     /** 编辑器唯一的 I/O 出口：取字节、保存、主题、脏态。 */
-    __xlsxPlus?: EditorBridge
-    __xlsxBoot?: XlsxBoot
-    __xlsxEditor?: any
   }
 }
 

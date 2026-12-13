@@ -8,6 +8,17 @@ const translate = createI18n(strings)
 export type StringKey = keyof typeof strings.zh
 export type TFunc = (key: StringKey, params?: Params) => string
 
+/**
+ * Explicit-language translator, for callers that must not follow `moduleLang`:
+ * a Univer locale pack is built for one language at a time and has to stay on
+ * that language even while the app-level module language is elsewhere — the
+ * runtime boots with the English pack whatever the app language is.
+ */
+export const translateFor =
+  (lang: Lang): TFunc =>
+  (key, params) =>
+    translate(lang, key, params)
+
 // mirror for non-React modules (edit-journal, lazy-plan, AI tools …);
 // set before first render and on every language switch
 let moduleLang: Lang = 'zh'
@@ -47,9 +58,8 @@ const AI_LANG_DIRECTIVES: Record<Lang, string> = {
   hi: '\n\nउपयोगकर्ता के संदेश की भाषा में ही उत्तर दें; यदि भाषा निर्धारित न हो सके, तो हिंदी में उत्तर दें।',
   'zh-TW': '\n\n用與使用者訊息相同的語言回覆；無法判斷使用者訊息的語言時，用繁體中文回覆。',
   vi: '\n\nTrả lời bằng ngôn ngữ của tin nhắn người dùng; nếu không xác định được, hãy trả lời bằng tiếng Việt.',
-  // 上游新增语言：未翻译，直接用英文指令
-  tr: "\n\nReply in the same language as the user's message; if it cannot be determined, reply in English.",
-  hu: "\n\nReply in the same language as the user's message; if it cannot be determined, reply in English.",
+  tr: '\n\nKullanıcının mesajıyla aynı dilde yanıt ver; dil belirlenemiyorsa Türkçe yanıt ver.',
+  hu: '\n\nVálaszolj ugyanazon a nyelven, amelyen a felhasználó üzenete szól; ha ez nem állapítható meg, válaszolj magyarul.',
 }
 
 /** appended to the agent system prompt: replies follow the user's message language, falling back to the UI language */
