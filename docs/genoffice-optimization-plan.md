@@ -142,8 +142,8 @@ P0 解阻断点 ────► P1 当前 pin 补功能 ────► P2 分�
 | 拼音指南 | `phonetic-guide` + `PhoneticGuideDialog` + `phonetic-default-reading`（`pinyin-pro`） | ✅ `69cc3d5`（5 条回归） |
 | 目录/索引/引文 | `reference-commands` + `IndexTablesDialog` + `toc-update` 需先 rebaseline | 依赖 `editor/toc-update` 等老 fork |
 | 比较文档 | `CompareDocumentsDialog` + `compare` kernel | 依赖 `compare-kernels` 语料 |
-| 图形对象 | `object-align`/`object-group`/`arrange-target`/`shape-draw` | 下一片（对象对齐/组合/排列） |
-| 中文版式 | `ParagraphAsianTab` + `asian-layout`/`kinsoku-tables` | 中 |
+| 图形对象 | `object-align`/`object-group`/`arrange-target` | 被 `extensions.ts` 的导出卡住（`setObjectDragFollower`/`imageDropPages`/`obstacle-plan`），需要先 rebaseline 扩展 |
+| 中文版式 | `ParagraphAsianTab` + `paragraph-asian-typography` + schema 三个属性 | ✅ `93c6c1f`（4 条回归）；文档级「排版选项…」等 settings.xml 那批 |
 
 （`ai/` 与 `zotero/` 明确不做，别把它们算进缺口。）
 
@@ -643,6 +643,7 @@ pnpm --filter @workstudio/plugin-pptx bench            # 涉及渲染时
 | pptx | 表格布局组 | `table-layout-actions.ts` + 表格设计选项卡内的行列/合并/单元格大小/文本版式组 | — |
 | pptx | 网格选项（间距/显示/对齐网格/参考线/智能参考线） | `grid-prefs.ts` + `GridSettingsDialog.tsx` + `SlideCanvas` 网格吸附 | 3 |
 | pptx | 录制音频 | `record-audio.ts` + `RecordAudioDialog.tsx`（麦克风 → PCM WAV → `addMediaBytes`） | — |
+| docx | 中文版式（段落级） | `ParagraphAsianTab` + `paragraph-asian-typography` + `docParagraph` 三个属性（kinsoku / topLinePunct / textAlignment） | 4 |
 | docx | 拼音指南 | `editor/phonetic-guide.ts` + `PhoneticGuideDialog`（取上游）+ 字体组按钮；读音默认值走 `pinyin-pro` | 5 |
 | docx | 图标库 | `icon-library/`（476 个 Fluent 图标）+ `IconsDialog` + `insert-icons`（取上游）+ 插入选项卡按钮 | 4 |
 | docx | 选择窗格 | `editor/page-objects.ts` + `object-multi-select.ts` + `SelectionPane.tsx`（取上游）+ Ribbon 样式组按钮 | 4 |
