@@ -200,9 +200,35 @@ pin 已升到 `f444c55a`（xlsx 那批一起升的），但 **pptx 的页面层�
 | 5 i18n | ✅ 已并进步骤 2 | — |
 | 6 清 `DEFERRED_DRIFT` | 最后一步 | 12 条，清完 `sync-upstream --check` 全绿 |
 
+**步骤 3-4 的施工清单（已核到具体锚点，下一轮照着做）**
+
+要一起动的是「模块 + ipc + Ribbon/App」，顺序与锚点：
+
+1. 落回 55 个干净合并（`.tmp/pptx/out`）+ 同步 12 个 `DEFERRED_DRIFT` 镜像
+   + `fill-modules` 物化缺失模块（实测 ≈40 个）+ 5 条 tsconfig 子路径
+   （`anim-behaviors` / `anim-presets` / `transition-kinds` / `chart-subkind` / `doc-properties`）
+2. `shared/ipc.ts` 落回（6 处决策：重用幻灯片类型取上游、`layout` 取上游 + 保留我们的
+   `order?`、打印文案两边都要）
+3. 24 个冲突文件：17 个取上游、`Ribbon`/`context-menu-items` 走「取上游除非 AI」、
+   `ribbon-shared`/`RibbonHomeTab`/`RibbonInsertTab` 按决策表（HomeTab 的 AI 组取空）
+4. 上游 monorepo 相对路径（`../packages/pptx-engine/src/*`）改 alias（5 个文件）
+5. **AI 再删一遍**（`App.tsx`，实测删完 import 后还剩 ~157 错，集中在这些锚点）：
+   - 状态：`aiPanelKey`（504）、`editQueue`/`pageDraft`（531-532）、`showAi`（597）、
+     `aiSettings`（605）、`askState`（1630）
+   - 助手：`aiPanelInitiallyOpen`/`rememberAiPanelOpen`（220/1594）、`pushAiPreset`（1599-1630）、
+     `askTargets`/`selectionRect`/`getAskAnchorRect`（1642-1720）、编辑队列 handler（1739-1771）
+   - 接线：Ribbon 的 `aiOpen`/`onAiPreset`（4663-4666）、`.ai-dock` + `<AiPanel …>`（5121-5160）、
+     `<AiAskPopover …>`（6873 附近）
+   - 顺带删 `src/editor/ai/`、`components/AiAskPopover.tsx`、`EditQueueCard`
+6. 把我们自己的 5 个入口接回（Ribbon 的 props 会由 tsc 点名）：
+   绘图网格（`grid-prefs` + `GridSettingsDialog`）、录制音频（`record-audio` + `RecordAudioDialog`）、
+   符号库（`symbols` + `SymbolDialog`）、表格布局（`table-layout-actions`）、
+   图片格式（`picture-adjust` + `ops-picture-adjust` + `insertBlipNodes`/`removeBlipEffects`）
+7. 语言包用新工具整份重生成（`scripts/sync-i18n-shards.mjs`），再清 `DEFERRED_DRIFT`
+
 **踩坑**：`port-i18n-keys.mjs` 一次插几十上百个键时，个别语言包会被写到 `} satisfies` 之后
-（语法错误）。补大批键时不要用它逐键插，直接按「上游原文 + 插件自有键」重生成整份 shard
-（本轮用的 `.tmp/pptx-i18n-regen.mjs` 就是这个做法，可提升为 `scripts/` 的正式工具）。
+（语法错误）。补大批键时不要用它逐键插，直接整份重生成 —— 已提升为正式工具
+`packages/pptx/scripts/sync-i18n-shards.mjs`（`--check` 已挂进 `verify`：shard 与上游不一致就失败）。
 
 因此 pptx 的 pin 跟随（pptx-2 + pptx-3）按这个顺序做，**每步独立过闸门**：
 

@@ -44,12 +44,13 @@
     "bench:quality": "node benchmarks/quality.mjs",
     "render": "node benchmarks/render.mjs",
     "visual": "node benchmarks/visual.mjs",
-    "verify": "node scripts/sync-upstream.mjs --check && node scripts/check-i18n.mjs && node scripts/build.mjs --engine-only && node scripts/verify.mjs",
+    "verify": "node scripts/sync-upstream.mjs --check && node scripts/check-i18n.mjs && node scripts/sync-i18n-shards.mjs --check && node scripts/build.mjs --engine-only && node scripts/verify.mjs",
     "clean": "node -e \"const fs=require('node:fs');fs.rmSync('dist',{recursive:true,force:true});for(const f of ['commands.json','api.json','api.d.ts'])fs.rmSync(f,{force:true})\"",
     "sync:upstream": "node scripts/sync-upstream.mjs",
     "check:i18n": "node scripts/check-i18n.mjs",
     "audit:upstream": "node scripts/audit-upstream-drift.mjs",
-    "bench:large": "node benchmarks/large-deck.mjs"
+    "bench:large": "node benchmarks/large-deck.mjs",
+    "check:i18n-shards": "node scripts/sync-i18n-shards.mjs --check"
   },
   "dependencies": {
     "@noble/hashes": "^1.8.0",
