@@ -1,7 +1,10 @@
 import { z } from 'zod'
+import { normalizeCustomProfile } from '@genoffice/ai-provider/browser'
 
 import {
   HEADER_FOOTER_PICTURE_POSITION,
+  MAX_CREATE_DOCUMENT_CONTENT_CHARS,
+  MAX_CREATE_DOCUMENT_TITLE_CHARS,
   MAX_CSV_EXPORT_CHARS,
   MAX_PDF_TEMPLATE_CHARS,
   MAX_SAVE_EDITS,
@@ -25,6 +28,15 @@ import {
   workbookStyleEditSchema,
   workbookVisualEditSchema,
 } from '@genoffice/xlsx-gateway/shared/edit-schemas'
+import type {
+  AiChatRequest,
+  AiChatResponse,
+  AiSettings,
+  AiStreamChunk,
+  AiStreamRequest,
+  GenSparkAccountStatus,
+} from '@genoffice/ai-provider'
+import type { AiPanelPrefs } from '@genoffice/ui'
 
 // edit schemas shared with the xlsx gateway package; re-exported so IPC consumers keep one import site
 export {
@@ -562,6 +574,10 @@ const visualObjectSchema = z
               marker: z.string().optional(),
               /// Parent plot group (barChart, lineChart, ...) of the series.
               plot: z.string().optional(),
+              /// Combo Select Data: the series rides the secondary axis
+              /// pair (edit-pipeline only; a reload infers it from the
+              /// group).
+              secondaryAxis: z.boolean().optional(),
               /// Label mode the series resolves to: its own `c:dLbls`, else
               /// the plot element's.
               dataLabels: z
@@ -650,6 +666,11 @@ const visualObjectSchema = z
         /// c:chartSpace/c:spPr and c:plotArea/c:spPr fills (flat colors).
         chartAreaFill: z.string().optional(),
         plotAreaFill: z.string().optional(),
+        /// Session-added charts only: part path of the PivotTable the chart
+        /// was created from (`xl/pivotTables/…`). The save resolves it into a
+        /// chartSpace <c:pivotSource> so Excel recognizes the PivotChart.
+        /// The sidecar never emits this field.
+        pivotTablePath: z.string().min(1).max(255).optional(),
       })
       .strict()
       .optional(),
@@ -820,19 +841,6 @@ export const workbookFileSchema = z
     csvPath: z.string().min(1).optional(),
     /// The source CSV had no data rows; the renderer opens a blank grid with one notice.
     emptyCsv: z.boolean().optional(),
-    /// CSV session dialect detected from the source (delimiter / newline / BOM),
-    /// so a save writes the file back the way the other system expects it
-    /// instead of normalizing every table to comma + CRLF.
-    csvDialect: z
-      .object({
-        delimiter: z.enum([',', ';', '\t']),
-        newline: z.enum(['\r\n', '\n', '\r']),
-        bom: z.boolean(),
-        // 与 `@xlsx/shared/csv` 的 `CsvEncoding` 同集合：v1 只写 UTF-8，
-        // 其余值用于提示“源文件原来是什么编码”。
-        encoding: z.enum(['utf-8', 'utf-16le', 'utf-16be', 'legacy']),
-      })
-      .optional(),
     /// Session opened from a restored crash-recovery copy: Save silently
     /// writes back to the original file, and the 30s recovery writer stands
     /// down (it would overwrite the copy the sidecar is streaming from).
@@ -841,6 +849,8 @@ export const workbookFileSchema = z
     /// string-based patcher to rewrite safely every 30 seconds. Manual Save
     /// remains available; only the background crash-recovery copy is disabled.
     automaticRecoveryDisabled: z.boolean().optional(),
+    /// True when the OOXML package is encrypted with an Office open password.
+    passwordProtected: z.boolean().optional(),
     /// Theme palette as #RRGGBB in theme index order [lt1, dk1, lt2, dk2,
     /// accent1-6, hlink, folHlink]; absent without a readable theme.
     themeColors: z.array(z.string()).length(12).optional(),
@@ -1642,6 +1652,12 @@ export const workbookVisualAddSchema = z
                 valuesRef: z.string().max(512).optional(),
                 categoriesRef: z.string().max(512).optional(),
                 color: hexColorSchema.optional(),
+                /// Combo chart: plot group the series joins ('lineChart' =
+                /// line, anything else / absent = column). Untagged series
+                /// keep Insert Chart's combo shape.
+                plot: z.enum(['barChart', 'lineChart']).optional(),
+                /// Combo chart: the series rides the secondary axis pair.
+                secondaryAxis: z.boolean().optional(),
                 /// Per-point fills (`c:dPt`), keyed by 0-based point index.
                 pointColors: z.record(z.string().regex(/^[0-9]{1,3}$/), hexColorSchema).optional(),
                 explosionPct: z.number().int().min(0).max(400).optional(),
@@ -1675,6 +1691,9 @@ export const workbookVisualAddSchema = z
           .optional(),
         gapWidthPct: z.number().int().min(0).max(500).optional(),
         holeSizePct: z.number().int().min(10).max(90).optional(),
+        /// PivotChart marker: part path of the PivotTable the chart is bound
+        /// to; the save writes chartSpace <c:pivotSource> from it.
+        pivotTablePath: z.string().min(1).max(255).optional(),
         altText: visualAddPropertiesShape.altText,
         editAs: visualAddPropertiesShape.editAs,
       })
@@ -1729,37 +1748,6 @@ export const workbookCellImageAddSchema = z
 
 /// Declarative note snapshot: the sheet's full comment set after the edit
 /// (empty list removes all comments).
-/// 一个脱敏矩形（零基、屏幕坐标）。`previousFill` 让"取消标记"能还原原来的填充。
-export const redactionMarkSchema = z
-  .object({
-    startRow: z.number().int().nonnegative().max(1_048_575),
-    endRow: z.number().int().nonnegative().max(1_048_575),
-    startColumn: z.number().int().nonnegative().max(16_383),
-    endColumn: z.number().int().nonnegative().max(16_383),
-    label: z.string().min(1).max(120),
-    previousFill: z.string().max(64).nullish(),
-  })
-  .strict()
-
-/// 一张表的脱敏标记（按表名，与 gateway 的部件格式一致）。
-export const workbookRedactionStateSchema = z
-  .object({
-    sheetName: z.string().min(1).max(255),
-    marks: z.array(redactionMarkSchema).max(5_000),
-  })
-  .strict()
-
-/// `readWorkbookRedactions` 的结果：`absent`/`ok` 才是「确认过」的，
-/// `unreadable` 必须被当作「什么都不知道」（读取方要 fail closed）。
-export type WorkbookRedactionsResult =
-  | { readonly status: 'absent' }
-  | { readonly status: 'unreadable'; readonly error: string }
-  | {
-      readonly status: 'ok'
-      readonly states: readonly z.infer<typeof workbookRedactionStateSchema>[]
-      readonly source: 'part' | 'mirror'
-    }
-
 export const workbookNoteStateSchema = z
   .object({
     sheetId: z.string().min(1),
@@ -1772,6 +1760,25 @@ export const workbookNoteStateSchema = z
             author: z.string().max(255),
             text: z.string().max(32_767),
             thread: sheetThreadSchema.nullable().optional(),
+            /**
+             * The picture this note shows. Absent keeps whatever the note was
+             * already carrying; `null` takes the picture away.
+             */
+            picture: z
+              .object({
+                mediaType: z.enum(['image/png', 'image/jpeg', 'image/gif']),
+                /// ~20MB decoded
+                base64: z.string().min(1).max(28_000_000),
+                /// The picture's pixel size: the note's shape is given it, so a
+                /// photograph is shown at its own proportions.
+                widthPx: z.number().int().positive().max(200_000),
+                heightPx: z.number().int().positive().max(200_000),
+                /// The file name, carried into the picture's title.
+                name: z.string().max(255).optional(),
+              })
+              .strict()
+              .nullable()
+              .optional(),
           })
           .strict(),
       )
@@ -1978,9 +1985,11 @@ export const workbookPivotAddSchema = z
             numFmt: z.string().min(1).max(255).optional(),
             /// "Show values as" mode; absent = plain aggregate value.
             showDataAs: z.enum(PIVOT_SHOW_DATA_AS).optional(),
-            /// "Show values as" base field (index into fieldNames；必须在行/列上)。
+            /// "Show values as" base field (index into fieldNames; must sit on
+            /// rows/columns); present for the base-field modes.
             baseFieldIndex: z.number().int().nonnegative().max(199).optional(),
-            /// Base item index within the base field's member list。
+            /// Base item index within the base field's member list; present for
+            /// difference / percentDiff / percentOf.
             baseItemIndex: z.number().int().nonnegative().max(9_999).optional(),
             /// Custom data-field caption; absent = "Sum of <field>".
             name: z.string().min(1).max(255).optional(),
@@ -2037,8 +2046,57 @@ export const workbookSaveEditsAbortSchema = z
   })
   .strict()
 
-/// 外部链接的断开/改源。索引是 `<externalReferences>` 里的 1-based `[n]`；
-/// 断开还会把受影响单元格在 journal 里改成字面量（见 `breakExternalLinkFlow`）。
+/**
+ * One withheld rectangle, in zero-based screen coordinates — the shape the
+ * gateway's own `RedactionMark` uses, restated here so the renderer never has
+ * to trust a main-process payload it did not validate.
+ */
+const redactionMarkSchema = z
+  .object({
+    startRow: z.number().int().nonnegative(),
+    endRow: z.number().int().nonnegative(),
+    startColumn: z.number().int().nonnegative(),
+    endColumn: z.number().int().nonnegative(),
+    label: z.string().min(1).max(255),
+    /**
+     * The fill the cell carried before the mark, so clearing can restore it.
+     *
+     * Optional and nullable, and it has to be: `.strict()` on this schema
+     * rejects an unknown key outright, so a renderer that starts sending
+     * `previousFill` without a matching field here would have every save
+     * refused — the mark would silently never reach the file. `#RRGGBB` only,
+     * because it is written back onto a cell as a literal fill.
+     */
+    previousFill: z
+      .string()
+      .regex(/^#[0-9A-Fa-f]{6}$/)
+      .nullish(),
+  })
+  .strict()
+
+/** Marks per sheet are bounded so a damaged part cannot balloon a session. */
+const MAX_REDACTION_MARKS = 100_000
+
+/**
+ * Exported for the test that pins this boundary: the fill a mark displaced has
+ * to survive `.strict()` here, or every save is refused and the mark silently
+ * never reaches the file.
+ */
+export const redactionStatesSchema = z
+  .array(
+    z
+      .object({
+        sheetName: z.string().min(1).max(255),
+        marks: z.array(redactionMarkSchema).max(MAX_REDACTION_MARKS),
+      })
+      .strict(),
+  )
+  .max(1_000)
+
+/// Breaks and source retargets of the workbook's external links, applied by
+/// the save planner on the final entry contents. Indexes are the stored `[n]`
+/// positions in `<externalReferences>`; a break also needs the affected cells
+/// journaled as literals, so the model and the file agree after the save.
 export const externalLinkOpsSchema = z
   .object({
     broken: z.array(z.number().int().positive()).max(64),
@@ -2056,8 +2114,52 @@ export const externalLinkOpsSchema = z
   .strict()
 export type ExternalLinkOps = z.infer<typeof externalLinkOpsSchema>
 
+/// A copied range as the Windows clipboard helper consumes it: displayed text
+/// plus per-cell alignment, geometry in the grid's pixel units (genoffice#1985
+/// stage 1 — the helper turns this into an EMF so CAD paste dialogs offer a
+/// "Picture (Enhanced Metafile)" entry).
+export const copyEmfRequestSchema = z
+  .object({
+    colWidths: z.array(z.number().finite().min(0)).min(1).max(16_384),
+    rowHeights: z.array(z.number().finite().min(0)).min(1).max(1_048_576),
+    cells: z
+      .array(
+        z
+          .array(
+            z.object({
+              v: z.string().max(32_000),
+              a: z.enum(['l', 'r', 'c']),
+            }),
+          )
+          .max(16_384),
+      )
+      .min(1)
+      .max(1_048_576),
+    merges: z
+      .array(
+        z.object({
+          r: z.number().int().min(0),
+          c: z.number().int().min(0),
+          rs: z.number().int().min(1),
+          cs: z.number().int().min(1),
+        }),
+      )
+      .max(2_000),
+  })
+  .strict()
+export type CopyEmfRequest = z.infer<typeof copyEmfRequestSchema>
+
 export const workbookSaveRequestSchema = z
   .object({
+    /// CSV 会话方言（分隔符/行尾/BOM/原编码）：保存时按它序列化，别把分号表写成逗号表。
+    csvDialect: z
+      .object({
+        delimiter: z.enum([',', ';', '\t']),
+        newline: z.enum(['\r\n', '\n', '\r']),
+        bom: z.boolean(),
+        encoding: z.enum(['utf-8', 'utf-16le', 'utf-16be', 'legacy']),
+      })
+      .optional(),
     sessionId: z.string().uuid(),
     mode: z.enum(['save', 'save-as']),
     /// MCP explicit-path save (planning/mcp-server.md): write to this absolute
@@ -2072,6 +2174,11 @@ export const workbookSaveRequestSchema = z
     /// Background save (AutoSave, AI-run autosave): an unsaved new workbook
     /// then writes its backing file in place instead of asking where to save.
     quiet: z.boolean().optional(),
+    /// Name offered by the Save As dialog in place of the file's own. A stem
+    /// the model proposed for a document the reader named by hand: it prefills
+    /// the dialog rather than replacing it, so the reader still chooses where
+    /// the file goes, and cancelling still cancels.
+    defaultName: z.string().min(1).max(1024).optional(),
     /// CSV session in-place save: the active sheet serialized as CSV text.
     /// Written back to the session's original .csv after the xlsx save.
     csvContent: z.string().max(MAX_CSV_EXPORT_CHARS).optional(),
@@ -2099,64 +2206,6 @@ export const workbookSaveRequestSchema = z
     dvStates: z.array(workbookDvStateSchema).max(1_000),
     pageSetupStates: z.array(workbookPageSetupStateSchema).max(1_000),
     noteStates: z.array(workbookNoteStateSchema).max(1_000),
-    /// 脱敏标记（整份替换）。`null` = 不知道 → 保持文件里原有部件不动。
-    redactionStates: z.array(workbookRedactionStateSchema).max(1_000).nullable().optional(),
-    /// 本会话新建/修改/删除的切片器（null = 本次保存不碰切片器部件）。
-    slicerState: z
-      .object({
-        slicers: z
-          .array(
-            z
-              .object({
-                sheetId: z.string().min(1),
-                /// 包内的透视表部件路径（file.sheets[].pivotTables）。
-                pivotPath: z.string().regex(/^xl\/[A-Za-z0-9._/-]+\.xml$/),
-                sourceName: z.string().min(1).max(255),
-                caption: z.string().max(255),
-                /// 文件身份（restore 带回来）；有值 = 原地更新部件。
-                name: z.string().min(1).max(255).optional(),
-                partPath: z
-                  .string()
-                  .regex(/^xl\/[A-Za-z0-9._/-]+\.xml$/)
-                  .optional(),
-                cachePath: z
-                  .string()
-                  .regex(/^xl\/[A-Za-z0-9._/-]+\.xml$/)
-                  .optional(),
-                cacheName: z.string().min(1).max(255).optional(),
-                /// 每个成员及其选中状态（x = sharedItems 下标）。
-                items: z
-                  .array(
-                    z
-                      .object({
-                        x: z.number().int().nonnegative(),
-                        selected: z.boolean(),
-                      })
-                      .strict(),
-                  )
-                  .min(1)
-                  .max(100_000),
-              })
-              .strict(),
-          )
-          .max(100),
-        /// 文件恢复后被删除的控件：部件与引用一并删掉。
-        removals: z
-          .array(
-            z
-              .object({
-                partPath: z.string().regex(/^xl\/[A-Za-z0-9._/-]+\.xml$/),
-                cachePath: z.string().regex(/^xl\/[A-Za-z0-9._/-]+\.xml$/),
-              })
-              .strict(),
-          )
-          .max(200),
-      })
-      .strict()
-      .nullable()
-      .default(null),
-    /// 外部链接的断开/改源（一次保存消费一次；null = 本次不碰外链）。
-    externalLinkOps: externalLinkOpsSchema.nullable().default(null),
     /// Recalculated formula-cell values written back into <v> so the saved file's
     /// inputs and outputs agree for readers without a formula engine.
     formulaValues: z
@@ -2239,6 +2288,65 @@ export const workbookSaveRequestSchema = z
       )
       .max(50)
       .default([]),
+    /// Session slicer panels persisted as x14 slicer parts on this save
+    /// (created, edited, or deleted this session; null = nothing
+    /// slicer-related rides the save, leaving any file parts untouched).
+    slicerState: z
+      .object({
+        slicers: z
+          .array(
+            z
+              .object({
+                sheetId: z.string().min(1),
+                /// Package-absolute pivot part path (file.sheets[].pivotTables).
+                pivotPath: z.string().regex(/^xl\/[A-Za-z0-9._/-]+\.xml$/),
+                /// Cache field name (slicerCacheDefinition@sourceName).
+                sourceName: z.string().min(1).max(255),
+                caption: z.string().max(255),
+                /// File identity from the restore; present = update in place.
+                name: z.string().min(1).max(255).optional(),
+                partPath: z
+                  .string()
+                  .regex(/^xl\/[A-Za-z0-9._/-]+\.xml$/)
+                  .optional(),
+                cachePath: z
+                  .string()
+                  .regex(/^xl\/[A-Za-z0-9._/-]+\.xml$/)
+                  .optional(),
+                cacheName: z.string().min(1).max(255).optional(),
+                /// Every member with its selection (x = sharedItems index).
+                items: z
+                  .array(
+                    z
+                      .object({
+                        x: z.number().int().nonnegative(),
+                        selected: z.boolean(),
+                      })
+                      .strict(),
+                  )
+                  .min(1)
+                  .max(100_000),
+              })
+              .strict(),
+          )
+          .max(100),
+        /// Controls restored from the file and deleted this session: their
+        /// parts and references are removed; file slicers the session never
+        /// restored are never listed here (and never touched).
+        removals: z
+          .array(
+            z
+              .object({
+                partPath: z.string().regex(/^xl\/[A-Za-z0-9._/-]+\.xml$/),
+                cachePath: z.string().regex(/^xl\/[A-Za-z0-9._/-]+\.xml$/),
+              })
+              .strict(),
+          )
+          .max(200),
+      })
+      .strict()
+      .nullable()
+      .default(null),
     /// Declarative defined-names snapshot (null = untouched). `preserveNames`
     /// lists file names the editor could not model — they stay verbatim, as do
     /// _xlnm.* built-ins and hidden names.
@@ -2288,7 +2396,9 @@ export const workbookSaveRequestSchema = z
       .strict()
       .nullable()
       .default(null),
-    /// Full allow-edit-range snapshots for sheets whose set changed.
+    /// Full allow-edit-range snapshots for sheets whose set changed. A range may
+    /// carry its password as the hash the renderer already computed (legacy or
+    /// spi form, see SheetPasswordHash); the file never hands hashes back.
     protectedRangeStates: z
       .array(
         z
@@ -2300,6 +2410,7 @@ export const workbookSaveRequestSchema = z
                   .object({
                     name: z.string().min(1).max(255),
                     sqref: z.string().min(1).max(1_024),
+                    password: sheetPasswordHashSchema.optional(),
                   })
                   .strict(),
               )
@@ -2309,6 +2420,15 @@ export const workbookSaveRequestSchema = z
       )
       .max(1_000)
       .default([]),
+    /**
+     * The cells the reader withheld from the model. Keyed by sheet NAME rather
+     * than by id, like the part itself: the marks are re-keyed for the renames
+     * and removals this save performs, and that re-keying maps the name the
+     * session loaded onto the name the file ends up with. Main passes them
+     * through without a translation step.
+     */
+    redactionStates: redactionStatesSchema.nullable().default(null),
+    externalLinkOps: externalLinkOpsSchema.nullable().default(null),
   })
   .strict()
   .refine(
@@ -2339,13 +2459,13 @@ export const workbookSaveRequestSchema = z
       request.protectedRangeStates.length > 0 ||
       request.visualAdditions.length > 0 ||
       (request.cellImageAdditions?.length ?? 0) > 0 ||
-      (request.redactionStates?.length ?? 0) > 0 ||
-      request.slicerState !== null ||
-      request.externalLinkOps !== null ||
       request.tableAdditions.length > 0 ||
       (request.tableEdits?.length ?? 0) > 0 ||
       request.pivotAdditions.length > 0 ||
-      request.sparklineAdditions.length > 0,
+      request.sparklineAdditions.length > 0 ||
+      request.slicerState !== null ||
+      (request.redactionStates?.length ?? 0) > 0 ||
+      request.externalLinkOps !== null,
     { message: 'A save needs at least one edit.' },
   )
   .refine((request) => request.sheetOps.length === 0 || request.sheetOrder.length > 0, {
@@ -2439,9 +2559,15 @@ export const workbookPivotRequestSchema = z
   })
   .strict()
 
-/// 文件里的一个切片器控件（gateway `parseSlicerState` 的产物）。
+export const workbookSlicerStateRequestSchema = z.object({ sessionId: z.string().uuid() }).strict()
+
+/// One slicer control the file carries, as parsed by the gateway (see
+/// xlsx-slicer parseSlicerState). The renderer binds the pivot through
+/// pivotCacheDefinitionPath against the sheet metadata's pivotTables entries,
+/// then rebuilds the session panel (with file identity for update-in-place).
 export const workbookSlicerPartSchema = z
   .object({
+    /// `sheet-<sheetId>` — matches WorkbookFile sheets[].id.
     sheetId: z.string().min(1),
     worksheetPath: z.string().regex(/^xl\/[A-Za-z0-9._/-]+\.xml$/),
     partPath: z.string().regex(/^xl\/[A-Za-z0-9._/-]+\.xml$/),
@@ -2454,69 +2580,20 @@ export const workbookSlicerPartSchema = z
       .string()
       .regex(/^xl\/[A-Za-z0-9._/-]+\.xml$/)
       .nullable(),
-    /// sharedItems indices of the selected members; null = unfiltered.
+    /// sharedItems indices of the selected members; null = the cache carried
+    /// no item list (treat as unfiltered).
     selectedItems: z.array(z.number().int().nonnegative()).max(100_000).nullable(),
   })
   .strict()
 
-export const workbookSlicerStateRequestSchema = z.object({ sessionId: z.string().uuid() }).strict()
 export const workbookSlicerStateResultSchema = z.array(workbookSlicerPartSchema).max(1_000)
-
-
-export const externalLinksRequestSchema = z.object({ sessionId: z.string().uuid() }).strict()
-export type ExternalLinksRequest = z.infer<typeof externalLinksRequestSchema>
-
-/// 列表里的一条链接（只读，不探测源文件是否可达）。
-export const externalLinkListStatusSchema = z
-  .object({
-    index: z.number().int().positive(),
-    rawTarget: z.string(),
-    source: z.string().nullable(),
-    sheetNames: z.array(z.string()),
-  })
-  .strict()
-export type ExternalLinkListStatus = z.infer<typeof externalLinkListStatusSchema>
-/// 面板的一行：列表字段 + 更新后的可达性（我们暂不实现更新，恒为 undefined）。
-export type ExternalLinkRow = ExternalLinkListStatus & { readonly reachable?: boolean }
-export const externalLinksResultSchema = z
-  .object({ links: z.array(externalLinkListStatusSchema) })
-  .strict()
-export type ExternalLinksResult = z.infer<typeof externalLinksResultSchema>
-
-/// 一个引用链接 `[n]` 的公式单元格：断开时冻结成的字面量，按缓存 `<v>` 定型。
-export const externalLinkUsageCellSchema = z
-  .object({
-    sheet: z.string(),
-    row: z.number().int().nonnegative(),
-    column: z.number().int().nonnegative(),
-    value: z.union([
-      z.object({ kind: z.literal('number'), value: z.number() }).strict(),
-      z.object({ kind: z.literal('text'), value: z.string() }).strict(),
-      z.object({ kind: z.literal('bool'), value: z.boolean() }).strict(),
-      z.object({ kind: z.literal('error'), value: z.string() }).strict(),
-      z.object({ kind: z.literal('missing') }).strict(),
-    ]),
-  })
-  .strict()
-export type ExternalLinkUsageCell = z.infer<typeof externalLinkUsageCellSchema>
-export const externalLinkUsageSchema = z
-  .object({
-    index: z.number().int().positive(),
-    cells: z.array(externalLinkUsageCellSchema),
-  })
-  .strict()
-export type ExternalLinkUsage = z.infer<typeof externalLinkUsageSchema>
-export const externalLinkUsageResultSchema = z
-  .object({ links: z.array(externalLinkUsageSchema) })
-  .strict()
-export type ExternalLinkUsageResult = z.infer<typeof externalLinkUsageResultSchema>
 export const workbookQueriesRequestSchema = z
   .object({
     sessionId: z.string().uuid(),
   })
   .strict()
 
-/** Data › 查询和连接（只读）：xl/connections.xml 里的每个连接。 */
+/** Data › Queries & Connections (read-only): one entry per connection in xl/connections.xml */
 export const workbookQueriesResultSchema = z
   .array(
     z
@@ -2541,43 +2618,37 @@ export const workbookQueriesResultSchema = z
       .strict(),
   )
   .max(1_000)
-export type WorkbookQueriesRequest = z.infer<typeof workbookQueriesRequestSchema>
-export type WorkbookQueriesResult = z.infer<typeof workbookQueriesResultSchema>
 
-export const externalLinkStatusSchema = z
+export const workbookRedactionsRequestSchema = z
   .object({
-    index: z.number().int().positive(),
-    rawTarget: z.string(),
-    source: z.string().nullable(),
-    reachable: z.boolean(),
-    sheetNames: z.array(z.string()),
+    sessionId: z.string().uuid(),
   })
   .strict()
-export type ExternalLinkStatus = z.infer<typeof externalLinkStatusSchema>
 
-export const externalLinkCellKindSchema = z.enum(['number', 'text', 'boolean', 'error'])
-export type ExternalLinkCellKind = z.infer<typeof externalLinkCellKindSchema>
-export const externalLinkCellSchema = z
-  .object({
-    sheet: z.string(),
-    row: z.number().int().nonnegative(),
-    column: z.number().int().nonnegative(),
-    formatted: z.string(),
-    number: z.number().nullable().optional(),
-    kind: externalLinkCellKindSchema.nullish(),
-    formula: z.string(),
-  })
-  .strict()
-export type ExternalLinkCell = z.infer<typeof externalLinkCellSchema>
-
-/// 「更新值」的报告（插件暂不提供更新，只保留类型让面板/流程模块能编译）。
-export const externalLinksUpdateResultSchema = z
-  .object({
-    links: z.array(externalLinkStatusSchema),
-    cells: z.array(externalLinkCellSchema),
-  })
-  .strict()
-export type ExternalLinksUpdateResult = z.infer<typeof externalLinksUpdateResultSchema>
+/**
+ * The redaction part read at open, in three states rather than two.
+ *
+ * `absent` and `unreadable` must stay distinguishable: the first is the common
+ * case of a workbook that withholds nothing, the second is a part this version
+ * cannot understand. Collapsing the second into an empty `states` array would
+ * read as "nothing is withheld" and hand the model exactly the values the
+ * reader hid, so the failure is carried to the renderer instead of being
+ * smoothed over here.
+ */
+export const workbookRedactionsResultSchema = z.discriminatedUnion('status', [
+  z.object({ status: z.literal('absent') }).strict(),
+  z
+    .object({
+      status: z.literal('ok'),
+      states: redactionStatesSchema,
+      /// Which copy answered — the package part, or the defined-name mirror that
+      /// stands in when a reader dropped the part. Same cells either way; the
+      /// difference is whether the workbook is intact.
+      source: z.enum(['part', 'mirror']),
+    })
+    .strict(),
+  z.object({ status: z.literal('unreadable'), error: z.string().min(1).max(4_000) }).strict(),
+])
 
 const pivotLayoutLineSchema = z
   .object({
@@ -2655,7 +2726,8 @@ export const workbookPivotDefinitionSchema = z
             subtotal: z.string().max(32),
             /// "Show values as" mode; the parser only carries it over when supported.
             showDataAs: z.enum(PIVOT_SHOW_DATA_AS).optional(),
-            /// Base field (cache-field index) / base item (fieldItems index)。
+            /// Base field (cache-field index) / base item (fieldItems index) of
+            /// the "show values as" calculation; present for the base modes.
             baseField: z.number().int().nonnegative().max(1_000).optional(),
             baseItem: z.number().int().nonnegative().max(100_000).optional(),
             /// Calculated-field formula (carried when fld points at a cacheField with a
@@ -2743,14 +2815,165 @@ export type WorkbookRangeResult = z.infer<typeof workbookRangeResultSchema>
 /// The sheet's saved print settings as parsed from the file.
 export type WorkbookPagePrintSettings = NonNullable<WorkbookRangeResult['pageSetup']>
 export type WorkbookRecalcRequest = z.infer<typeof workbookRecalcRequestSchema>
+
+/// External-link reads and retargets are addressed by the open session, not a
+/// renderer-supplied path: the main process resolves the workbook this tab
+/// actually has open (the same binding the other workbook handlers use).
+export const externalLinksRequestSchema = z.object({ sessionId: z.string().uuid() }).strict()
+export type ExternalLinksRequest = z.infer<typeof externalLinksRequestSchema>
+
+/// Locate a source: the renderer names the link index of its own session, never
+/// a path, so the main process resolves the target from what the sidecar reads.
+export const externalLinkRevealRequestSchema = z
+  .object({ sessionId: z.string().uuid(), index: z.number().int().positive() })
+  .strict()
+export type ExternalLinkRevealRequest = z.infer<typeof externalLinkRevealRequestSchema>
+
+/// One link as the read-only listing carries it. Deliberately no `reachable`:
+/// listing the links must not probe the targets on disk (a dead network share
+/// can block the open), so reachability is answered only by the explicit
+/// update.
+export const externalLinkListStatusSchema = z
+  .object({
+    index: z.number().int().positive(),
+    rawTarget: z.string(),
+    source: z.string().nullable(),
+    sheetNames: z.array(z.string()),
+  })
+  .strict()
+export type ExternalLinkListStatus = z.infer<typeof externalLinkListStatusSchema>
+
+/// One row of the links panel: the listing's fields, plus the update's
+/// reachability verdict once it has run.
+export type ExternalLinkRow = ExternalLinkListStatus & { readonly reachable?: boolean }
+
+export const externalLinkStatusSchema = z
+  .object({
+    index: z.number().int().positive(),
+    rawTarget: z.string(),
+    source: z.string().nullable(),
+    reachable: z.boolean(),
+    sheetNames: z.array(z.string()),
+  })
+  .strict()
+export type ExternalLinkStatus = z.infer<typeof externalLinkStatusSchema>
+
+/// The panel's non-probing listing (the sidecar's `list_external_links`).
+export const externalLinksResultSchema = z
+  .object({ links: z.array(externalLinkListStatusSchema) })
+  .strict()
+export type ExternalLinksResult = z.infer<typeof externalLinksResultSchema>
+
+/// The kinds an external-formula cell's value can have: the save path writes a
+/// boolean as `t="b"` and an error as `t="e"` instead of spelling them as a
+/// text cache.
+export const externalLinkCellKindSchema = z.enum(['number', 'text', 'boolean', 'error'])
+export type ExternalLinkCellKind = z.infer<typeof externalLinkCellKindSchema>
+
+// One external-formula cell of an update report. `row` and `column` are
+// 0-based in the report; IronCalc, which computed the value, addresses the
+// same cells 1-based. `kind` is absent when the cell has no usable value (a
+// formula the file never cached), so the host keeps the cell's own cache;
+// older sidecars spell that as `null`.
+export const externalLinkCellSchema = z
+  .object({
+    sheet: z.string(),
+    row: z.number().int().nonnegative(),
+    column: z.number().int().nonnegative(),
+    formatted: z.string(),
+    number: z.number().nullable().optional(),
+    kind: externalLinkCellKindSchema.nullish(),
+    formula: z.string(),
+  })
+  .strict()
+export type ExternalLinkCell = z.infer<typeof externalLinkCellSchema>
+
+export const externalLinksUpdateResultSchema = z
+  .object({
+    links: z.array(externalLinkStatusSchema),
+    cells: z.array(externalLinkCellSchema),
+  })
+  .strict()
+export type ExternalLinksUpdateResult = z.infer<typeof externalLinksUpdateResultSchema>
+
+/// One formula cell that references a link, as the usage scan carries it: the
+/// value a break would freeze the cell at, typed by the cached `<v>`. `row`
+/// and `column` are 0-based.
+export const externalLinkUsageCellSchema = z
+  .object({
+    sheet: z.string(),
+    row: z.number().int().nonnegative(),
+    column: z.number().int().nonnegative(),
+    value: z.union([
+      z.object({ kind: z.literal('number'), value: z.number() }).strict(),
+      z.object({ kind: z.literal('text'), value: z.string() }).strict(),
+      z.object({ kind: z.literal('bool'), value: z.boolean() }).strict(),
+      z.object({ kind: z.literal('error'), value: z.string() }).strict(),
+      z.object({ kind: z.literal('missing') }).strict(),
+    ]),
+  })
+  .strict()
+export type ExternalLinkUsageCell = z.infer<typeof externalLinkUsageCellSchema>
+
+/// Every formula cell of the workbook that references link `[n]`.
+export const externalLinkUsageSchema = z
+  .object({
+    index: z.number().int().positive(),
+    cells: z.array(externalLinkUsageCellSchema),
+  })
+  .strict()
+export type ExternalLinkUsage = z.infer<typeof externalLinkUsageSchema>
+
+export const externalLinkUsageResultSchema = z
+  .object({ links: z.array(externalLinkUsageSchema) })
+  .strict()
+export type ExternalLinkUsageResult = z.infer<typeof externalLinkUsageResultSchema>
+
+// ── cross-workbook range picking (genoffice#2109) ──────────────────────
+
+/// Another open workbook tab, as the picker's book list shows it.
+export const workbookTabSchema = z
+  .object({
+    wcId: z.number().int().positive(),
+    name: z.string().min(1),
+    path: z.string().min(1),
+  })
+  .strict()
+export type WorkbookTab = z.infer<typeof workbookTabSchema>
+
+export const workbookTabsResultSchema = z.object({ tabs: z.array(workbookTabSchema) }).strict()
+export type WorkbookTabsResult = z.infer<typeof workbookTabsResultSchema>
+
+export const pickIdPayloadSchema = z.object({ pickId: z.string().min(1) }).strict()
+export type PickIdPayload = z.infer<typeof pickIdPayloadSchema>
+
+/// One picked range on another workbook's grid, relayed to the tab whose
+/// formula is being edited. 0-based bounds, Univer's RANGE_TYPE for 1=rows,
+/// 2=columns picks.
+export const workbookPickSelectionSchema = z
+  .object({
+    pickId: z.string().min(1),
+    sheetName: z.string().min(1),
+    startRow: z.number().int().nonnegative(),
+    endRow: z.number().int().nonnegative(),
+    startColumn: z.number().int().nonnegative(),
+    endColumn: z.number().int().nonnegative(),
+    rangeType: z.number().int().optional(),
+  })
+  .strict()
+export type WorkbookPickSelection = z.infer<typeof workbookPickSelectionSchema>
 export type WorkbookRecalcResult = z.infer<typeof workbookRecalcResultSchema>
 export type WorkbookMediaRequest = z.infer<typeof workbookMediaRequestSchema>
 export type WorkbookMediaResult = z.infer<typeof workbookMediaResultSchema>
 export type WorkbookPivotRequest = z.infer<typeof workbookPivotRequestSchema>
 export type WorkbookPivotDefinition = z.infer<typeof workbookPivotDefinitionSchema>
-export type WorkbookSlicerPart = z.infer<typeof workbookSlicerPartSchema>
 export type WorkbookSlicerStateRequest = z.infer<typeof workbookSlicerStateRequestSchema>
+export type WorkbookSlicerPart = z.infer<typeof workbookSlicerPartSchema>
 export type WorkbookSlicerState = z.infer<typeof workbookSlicerStateResultSchema>
+export type WorkbookQueriesRequest = z.infer<typeof workbookQueriesRequestSchema>
+export type WorkbookQueriesResult = z.infer<typeof workbookQueriesResultSchema>
+export type WorkbookRedactionsRequest = z.infer<typeof workbookRedactionsRequestSchema>
+export type WorkbookRedactionsResult = z.infer<typeof workbookRedactionsResultSchema>
 export type LocalImageRequest = z.infer<typeof localImageRequestSchema>
 export type LocalImageResult = z.infer<typeof localImageResultSchema>
 export type ScreenSourcesResult = z.infer<typeof screenSourcesResultSchema>
@@ -2764,6 +2987,200 @@ export type WorkbookTableEdit = z.infer<typeof workbookTableEditSchema>
 export type WorkbookPivotAdd = z.infer<typeof workbookPivotAddSchema>
 export type WorkbookCellStyle = z.infer<typeof cellStyleSchema>
 export type WorkbookConditionalRule = z.infer<typeof conditionalRuleSchema>
+
+// ---- AI settings + chat/stream: canonical types live in @genoffice/ai-provider,
+// shared with apps/docs. Validated here like every other renderer→main request in
+// this file; the validated shape is cast to AiSettings at the main-process call
+// site, which has every known provider key once merged through
+// resolveAiSettings/defaultAiSettings. ----
+
+const aiCustomCompatSchema = z
+  .object({
+    omitTemperature: z.boolean().optional(),
+    echoReasoning: z.boolean().optional(),
+    vision: z.boolean().optional(),
+    useMaxCompletionTokens: z.boolean().optional(),
+  })
+  .strict()
+
+const aiCustomModelProfileSchema = z
+  .object({
+    id: z.string().trim().min(1),
+    alias: z.string().optional(),
+    name: z.string().optional(),
+    ...aiCustomCompatSchema.shape,
+    maxTokens: z.number().int().positive().optional(),
+    contextWindow: z.number().int().positive().optional(),
+  })
+  .strict()
+
+// Keep IPC fields explicit, then use the canonical normalizer for header
+// legality and profile size bounds, just like the other apps' settings gate.
+const aiCustomProfileSchema = z
+  .object({
+    api: z.enum(['openai-compatible', 'anthropic', 'gemini']).optional(),
+    apiKeyEnv: z.string().optional(),
+    headers: z.record(z.string(), z.string()).optional(),
+    idleTimeoutMs: z.number().int().positive().optional(),
+    compat: aiCustomCompatSchema.optional(),
+    bodyExtras: z.record(z.string(), z.unknown()).optional(),
+    modelProfiles: z.array(aiCustomModelProfileSchema).optional(),
+    probedProfiles: z.array(aiCustomModelProfileSchema).optional(),
+  })
+  .strict()
+
+const aiProviderConfigSchema = z
+  .object({
+    apiKey: z.string(),
+    model: z.string(),
+    baseUrl: z.string().optional(),
+    cliPath: z.string().optional(),
+    profile: aiCustomProfileSchema.transform(normalizeCustomProfile).optional(),
+  })
+  .strict()
+
+const aiMediaProviderConfigSchema = z
+  .object({
+    apiKey: z.string(),
+    baseUrl: z.string().optional(),
+    imageModel: z.string(),
+    analysisModel: z.string(),
+  })
+  .strict()
+
+const aiCustomEndpointSchema = z
+  .object({
+    id: z.string().min(1),
+    name: z.string(),
+    baseUrl: z.string(),
+    apiKey: z.string(),
+    model: z.string(),
+    models: z.array(z.string()).optional(),
+    ...aiCustomProfileSchema.shape,
+  })
+  .strict()
+  .transform(({ id, name, baseUrl, apiKey, model, models, ...profile }) => ({
+    id,
+    name,
+    baseUrl,
+    apiKey,
+    model,
+    ...(models !== undefined ? { models } : {}),
+    ...normalizeCustomProfile(profile),
+  }))
+
+export const aiSettingsInputSchema = z
+  .object({
+    provider: z.string().min(1),
+    providers: z.record(z.string(), aiProviderConfigSchema),
+    customEndpoints: z.array(aiCustomEndpointSchema).optional(),
+    customEndpoint: z.string().optional(),
+    gskToolsEnabled: z.boolean().optional(),
+    media: z
+      .object({
+        imageProvider: z.string().min(1).optional(),
+        analysisProvider: z.string().min(1).optional(),
+        videoAnalysisProvider: z.string().min(1).optional(),
+        // pre-catalog single choice, still accepted on read
+        provider: z.string().min(1).optional(),
+        providers: z.record(z.string(), aiMediaProviderConfigSchema),
+      })
+      .strict()
+      .optional(),
+    search: z
+      .object({
+        provider: z.string().min(1),
+        providers: z.record(z.string(), z.object({ apiKey: z.string() }).strict()),
+      })
+      .strict()
+      .optional(),
+    // bounds are enforced by clampMaxOutputTokens on read; the schema only
+    // rejects nonsense (this object is .strict(), so an omitted key here would
+    // make the whole settings save fail)
+    maxOutputTokens: z.number().int().positive().optional(),
+  })
+  .strict()
+
+const agentToolResultSchema = z
+  .object({
+    id: z.string(),
+    name: z.string(),
+    output: z.string(),
+    isError: z.boolean().optional(),
+  })
+  .strict()
+
+const agentToolCallSchema = z
+  .object({
+    id: z.string(),
+    name: z.string(),
+    input: z.record(z.string(), z.unknown()),
+    signature: z.string().optional(),
+  })
+  .strict()
+
+/// Inline vision input on a user turn (image attachments, base64 without data: prefix).
+const agentImageSchema = z
+  .object({
+    base64: z.string().min(1),
+    mime: z.string().min(1).max(64),
+  })
+  .strict()
+
+const agentMessageSchema = z.union([
+  z
+    .object({
+      role: z.literal('user'),
+      text: z.string(),
+      images: z.array(agentImageSchema).max(20).optional(),
+    })
+    .strict(),
+  z
+    .object({
+      role: z.literal('assistant'),
+      text: z.string(),
+      toolCalls: z.array(agentToolCallSchema).optional(),
+      // captured model thinking, echoed back for interleaved-thinking models
+      reasoning: z.string().optional(),
+    })
+    .strict(),
+  z.object({ role: z.literal('tool'), results: z.array(agentToolResultSchema) }).strict(),
+])
+
+const agentToolDefSchema = z
+  .object({
+    name: z.string(),
+    description: z.string(),
+    inputSchema: z.record(z.string(), z.unknown()),
+  })
+  .strict()
+
+const MAX_AI_MESSAGES = 500
+const MAX_AI_TOOLS = 50
+
+export const aiChatRequestSchema = z
+  .object({
+    settings: aiSettingsInputSchema,
+    system: z.string(),
+    user: z.string(),
+  })
+  .strict()
+
+export const aiStreamRequestSchema = z
+  .object({
+    requestId: z.string().min(1),
+    sessionId: z.string().uuid().optional(),
+    settings: aiSettingsInputSchema,
+    system: z.string(),
+    messages: z.array(agentMessageSchema).max(MAX_AI_MESSAGES),
+    tools: z.array(agentToolDefSchema).max(MAX_AI_TOOLS).optional(),
+    maxTokens: z.number().int().positive().optional(),
+  })
+  .strict()
+
+export type AiSettingsInput = z.infer<typeof aiSettingsInputSchema>
+export type AiChatRequestInput = z.infer<typeof aiChatRequestSchema>
+export type AiStreamRequestInput = z.infer<typeof aiStreamRequestSchema>
 
 const pdfPageVariantSchema = z
   .object({
@@ -2882,6 +3299,87 @@ export type WorkbookExportCsvResult = z.infer<typeof workbookExportCsvResultSche
 /// xlsx/csv carry one worksheet's serialized CSV in content (the renderer
 /// reads the grid, mirroring the manual CSV export); docx/pdf/md carry
 /// AI-authored HTML/Markdown, routed by the shell into the docs-owned
+/// creation flow (#960).
+export const workbookCreateDocumentRequestSchema = z
+  .object({
+    type: z.enum(['xlsx', 'csv', 'docx', 'pdf', 'md', 'html']),
+    title: z.string().min(1).max(MAX_CREATE_DOCUMENT_TITLE_CHARS),
+    content: z.string().min(1).max(MAX_CSV_EXPORT_CHARS),
+    /// xlsx only: the worksheet name inside the created workbook (the source
+    /// sheet's name, so it already satisfies Excel's naming rules).
+    sheetName: z.string().min(1).max(31).optional(),
+  })
+  .strict()
+  .superRefine((request, ctx) => {
+    if (
+      request.type !== 'xlsx' &&
+      request.type !== 'csv' &&
+      request.content.length > MAX_CREATE_DOCUMENT_CONTENT_CHARS
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['content'],
+        message: `content must not exceed ${MAX_CREATE_DOCUMENT_CONTENT_CHARS} characters for docx/pdf/md`,
+      })
+    }
+  })
+
+/// Loose result shape (ok: boolean, not a literal union) so the shell can
+/// wire the docs-owned creator in directly — its CreateDocumentResult is
+/// structurally identical.
+export const workbookCreateDocumentResultSchema = z
+  .object({
+    ok: z.boolean(),
+    path: z.string().min(1).optional(),
+    error: z.string().optional(),
+  })
+  .strict()
+
+export type WorkbookCreateDocumentRequest = z.infer<typeof workbookCreateDocumentRequestSchema>
+export type WorkbookCreateDocumentResult = z.infer<typeof workbookCreateDocumentResultSchema>
+
+// ---- Chat attachments (local files fed to the agent via tools; same structure
+// as apps/docs and apps/slides) ----
+
+/** Image attachment extensions: no text extraction; read as base64 on send and
+ * passed to the model as a multimodal image with the user message */
+export const ATTACHMENT_IMAGE_EXTS = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp'])
+
+export interface AttachmentMeta {
+  /** Absolute local path; the file never leaves the machine */
+  path: string
+  name: string
+  /** Lowercase extension, no dot */
+  ext: string
+  sizeBytes: number
+}
+
+export interface AttachmentAddResult {
+  accepted: AttachmentMeta[]
+  /** Per-file rejection reason (too large/unsupported type/unreadable) */
+  rejected: string[]
+}
+
+export interface AttachmentReadResult {
+  ok: boolean
+  error?: string
+  name?: string
+  /** Total character count of the extracted text */
+  totalChars?: number
+  /** The requested chunk */
+  text?: string
+  offset?: number
+}
+
+/** Raw bytes of an image attachment (multimodal input) */
+export interface AttachmentImageResult {
+  ok: boolean
+  /** raw base64 (no data: prefix) */
+  base64?: string
+  mime?: string
+  error?: string
+}
+
 export type UiTheme = 'light' | 'dark' | 'system'
 
 /**
@@ -2944,16 +3442,35 @@ export interface DesktopApi {
   onDocumentThemeChanged(handler: (theme: DocTheme) => void): () => void
   /** shell-wide AutoSave default (see useAutoSavePref) */
   getAutoSaveDefault(): Promise<AutoSaveDefault>
-  /** 分隔符文件导入的上限（MB）：插件设置里的「CSV 导入上限」。 */
+  /** the ceiling a delimited import may reach, in MB (the user's setting) */
   getCsvImportLimit(): Promise<number>
   onAutoSaveDefaultChanged(handler: (value: AutoSaveDefault) => void): () => void
+  /** AI panel text size + chat-input spellcheck (Settings → General in the shell) */
+  getAiPanelPrefs(): Promise<AiPanelPrefs>
+  setAiPanelPrefs(patch: Partial<AiPanelPrefs>): Promise<AiPanelPrefs>
+  onAiPanelPrefsChanged(handler: (prefs: AiPanelPrefs) => void): () => void
   /**
    * the user pressed the shell chrome (tab strip) or started dragging the
    * window — no DOM event or blur reaches this view, so the shell relays the
    * press for dismissing open popovers
    */
   onChromePressed(handler: () => void): () => void
-  selectWorkbook(): Promise<WorkbookFile | null>
+  selectWorkbook(): Promise<WorkbookFile | { passwordRequired: true; path: string } | null>
+  /** How far a delimited import is: 'read' parses the text, 'write' builds the
+   *  workbook. The fraction is 0..1 within the phase. `null` means the import
+   *  is over — the bar belongs to one import and must not outlive it. */
+  onImportProgress?: (
+    listener: (
+      progress: { readonly phase: 'read' | 'write'; readonly fraction: number } | null,
+    ) => void,
+  ) => (() => void) | undefined
+  /** Stop the delimited import that is running for this tab */
+  cancelImport?: () => Promise<void>
+  openEncryptedWorkbook(path: string, password: string): Promise<WorkbookFile | null>
+  updateWorkbookPassword(
+    sessionId: string,
+    newPassword: string,
+  ): Promise<{ sha256: string; fileBytes: number; passwordProtected: true }>
   /** multi-select xlsx picker; each file opens a secondary sidecar session for merge reads */
   selectWorkbooksForMerge(): Promise<WorkbookFile[] | null>
   /** open explicit spreadsheet paths (chat attachments) as merge-source sessions */
@@ -2970,19 +3487,43 @@ export interface DesktopApi {
   readWorkbookRange(request: WorkbookRangeRequest): Promise<WorkbookRangeResult>
   readWorkbookFormulas(request: WorkbookFormulaCellsRequest): Promise<WorkbookFormulaCellsResult>
   findWorkbookCells(request: WorkbookFindCellsRequest): Promise<WorkbookFindCellsResult>
+  /** The workbook's refreshable data connections (web queries for now). */
+  listWorkbookConnections(request: WorkbookConnectionsRequest): Promise<WorkbookConnectionsResult>
+  /** Fetch a web query's table: main resolves its URL from the workbook part. */
+  refreshWorkbookConnection(request: WorkbookRefreshRequest): Promise<WorkbookRefreshResult>
   readWorkbookRowOutline(request: WorkbookFormulaCellsRequest): Promise<WorkbookRowOutlineResult>
   recalcWorkbook(request: WorkbookRecalcRequest): Promise<WorkbookRecalcResult>
-  readWorkbookMedia(request: WorkbookMediaRequest): Promise<WorkbookMediaResult>
-  /// 打开时读一次脱敏部件（`xl/gxRedactions.json`）。只读，缺省时 `absent`。
-  readWorkbookRedactions(): Promise<WorkbookRedactionsResult>
-  readPivotDefinition(request: WorkbookPivotRequest): Promise<WorkbookPivotDefinition>
-  /// 文件里携带的切片器控件（打开时恢复 panel）；没有就是空数组。
-  readSlicerState(request: WorkbookSlicerStateRequest): Promise<WorkbookSlicerState>
-  /// 外部链接列表：只读，不探测源文件（可达性由更新回答，我们暂未实现）。
   listExternalLinks(request: ExternalLinksRequest): Promise<ExternalLinksResult>
-  /// 引用某条链接的公式单元格（断开前先把它们冻结成字面量）。
+  updateExternalLinks(request: ExternalLinksRequest): Promise<ExternalLinksUpdateResult>
+  /// The formula cells referencing each [n] link, with the value a break
+  /// would freeze them at — the file-level scan, not the model's view.
   readExternalLinkUsage(request: ExternalLinksRequest): Promise<ExternalLinkUsageResult>
-  /// 查询和连接（只读列表）。
+  /// A single-workbook file picker for "Change Source" (a link's new source).
+  selectExternalLinkSource(): Promise<string | null>
+  /// Other open workbook tabs (the cross-workbook range picker's book list).
+  listWorkbookTabs(): Promise<{ tabs: WorkbookTab[] }>
+  /// Arms a cross-workbook pick from this tab; other sheets' grids become
+  /// the pick target until a selection or a cancel.
+  armWorkbookPick(wcId: number): Promise<{ pickId: string }>
+  sendWorkbookPickSelection(selection: WorkbookPickSelection): Promise<void>
+  cancelWorkbookPick(pickId: string): Promise<void>
+  onWorkbookPickArmed(listener: (payload: { pickId: string }) => void): () => void
+  onWorkbookPickSelected(listener: (selection: WorkbookPickSelection) => void): () => void
+  onWorkbookPickCancelled(listener: (payload: { pickId: string }) => void): () => void
+  revealLinkSource(request: ExternalLinkRevealRequest): void
+  readWorkbookMedia(request: WorkbookMediaRequest): Promise<WorkbookMediaResult>
+  readPivotDefinition(request: WorkbookPivotRequest): Promise<WorkbookPivotDefinition>
+  /// Slicer controls the file carries; read once per open so the session can
+  /// restore the panels (and re-save them update-in-place). Timelines are not
+  /// read or restored: they stay session-only for now.
+  readSlicerState(request: WorkbookSlicerStateRequest): Promise<WorkbookSlicerState>
+  /**
+   * The cells the reader withheld from the model, read once per open. An
+   * unreadable part is reported as such rather than as "nothing withheld" —
+   * see `workbookRedactionsResultSchema`.
+   */
+  readWorkbookRedactions(request: WorkbookRedactionsRequest): Promise<WorkbookRedactionsResult>
+  /** Data › Queries & Connections: the workbook's connections and where each loads (read-only) */
   readWorkbookQueries(request: WorkbookQueriesRequest): Promise<WorkbookQueriesResult>
   readLocalImage(request: LocalImageRequest): Promise<LocalImageResult>
   captureScreenSources(): Promise<ScreenSourcesResult>
@@ -3012,6 +3553,9 @@ export interface DesktopApi {
   exportCsv(request: WorkbookExportCsvRequest): Promise<WorkbookExportCsvResult>
   /// First Save of a CSV session: native "keep this format?" dialog.
   confirmCsvSave(): Promise<'csv' | 'xlsx' | 'cancel'>
+  /// AI create_document: write a new standalone file into the default save
+  /// folder (no dialog) and open it in a new tab.
+  createDocument(request: WorkbookCreateDocumentRequest): Promise<WorkbookCreateDocumentResult>
   closeWorkbook(sessionId: string): Promise<void>
   openExternal(url: string): Promise<void>
   /// Application-menu File commands (Open/Save/Save As); returns unsubscribe.
@@ -3049,8 +3593,58 @@ export interface DesktopApi {
   /// Author name for threaded comments (Settings → General, falling back to the OS account).
   getUserDisplayName(): Promise<string>
   onUserDisplayNameChanged(handler: (name: string) => void): () => void
+  getAiSettings(): Promise<AiSettings>
+  setAiSettings(settings: AiSettings): Promise<void>
+  /// ai-settings.json was rewritten by any renderer; re-read it
+  onAiSettingsChanged(handler: () => void): () => void
+  /// shell only: switch to Home and open Settings › AI Model (rejects in standalone)
+  openAiModelSettings(): Promise<void>
+  /// shell only: switch to Home and open Settings › Integrations (the skills list)
+  openSkillsSettings(): Promise<void>
+  /// the skills installed into GenOffice's own folder
+  skillsList(): Promise<UserSkillEntry[]>
+  /// one installed skill's body, by name; the main process resolves the path
+  skillText(name: string): Promise<string>
+  aiChat(request: AiChatRequest): Promise<AiChatResponse>
+  /// start a streaming AI call; deltas arrive via onAiStream with the same requestId
+  aiStream(request: AiStreamRequest): Promise<void>
+  aiStreamCancel(requestId: string): Promise<void>
+  /// Genspark account status (gsk login state); withEmail also returns the email
+  /// (needs a network request, slower)
+  aiGskStatus(withEmail?: boolean): Promise<GenSparkAccountStatus>
+  /// Opens the browser to sign in to Genspark (fire-and-forget; aiGskStatus
+  /// becomes signed-in on completion)
+  aiGskLogin(): Promise<void>
+  /// Web search (main-process Serper/DuckDuckGo, shared with docs/slides)
+  webSearch(query: string, maxResults?: number): Promise<WebSearchResult>
+  /// Image search (same shared main-process channel as docs/slides)
+  imageSearch(query: string, maxResults?: number): Promise<ImageSearchResponse>
+  /// AI image generation via the Genspark account (sheets-owned channel)
+  generateImage(op: { prompt: string; aspectRatio?: string }): Promise<GenerateImageResult>
   /// Downloads an image URL in the main process (SSRF-guarded); null on failure
   fetchImage(url: string): Promise<{ base64: string; mime: string } | null>
+  onAiStream(handler: (chunk: AiStreamChunk) => void): () => void
+  /// Chat attachments: multi-select file dialog (returns null on cancel)
+  pickAttachments(): Promise<AttachmentAddResult | null>
+  /// Validates dropped paths and returns attachment metadata
+  addAttachmentPaths(paths: string[]): Promise<AttachmentAddResult>
+  /// Persists a clipboard-pasted image (no local path) to a temp file and adds it
+  /// as an attachment
+  addPastedImage(data: ArrayBuffer, ext: string): Promise<AttachmentAddResult>
+  /// Appends the copied range's EMF rendering to the Windows clipboard, so
+  /// CAD paste dialogs offer it as a picture. A no-op off Windows and a
+  /// silent failure without the helper: the EMF is an extra clipboard format,
+  /// never a required one.
+  appendCopyEmf(request: CopyEmfRequest): Promise<{ ok: boolean }>
+  /** Whether the copy EMF helper can run here; false everywhere but Windows
+   *  with the sidecar present, so the renderer skips building the payload. */
+  isCopyEmfAvailable(): Promise<boolean>
+  /// Reads one chunk of an attachment's extracted text
+  readAttachment(path: string, offset: number, maxChars: number): Promise<AttachmentReadResult>
+  /// Reads an image attachment as base64 for multimodal input (≤5MB)
+  readAttachmentImage(path: string): Promise<AttachmentImageResult>
+  /// Absolute path of a File dropped onto the window (Electron webUtils)
+  getPathForFile(file: File): string
 }
 
 export type MenuAction =
@@ -3081,4 +3675,68 @@ export interface ImageSearchResponse {
 export interface GenerateImageResult {
   url?: string
   error?: string
+}
+
+/// A workbook's data connections that can be refreshed: a web query fills a
+/// range on a sheet, and its URL lives in the workbook's connection part.
+/// Text queries are not listed yet: a local path cannot go through the SSRF
+/// gate, so refreshing one would only fail (genoffice#2363 review).
+export const workbookConnectionSchema = z
+  .object({
+    id: z.string(),
+    name: z.string(),
+    /** only web queries are refreshable for now */
+    kind: z.literal('web'),
+    /** the URL the query reads */
+    source: z.string(),
+    /** the sheet the query's rows land on */
+    sheetName: z.string(),
+    /** the A1 range the query fills, header row included */
+    range: z.string(),
+    /** rows at the top of the range that are the query's header (0 or 1) */
+    headerRows: z.number().int().min(0),
+    /** trailing rows that hold a ListObject's totals row, left untouched */
+    totalsRows: z.number().int().min(0),
+    /** true when the rows live in a ListObject, whose column names pin the header cells */
+    hasTable: z.boolean(),
+  })
+  .strict()
+
+export const workbookConnectionsRequestSchema = z
+  .object({
+    sessionId: z.string().uuid(),
+  })
+  .strict()
+
+export const workbookConnectionsResultSchema = z
+  .object({
+    connections: z.array(workbookConnectionSchema),
+  })
+  .strict()
+
+export const workbookRefreshRequestSchema = z
+  .object({
+    sessionId: z.string().uuid(),
+    /** the connection list's id; main resolves the URL from the workbook */
+    connectionId: z.string().min(1).max(200),
+  })
+  .strict()
+
+export const workbookRefreshResultSchema = z
+  .object({
+    headers: z.array(z.string()),
+    rows: z.array(z.array(z.string())),
+  })
+  .strict()
+
+export type WorkbookConnection = z.infer<typeof workbookConnectionSchema>
+export type WorkbookConnectionsRequest = z.infer<typeof workbookConnectionsRequestSchema>
+export type WorkbookConnectionsResult = z.infer<typeof workbookConnectionsResultSchema>
+export type WorkbookRefreshRequest = z.infer<typeof workbookRefreshRequestSchema>
+export type WorkbookRefreshResult = z.infer<typeof workbookRefreshResultSchema>
+
+export interface UserSkillEntry {
+  name: string
+  description: string
+  relevant: boolean
 }

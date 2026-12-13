@@ -39,11 +39,12 @@ import {
   serializeActiveSheetCsv,
   sheetHasFormulas,
 } from './csv-export'
-import type {
-  CellScalar,
-  CellState,
-} from '@genoffice/xlsx-gateway/domain/workbook.types'
+import { settleFormulas } from './formula-settle'
+import type { CellScalar, CellState } from '@genoffice/xlsx-gateway/domain/workbook.types'
 import type { SheetRedactionState } from '@genoffice/xlsx-gateway/gateway/xlsx-redaction'
+/// The slicerState member of a save request (zod: non-strict object shape).
+type WorkbookSlicerSaveState = NonNullable<WorkbookSaveRequest['slicerState']>
+import type { ExternalLinkOps } from '../shared/desktop-api'
 import { formatAddress } from '@genoffice/xlsx-gateway/domain/cell-address'
 import { isErrorResult, verifiedFormulaValues } from './formula-values'
 import { COORDINATE_SHIFTING_OPS } from './formula-cached-fallback'
@@ -80,11 +81,17 @@ export interface SaveContext {
   readCells?: (addresses: string[], sheetId: string) => Record<string, CellState>
   /// 脱敏标记（文件坐标）。`null` = 打开时读不出来 → 请求发 null，保持部件原样。
   redactionStates?: () => readonly SheetRedactionState[] | null
-  /// 切片器面板（x14 部件）。`null` = 本会话没改过切片器 → 文件部件保持原样。
-  /// 时间线仍是会话内状态，不随保存落盘。
-  slicerState?: () => WorkbookSlicerSaveState | null
-  /// 外部链接的断开/改源（一次保存消费一次，调用方在保存结束后清）。
-  externalLinkOps?: () => WorkbookExternalLinkOps | null
+  /**
+   * Slicer panels to persist as OOXML parts on this save, null when the
+   * session changed nothing slicer-related (any file parts stay
+   * byte-identical). Like redactionStates it can be the only change pending.
+   * Timelines are session-only and never ride a save.
+   */
+  slicerState?: (() => WorkbookSlicerSaveState | null) | undefined
+  /** External-link breaks and source retargets pending this save (the links
+      panel). Consumed with the save that carries them; the caller clears the
+      pending state once the save settles. */
+  externalLinkOps?: () => ExternalLinkOps | null
   /** Saving swaps the session and reinstalls the workbook, which resets the
       view to the first sheet's A1 — stash where the user was so the
       reinstall lands there instead. `viewRow`/`viewColumn` is the viewport's
@@ -495,6 +502,20 @@ export async function handleSave(
     ...refreshedValues,
     ...journaledValues,
   ])
+  // Withheld cells travel in a package part of their own, so they ride with
+  // this save rather than in the journal. Copied into the request's own shape
+  // so the renderer never hands main a readonly view of its state.
+  const redactionStates =
+    (ctx.redactionStates?.() ?? null)?.map((state) => ({
+      sheetName: state.sheetName,
+      marks: state.marks.map((mark) => ({ ...mark })),
+    })) ?? null
+  // Slicer panels only ride the save when the session changed something
+  // slicer-related (create/edit/delete); null keeps every file part raw.
+  const slicerState = ctx.slicerState?.() ?? null
+  // External-link breaks/retargets are one-shot: the panel sets them, this
+  // save carries them, and the caller clears them once it settles.
+  const externalLinkOps = ctx.externalLinkOps?.() ?? null
   // The gateway fails closed when these additions ride with structural or
   // sheet changes (their coordinates entangle). Instead of bouncing the
   // user, hold them back and save in two sequential phases: structure
@@ -511,9 +532,8 @@ export async function handleSave(
     structuralOps.length > 0 ? tableEdits.filter((edit) => edit.area !== undefined) : []
   const phaseOneTableEdits = tableEdits.filter((edit) => !heldTableEdits.includes(edit))
   const heldNames = hasShifts ? definedNamesState : null
-  // 切片器部件按表名索主表；与透视表同样的改名风险，所以随二阶段保存。
-  const slicerState = ctx.slicerState?.() ?? null
-  const externalLinkOps = ctx.externalLinkOps?.() ?? null
+  // Slicer parts address their host sheet by name; the same rename hazard as
+  // pivots, so they ride phase two of a split save.
   const heldSlicerState = hasShifts ? slicerState : null
   const splitSave =
     heldPivots.length > 0 ||
@@ -566,7 +586,21 @@ export async function handleSave(
     tableAdditions.length +
     tableEdits.length +
     pivotAdditions.length +
-    sparklineAdditions.length
+    sparklineAdditions.length +
+    // A save with nothing else pending but newly withheld cells or a slicer
+    // change is still a save: skipping it would drop the change.
+    (redactionStates?.length ?? 0) +
+    (slicerState === null ? 0 : 1) +
+    // A link break/retarget is a file change on its own: the journal can be
+    // clean (every referencing cell carries an error cache, so the literal
+    // journal skips it) or only defined names may reference the link. Without
+    // this the panel's ops would answer "No edits to save" and never reach
+    // the file.
+    (externalLinkOps === null ? 0 : 1) +
+    // External-link values the panel applied are pending work too: without
+    // this the post-Update save would be skipped as "no edits to save" and the
+    // file would keep the old cached <v>s.
+    externalLinkFormulaValueCount(state)
   // A restored crash-recovery session carries its changes in the workbook
   // bytes themselves, not the journal: a plain Save with nothing pending must
   // still write back to the original file (and clear the recovery copy).
@@ -614,10 +648,9 @@ export async function handleSave(
       ctx.setMessage(t('appCsvExportNeedsFullLoad'))
       return { ok: false }
     }
-    // Let a pending recalculation finish before reading the display strings;
-    // the save would otherwise write the previous results.
-    await settleFormulas(ctx.univerRef.current)
     const runtime = ctx.univerRef.current
+    await settleFormulas(runtime)
+    if (ctx.lazyWorkbookRef.current !== state) return { ok: false }
     const active = activeCsvSheet(runtime)
     const serialized =
       active === null || runtime === null
@@ -706,13 +739,7 @@ export async function handleSave(
     themeState,
     workbookProtectionState,
     protectedRangeStates,
-    redactionStates:
-      redactionStatesForSave === null
-        ? null
-        : redactionStatesForSave.map((state) => ({
-            sheetName: state.sheetName,
-            marks: state.marks.map((mark) => ({ ...mark })),
-          })),
+    redactionStates,
     slicerState,
     externalLinkOps,
   }
@@ -769,17 +796,9 @@ export async function handleSave(
       themeState,
       workbookProtectionState,
       protectedRangeStates,
-      // 脱敏：null = 打开时读不出来 → 保持文件里原有部件不动（fail closed）。
-      // 复制成请求自己的可变形状，别把 state 的 readonly 视图交给 IPC。
-      redactionStates:
-        redactionStatesForSave === null
-          ? null
-          : redactionStatesForSave.map((state) => ({
-              sheetName: state.sheetName,
-              marks: state.marks.map((mark) => ({ ...mark })),
-            })),
-      // 切片器：有结构变化时留到二阶段（部件按表名寻主表）。
-      slicerState: splitSave ? null : slicerState,
+      redactionStates,
+      // Held slicers ride phase two (heldSlicerState carries them there).
+      slicerState: hasShifts ? null : slicerState,
       externalLinkOps,
     })
     if (ctx.lazyWorkbookRef.current !== state) return { ok: false }
@@ -855,6 +874,7 @@ export async function handleSave(
         pivotRefreshUpdates: [],
         sheetProtections: [],
         sparklineAdditions: [],
+        slicerState: heldSlicerState,
         // The first phase already refreshed the cached values
         formulaValues: [],
         definedNamesState: heldNames,
@@ -863,8 +883,7 @@ export async function handleSave(
         protectedRangeStates: [],
         // 第一阶段已经写过标记；这里发 null 表示"别动脱敏部件"。
         redactionStates: null,
-        slicerState: heldSlicerState,
-        // 断开/改源已随第一阶段落盘；二阶段再发一次会重复处理。
+        // link ops rode with the first phase; a second phase carries none
         externalLinkOps: null,
       })
       if (ctx.lazyWorkbookRef.current !== state) return { ok: false }

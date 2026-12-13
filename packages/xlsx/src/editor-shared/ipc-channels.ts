@@ -29,6 +29,11 @@ export const SAVE_EDITS_CHUNK_JSON_MAX = 256_000_000
 /// and the preload validator, like MAX_SAVE_EDITS above).
 export const MAX_CSV_EXPORT_CHARS = 64_000_000
 
+/// create_document 的上限（zod schema / preload 校验共用）。页面桥不实现该命令，
+/// 只保留常量让上游 shared 类型保持一致。
+export const MAX_CREATE_DOCUMENT_TITLE_CHARS = 200
+export const MAX_CREATE_DOCUMENT_CONTENT_CHARS = 2_000_000
+
 /// validator). xlsx/csv content carries a worksheet's serialized CSV and is
 /// bounded by MAX_CSV_EXPORT_CHARS instead; docx/pdf/md content is
 /// AI-authored HTML/Markdown and mirrors the docs/pdf apps' 2M cap.
