@@ -105,6 +105,7 @@ import {
   type PictureWatermarkSpec,
   type WatermarkSpec,
 } from '@genoffice/docx-engine'
+import { DEFAULT_MATH_PR, type MathPr } from '@genoffice/docx-engine'
 import type { BibliographySource } from './bibliography'
 import type { AiSettings, MenuCommand, OpenDocxResult } from '../shared/ipc'
 import { AI_PROVIDERS } from '../shared/ipc'
@@ -349,6 +350,8 @@ import { PropertiesDialog } from './components/PropertiesDialog'
 import { FootnoteOptionsDialog } from './components/FootnoteOptionsDialog'
 import { TextEffectsDialog } from './components/TextEffectsDialog'
 import { PhoneticGuideDialog } from './components/PhoneticGuideDialog'
+import { EquationOptionsDialog } from './components/EquationOptionsDialog'
+import { mathDefaultsCss, setMathLimits } from './editor/math-defaults'
 import { applyRuby, rubyTargetOf, type RubyTarget } from './editor/phonetic-guide'
 import { SortDialog } from './components/SortDialog'
 import { AutoTextDialog } from './components/AutoTextDialog'
@@ -1290,6 +1293,13 @@ export function App() {
   /** 断字 (settings.xml), 保存时写回；未声明时 null */
   const [hyphenation, setHyphenation] = useState<Hyphenation | null>(null)
   const [hyphenationDirty, setHyphenationDirty] = useState(false)
+  /** 公式选项：session 内改过的 m:mathPr（null = 没动过，跟文档一致） */
+  const [mathPrEdit, setMathPrEdit] = useState<MathPr | null>(null)
+  const [showEquationOptions, setShowEquationOptions] = useState(false)
+  // 公式的文档级默认来自 settings.xml 的 m:mathPr；对话框改过的值优先（session 内）
+  const mathPr: MathPr = mathPrEdit ?? doc?.parsed.mathPr ?? DEFAULT_MATH_PR
+  // OMML 里没写 m:limLoc 的 n 元算子按文档默认摆上下限
+  useEffect(() => setMathLimits(mathPr), [mathPr])
   const [showHyphDialog, setShowHyphDialog] = useState(false)
   const [sortDialogScope, setSortDialogScope] = useState<SortScope | null>(null)
   /** label the reader gives a span they are withholding from the model */
@@ -2334,6 +2344,8 @@ export function App() {
     setNotePropsDirty,
     hyphenation,
     hyphenationDirty,
+    mathPrDirty: mathPrEdit !== null,
+    mathPr: mathPrEdit,
     setHyphenation,
     setHyphenationDirty,
     header,
@@ -6918,6 +6930,7 @@ export function App() {
       setSortDialogScope(scope)
       setShowSort(true)
     },
+    onEquationOptions: () => setShowEquationOptions(true),
     onPhoneticGuide: () => {
       const active = getActiveSubEditor() ?? editor
       if (!active) return
@@ -7367,6 +7380,7 @@ export function App() {
     >
       <ToastHost />
       {docCss && <style data-doc-css="">{docCss}</style>}
+      <style data-math-defaults="">{mathDefaultsCss(mathPr)}</style>
       {doc && drawingGrid && (
         <style data-drawing-grid="">{`.show-grid .doc-page { ${gridlinesCss(drawingGrid)} }`}</style>
       )}
@@ -8184,6 +8198,13 @@ export function App() {
             active?.chain().focus().setMark('docTextStyle', textEffectsAttrs(value)).run()
           }}
           onClose={() => setShowTextEffects(false)}
+        />
+      )}
+      {doc && showEquationOptions && (
+        <EquationOptionsDialog
+          current={mathPr}
+          onApply={(next) => setMathPrEdit(next)}
+          onClose={() => setShowEquationOptions(false)}
         />
       )}
       {doc && editor && rubyTarget && (

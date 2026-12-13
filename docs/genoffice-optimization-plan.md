@@ -81,7 +81,7 @@ P0 解阻断点 ────► P1 当前 pin 补功能 ────► P2 分�
 | 插入 | 图标库（按类别分组的矢量图标） | ✅ 已交付（物化上游 `icon-library` 476 个 Fluent 图标 + `IconsDialog` + `insert-icons`，4 条回归） | 取上游（pin `f444c55a`） | M（已完成） | P1-C |
 | 编辑 | 排序（段落 / 表格，最多 3 键） | ✅ 已交付（`editor/sort-paragraphs.ts` + `SortDialog`） | 纯逻辑（PM 事务；按上游移植去掉修订分支） | M（已完成） | P1-B |
 | 审阅 | 比较文档（并排 + 合并） | 确认缺 | 纯逻辑（diff）+ UI | L | P2 |
-| 公式 | 公式选项（断行 / 对齐 / 分数线） | 确认缺 | 本地实现（`mathTokensOf`/OMML 已有） | M | P1-C |
+| 公式 | 公式选项（断行 / 对齐 / 分数线 / 数学字体 / 上下限位置） | ✅ 已交付：取上游对话框 + `math-defaults.ts`，落盘走 `SaveOptions.mathPr`（引擎只写变了的子字段） | 取上游（pin `f444c55a`） | M（已完成） | P1-C |
 | 版式 | 中文版式（注音 / 纵横混排 / 合并字符…） | 确认缺 | 本地实现（`AutoSpace` 等已有；逐项评估） | L | P2 |
 | 版式 | 断字（自动断字 + 区域） | ✅ 已交付（`hyphenation.ts` + `HyphenationDialog`） | 本地实现（settings.xml 四项 + CSS 近似） | S（已完成） | P1-C |
 | 样式 | 样式管理器（复制/删除/重命名/导入） | 确认缺 | 本地实现 | M | P1-C |
@@ -107,7 +107,7 @@ P0 解阻断点 ────► P1 当前 pin 补功能 ────► P2 分�
 | docx-1 | 清 AI 残留 + 绘图网格 + 垂直标尺 + 9 文件（`dblclick-word`/`selection-highlight`） | ✅ **已交付**：删除 9 个死 AI 文件 + 21 条 ai 文案；绘图网格/垂直标尺各带回归；9 文件物化为 pin 版本（`仅 upstream 有` 56→55）。校对语言改等 pin（引擎无 `Run.w:lang`） |
 | docx-2 | 文档属性 + 表格单元格边框和底纹对话框 + 脚注/尾注选项 | ✅ **已交付**：`doc-properties.ts`/`PropertiesDialog`（9 条回归）、`cell-borders-shading.ts`/`CellBordersShadingDialog`（7 条）、`note-props.ts`/`FootnoteOptionsDialog`（8 条）；属性走引擎 `SaveOptions.properties`，脚注选项走 settings.xml |
 | docx-3 | 排序 + 文字效果 + 选择窗格 + `cross-cell-drag`/`track-changes-options`/`print-page-of-selection` | ✅ **已交付**：排序（7 条）、文字效果（5 条）、选择窗格（4 条，物化上游 `page-objects`/`object-multi-select`/`SelectionPane`，commit `5d00894`）；9 个上游文件在 docx-1 已物化 |
-| docx-4 | 图标库 + 自动图文集 + 显示格式 + 样式管理器 + 引文目录 + 断字 + 公式选项 | **部分完成**：显示格式（5 条）、断字（6 条）、自动图文集（5 条）已交付；图标库（✅ `793a0e2`）、样式管理器（引擎无删除/重命名样式入口）、引文目录（需新域）、公式选项（需改 OMML）未做 |
+| docx-4 | 图标库 + 自动图文集 + 显示格式 + 样式管理器 + 引文目录 + 断字 + 公式选项 | **大部分完成**：显示格式（5 条）、断字（6 条）、自动图文集（5 条）、图标库（✅ `793a0e2`）、公式选项（✅ 本批，6 条）已交付；未做：样式管理器（引擎无删除/重命名样式入口）、引文目录（需新域 `TA`） |
 | docx-5（P2） | 批次 4 接线：先切「行盒」（`compare:kernels` 0 差异），再字体/表格 | golden 语料建立 + 差异项逐条结论 |
 
 ### 3.5 与 pin 的距离（实测，2026-12-13）
@@ -144,6 +144,7 @@ P0 解阻断点 ────► P1 当前 pin 补功能 ────► P2 分�
 | 比较文档 | `CompareDocumentsDialog` + `compare` kernel | 依赖 `compare-kernels` 语料 |
 | 图形对象 | `object-align`/`object-group`/`arrange-target` | 被 `extensions.ts` 的导出卡住（`setObjectDragFollower`/`imageDropPages`/`obstacle-plan`），需要先 rebaseline 扩展 |
 | 中文版式 | `ParagraphAsianTab` + `paragraph-asian-typography` + schema 三个属性 | ✅ `93c6c1f`（4 条回归）；文档级「排版选项…」等 settings.xml 那批 |
+| 公式选项 | `EquationOptionsDialog`（从上游 `MenuDialogs` 抽出）+ `math-defaults.ts` + `SaveOptions.mathPr` | ✅ 本轮（6 条回归） |
 
 （`ai/` 与 `zotero/` 明确不做，别把它们算进缺口。）
 
@@ -556,10 +557,10 @@ pnpm --filter @workstudio/plugin-pptx bench            # 涉及渲染时
 | pptx 镜像漂移 | `node packages/pptx/scripts/sync-upstream.mjs --check` | 干净（`DEFERRED_DRIFT` 已清空） | 保持 |
 | pptx i18n 分片 | `node packages/pptx/scripts/sync-i18n-shards.mjs --check` | 与上游一致（插件自有键 ribbon 98 / app 6 / panes 0） | 保持 |
 | docx 与 pin 的距离 | `node packages/docx/scripts/audit-upstream.mjs` | 上游 630 / fork 442：一致 129 · 有差异 269 · 仅上游 **232**（`ai` 15 + `zotero` 2 不做） | 切片推进，先把「仅上游」压到 ≤150 |
-| docx 功能切片 | 本文 §3.5 | 已交付 5 片（选择窗格 / 图标库 / 拼音指南 / 中文版式-段落级 / AI 清理）；待做：公式选项、样式管理器、目录索引、图形对象、比较文档、内核批次 4 | 见 §8.2 |
+| docx 功能切片 | 本文 §3.5 | 已交付 **6 片**（选择窗格 / 图标库 / 拼音指南 / 中文版式-段落级 / 公式选项 / AI 清理）；待做：样式管理器、目录索引、图形对象、比较文档、内核批次 4 | 见 §8.2 |
 | xlsx 功能缺口 | `node packages/xlsx/scripts/audit-features.mjs` | ok 10 · 降级 2 · 缺 0（2 项降级等宿主） | 保持缺 0 |
 | pdf 未覆盖 | `node packages/pdf/scripts/audit-upstream-coverage.mjs` | 上游 137 / 已接 28 / 未覆盖 **109**（编辑层/表单/签名属 P4） | 可做项清零，其余标 P4 |
-| 回归条数 | `node --test packages/<p>/tests/*.test.mjs` | docx **169** · pptx **112** · xlsx **51** · pdf **91**（合计 423） | 每个新入口 ≥1 条，保持全绿 |
+| 回归条数 | `node --test packages/<p>/tests/*.test.mjs` | docx **175** · pptx **112** · xlsx **51** · pdf **91**（合计 429） | 每个新入口 ≥1 条，保持全绿 |
 | 闸门 | `pnpm typecheck` + 各包 `verify` | tsc 0 · docx verify 12 命令 · pptx verify 19/8/8 · build 全绿 | 每批合并前全绿 |
 | 宿主工单 | 本文 §9 | 11 项，**已提交 0 项**（P3） | 先提 H1/H2 |
 
@@ -570,7 +571,7 @@ pnpm --filter @workstudio/plugin-pptx bench            # 涉及渲染时
 | xlsx | R0 重基线 → R1 升 pin → wasm 重锚 → R3 审计 | ✅ 完成 | `50577e6` · `bc3d5dd` · `e0cbeba`/`f3ff864` · `docs/xlsx-feature-status.md` |
 | pptx | 页面桥 → ipc → 物化模块 → Ribbon/App → i18n → 清 `DEFERRED_DRIFT` → AI 拆除 → 重复组去重 | ✅ 完成 | `b0f3f26` · `f1bd04b` · `7c13e11` · 本文 §4.3 |
 | pdf | P1-A 查看器六项 | ✅ 完成 | 本文 §6.1 |
-| docx | 就地补功能（P1-B/C）→ 功能切片跟 pin | 🚧 进行中：**已交付 12 个功能入口**（§13 首表）+ **5 个 pin 切片**（选择窗格 / 图标库 / 拼音指南 / 中文版式-段落级 / AI 清理）；剩余：公式选项、样式管理器（M）、目录/索引/引文（M–L，需先 rebaseline `toc-update`）、图形对象（卡 `extensions.ts`）、比较文档（L）、内核批次 4（XL，需语料） | 本文 §3.3 · §3.5 · §13 |
+| docx | 就地补功能（P1-B/C）→ 功能切片跟 pin | 🚧 进行中：**已交付 13 个功能入口**（§13 首表）+ **6 个 pin 切片**（选择窗格 / 图标库 / 拼音指南 / 中文版式-段落级 / 公式选项 / AI 清理）；剩余：样式管理器（M）、目录/索引/引文（M–L，需先 rebaseline `toc-update`）、图形对象（卡 `extensions.ts`）、比较文档（L）、内核批次 4（XL，需语料） | 本文 §3.3 · §3.5 · §13 |
 | 壳 | 11 项宿主工单 | ⏸ 未提交 | 本文 §9 |
 
 看板约定：状态只有五种——未开始 / 进行中 / 待闸门（代码完成、闸门未全绿）/ 完成 / 不做（写明理由）。
@@ -677,6 +678,7 @@ pnpm --filter @workstudio/plugin-pptx bench            # 涉及渲染时
 | pptx | 录制音频 | `record-audio.ts` + `RecordAudioDialog.tsx`（麦克风 → PCM WAV → `addMediaBytes`） | — |
 | docx | 中文版式（段落级） | `ParagraphAsianTab` + `paragraph-asian-typography` + `docParagraph` 三个属性（kinsoku / topLinePunct / textAlignment） | 4 |
 | docx | 拼音指南 | `editor/phonetic-guide.ts` + `PhoneticGuideDialog`（取上游）+ 字体组按钮；读音默认值走 `pinyin-pro` | 5 |
+| docx | 公式选项 | `EquationOptionsDialog`（从上游 `MenuDialogs` 抽出）+ `math-defaults.ts`；落盘走 `SaveOptions.mathPr` | 6 |
 | docx | 图标库 | `icon-library/`（476 个 Fluent 图标）+ `IconsDialog` + `insert-icons`（取上游）+ 插入选项卡按钮 | 4 |
 | docx | 选择窗格 | `editor/page-objects.ts` + `object-multi-select.ts` + `SelectionPane.tsx`（取上游）+ Ribbon 样式组按钮 | 4 |
 | pptx | pin 跟随 + AI 拆除 | 页面层对齐 `f444c55a`；AI 面板/Ask/队列/翻译/起名全删 | — |

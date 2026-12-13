@@ -696,6 +696,7 @@ export function InsertTab({
   commentsAllowed,
   onTableInserted,
   onAutoText,
+  onEquationOptions,
 }: InsertTabProps) {
   const { t } = useI18n()
   const [grid, setGrid] = useState<{ r: number; c: number }>({ r: 0, c: 0 })
@@ -1383,14 +1384,27 @@ export function InsertTab({
               <span>{t('ribbonEquation')}</span>
             </button>
             {dropdown === 'equation' && (
-              <EquationGallery
-                editor={editor}
-                onPick={() => setDropdown(() => null)}
-                onCustom={() => {
-                  setDropdown(() => null)
-                  setEquationOpen(true)
-                }}
-              />
+              <>
+                <EquationGallery
+                  editor={editor}
+                  onPick={() => setDropdown(() => null)}
+                  onCustom={() => {
+                    setDropdown(() => null)
+                    setEquationOpen(true)
+                  }}
+                />
+                {onEquationOptions && (
+                  <button
+                    className="rb-small eq-options-entry"
+                    onClick={() => {
+                      setDropdown(() => null)
+                      onEquationOptions()
+                    }}
+                  >
+                    {t('ribbonEqOptTitle')}
+                  </button>
+                )}
+              </>
             )}
           </div>
         </div>

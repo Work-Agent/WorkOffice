@@ -788,6 +788,8 @@ export interface InsertTabProps extends TabProps {
   onTableInserted: () => void
   /** 插入 ▸ 自动图文集：新建（存选区）/ 插入（列已存条目） */
   onAutoText?: (mode: 'new' | 'insert') => void
+  /** 打开「公式选项」（settings.xml 的 m:mathPr，文档级） */
+  onEquationOptions?: () => void
 }
 
 /** One-time "AI rewrites the whole document" acknowledgement */

@@ -42,6 +42,7 @@ import {
   type WriteProtection,
   type PictureWatermarkSpec,
   type WatermarkSpec,
+  type MathPr,
 } from '@genoffice/docx-engine'
 import type { BibliographySource } from './bibliography'
 import type { Dispatch, SetStateAction } from 'react'
@@ -187,6 +188,9 @@ export interface FileActionContext {
   /** 断字 (settings.xml w:autoHyphenation …) */
   hyphenation: Hyphenation | null
   hyphenationDirty: boolean
+  /** 公式选项改过：把 m:mathPr 交给引擎的 SaveOptions.mathPr（它只写变了的字段） */
+  mathPrDirty: boolean
+  mathPr: MathPr | null
   setHyphenation: (value: Hyphenation | null) => void
   setHyphenationDirty: (dirty: boolean) => void
   header: HeaderFooter | null
@@ -977,6 +981,7 @@ export async function buildDocBytes(
     titlePg: ctx.titlePgDirty ? ctx.titlePg : undefined,
     evenAndOddHeaders: ctx.evenOddHfDirty ? ctx.evenOddHf : undefined,
     mirrorMargins: ctx.mirrorMarginsDirty ? ctx.mirrorMargins : undefined,
+    mathPr: ctx.mathPrDirty && ctx.mathPr ? ctx.mathPr : undefined,
     partXml: Object.keys(partXml).length > 0 ? partXml : undefined,
     properties: ctx.propertyChanges ?? undefined,
     partBinary: Object.keys(partBinary).length > 0 ? partBinary : undefined,

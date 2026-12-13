@@ -14,7 +14,7 @@
 | --- | --- | --- | --- | --- |
 | **xlsx** | 物化整树跟 pin + 新功能验收 | ✅ 已跟 pin（wasm 重锚 `bc3d5dd`，R3 审计完成） | **0** 项缺口 | `node packages/xlsx/scripts/audit-features.mjs` → ok 10 · 降级 2 · 缺 0；`docs/xlsx-feature-status.md`；51 tests |
 | **pptx** | 页面层跟 pin，AI 全不做 | ✅ 已跟 pin（`b0f3f26`），AI 已拆除（`f1bd04b`） | **0** 个缺的宿主成员 | `node packages/pptx/scripts/audit-host-surface.mjs` → 上游 281 / 我们 294 / 缺 0；`sync-upstream --check` 干净；`check-i18n`、`sync-i18n-shards --check` ok；112 tests |
-| **docx** | 按功能切片跟 pin（不整树 rebaseline） | 🚧 已交付 **12 个功能入口 + 5 个 pin 切片**（入口逐个核过：组件文件在，且 App/Ribbon 里有渲染点） | 上游 630 文件 / 本地 442：一致 129 · **有差异 269**（多为老 fork）· **仅上游 232**（`ai` 15 + `zotero` 2 不做 → 实际 215） | `node packages/docx/scripts/audit-upstream.mjs`（加 `--list` 看清单）；169 tests · verify（12 命令） |
+| **docx** | 按功能切片跟 pin（不整树 rebaseline） | 🚧 已交付 **13 个功能入口 + 6 个 pin 切片**（入口逐个核过：组件文件在，且 App/Ribbon 里有渲染点） | 上游 630 文件 / 本地 442：一致 129 · **有差异 269**（多为老 fork）· **仅上游 232**（`ai` 15 + `zotero` 2 不做 → 实际 215） | `node packages/docx/scripts/audit-upstream.mjs`（加 `--list` 看清单）；175 tests · verify（12 命令） |
 | **pdf** | 只做 renderer 页面侧；编辑层/表单/签名明确不做 | ✅ P1 六项已交付（打印套件、双页、标题大纲、夜间+手形、表格线校正、缺字形提示） | 上游 137 文件 / 已接 28 / **未覆盖 109**（编辑层/表单/签名/脱敏属 P4） | `node packages/pdf/scripts/audit-upstream-coverage.mjs`；91 tests |
 | **壳（宿主）** | 11 项工单，先提 H1/H2 | ⏸ 工单未提交（等本仓功能面收口） | 11 项全未提 | 本文 §7；优化方案 §9 |
 
@@ -22,7 +22,7 @@
 
 ```text
 pnpm typecheck                          0 错误
-docx 169 · pptx 112 · xlsx 51 · pdf 91  全部通过（合计 423）
+docx 175 · pptx 112 · xlsx 51 · pdf 91  全部通过（合计 429）
 docx verify（12 命令）· pptx verify（19 命令 / 8 agent / 8 page）· build 全绿
 pptx：check-i18n / sync-i18n-shards --check / sync-upstream --check 三闸门干净
 ```
@@ -31,7 +31,7 @@ pptx：check-i18n / sync-i18n-shards --check / sync-upstream --check 三闸门�
 
 | 范围 | 本地 | 上游 | 差 |
 | --- | ---: | ---: | --- |
-| docx Ribbon | 1223 | 1760 | 缺 537 |
+| docx Ribbon | 1243 | 1760 | 缺 517 |
 | docx app | 587 | 870 | 缺 283 |
 | pptx Ribbon | 1719 | 1621 | 多 98（插件自有键） |
 | pptx app | 443 | 437 | 多 6（插件自有键） |
@@ -45,7 +45,7 @@ docx 那 537 条缺口集中在**目录/索引/引文、比较文档、样式管
 
 | 顺序 | 事项 | 依据 |
 | --- | --- | --- |
-| 1 | docx **公式选项**（断行/对齐/分数线）或 **样式管理器**（复制/删除/重命名） | M 级，不动 `extensions.ts`，见优化方案 §3.5 |
+| 1 | docx **样式管理器**（复制/删除/重命名/导入导出） | M 级，不动 `extensions.ts`；公式选项已交付（`a4f0b1c`） |
 | 2 | docx **目录/索引/引文** | 要先 rebaseline `toc-update` 等老 fork（§3.5 切片表） |
 | 3 | docx **图形对象**（对齐/组合/排列） | 卡在 `extensions.ts` 缺 3 个导出 + `obstacle-plan.ts` |
 | 4 | docx **比较文档** / **内核批次 4** | L / XL，需要 golden 语料与开关 |
@@ -151,7 +151,7 @@ Ribbon 还缺 537 条上游文案（主要在目录/索引/引文、比较文档
 | **文档属性**（`PropertiesDialog`、23 键：摘要/自定义） | 有 | **已交付**：`components/PropertiesDialog.tsx` + `doc-properties.ts`（摘要/自定义/统计三页；保存走引擎 `SaveOptions.properties`，缺 docProps 部件由引擎连 content-type/rels 一起补），9 条回归测试 | **已交付** |
 | **图标库**（`IconsDialog`、21 键、按类别分组） | 有 | **已交付**：物化上游 `icon-library/`（476 个 Fluent 图标，懒加载）+ `IconsDialog` + `insert-icons`（先栅格化再一次性插入），入口在插入▸插图；25 条文案取自上游 23 个语言包；4 条回归 | **已交付** |
 | **链接/域编辑**（`LinksDialog`、21 键：更新/断开/自动） | 有 | 0 键 | 确认缺 |
-| **公式选项**（`Eq`、20 键：断行/对齐/分数线） | 有 | 0 键 | 确认缺 |
+| **公式选项**（`Eq`、20 键：断行/对齐/分数线） | 有 | **已交付**：`components/EquationOptionsDialog.tsx`（取上游，从 `MenuDialogs` 抽出）+ `editor/math-defaults.ts`；读 `doc.parsed.mathPr`，改过的值经 `SaveOptions.mathPr` 落 `settings.xml` 的 `m:mathPr`（引擎只写变了的字段）；`mathDefaultsCss()` 管显示式公式的对齐/边距/字体，`setMathLimits()` 管 n 元算子上下限；入口在插入▸公式下拉；6 条回归 | **已交付** |
 | **排序**（`Sort`、20 键：按段落/表格排序） | 有 | **已交付**：`editor/sort-paragraphs.ts`（按上游移植，去掉修订分支）+ `components/SortDialog.tsx`（最多 3 键、类型/方向、标题行、分隔符、区分大小写），入口在开始▸段落与表格布局▸数据；7 条回归 | **已交付** |
 | **样式管理器**（`StyleOrganizerDialog`；本地有 StylesPane/32 键） | 有 | 32 键（样式窗格在） | **部分**：缺"管理器/样式集" |
 | **压缩图片**（`Reduce`、19 键） | 有 | **已实现**（`PictureDialogs.tsx` 的 `CompressDialog`：100/75/50/25% 重采样 + JPEG q0.85 / PNG 保透，入口在图片区「压缩图片」） | **已交付** |

@@ -291,6 +291,8 @@ interface RibbonProps {
   onTextEffectsDialog?: () => void
   /** 开始 › 字体 › 拼音指南（选中文字加注音） */
   onPhoneticGuide?: () => void
+  /** 插入 › 公式 › 公式选项（文档级 `m:mathPr`） */
+  onEquationOptions?: () => void
   /** Home ▸ paragraph group / table layout ▸ data ▸ 排序 */
   onSortDialog?: () => void
   /** Home ▸ styles group ▸ 显示格式 (Shift+F1) */
@@ -666,6 +668,7 @@ function RibbonInner({
   onCellBordersShadingDialog,
   onTextEffectsDialog,
   onPhoneticGuide,
+  onEquationOptions,
   onSortDialog,
   onRevealFormatting,
   onHyphenation,
@@ -4102,6 +4105,7 @@ function RibbonInner({
             commentsAllowed={commentsAllowed}
             onTableInserted={() => setTab('tableDesign')}
             onAutoText={onAutoText}
+            onEquationOptions={onEquationOptions}
           />
         ) : tab === 'design' ? (
           <DesignTab
