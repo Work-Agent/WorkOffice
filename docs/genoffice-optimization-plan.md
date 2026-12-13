@@ -556,7 +556,7 @@ pnpm --filter @workstudio/plugin-pptx bench            # 涉及渲染时
 | pptx 页面桥缺口 | `node packages/pptx/scripts/audit-host-surface.mjs` | 上游 281 / 实现 294 / **缺 0** | 保持 0 |
 | pptx 镜像漂移 | `node packages/pptx/scripts/sync-upstream.mjs --check` | 干净（`DEFERRED_DRIFT` 已清空） | 保持 |
 | pptx i18n 分片 | `node packages/pptx/scripts/sync-i18n-shards.mjs --check` | 与上游一致（插件自有键 ribbon 98 / app 6 / panes 0） | 保持 |
-| docx 与 pin 的距离 | `node packages/docx/scripts/audit-upstream.mjs` | 上游 630 / fork 442：一致 129 · 有差异 269 · 仅上游 **232**（`ai` 15 + `zotero` 2 不做） | 切片推进，先把「仅上游」压到 ≤150 |
+| docx 与 pin 的距离 | `node packages/docx/scripts/audit-upstream.mjs` | 上游 630 / fork 445：一致 130 · 有差异 269 · 仅上游 **231**（`ai` 15 + `zotero` 2 不做） | 切片推进，先把「仅上游」压到 ≤150 |
 | docx 功能切片 | 本文 §3.5 | 已交付 **6 片**（选择窗格 / 图标库 / 拼音指南 / 中文版式-段落级 / 公式选项 / AI 清理）；待做：样式管理器、目录索引、图形对象、比较文档、内核批次 4 | 见 §8.2 |
 | xlsx 功能缺口 | `node packages/xlsx/scripts/audit-features.mjs` | ok 10 · 降级 2 · 缺 0（2 项降级等宿主） | 保持缺 0 |
 | pdf 未覆盖 | `node packages/pdf/scripts/audit-upstream-coverage.mjs` | 上游 137 / 已接 28 / 未覆盖 **109**（编辑层/表单/签名属 P4） | 可做项清零，其余标 P4 |

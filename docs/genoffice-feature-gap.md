@@ -14,7 +14,7 @@
 | --- | --- | --- | --- | --- |
 | **xlsx** | 物化整树跟 pin + 新功能验收 | ✅ 已跟 pin（wasm 重锚 `bc3d5dd`，R3 审计完成） | **0** 项缺口 | `node packages/xlsx/scripts/audit-features.mjs` → ok 10 · 降级 2 · 缺 0；`docs/xlsx-feature-status.md`；51 tests |
 | **pptx** | 页面层跟 pin，AI 全不做 | ✅ 已跟 pin（`b0f3f26`），AI 已拆除（`f1bd04b`） | **0** 个缺的宿主成员 | `node packages/pptx/scripts/audit-host-surface.mjs` → 上游 281 / 我们 294 / 缺 0；`sync-upstream --check` 干净；`check-i18n`、`sync-i18n-shards --check` ok；112 tests |
-| **docx** | 按功能切片跟 pin（不整树 rebaseline） | 🚧 已交付 **13 个功能入口 + 6 个 pin 切片**（入口逐个核过：组件文件在，且 App/Ribbon 里有渲染点） | 上游 630 文件 / 本地 442：一致 129 · **有差异 269**（多为老 fork）· **仅上游 232**（`ai` 15 + `zotero` 2 不做 → 实际 215） | `node packages/docx/scripts/audit-upstream.mjs`（加 `--list` 看清单）；175 tests · verify（12 命令） |
+| **docx** | 按功能切片跟 pin（不整树 rebaseline） | 🚧 已交付 **13 个功能入口 + 6 个 pin 切片**（入口逐个核过：组件文件在，且 App/Ribbon 里有渲染点） | 上游 630 文件 / 本地 445：一致 130 · **有差异 269**（多为老 fork）· **仅上游 231**（`ai` 15 + `zotero` 2 不做 → 实际 214） | `node packages/docx/scripts/audit-upstream.mjs`（加 `--list` 看清单）；175 tests · verify（12 命令） |
 | **pdf** | 只做 renderer 页面侧；编辑层/表单/签名明确不做 | ✅ P1 六项已交付（打印套件、双页、标题大纲、夜间+手形、表格线校正、缺字形提示） | 上游 137 文件 / 已接 28 / **未覆盖 109**（编辑层/表单/签名/脱敏属 P4） | `node packages/pdf/scripts/audit-upstream-coverage.mjs`；91 tests |
 | **壳（宿主）** | 11 项工单，先提 H1/H2 | ⏸ 工单未提交（等本仓功能面收口） | 11 项全未提 | 本文 §7；优化方案 §9 |
 
