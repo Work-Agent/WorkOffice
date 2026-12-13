@@ -1029,4 +1029,7 @@ export const he = {
   ribbonAutoTextEmpty:
     'אין עדיין ערכי טקסט אוטומטי. בחר טקסט ולאחר מכן בחר הוספה > טקסט אוטומטי > חדש.',
   ribbonAutoTextSelect: 'בחר תחילה את הטקסט שיישמר כטקסט אוטומטי.',
+  ribbonSelectionPane: 'חלונית בחירה',
+  ribbonSelPaneEmpty: 'במסמך זה אין תמונות, תיבות טקסט או צורות.',
+  ribbonSelPaneShape: 'צורה',
 }

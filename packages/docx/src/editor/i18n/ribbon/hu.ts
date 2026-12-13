@@ -1155,4 +1155,7 @@ export const hu = {
   ribbonAutoTextEmpty:
     'Még nincs kész szöveg. Jelöljön ki szöveget, majd válassza a Beszúrás > Kész szöveg > Új parancsot.',
   ribbonAutoTextSelect: 'Először jelölje ki a kész szövegként mentendő szöveget.',
+  ribbonSelectionPane: 'Kijelöléspanel',
+  ribbonSelPaneEmpty: 'A dokumentumban nincs kép, szövegdoboz vagy alakzat.',
+  ribbonSelPaneShape: 'Alakzat',
 }

@@ -1056,4 +1056,7 @@ export const ko = {
   ribbonAutoTextEmpty:
     '상용구 항목이 아직 없습니다. 텍스트를 선택한 다음 삽입 > 상용구 > 새로 만들기를 선택하세요.',
   ribbonAutoTextSelect: '상용구로 저장할 텍스트를 먼저 선택하세요.',
+  ribbonSelectionPane: '선택 창',
+  ribbonSelPaneEmpty: '이 문서에는 그림, 텍스트 상자 또는 도형이 없습니다.',
+  ribbonSelPaneShape: '도형',
 }

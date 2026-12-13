@@ -1052,4 +1052,7 @@ export const de = {
   ribbonAutoTextEmpty:
     'Noch keine AutoText-Einträge. Markieren Sie Text und wählen Sie Einfügen > AutoText > Neu.',
   ribbonAutoTextSelect: 'Markieren Sie zuerst den Text, der als AutoText gespeichert werden soll.',
+  ribbonSelectionPane: 'Auswahlbereich',
+  ribbonSelPaneEmpty: 'Dieses Dokument enthält keine Bilder, Textfelder oder Formen.',
+  ribbonSelPaneShape: 'Form',
 }

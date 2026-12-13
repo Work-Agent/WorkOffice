@@ -1047,4 +1047,7 @@ export const ms = {
   ribbonAutoTextEmpty:
     'Belum ada entri AutoTeks. Pilih teks, kemudian pilih Sisip > AutoTeks > Baharu.',
   ribbonAutoTextSelect: 'Pilih dahulu teks untuk disimpan sebagai AutoTeks.',
+  ribbonSelectionPane: 'Anak Tetingkap Pilihan',
+  ribbonSelPaneEmpty: 'Dokumen ini tiada gambar, kotak teks atau bentuk.',
+  ribbonSelPaneShape: 'Bentuk',
 }

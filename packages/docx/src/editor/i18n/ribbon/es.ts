@@ -1054,4 +1054,7 @@ export const es = {
   ribbonAutoTextEmpty:
     'Aún no hay entradas de autotexto. Seleccione texto y elija Insertar > Autotexto > Nuevo.',
   ribbonAutoTextSelect: 'Seleccione primero el texto que desea guardar como autotexto.',
+  ribbonSelectionPane: 'Panel de selección',
+  ribbonSelPaneEmpty: 'Este documento no tiene imágenes, cuadros de texto ni formas.',
+  ribbonSelPaneShape: 'Forma',
 }

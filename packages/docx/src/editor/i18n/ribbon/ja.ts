@@ -1057,4 +1057,7 @@ export const ja = {
   ribbonAutoTextEmpty:
     '定型句はまだありません。文字列を選択して、[挿入] > [定型句] > [新規作成] を選んでください。',
   ribbonAutoTextSelect: '定型句として保存する文字列を先に選択してください。',
+  ribbonSelectionPane: '選択ウィンドウ',
+  ribbonSelPaneEmpty: 'この文書には図、テキスト ボックス、図形がありません。',
+  ribbonSelPaneShape: '図形',
 }

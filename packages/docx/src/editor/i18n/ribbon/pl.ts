@@ -1046,4 +1046,7 @@ export const pl = {
   ribbonAutoTextEmpty:
     'Brak wpisów autotekstu. Zaznacz tekst, a następnie wybierz Wstaw > Autotekst > Nowy.',
   ribbonAutoTextSelect: 'Najpierw zaznacz tekst, który chcesz zapisać jako autotekst.',
+  ribbonSelectionPane: 'Okienko zaznaczenia',
+  ribbonSelPaneEmpty: 'Ten dokument nie zawiera obrazów, pól tekstowych ani kształtów.',
+  ribbonSelPaneShape: 'Kształt',
 }

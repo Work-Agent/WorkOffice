@@ -1050,4 +1050,7 @@ export const nl = {
   ribbonAutoTextEmpty:
     'Nog geen AutoTekst-fragmenten. Selecteer tekst en kies Invoegen > AutoTekst > Nieuw.',
   ribbonAutoTextSelect: 'Selecteer eerst de tekst die u als AutoTekst wilt opslaan.',
+  ribbonSelectionPane: 'Selectiedeelvenster',
+  ribbonSelPaneEmpty: 'Dit document bevat geen afbeeldingen, tekstvakken of vormen.',
+  ribbonSelPaneShape: 'Vorm',
 }

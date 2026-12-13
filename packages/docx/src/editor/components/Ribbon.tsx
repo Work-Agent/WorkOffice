@@ -238,6 +238,7 @@ import {
   IconTableProperties,
   IconReplace,
   IconSearch,
+  IconSelectionPane,
   IconStylesPane,
   IconSelectAll,
   IconBringForward,
@@ -383,6 +384,9 @@ interface RibbonProps {
   /** Home > Styles > Styles Pane (Word for Mac) */
   showStylesPane?: boolean
   onShowStylesPane?: (v: boolean) => void
+  /** View > Selection Pane: the document’s pictures, text boxes and shapes */
+  showSelectionPane?: boolean
+  onShowSelectionPane?: (v: boolean) => void
   showReviewPane?: boolean
   onToggleReviewPane?: () => void
   commentCount: number
@@ -731,6 +735,8 @@ function RibbonInner({
   onShowNav,
   showStylesPane,
   onShowStylesPane,
+  showSelectionPane,
+  onShowSelectionPane,
   showReviewPane,
   onToggleReviewPane,
   commentCount,
@@ -3985,6 +3991,18 @@ function RibbonInner({
                     <IconStylesPane />
                   </span>
                   <span>{t('ribbonStylesPane')}</span>
+                </button>
+                <button
+                  className={`rb-big rb-selection-pane${showSelectionPane ? ' active' : ''}`}
+                  disabled={!hasDoc}
+                  aria-pressed={!!showSelectionPane}
+                  data-tip={t('ribbonSelectionPane')}
+                  onClick={() => onShowSelectionPane?.(!showSelectionPane)}
+                >
+                  <span className="rb-big-icon">
+                    <IconSelectionPane />
+                  </span>
+                  <span>{t('ribbonSelectionPane')}</span>
                 </button>
                 {onRevealFormatting && (
                   <button

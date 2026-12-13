@@ -1885,6 +1885,16 @@ export function IconStylesPane(props: IconProps) {
   )
 }
 
+/** Word’s Selection Pane glyph: a pane with a stacked list beside it */
+export function IconSelectionPane(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <rect x="2.4" y="2.8" width="11.2" height="10.4" rx="0.8" />
+      <path d="M9.4 2.8v10.4M10.9 5.6h1.4M10.9 8h1.4M10.9 10.4h1.4" />
+    </Svg>
+  )
+}
+
 export function IconClose(props: IconProps) {
   return (
     <Svg {...props}>

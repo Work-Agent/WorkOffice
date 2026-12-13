@@ -1054,4 +1054,7 @@ export const it = {
   ribbonAutoTextEmpty:
     'Nessuna voce di glossario. Selezionare del testo, quindi scegliere Inserisci > Glossario > Nuovo.',
   ribbonAutoTextSelect: 'Selezionare prima il testo da salvare come voce di glossario.',
+  ribbonSelectionPane: 'Riquadro di selezione',
+  ribbonSelPaneEmpty: 'Il documento non contiene immagini, caselle di testo o forme.',
+  ribbonSelPaneShape: 'Forma',
 }

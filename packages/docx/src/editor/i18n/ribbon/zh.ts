@@ -1223,4 +1223,7 @@ export const zh = {
   ribbonAutoTextNew: '新建自动图文集',
   ribbonAutoTextEmpty: '还没有自动图文集条目。先选中文字，再选择“插入 > 自动图文集 > 新建”。',
   ribbonAutoTextSelect: '请先选中要保存为自动图文集的文字。',
+  ribbonSelectionPane: '选择窗格',
+  ribbonSelPaneEmpty: '此文档中没有图片、文本框或形状。',
+  ribbonSelPaneShape: '形状',
 }

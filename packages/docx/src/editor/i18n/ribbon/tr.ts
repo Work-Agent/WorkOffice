@@ -1150,4 +1150,7 @@ export const tr = {
   ribbonAutoTextEmpty:
     'Henüz Otomatik Metin girdisi yok. Metin seçin, ardından Ekle > Otomatik Metin > Yeni’yi seçin.',
   ribbonAutoTextSelect: 'Önce Otomatik Metin olarak kaydedilecek metni seçin.',
+  ribbonSelectionPane: 'Seçim Bölmesi',
+  ribbonSelPaneEmpty: 'Bu belgede resim, metin kutusu veya şekil yok.',
+  ribbonSelPaneShape: 'Şekil',
 }

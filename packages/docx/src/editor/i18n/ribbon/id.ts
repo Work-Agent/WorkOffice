@@ -1044,4 +1044,7 @@ export const id = {
   ribbonAutoTextEmpty:
     'Belum ada entri Teks Otomatis. Pilih teks, lalu pilih Sisipkan > Teks Otomatis > Baru.',
   ribbonAutoTextSelect: 'Pilih dahulu teks yang akan disimpan sebagai Teks Otomatis.',
+  ribbonSelectionPane: 'Panel Pilihan',
+  ribbonSelPaneEmpty: 'Dokumen ini tidak memiliki gambar, kotak teks, atau bentuk.',
+  ribbonSelPaneShape: 'Bentuk',
 }

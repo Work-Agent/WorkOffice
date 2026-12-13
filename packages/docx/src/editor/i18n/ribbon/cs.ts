@@ -1038,4 +1038,7 @@ export const cs = {
   ribbonAutoTextEmpty:
     'Zatím žádné položky automatického textu. Vyberte text a zvolte Vložit > Automatický text > Nový.',
   ribbonAutoTextSelect: 'Nejprve vyberte text, který chcete uložit jako automatický text.',
+  ribbonSelectionPane: 'Podokno výběru',
+  ribbonSelPaneEmpty: 'Tento dokument neobsahuje žádné obrázky, textová pole ani obrazce.',
+  ribbonSelPaneShape: 'Obrazec',
 }

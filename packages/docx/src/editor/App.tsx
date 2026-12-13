@@ -463,6 +463,7 @@ import {
 import { formattingMarksPluginKey, sectionBreakMap } from './editor/formatting-marks'
 import { NavPane } from './components/NavPane'
 import { StylesPane } from './components/StylesPane'
+import { SelectionPane } from './components/SelectionPane'
 import { ReviewingPane } from './components/ReviewingPane'
 import { TrackChangesOptionsDialog } from './components/TrackChangesOptionsDialog'
 import {
@@ -1077,6 +1078,7 @@ export function App() {
   }>({})
   const [showComments, setShowComments] = useState(false)
   const [showStylesPane, setShowStylesPane] = useState(false)
+  const [showSelectionPane, setShowSelectionPane] = useState(false)
   // 侧栏宽度可拖拽（Word 的窗格宽度记忆），落 localStorage
   const commentsPane = usePaneWidth('aidocs.commentsPaneWidth', 264, 200, 560)
   const stylesPane = usePaneWidth('aidocs.stylesPaneWidth', 264, 200, 560)
@@ -7454,6 +7456,8 @@ export function App() {
         showNav={showNav}
         showStylesPane={showStylesPane}
         onShowStylesPane={setShowStylesPane}
+        showSelectionPane={showSelectionPane}
+        onShowSelectionPane={setShowSelectionPane}
         showReviewPane={showReviewPane}
         onToggleReviewPane={() => setShowReviewPane((v) => !v)}
         commentCount={comments.length}
@@ -7880,6 +7884,9 @@ export function App() {
                 onNotice={setStatus}
                 onClose={() => setShowStylesPane(false)}
               />
+            )}
+            {doc && showSelectionPane && (
+              <SelectionPane editor={editor} onClose={() => setShowSelectionPane(false)} />
             )}
             {doc && compareResult && (
               <ComparePanel

@@ -1044,4 +1044,7 @@ export const hi = {
   ribbonAutoTextEmpty:
     'अभी कोई ऑटोटेक्स्ट प्रविष्टि नहीं है। पाठ चुनें, फिर सम्मिलित करें > ऑटोटेक्स्ट > नया चुनें।',
   ribbonAutoTextSelect: 'पहले वह पाठ चुनें जिसे ऑटोटेक्स्ट के रूप में सहेजना है।',
+  ribbonSelectionPane: 'चयन फलक',
+  ribbonSelPaneEmpty: 'इस दस्तावेज़ में कोई चित्र, टेक्स्ट बॉक्स या आकृति नहीं है।',
+  ribbonSelPaneShape: 'आकृति',
 }

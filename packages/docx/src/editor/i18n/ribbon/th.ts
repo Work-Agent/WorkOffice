@@ -1031,4 +1031,7 @@ export const th = {
   ribbonAutoTextEmpty:
     'ยังไม่มีรายการข้อความอัตโนมัติ เลือกข้อความ แล้วเลือก แทรก > ข้อความอัตโนมัติ > สร้าง',
   ribbonAutoTextSelect: 'เลือกข้อความที่จะบันทึกเป็นข้อความอัตโนมัติก่อน',
+  ribbonSelectionPane: 'บานหน้าต่างส่วนที่เลือก',
+  ribbonSelPaneEmpty: 'เอกสารนี้ไม่มีรูปภาพ กล่องข้อความ หรือรูปร่าง',
+  ribbonSelPaneShape: 'รูปร่าง',
 }

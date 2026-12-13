@@ -1020,4 +1020,7 @@ export const zhTW = {
   ribbonAutoTextNew: '建立新的自動圖文集',
   ribbonAutoTextEmpty: '尚無自動圖文集項目。請先選取文字，再選擇「插入 > 自動圖文集 > 新增」。',
   ribbonAutoTextSelect: '請先選取要儲存為自動圖文集的文字。',
+  ribbonSelectionPane: '選取窗格',
+  ribbonSelPaneEmpty: '此文件中沒有圖片、文字方塊或圖案。',
+  ribbonSelPaneShape: '圖案',
 }

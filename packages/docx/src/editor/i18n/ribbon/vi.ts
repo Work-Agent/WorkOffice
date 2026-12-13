@@ -1038,4 +1038,7 @@ export const vi = {
   ribbonAutoTextEmpty:
     'Chưa có mục văn bản tự động nào. Chọn văn bản, rồi chọn Chèn > Văn bản tự động > Mới.',
   ribbonAutoTextSelect: 'Hãy chọn văn bản cần lưu làm văn bản tự động trước.',
+  ribbonSelectionPane: 'Ngăn chọn',
+  ribbonSelPaneEmpty: 'Tài liệu này không có ảnh, hộp văn bản hay hình dạng nào.',
+  ribbonSelPaneShape: 'Hình dạng',
 }

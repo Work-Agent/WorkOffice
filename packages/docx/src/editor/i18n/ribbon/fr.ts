@@ -1055,4 +1055,7 @@ export const fr = {
   ribbonAutoTextEmpty:
     'Aucune insertion automatique pour le moment. Sélectionnez du texte, puis choisissez Insertion > Insertion automatique > Nouveau.',
   ribbonAutoTextSelect: 'Sélectionnez d’abord le texte à enregistrer comme insertion automatique.',
+  ribbonSelectionPane: 'Volet Sélection',
+  ribbonSelPaneEmpty: 'Ce document ne contient ni image, ni zone de texte, ni forme.',
+  ribbonSelPaneShape: 'Forme',
 }

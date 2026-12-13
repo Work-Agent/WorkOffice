@@ -1035,4 +1035,7 @@ export const ar = {
   ribbonAutoTextNew: 'إنشاء نص تلقائي جديد',
   ribbonAutoTextEmpty: 'لا توجد إدخالات نص تلقائي بعد. حدد نصًا ثم اختر إدراج > نص تلقائي > جديد.',
   ribbonAutoTextSelect: 'حدد أولاً النص المراد حفظه كنص تلقائي.',
+  ribbonSelectionPane: 'جزء التحديد',
+  ribbonSelPaneEmpty: 'لا يحتوي هذا المستند على صور أو مربعات نص أو أشكال.',
+  ribbonSelPaneShape: 'شكل',
 }

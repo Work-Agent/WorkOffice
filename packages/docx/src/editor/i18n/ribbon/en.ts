@@ -1221,4 +1221,7 @@ export const en = {
   ribbonAutoTextEmpty:
     'No AutoText entries yet. Select some text, then choose Insert > AutoText > New.',
   ribbonAutoTextSelect: 'Select the text to save as AutoText first.',
+  ribbonSelectionPane: 'Selection Pane',
+  ribbonSelPaneEmpty: 'This document has no pictures, text boxes or shapes.',
+  ribbonSelPaneShape: 'Shape',
 }

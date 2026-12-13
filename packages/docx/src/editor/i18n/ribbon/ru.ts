@@ -1046,4 +1046,7 @@ export const ru = {
   ribbonAutoTextEmpty:
     'Элементов автотекста пока нет. Выделите текст и выберите «Вставка > Автотекст > Создать».',
   ribbonAutoTextSelect: 'Сначала выделите текст, который нужно сохранить как автотекст.',
+  ribbonSelectionPane: 'Область выделения',
+  ribbonSelPaneEmpty: 'В этом документе нет рисунков, надписей и фигур.',
+  ribbonSelPaneShape: 'Фигура',
 }
