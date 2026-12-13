@@ -174,6 +174,17 @@ pptx 在 `b0f3f26` 整体对齐了 vendor `f444c55a`，本表原先按「`ribbon
 | 插件自有（保留，不算缺口） | 打印顺序「横向/纵向」（`print-html.ts` 是 fork）· 图标库按钮（`RibbonInsertTab` +31 行）· `image-loader` 的等待/失败守卫（+50 行） |
 | 等宿主 | 共享会话（H4）· 第二屏（H5）· 流式写盘（H6）· 截图取源（H8）· 打印参数（H9） |
 
+### 4.1.1 待清理（代码已死，未动）
+
+pin 跟随后有两份文件没人引用了——**文档记录在这里，代码没删**（等确认后再清）：
+
+| 文件 | 为什么死了 |
+| --- | --- |
+| `src/editor/grid-prefs.ts`（71 行） | 我们早前自写的网格偏好（localStorage）；pin 跟随后 App 用的是上游 `GridOptionsDialog`（每厘米网格数 / 显示网格 / 对齐 / 参考线 / 智能参考线 / 设为默认），上游 `use-grid-guides.ts` 自己存 app 偏好 |
+| `src/editor/components/GridSettingsDialog.tsx`（107 行） | 同上：只被自己那份 `grid-prefs` 引用，App 里没有渲染点 |
+
+确认命令：`grep -rn "GridSettingsDialog\|grid-prefs" packages/pptx/src` 只会在它们互相之间命中。
+
 ### 4.2 等宿主
 
 | 项 | 卡点 | 处置 |
