@@ -143,21 +143,6 @@ export async function saveAsTemplate(getCtx: () => ActionCtx): Promise<void> {
  * leaves the dialog on the deck's current name, so this is a no-op rather than
  * a failure.
  */
-export async function nameWithAi(getCtx: () => ActionCtx): Promise<void> {
-  const ctx = getCtx()
-  // the model reads the deck, so an edit still being typed has to land first
-  const editing = ctx.editingActiveRef.current
-  await flushActiveEdit(ctx)
-  // that commit can replace the deck, so read it again rather than from the
-  // snapshot taken before the flush
-  const deck = editing ? getCtx() : ctx
-  // 不做 AI：用当前文件名（无名时用时间戳）作默认名，用户仍可在保存框里改
-  const fromPath = deck.path?.split(/[\\/]/).pop()?.replace(/\.pptx?$/i, '') ?? ''
-  const current = fromPath
-  const stem = current || `演示文稿-${new Date().toISOString().slice(0, 10)}`
-  await saveAsWithName(getCtx, `${stem}.pptx`)
-}
-
 /**
  * Save As with a name the reader (or the model, via `nameWithAi`) chose.
  *

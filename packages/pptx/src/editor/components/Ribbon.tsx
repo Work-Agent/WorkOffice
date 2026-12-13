@@ -10,7 +10,6 @@ import {
   textEffectSections,
   type EffectPaneSection,
 } from '../effect-presets'
-import { confirmAiRewrite as confirmAiRewriteOnce } from '../ai-rewrite-ack'
 import React, {
   useCallback,
   useContext,
@@ -345,32 +344,6 @@ const THEME_NAME: Record<string, StringKey> = {
 const themeDisplayName = (tp: SlideThemePreset, t: (key: StringKey) => string): string =>
   THEME_NAME[tp.id] ? t(THEME_NAME[tp.id]) : tp.name
 
-/** Translation target languages (for AI proofread/translate presets) */
-export const TRANSLATE_TARGETS: StringKey[] = [
-  'ribbonLangEnglish',
-  'ribbonLangSimplifiedChinese',
-  'ribbonLangJapanese',
-  'ribbonLangKorean',
-  'ribbonLangFrench',
-  'ribbonLangGerman',
-  'ribbonLangSpanish',
-  'ribbonLangThai',
-  'ribbonLangIndonesian',
-  'ribbonLangRussian',
-  'ribbonLangArabic',
-  'ribbonLangPortuguese',
-  'ribbonLangItalian',
-  'ribbonLangPolish',
-  'ribbonLangCzech',
-  'ribbonLangDutch',
-  'ribbonLangMalay',
-  'ribbonLangHebrew',
-  'ribbonLangHindi',
-  'ribbonLangTraditionalChinese',
-  'ribbonLangVietnamese',
-]
-
-/** One-time "AI rewrites the whole document" acknowledgement */
 
 /** Transitions shown on the ribbon itself; the rest are in the gallery's drop-down. */
 const TRANS_STRIP = 8
@@ -1575,7 +1548,6 @@ export function Ribbon({
   const [fit, setFit] = useState<{ steps: FitStep[]; level: number }>({ steps: [], level: 0 })
   const collapsedGroups = useMemo(() => foldedGroups(fit.steps, fit.level), [fit])
   const [collapseOpen, setCollapseOpen] = useState<string | null>(null)
-  const [translateOpen, setTranslateOpen] = useState(false)
   const [arrangeOpen, setArrangeOpen] = useState(false)
   const [slideShowOpen, setSlideShowOpen] = useState(false)
   const [recordOpen, setRecordOpen] = useState(false)
@@ -1625,7 +1597,6 @@ export function Ribbon({
     if (!keep.includes('shapeFill')) setShapeFillOpen(false)
     if (!keep.includes('table')) setTableOpen(false)
     if (!keep.includes('layout')) setLayoutOpen(false)
-    if (!keep.includes('translate')) setTranslateOpen(false)
     if (!keep.includes('arrange')) setArrangeOpen(false)
     if (!keep.includes('insert')) setInsertDrop(null)
     if (!keep.includes('chart')) setChartDrop(null)
@@ -1642,7 +1613,6 @@ export function Ribbon({
   const menuOpen =
     tableOpen ||
     colorOpen ||
-    translateOpen ||
     insertDrop != null ||
     fontOpen ||
     sizeOpen ||
@@ -1956,7 +1926,6 @@ export function Ribbon({
     bulletColorTimer.current = window.setTimeout(() => onParagraphFormat({ bulletColor: hex }), 200)
   }
 
-  const confirmAiRewrite = () => confirmAiRewriteOnce(t('ribbonAiRewriteConfirm'))
 
   // Format buttons use onMouseDown+preventDefault, avoiding stealing contentEditable focus and triggering a commit
   const fmtBtn = (cmd: FormatCmd, label: ReactNode, title: string, className?: string) => (
@@ -3700,21 +3669,6 @@ export function Ribbon({
                 </span>,
               )}
             >
-              <button
-                className="rb-big"
-                disabled={!hasDoc}
-                data-tip={`${t('ribbonSpellCheckTip')} — ${t('ribbonAiCreditNote')}`}
-                onClick={() => {
-                  onCommand('spelling')
-                }}
-              >
-                <span className="rb-big-icon">
-                  <span className="ai-feature-icon" aria-hidden="true">
-                    <img src={iconSpelling} width={22} height={22} alt="" />
-                  </span>
-                </span>
-                <span>{t('ribbonSpellCheck')}</span>
-              </button>
               <button
                 className="rb-big"
                 disabled={!hasDoc}

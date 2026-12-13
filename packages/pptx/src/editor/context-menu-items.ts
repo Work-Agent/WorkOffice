@@ -347,7 +347,6 @@ export function buildCtxItems(
         disabled: ctxMenu.collapsed,
         onClick: onSel(() => run('thesaurus')),
       },
-      { label: t('appCtxTranslate'), onClick: onSel(() => run('translate')) },
       null,
       // a table cell has no Text Options tab in the pane
       ...(ctx.editingCell
@@ -580,11 +579,6 @@ export function buildCtxItems(
         ]
       : []),
   ]
-  const translateRows: Array<CtxItem | null> = [
-    ...(node?.type === 'shape' || node?.type === 'text' || isTable
-      ? [{ label: t('appCtxTranslate'), onClick: () => run('translate') } as CtxItem, null]
-      : []),
-  ]
   // PowerPoint for Mac's object menu, for the entries this app has
   return [
     { label: t('appCtxCut'), hint: '⌘X', onClick: () => void clipboardActions.cutSelected(ctx) },
@@ -691,10 +685,8 @@ export function buildCtxItems(
         ]
       : []),
     null,
-    // a table has Save as Picture and Translate ahead of the arrange block, and no link
-    ...(isTable
-      ? [...saveRows, ...translateRows, ...arrangeRows]
-      : [...arrangeRows, ...linkRows, ...saveRows, ...translateRows]),
+    // a table has Save as Picture ahead of the arrange block, and no link
+    ...(isTable ? [...saveRows, ...arrangeRows] : [...arrangeRows, ...linkRows, ...saveRows]),
     ...(isPicture
       ? [
           // A picture, a video or an audio clip has no runs to mark, so it is withheld through

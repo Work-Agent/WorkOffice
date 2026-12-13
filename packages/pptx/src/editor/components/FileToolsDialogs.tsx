@@ -886,48 +886,4 @@ export function AutoCorrectDialog({
     </div>
   )
 }
-
-/** Tools > Translate…: the language the AI translation the Review tab offers translates into */
-export function TranslateDialog({
-  targets,
-  onTranslate,
-  onClose,
-}: {
-  targets: readonly StringKey[]
-  onTranslate: (target: StringKey) => void
-  onClose: () => void
-}) {
-  const { titleId, dialogProps } = useModalDialog(onClose)
-  const { t } = useI18n()
-  const [target, setTarget] = useState(targets[0]!)
-  return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal translate-dlg" {...dialogProps} onClick={(e) => e.stopPropagation()}>
-        <h2 id={titleId}>{t('ribbonTranslate')}</h2>
-        <p className="modal-note">
-          {t('ribbonTranslateTip')} — {t('ribbonAiCreditNote')}
-        </p>
-        <label>
-          {t('appTranslateTo')}
-          <select
-            name="translate-target"
-            value={target}
-            onChange={(e) => setTarget(e.target.value as StringKey)}
-          >
-            {targets.map((key) => (
-              <option key={key} value={key}>
-                {t(key)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <div className="modal-actions">
-          <button onClick={onClose}>{t('ribbonCancel')}</button>
-          <button className="primary" onClick={() => onTranslate(target)}>
-            {t('ribbonTranslate')}
-          </button>
-        </div>
-      </div>
-    </div>
-  )
-}
+
