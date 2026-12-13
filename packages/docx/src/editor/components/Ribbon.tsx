@@ -293,6 +293,8 @@ interface RibbonProps {
   onPhoneticGuide?: () => void
   /** 插入 › 公式 › 公式选项（文档级 `m:mathPr`） */
   onEquationOptions?: () => void
+  /** 引用 › 目录 › 索引和目录…（目录/图表目录/索引/引文目录的选项对话框） */
+  onIndexTables?: () => void
   /** Home ▸ paragraph group / table layout ▸ data ▸ 排序 */
   onSortDialog?: () => void
   /** Home ▸ styles group ▸ 显示格式 (Shift+F1) */
@@ -669,6 +671,7 @@ function RibbonInner({
   onTextEffectsDialog,
   onPhoneticGuide,
   onEquationOptions,
+  onIndexTables,
   onSortDialog,
   onRevealFormatting,
   onHyphenation,
@@ -4153,10 +4156,11 @@ function RibbonInner({
             setDropdown={setDropdown}
             onInsertNote={onInsertNote}
             onNoteOptions={onNoteOptions}
+            headingPages={headingPages}
+            onIndexTables={onIndexTables}
             sources={sources}
             zoteroNoteFields={zoteroNoteFields}
             onAddSource={onAddSource}
-            headingPages={headingPages}
           />
         ) : tab === 'review' ? (
           <ReviewTab

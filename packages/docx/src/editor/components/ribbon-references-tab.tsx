@@ -235,6 +235,8 @@ interface ReferencesTabProps extends TabProps {
   onAddSource: (source: BibliographySource) => void
   /** TOC page-number backfill: docHeadings in document order → real page numbers */
   headingPages?: () => number[] | null
+  /** 索引和目录…：目录/图表目录/索引/引文目录的选项对话框 */
+  onIndexTables?: () => void
 }
 
 export function ReferencesTab({
@@ -249,6 +251,7 @@ export function ReferencesTab({
   zoteroNoteFields,
   onAddSource,
   headingPages,
+  onIndexTables,
 }: ReferencesTabProps) {
   const { t } = useI18n()
   const [captionOpen, setCaptionOpen] = useState(false)
@@ -471,6 +474,19 @@ export function ReferencesTab({
             </span>
             <span>{t('ribbonTocUpdate')}</span>
           </button>
+          {onIndexTables && (
+            <button
+              className="rb-big"
+              disabled={!hasDoc}
+              data-tip={t('ribbonItTitle')}
+              onClick={() => onIndexTables()}
+            >
+              <span className="rb-big-icon">
+                <IconToc size={BIG} />
+              </span>
+              <span>{t('ribbonItTitle')}</span>
+            </button>
+          )}
         </div>
         <div className="ribbon-group-label">{t('ribbonToc')}</div>
       </div>

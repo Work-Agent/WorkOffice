@@ -351,6 +351,25 @@ import { FootnoteOptionsDialog } from './components/FootnoteOptionsDialog'
 import { TextEffectsDialog } from './components/TextEffectsDialog'
 import { PhoneticGuideDialog } from './components/PhoneticGuideDialog'
 import { EquationOptionsDialog } from './components/EquationOptionsDialog'
+import { IndexTablesDialog } from './components/IndexTablesDialog'
+import { CITATION_CATEGORY_LABELS, MarkCitationDialog } from './components/MarkCitationDialog'
+import { MarkIndexEntryDialog } from './components/MarkIndexEntryDialog'
+import {
+  captionLabels,
+  indexTablesAtSelection,
+  insertIndex,
+  insertTableOfAuthorities,
+  insertTableOfFigures,
+  insertToc,
+  markCitation,
+} from './commands/reference-commands'
+import { pickAndAutoMark } from './editor/index-automark'
+import {
+  indexEntrySwitches,
+  indexEntryTerm,
+  markIndexEntries,
+  occurrenceEnds,
+} from './editor/index-entry'
 import { mathDefaultsCss, setMathLimits } from './editor/math-defaults'
 import { applyRuby, rubyTargetOf, type RubyTarget } from './editor/phonetic-guide'
 import { SortDialog } from './components/SortDialog'
@@ -1296,6 +1315,13 @@ export function App() {
   /** 公式选项：session 内改过的 m:mathPr（null = 没动过，跟文档一致） */
   const [mathPrEdit, setMathPrEdit] = useState<MathPr | null>(null)
   const [showEquationOptions, setShowEquationOptions] = useState(false)
+  /** 索引和目录…：目录/图表目录/索引/引文目录 */
+  const [showIndexTables, setShowIndexTables] = useState(false)
+  /** 标记引文（TA）/ 标记索引项（XE）的对话框 */
+  const [citationTarget, setCitationTarget] = useState<{ text: string; at: number } | null>(null)
+  const [indexEntryTarget, setIndexEntryTarget] = useState<{ text: string; at: number } | null>(
+    null,
+  )
   // 公式的文档级默认来自 settings.xml 的 m:mathPr；对话框改过的值优先（session 内）
   const mathPr: MathPr = mathPrEdit ?? doc?.parsed.mathPr ?? DEFAULT_MATH_PR
   // OMML 里没写 m:limLoc 的 n 元算子按文档默认摆上下限
@@ -4161,6 +4187,83 @@ export function App() {
     colGeomsFor,
   ])
 
+  /**
+   * 位置 → 页码（索引 / 图表目录 / 引文目录都要）：与 headingPages 同一套测量与编号算法，
+   * 只是喂给它的是一组任意 PM 位置。算不出来时返回 null，调用方把页码留空。
+   */
+  const positionsToPages = useCallback(
+    (positions: number[], edge: 'top' | 'bottom' = 'top'): number[] | null => {
+      if (!editor || !section || positions.length === 0) return null
+      const pm = document.querySelector('.editor-scroll .ProseMirror') as HTMLElement | null
+      if (!pm) return null
+      const factor = zoom / 100
+      const { mBlocks, slices, secs } = measureSingleFlow(pm, () => {
+        const origin = pm.getBoundingClientRect().top + canvasTop * factor
+        const { blocks, totalHeight, sectBreaks } = measureBlocks(pm, origin, factor)
+        const live = liveSections(sections, blocks, sectBreaks, delSectBreaks)
+        let sliced: PageSlice[]
+        const splitOut: SliceOutputs = { rowSplits: [] }
+        if (live.length > 0) {
+          assignSections(blocks, live)
+          sliced = sliceWithLineSplit(
+            blocks,
+            colGeomsFor(sectionGeoms(live, hfHeightsOf(live))),
+            totalHeight,
+            factor,
+            blockMetaOf,
+            splitOut,
+          )
+        } else {
+          const contentH = twipsToPx(section.pageHeight) - effTopSingle - effBottomSingle
+          sliced = sliceWithLineSplit(
+            blocks,
+            [
+              {
+                contentHeight: contentH,
+                forceBreak: false,
+                ...(singleFirstContentH !== undefined
+                  ? { firstContentHeight: singleFirstContentH }
+                  : {}),
+              },
+            ],
+            totalHeight,
+            factor,
+            blockMetaOf,
+            splitOut,
+          )
+        }
+        return { mBlocks: blocks, slices: sliced, secs: live }
+      })
+      const nums = secs.length > 0 ? pageNumbers(slices, secs) : slices.map((_, i) => i + 1)
+      const byEl = new Map(
+        mBlocks.filter((b) => b.el).map((b) => [b.el as HTMLElement, { top: b.top, h: b.height }]),
+      )
+      return positions.map((pos) => {
+        const dom = editor.view.nodeDOM(pos) as HTMLElement | null
+        const box = dom ? byEl.get(dom) : undefined
+        if (!box) return 1
+        const y = edge === 'bottom' ? box.top + (box.h ?? 0) - 1 : box.top + 1
+        const idx = pageAt(slices, y)
+        return nums[Math.min(Math.max(idx, 1), nums.length) - 1] ?? idx
+      })
+    },
+    [
+      editor,
+      section,
+      sections,
+      delSectBreaks,
+      zoom,
+      blockMetaOf,
+      canvasTop,
+      effTopSingle,
+      effBottomSingle,
+      singleFirstContentH,
+      hfHeightsOf,
+      measureSingleFlow,
+      colGeomsFor,
+    ],
+  )
+
   // status-bar page number: real page slicing (same algorithm as the pagination preview). Edits remeasure with debounce; scrolling only relocates
   useEffect(() => {
     if (!doc || !section) {
@@ -6931,6 +7034,7 @@ export function App() {
       setShowSort(true)
     },
     onEquationOptions: () => setShowEquationOptions(true),
+    onIndexTables: () => setShowIndexTables(true),
     onPhoneticGuide: () => {
       const active = getActiveSubEditor() ?? editor
       if (!active) return
@@ -8200,6 +8304,87 @@ export function App() {
             active?.chain().focus().setMark('docTextStyle', textEffectsAttrs(value)).run()
           }}
           onClose={() => setShowTextEffects(false)}
+        />
+      )}
+      {doc && editor && showIndexTables && (
+        <IndexTablesDialog
+          captionLabels={captionLabels(editor, doc.parsed.blocks)}
+          existing={indexTablesAtSelection(editor, doc.parsed.blocks)}
+          styles={ribbonStyles}
+          pendingStyles={styleUpserts}
+          onUpsertStyle={upsertStyleDef}
+          onApply={(kind, spec, formatStyles) => {
+            formatStyles.forEach((up) => upsertStyleDef(up))
+            if (kind === 'toc') insertToc(editor, doc.parsed.blocks, headingPages, spec)
+            else if (kind === 'figures')
+              insertTableOfFigures(editor, doc.parsed.blocks, positionsToPages, undefined, spec)
+            else if (kind === 'index') insertIndex(editor, doc.parsed.blocks, positionsToPages, spec)
+            else
+              insertTableOfAuthorities(
+                editor,
+                doc.parsed.blocks,
+                positionsToPages,
+                (category) => t(CITATION_CATEGORY_LABELS[category] ?? 'ribbonToaOther'),
+                undefined,
+                spec,
+              )
+          }}
+          onAutoMark={() => {
+            void pickAndAutoMark(editor).then((result) => {
+              if (result.status === 'marked')
+                setStatus(
+                  result.count > 0
+                    ? t('ribbonItAutoMarked', { count: String(result.count) })
+                    : t('ribbonItAutoMarkNone'),
+                )
+              else if (result.status === 'failed')
+                setStatus(t('ribbonItAutoMarkFailed', { error: result.error }))
+            })
+          }}
+          onMarkCitation={() => {
+            const { from, to, empty } = editor.state.selection
+            setCitationTarget({
+              text: empty ? '' : editor.state.doc.textBetween(from, to, ' ').trim(),
+              at: to,
+            })
+          }}
+          onMarkEntry={() => {
+            const { from, to, empty } = editor.state.selection
+            setIndexEntryTarget({
+              text: empty ? '' : editor.state.doc.textBetween(from, to, ' ').trim(),
+              at: to,
+            })
+          }}
+          onClose={() => setShowIndexTables(false)}
+        />
+      )}
+      {citationTarget && (
+        <MarkCitationDialog
+          selected={citationTarget.text}
+          onMark={(citation, all) => {
+            const at = citationTarget.at
+            setCitationTarget(null)
+            markCitation(editor, at, citation, all ? occurrenceEnds(editor, citation.short ?? '') : [])
+          }}
+          onClose={() => setCitationTarget(null)}
+        />
+      )}
+      {indexEntryTarget && (
+        <MarkIndexEntryDialog
+          selected={indexEntryTarget.text}
+          bookmarks={[]}
+          onMark={(entry, all) => {
+            const at = indexEntryTarget.at
+            const term = indexEntryTerm(entry)
+            setIndexEntryTarget(null)
+            markIndexEntries(
+              editor,
+              all ? occurrenceEnds(editor, term) : [at],
+              term,
+              indexEntrySwitches(entry),
+            )
+          }}
+          onClose={() => setIndexEntryTarget(null)}
         />
       )}
       {doc && showEquationOptions && (

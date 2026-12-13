@@ -14,7 +14,7 @@
 | --- | --- | --- | --- | --- |
 | **xlsx** | 物化整树跟 pin + 新功能验收 | ✅ 已跟 pin（wasm 重锚 `bc3d5dd`，R3 审计完成） | **0** 项缺口 | `node packages/xlsx/scripts/audit-features.mjs` → ok 10 · 降级 2 · 缺 0；`docs/xlsx-feature-status.md`；51 tests |
 | **pptx** | 页面层跟 pin，AI 全不做 | ✅ 已跟 pin（`b0f3f26`），AI 已拆除（`f1bd04b`） | **0** 个缺的宿主成员 | `node packages/pptx/scripts/audit-host-surface.mjs` → 上游 281 / 我们 294 / 缺 0；`sync-upstream --check` 干净；`check-i18n`、`sync-i18n-shards --check` ok；112 tests |
-| **docx** | 按功能切片跟 pin（不整树 rebaseline） | 🚧 已交付 **14 个功能入口 + 7 个 pin 切片**（入口逐个核过：组件文件在，且 App/Ribbon 里有渲染点） | 上游 630 文件 / 本地 461：一致 **146** · **有差异 269**（多为老 fork）· **仅上游 215**（`ai` 15 + `zotero` 2 不做 → 实际 198） | `node packages/docx/scripts/audit-upstream.mjs`（加 `--list` 看清单）；183 tests · verify（12 命令） |
+| **docx** | 按功能切片跟 pin（不整树 rebaseline） | 🚧 已交付 **15 个功能入口 + 8 个 pin 切片**（入口逐个核过：组件文件在，且 App/Ribbon 里有渲染点） | 上游 630 文件 / 本地 466：一致 **150** · **有差异 270**（多为老 fork）· **仅上游 210**（`ai` 15 + `zotero` 2 不做 → 实际 193） | `node packages/docx/scripts/audit-upstream.mjs`（加 `--list` 看清单）；183 tests · verify（12 命令） |
 | **pdf** | 只做 renderer 页面侧；编辑层/表单/签名明确不做 | ✅ P1 六项已交付（打印套件、双页、标题大纲、夜间+手形、表格线校正、缺字形提示） | 上游 137 文件 / 已接 28 / **未覆盖 109**（编辑层/表单/签名/脱敏属 P4） | `node packages/pdf/scripts/audit-upstream-coverage.mjs`；91 tests |
 | **壳（宿主）** | 11 项工单，先提 H1/H2 | ⏸ 工单未提交（等本仓功能面收口） | 11 项全未提 | 本文 §7；优化方案 §9 |
 
@@ -31,7 +31,7 @@ pptx：check-i18n / sync-i18n-shards --check / sync-upstream --check 三闸门�
 
 | 范围 | 本地 | 上游 | 差 |
 | --- | ---: | ---: | --- |
-| docx Ribbon | 1271 | 1760 | 缺 489 |
+| docx Ribbon | 1310 | 1760 | 缺 450 |
 | docx app | 597 | 870 | 缺 273 |
 | pptx Ribbon | 1719 | 1621 | 多 98（插件自有键） |
 | pptx app | 443 | 437 | 多 6（插件自有键） |
@@ -45,7 +45,7 @@ docx 那 537 条缺口集中在**目录/索引/引文、比较文档、样式管
 
 | 顺序 | 事项 | 依据 |
 | --- | --- | --- |
-| 1 | docx **目录/索引的选项对话框**（图表目录 + 引文目录 TOA + concordance 自动标记） | 前置①②完成；**schema 卡点已解**（`docXeMark` 换上游属性集 + `linkMarkPairing` + convert 读写 + CSS）。下一步只剩接 `IndexTablesDialog`（目录/图表目录/索引/引文目录的选项对话框）与标记引文入口 |
+| 1 | docx **图形对象**（对齐/组合/排列） | 要先给 `extensions.ts` 补 `setObjectDragFollower`/`setSharedDrawingDrag`/`imageDropPages` 与 `obstacle-plan.ts`（§3.5） |
 | 2 | docx **样式管理器的「写回另一个文件」** | 需要宿主 `organizerOpen/organizerSave` → 并入壳工单（§7） |
 | 3 | docx **图形对象**（对齐/组合/排列） | 卡在 `extensions.ts` 缺 3 个导出 + `obstacle-plan.ts` |
 | 4 | docx **比较文档** / **内核批次 4** | L / XL，需要 golden 语料与开关 |
@@ -160,7 +160,7 @@ Ribbon 还缺 537 条上游文案（主要在目录/索引/引文、比较文档
 | **筛选**（`Filter`、16 键） | 有 | 0 键 | 确认缺 |
 | **绘图网格**（`DrawingGridDialog`、15 键：显示网格线/间距） | 有 | **已实现**（`components/DrawingGridDialog.tsx` + `drawing-grid.ts`：读写 `word/settings.xml` 六项 `w:drawingGrid*`，视图网格按间距/每 n 条/原点绘制；15 键 23 语言） | **已交付**（本轮） |
 | **邮件合并规则**（`Rules`、15 键：询问/一次/填充） + 收件人对话框 | 有 | 0 键（面板也缺，见迁移清单 §2.2） | 确认缺 |
-| **引文目录 / 索引表**（`Toa`、`It` 共 53 键：标记索引项、引文类别） | 有 | **部分**：`引用 › 索引` 里「标记索引项」（本地内联输入框 → 插 `docXeMark` XE 域）与「插入索引」（扫 XE 域生成索引域表）已可用；本轮把 pin 的前置模块物化进来并跑绿（`toc-update` 重建基线 226→547 行、`index-tables`/`index-entry`/`table-formats`/`citations`）。**缺**：选项对话框（格式、列数、制表符前导符、样式）、图表目录（figures）、引文目录（TOA 标记）、concordance 自动标记。前置①②已就位（`toc-update` 重建基线；`reference-commands` + 8 个依赖物化，tsc 0）；**schema 卡点已解**：`docXeMark` 换成上游属性集（`switches`/`ta`/`taRuns`/`tc`/`linkBegin`/`linkEnd`/`locked`）+ `linkMarkPairing` 插件，convert 读写与 `.doc-ta-mark`/`.doc-tc-mark`/`.doc-link-mark` 的显示规则也补齐（顺带修好一处数据丢失：带开关的 XE、TA/TC 标记以前保存时会被丢掉）。剩下的就是接 `IndexTablesDialog` 的 UI | **部分（schema 已就位）** |
+| **引文目录 / 索引表**（`Toa`、`It` 共 53 键：标记索引项、引文类别） | 有 | **已交付**：`引用 › 目录` 新增「索引和目录…」——一个对话框四个页签（**目录 / 图表目录 / 索引 / 引文目录**），各自的格式选项（条目样式、制表符前导符、列数、类别、标题、排序）与生成/重建都在里面；「标记引文」（TA）与「标记索引项」（XE）的对话框也接上了，concordance 文件自动标记改用 `<input type=file>`（宿主没有 `pickDocx`）。此外「标记索引项」（本地内联输入框）与「插入索引」本来就有；本轮把 pin 的前置模块物化进来并跑绿（`toc-update` 重建基线 226→547 行、`index-tables`/`index-entry`/`table-formats`/`citations`）。**缺**：选项对话框（格式、列数、制表符前导符、样式）、图表目录（figures）、引文目录（TOA 标记）、concordance 自动标记。前置①②已就位（`toc-update` 重建基线；`reference-commands` + 8 个依赖物化，tsc 0）；**schema 卡点已解**：`docXeMark` 换成上游属性集（`switches`/`ta`/`taRuns`/`tc`/`linkBegin`/`linkEnd`/`locked`）+ `linkMarkPairing` 插件，convert 读写与 `.doc-ta-mark`/`.doc-tc-mark`/`.doc-link-mark` 的显示规则也补齐（顺带修好一处数据丢失：带开关的 XE、TA/TC 标记以前保存时会被丢掉）。UI 也接上了（本轮） | **已交付** |
 | **题注**（`InsertCaption`、`Caption` 共 16 键） | 有 | 7 键 | 部分 |
 | **字体替换**（`FontSub`、11 键：永久转换） | 有 | 5 键 | 部分 |
 | **断字**（`Hyph`、11 键：自动断字/区域） | 有 | **已交付**：`hyphenation.ts`（settings.xml 四项：`w:autoHyphenation`/`consecutiveHyphenLimit`/`hyphenationZone`/`doNotHyphenateCaps`，屏幕用 CSS 近似）+ `components/HyphenationDialog.tsx`，入口在布局▸页面设置▸断字；6 条回归 | **已交付** |
