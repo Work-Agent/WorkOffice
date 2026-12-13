@@ -1130,4 +1130,5 @@ export const vi = {
   ribbonTofNoCaptions:
     'Tài liệu này không có chú thích. Hãy thêm chú thích cho hình ảnh hoặc bảng bằng Chèn chú thích trước.',
   ribbonTofNotFound: 'Tài liệu này không có bảng hình vẽ nào để cập nhật. Hãy chèn một bảng trước.',
+  ribbonMarkCitation: 'Đánh dấu trích dẫn',
 }

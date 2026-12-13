@@ -1132,4 +1132,5 @@ export const cs = {
     'Tento dokument neobsahuje žádné titulky. Nejprve přidejte titulek k obrázku nebo tabulce příkazem Vložit titulek.',
   ribbonTofNotFound:
     'Tento dokument neobsahuje seznam obrázků, který by šlo aktualizovat. Nejprve jej vložte.',
+  ribbonMarkCitation: 'Označit citaci',
 }

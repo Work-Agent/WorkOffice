@@ -1306,4 +1306,5 @@ export const en = {
   ribbonTofNoCaptions:
     'This document has no captions. Add one to a picture or a table with Insert Caption first.',
   ribbonTofNotFound: 'This document has no table of figures to update. Insert one first.',
+  ribbonMarkCitation: 'Mark Citation',
 }

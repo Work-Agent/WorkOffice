@@ -1139,4 +1139,5 @@ export const pt = {
     'Este documento não tem legendas. Adicione primeiro uma a uma imagem ou tabela com Inserir legenda.',
   ribbonTofNotFound:
     'Este documento não tem índice de ilustrações para atualizar. Insira um primeiro.',
+  ribbonMarkCitation: 'Marcar Citação',
 }

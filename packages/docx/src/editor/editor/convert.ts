@@ -52,6 +52,7 @@ import {
   type TextboxParasPatchSet,
   type AutoSpace,
 } from '@genoffice/docx-engine'
+import { citationRuns } from './citations'
 import { t } from '../i18n/locale'
 import { symbolFontCovers } from '../font-check'
 import {
@@ -1670,7 +1671,22 @@ export function runsToInline(runs: Run[]): PmNode[] {
       })
     }
     if (run.xeTerm !== undefined) {
-      nodes.push({ type: 'docXeMark', ...atomMarks, attrs: { term: run.xeTerm } })
+      nodes.push({
+        type: 'docXeMark',
+        ...atomMarks,
+        attrs: {
+          term: run.xeTerm,
+          ta: run.taInstr ?? null,
+          taRuns: run.taRuns ? JSON.stringify(run.taRuns) : null,
+          tc: run.tcInstr ?? null,
+          switches: run.xeSwitches ?? null,
+          ...(run.linkBegin !== undefined
+            ? { linkBegin: run.linkBegin, locked: run.fldLock === true }
+            : run.linkEnd
+              ? { linkEnd: true }
+              : {}),
+        },
+      })
     }
   }
   markLeadRule(nodes)
@@ -3423,7 +3439,30 @@ export function inlineToRuns(content: PmNode[]): Run[] {
       continue
     }
     if (node.type === 'docXeMark') {
-      runs.push({ ...atomBase(node), text: '', xeTerm: String(node.attrs?.term ?? '') })
+      runs.push({
+        ...atomBase(node),
+        text: '',
+        xeTerm: String(node.attrs?.term ?? ''),
+        ...(typeof node.attrs?.ta === 'string' && node.attrs.ta
+          ? { taInstr: node.attrs.ta }
+          : {}),
+        ...(typeof node.attrs?.ta === 'string' &&
+        node.attrs.ta &&
+        citationRuns(node.attrs?.taRuns)
+          ? { taRuns: citationRuns(node.attrs?.taRuns) }
+          : {}),
+        ...(typeof node.attrs?.tc === 'string' && node.attrs.tc
+          ? { tcInstr: node.attrs.tc }
+          : {}),
+        ...(typeof node.attrs?.switches === 'string' && node.attrs.switches
+          ? { xeSwitches: node.attrs.switches }
+          : {}),
+        ...(typeof node.attrs?.linkBegin === 'string'
+          ? { linkBegin: node.attrs.linkBegin, ...(node.attrs.locked ? { fldLock: true } : {}) }
+          : node.attrs?.linkEnd
+            ? { linkEnd: true }
+            : {}),
+      })
       continue
     }
     if (node.type === 'docInlineMath') {

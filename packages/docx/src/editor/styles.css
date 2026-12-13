@@ -11831,6 +11831,19 @@ ruby.doc-ruby rt {
   outline: 2px solid var(--word-blue);
 }
 
+/* 引文目录（TA）与目录项（TC）标记：和 XE 一样只在显示编辑标记时露出小标签 */
+.show-marks .doc-ta-mark::before {
+  content: 'TA ' attr(data-ta);
+}
+
+.show-marks .doc-tc-mark::before {
+  content: 'TC ' attr(data-tc);
+}
+
+.show-marks .doc-link-mark::before {
+  content: attr(data-link-code);
+}
+
 /* ---- Context menu: editor right-click menu ---- */
 
 .ctx-menu {

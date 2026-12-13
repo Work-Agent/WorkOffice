@@ -1139,4 +1139,5 @@ export const ms = {
   ribbonTofNoCaptions:
     'Dokumen ini tiada kapsyen. Tambahkan kapsyen pada gambar atau jadual dengan Selitkan Kapsyen dahulu.',
   ribbonTofNotFound: 'Dokumen ini tiada jadual rajah untuk dikemas kini. Selitkan satu dahulu.',
+  ribbonMarkCitation: 'Tandakan Petikan',
 }

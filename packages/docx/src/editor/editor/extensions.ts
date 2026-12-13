@@ -124,6 +124,8 @@ import {
   type ListItemRef,
 } from './numbering'
 import { symbolFontCovers } from '../font-check'
+import { linkMarkPairing } from './link-mark-pairing'
+import { citationOf } from './citations'
 import { dropActiveSubEditor, notifySubEditorState, setActiveSubEditor } from './active-editor'
 import {
   type BorderLine,
@@ -1224,22 +1226,97 @@ export const DocXeMark = Node.create({
   atom: true,
   selectable: true,
   addAttributes() {
-    return { term: { default: '' } }
+    return {
+      // read back from the data attributes renderHTML writes, so a copy keeps its entry
+      term: {
+        default: '',
+        parseHTML: (el: HTMLElement) => el.getAttribute('data-xe-term') ?? '',
+        rendered: false,
+      },
+      // a table of authorities citation instead of an index entry: the TA field's switches
+      ta: {
+        default: null as string | null,
+        parseHTML: (el: HTMLElement) => el.getAttribute('data-ta'),
+        rendered: false,
+      },
+      // the long citation in formatted pieces (JSON), when the cited text was not plain
+      taRuns: {
+        default: null as string | null,
+        parseHTML: (el: HTMLElement) => el.getAttribute('data-ta-runs'),
+        rendered: false,
+      },
+      // a table of contents entry instead: the TC field's text and switches
+      tc: {
+        default: null as string | null,
+        parseHTML: (el: HTMLElement) => el.getAttribute('data-tc'),
+        rendered: false,
+      },
+      // what follows an index entry's text in its XE field
+      switches: {
+        default: null as string | null,
+        parseHTML: (el: HTMLElement) => el.getAttribute('data-xe-switches'),
+        rendered: false,
+      },
+      // where a link field (INCLUDETEXT, INCLUDEPICTURE, LINK) opens: its instruction
+      linkBegin: {
+        default: null as string | null,
+        parseHTML: (el: HTMLElement) => el.getAttribute('data-link-begin'),
+        rendered: false,
+      },
+      // where the link field opened before it closes
+      linkEnd: {
+        default: false,
+        parseHTML: (el: HTMLElement) => el.hasAttribute('data-link-end'),
+        rendered: false,
+      },
+      locked: {
+        default: false,
+        parseHTML: (el: HTMLElement) => el.hasAttribute('data-link-locked'),
+        rendered: false,
+      },
+    }
   },
   parseHTML() {
     return [{ tag: 'span[data-xe-term]' }]
   },
+  addProseMirrorPlugins() {
+    return [linkMarkPairing()]
+  },
   renderHTML({ node }) {
+    const ta = node.attrs.ta as string | null
+    const tc = node.attrs.tc as string | null
+    const linkBegin = node.attrs.linkBegin as string | null
+    if (linkBegin !== null || node.attrs.linkEnd)
+      return [
+        'span',
+        {
+          'data-xe-term': '',
+          ...(linkBegin !== null
+            ? { 'data-link-begin': linkBegin, 'data-link-code': `{ ${linkBegin.trim()}` }
+            : { 'data-link-end': '', 'data-link-code': '}' }),
+          ...(node.attrs.locked ? { 'data-link-locked': '' } : {}),
+          class: 'doc-xe-mark doc-link-mark',
+        },
+      ]
     return [
       'span',
       {
         'data-xe-term': String(node.attrs.term),
-        class: 'doc-xe-mark',
-        title: t('editorIndexEntry', { term: String(node.attrs.term) }),
+        ...(ta ? { 'data-ta': ta } : {}),
+        ...(ta && node.attrs.taRuns ? { 'data-ta-runs': String(node.attrs.taRuns) } : {}),
+        ...(tc ? { 'data-tc': tc } : {}),
+        ...(node.attrs.switches ? { 'data-xe-switches': String(node.attrs.switches) } : {}),
+        class: ta ? 'doc-xe-mark doc-ta-mark' : tc ? 'doc-xe-mark doc-tc-mark' : 'doc-xe-mark',
+        title: ta
+          ? `${t('ribbonMarkCitation')}: ${citationOf(ta).long || citationOf(ta).short}`
+          : tc
+            ? `TC ${tc}`
+            : t('editorIndexEntry', { term: String(node.attrs.term) }),
       },
     ]
   },
 })
+
 
 /**
  * Phonetic guide (w:ruby): atomic, renders as a native <ruby> element.

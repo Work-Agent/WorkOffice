@@ -1236,4 +1236,5 @@ export const tr = {
   ribbonTofNoCaptions:
     'Bu belgede resim yazısı yok. Önce Resim Yazısı Ekle ile bir resme veya tabloya resim yazısı ekleyin.',
   ribbonTofNotFound: 'Bu belgede güncelleştirilecek şekiller tablosu yok. Önce bir tane ekleyin.',
+  ribbonMarkCitation: 'Alıntıyı İşaretle',
 }

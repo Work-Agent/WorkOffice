@@ -1306,4 +1306,5 @@ export const zh = {
   ribbonToaNotFound: '文档中没有可更新的引文目录。请先插入一个。',
   ribbonTofNoCaptions: '文档中没有题注。请先用“插入题注”给图片或表格加题注。',
   ribbonTofNotFound: '文档中没有可更新的图表目录。请先插入一个。',
+  ribbonMarkCitation: '标记引文',
 }

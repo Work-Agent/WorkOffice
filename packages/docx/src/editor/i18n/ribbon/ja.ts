@@ -1147,4 +1147,5 @@ export const ja = {
   ribbonTofNoCaptions:
     'この文書には図表番号がありません。先に「図表番号の挿入」で図や表に図表番号を付けてください。',
   ribbonTofNotFound: 'この文書には更新できる図表目次がありません。先に挿入してください。',
+  ribbonMarkCitation: '引用文の登録',
 }

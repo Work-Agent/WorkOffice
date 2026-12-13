@@ -1148,4 +1148,5 @@ export const it = {
     'Il documento non contiene didascalie. Aggiungine prima una a un’immagine o a una tabella con Inserisci didascalia.',
   ribbonTofNotFound:
     'Il documento non contiene un indice delle figure da aggiornare. Inseriscine prima uno.',
+  ribbonMarkCitation: 'Segna citazione',
 }

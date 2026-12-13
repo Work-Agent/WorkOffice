@@ -1140,4 +1140,5 @@ export const pl = {
     'Ten dokument nie zawiera podpisów. Najpierw dodaj podpis do obrazu lub tabeli poleceniem Wstaw podpis.',
   ribbonTofNotFound:
     'Ten dokument nie zawiera spisu ilustracji do zaktualizowania. Najpierw go wstaw.',
+  ribbonMarkCitation: 'Oznacz cytat',
 }

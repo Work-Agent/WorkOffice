@@ -1243,4 +1243,5 @@ export const hu = {
   ribbonTofNoCaptions:
     'Ebben a dokumentumban nincsenek képaláírások. Előbb adjon képaláírást egy képhez vagy táblázathoz a Képaláírás beszúrása paranccsal.',
   ribbonTofNotFound: 'Ebben a dokumentumban nincs frissíthető ábrajegyzék. Előbb szúrjon be egyet.',
+  ribbonMarkCitation: 'Idézet megjelölése',
 }

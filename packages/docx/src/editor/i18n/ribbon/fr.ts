@@ -1149,4 +1149,5 @@ export const fr = {
     'Ce document ne contient aucune légende. Ajoutez-en d’abord une à une image ou à un tableau avec Insérer une légende.',
   ribbonTofNotFound:
     'Ce document ne contient aucune table des illustrations à mettre à jour. Insérez-en d’abord une.',
+  ribbonMarkCitation: 'Marquer la citation',
 }

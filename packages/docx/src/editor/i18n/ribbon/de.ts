@@ -1146,4 +1146,5 @@ export const de = {
     'Dieses Dokument enthält keine Beschriftungen. Fügen Sie zuerst mit „Beschriftung einfügen“ eine zu einem Bild oder einer Tabelle hinzu.',
   ribbonTofNotFound:
     'Dieses Dokument enthält kein Abbildungsverzeichnis, das aktualisiert werden kann. Fügen Sie zuerst eines ein.',
+  ribbonMarkCitation: 'Zitat markieren',
 }

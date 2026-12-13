@@ -1108,4 +1108,5 @@ export const zhTW = {
   ribbonToaNotFound: '文件中沒有可更新的法律文件索引。請先插入一個。',
   ribbonTofNoCaptions: '文件中沒有標號。請先用「插入標號」為圖片或表格加上標號。',
   ribbonTofNotFound: '文件中沒有可更新的圖表目錄。請先插入一個。',
+  ribbonMarkCitation: '標記引文',
 }

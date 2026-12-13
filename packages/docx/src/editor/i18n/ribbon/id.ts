@@ -1138,4 +1138,5 @@ export const id = {
     'Dokumen ini tidak memiliki keterangan. Tambahkan dulu keterangan ke gambar atau tabel dengan Sisipkan Keterangan.',
   ribbonTofNotFound:
     'Dokumen ini tidak memiliki tabel gambar untuk diperbarui. Sisipkan dulu satu.',
+  ribbonMarkCitation: 'Tandai Kutipan',
 }

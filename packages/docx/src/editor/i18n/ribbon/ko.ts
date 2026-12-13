@@ -1145,4 +1145,5 @@ export const ko = {
   ribbonTofNoCaptions:
     '이 문서에는 캡션이 없습니다. 먼저 캡션 삽입으로 그림이나 표에 캡션을 추가하세요.',
   ribbonTofNotFound: '이 문서에는 업데이트할 그림 목차가 없습니다. 먼저 삽입하세요.',
+  ribbonMarkCitation: '관련 근거 표시',
 }

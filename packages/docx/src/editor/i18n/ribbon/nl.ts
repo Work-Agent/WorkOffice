@@ -1144,4 +1144,5 @@ export const nl = {
     'Dit document bevat geen bijschriften. Voeg er eerst een toe aan een afbeelding of tabel met Bijschrift invoegen.',
   ribbonTofNotFound:
     'Dit document bevat geen lijst met afbeeldingen om bij te werken. Voeg er eerst een in.',
+  ribbonMarkCitation: 'Citaat markeren',
 }

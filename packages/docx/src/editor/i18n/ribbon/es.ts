@@ -1148,4 +1148,5 @@ export const es = {
     'Este documento no tiene títulos. Agregue primero uno a una imagen o una tabla con Insertar título.',
   ribbonTofNotFound:
     'Este documento no tiene ninguna tabla de ilustraciones que actualizar. Inserte una primero.',
+  ribbonMarkCitation: 'Marcar cita',
 }
