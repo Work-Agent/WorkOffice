@@ -195,10 +195,17 @@ pin 已升到 `f444c55a`（xlsx 那批一起升的），但 **pptx 的页面层�
 | --- | --- | --- |
 | 1 页面桥补 106 个页面侧方法 | ✅ commit `9cade80` | `audit-host-surface.mjs` 现在报「上游 281 / 我们 294 / 缺 0」；真实现 43（走 op + 事务）、只读投影 44、带原因拒绝 86 |
 | 2 语言包跟到 f444c55a | ✅ commit `230752d` | 按「上游原文 + 插件自有键」重生成 69 个语言包（ribbon 426 / panes 43 / app 58 个新键），`check-i18n` ok |
-| 3 物化 40 个新模块 + rebaseline 依赖它的 fork | 下一步 | 已实测：物化 → 122 错；再升 `shared/ipc.ts` → 88 错；剩下的都是「旧 App 引用旧 API」 |
-| 4 Ribbon/App 升级（AI 重删 + 5 个自有入口接回） | 下一步 | 直接拷上游 App 后会剩 **316 错**，其中 AI 模块 250+（`ai/slides-skill` 122、`ai/AiPanel` 101、`AiAskPopover` 25）——说明这一段的工作量主要就是 **把 AI 再删一遍**（AiPanel/AiAskPopover/aiSettings/showAi/EditQueue 约 15 处），再把网格/录制音频/符号/表格布局/图片格式五个自有入口接回 |
-| 5 i18n | ✅ 已并进步骤 2 | — |
-| 6 清 `DEFERRED_DRIFT` | 最后一步 | 12 条，清完 `sync-upstream --check` 全绿 |
+| 3 物化 40 个新模块 + rebaseline 依赖它的 fork | ✅ `b0f3f26` | 约 40 个模块物化、`shared/ipc.ts` 落回、tsconfig 子路径补齐、monorepo 相对路径改 alias |
+| 4 Ribbon/App 升级（AI 重删 + 自有入口接回） | ✅ `b0f3f26` | App/Ribbon 全量对齐 + AI 全删（舞台 AI 条、AI 面板、Ask 弹层、onNameWithAi/aiOpen/onAiPreset、Translate 组）；自有入口：表格布局组（厘米输入保留为 `PluginTableSizeField`）、版式重置、符号库；打印顺序「横向/纵向」让 `print-html.ts` 转为 **fork** |
+| 5 i18n | ✅ 已并进步骤 2 | ~470 个新键按语言取上游 |
+| 6 清 `DEFERRED_DRIFT` | ✅ `b0f3f26` | 12 条全清（print-html 改成 fork），`sync-upstream --check` 干净 |
+
+**结果**：pptx 页面层与 vendor `f444c55a` 一致、AI 全移除，闸门全绿（tsc 0 · 112/112 ·
+build · verify 19/8/8 · check-i18n · sync-i18n-shards · sync-upstream）。
+
+**踩坑（CRCRLF）**：合并落回时对已含 CRLF 的文本再做 `\n → \r\n`，写出了 `\r\r\n`；
+TS 把 `\r` 也当换行，于是报错行号翻倍、指向不存在的行（3013 行的文件报 5195 行）。
+批量修了 52 个文件后定位才正常。写回脚本一律「先归一成 LF，再转 CRLF」。
 
 **步骤 3-4 已开工，半成品在分支 \`wip/pptx-pin-follow\`（commit \`affedfd\`，tsc 95 错）**
 

@@ -121,11 +121,13 @@ console.log('本地',L.size,'上游',U.size,'缺',[...U].filter(k=>!L.has(k)).le
 
 ## 4. pptx：缺的功能
 
-> **状态更新（2026-12-13）**：pptx 的**页面层还停在 pin `f6c2358c`**（pin 已随 xlsx 升到
-> `f444c55a`）。跟 pin 的距离 = 73 个 fork 有上游变更、83 处冲突、12 个物化镜像已显式排期
-> （`sync-upstream.mjs` 的 `DEFERRED_DRIFT`）。见优化方案 §4.3.1。
-> 已交付：图片格式（校正/重新着色/重设）端到端、符号库、表格布局组、网格选项、录制音频；
-> 闸门 tsc 0 / 112 tests / verify ok。
+> **状态更新 2（2026-12-13，pin 跟随完成）**：pptx 页面层已与 vendor `f444c55a` 对齐，
+> **AI 全部移除**（App/Ribbon 的 AI 面板、Ask 弹层、AI 起名、Translate 组；`ai/` 只留
+> 最小替身），12 项物化镜像与 `DEFERRED_DRIFT` 全部清空，`sync-upstream --check` 干净。
+> 保留的插件自有能力：图片格式（校正/重新着色/重设）、符号库、表格布局组（厘米输入）、
+> 绘图网格、录制音频、打印顺序「横向/纵向」（`print-html.ts` 是 fork）。
+> 闸门：全仓 tsc 0 · pptx 112/112 · build · verify 19/8/8 · check-i18n · sync-i18n-shards。
+> 明细见优化方案 §4.3.1。
 
 | 功能（用户看到的） | 上游证据 | 本地 | 判断 |
 | --- | --- | --- | --- |
