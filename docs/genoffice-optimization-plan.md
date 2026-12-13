@@ -78,7 +78,7 @@ P0 解阻断点 ────► P1 当前 pin 补功能 ────► P2 分�
 | 视图 | 选择窗格（图形列表 + 点击定位） | ✅ 已交付（物化上游 `page-objects`/`object-multi-select`/`SelectionPane` + 样式组按钮，4 条回归） | 取上游（pin `f444c55a`） | M（已完成） | P1-B |
 | 视图 | 显示格式（Reveal Formatting） | ✅ 已交付（`RevealFormattingDialog`） | 本地实现（读 `RibbonFormatState`） | S（已完成） | P1-C |
 | 插入 | 自动图文集（building blocks） | ✅ 已交付本机条目（`auto-text.ts` + `AutoTextDialog`，5 条回归）；文档内 glossary 等 pin | 本地实现（localStorage 存 PM fragment） | S（已完成子集） | P1-C |
-| 插入 | 图标库（按类别分组的矢量图标） | 确认缺 | 本地实现（SVG 资源 + `insertContent`） | M | P1-C |
+| 插入 | 图标库（按类别分组的矢量图标） | ✅ 已交付（物化上游 `icon-library` 476 个 Fluent 图标 + `IconsDialog` + `insert-icons`，4 条回归） | 取上游（pin `f444c55a`） | M（已完成） | P1-C |
 | 编辑 | 排序（段落 / 表格，最多 3 键） | ✅ 已交付（`editor/sort-paragraphs.ts` + `SortDialog`） | 纯逻辑（PM 事务；按上游移植去掉修订分支） | M（已完成） | P1-B |
 | 审阅 | 比较文档（并排 + 合并） | 确认缺 | 纯逻辑（diff）+ UI | L | P2 |
 | 公式 | 公式选项（断行 / 对齐 / 分数线） | 确认缺 | 本地实现（`mathTokensOf`/OMML 已有） | M | P1-C |
@@ -107,8 +107,45 @@ P0 解阻断点 ────► P1 当前 pin 补功能 ────► P2 分�
 | docx-1 | 清 AI 残留 + 绘图网格 + 垂直标尺 + 9 文件（`dblclick-word`/`selection-highlight`） | ✅ **已交付**：删除 9 个死 AI 文件 + 21 条 ai 文案；绘图网格/垂直标尺各带回归；9 文件物化为 pin 版本（`仅 upstream 有` 56→55）。校对语言改等 pin（引擎无 `Run.w:lang`） |
 | docx-2 | 文档属性 + 表格单元格边框和底纹对话框 + 脚注/尾注选项 | ✅ **已交付**：`doc-properties.ts`/`PropertiesDialog`（9 条回归）、`cell-borders-shading.ts`/`CellBordersShadingDialog`（7 条）、`note-props.ts`/`FootnoteOptionsDialog`（8 条）；属性走引擎 `SaveOptions.properties`，脚注选项走 settings.xml |
 | docx-3 | 排序 + 文字效果 + 选择窗格 + `cross-cell-drag`/`track-changes-options`/`print-page-of-selection` | ✅ **已交付**：排序（7 条）、文字效果（5 条）、选择窗格（4 条，物化上游 `page-objects`/`object-multi-select`/`SelectionPane`，commit `5d00894`）；9 个上游文件在 docx-1 已物化 |
-| docx-4 | 图标库 + 自动图文集 + 显示格式 + 样式管理器 + 引文目录 + 断字 + 公式选项 | **部分完成**：显示格式（5 条）、断字（6 条）、自动图文集（5 条）已交付；图标库（需图标资源集）、样式管理器（引擎无删除/重命名样式入口）、引文目录（需新域）、公式选项（需改 OMML）未做 |
+| docx-4 | 图标库 + 自动图文集 + 显示格式 + 样式管理器 + 引文目录 + 断字 + 公式选项 | **部分完成**：显示格式（5 条）、断字（6 条）、自动图文集（5 条）已交付；图标库（✅ `793a0e2`）、样式管理器（引擎无删除/重命名样式入口）、引文目录（需新域）、公式选项（需改 OMML）未做 |
 | docx-5（P2） | 批次 4 接线：先切「行盒」（`compare:kernels` 0 差异），再字体/表格 | golden 语料建立 + 差异项逐条结论 |
+
+### 3.5 与 pin 的距离（实测，2026-12-13）
+
+工具：`node packages/docx/scripts/audit-upstream.mjs [--list|--json]`
+（逐文件比 `vendor/genoffice/apps/docs/src/renderer/**` 与 `packages/docx/src/editor/**`）
+
+| 分类 | 数量 | 说明 |
+| --- | --- | --- |
+| 上游文件总数 | 630 | `apps/docs` 渲染层 |
+| 本地 fork 文件 | 432 | 其中 44 个上游已无 |
+| 一致 | 119 | 真正的镜像 |
+| 有差异 | 269 | 我们的 fork（含插件自有改动）**或落后版本** |
+| 仅上游有 | 242 | `ai/` 15 + `zotero/` 2 不做，其余 225 是潜在缺口 |
+
+按目录（仅上游有 / 有差异）：`editor` 113/72、`components` 67/52、
+根目录 29/39、`i18n/*` 0/80（三个语言包分片，键集不同）、`commands` 10/0
+（上游把菜单命令抽成了 `commands/` 目录，我们的 fork 还散在 App 里）。
+
+**结论**：docx 与 pin 的距离远大于 pptx（pptx 当时 73 个 fork、83 处冲突）。docx 的
+269 个「有差异」里有相当一部分是**老版本 fork**，所以「物化上游文件」不能像 pptx 那样
+按依赖闭包一路拿——上游新文件会引用老 fork 里不存在的导出（实测：物化 132 个后
+立刻 680 条 tsc 错误，主要集中在 `reference-commands`/`IndexTablesDialog`/
+`DocumentDialog`/`LinksDialog`/`CompareDocumentsDialog`）。
+
+所以 docx 的 pin 跟随要按 **功能切片** 推进，每片自洽且能单独跑绿：
+
+| 片 | 内容 | 状态 |
+| --- | --- | --- |
+| 图标库 | `icon-library/`（476 个 Fluent 图标）+ `IconsDialog` + `insert-icons` | ✅ `793a0e2`（4 条回归） |
+| 选择窗格 | `page-objects`/`object-multi-select`/`SelectionPane` | ✅ `5d00894`（4 条回归） |
+| 拼音指南 | `phonetic-default-reading`（已随依赖 `pinyin-pro` 备好）+ `PhoneticGuideDialog` | 下一片（对话框与编辑器接线） |
+| 目录/索引/引文 | `reference-commands` + `IndexTablesDialog` + `toc-update` 需先 rebaseline | 依赖 `editor/toc-update` 等老 fork |
+| 比较文档 | `CompareDocumentsDialog` + `compare` kernel | 依赖 `compare-kernels` 语料 |
+| 图形对象 | `object-align`/`object-group`/`arrange-target`/`shape-draw` | 中 |
+| 中文版式 | `ParagraphAsianTab` + `asian-layout`/`kinsoku-tables` | 中 |
+
+（`ai/` 与 `zotero/` 明确不做，别把它们算进缺口。）
 
 ### 3.4 docx 特有风险
 
@@ -606,6 +643,7 @@ pnpm --filter @workstudio/plugin-pptx bench            # 涉及渲染时
 | pptx | 表格布局组 | `table-layout-actions.ts` + 表格设计选项卡内的行列/合并/单元格大小/文本版式组 | — |
 | pptx | 网格选项（间距/显示/对齐网格/参考线/智能参考线） | `grid-prefs.ts` + `GridSettingsDialog.tsx` + `SlideCanvas` 网格吸附 | 3 |
 | pptx | 录制音频 | `record-audio.ts` + `RecordAudioDialog.tsx`（麦克风 → PCM WAV → `addMediaBytes`） | — |
+| docx | 图标库 | `icon-library/`（476 个 Fluent 图标）+ `IconsDialog` + `insert-icons`（取上游）+ 插入选项卡按钮 | 4 |
 | docx | 选择窗格 | `editor/page-objects.ts` + `object-multi-select.ts` + `SelectionPane.tsx`（取上游）+ Ribbon 样式组按钮 | 4 |
 | pptx | pin 跟随 + AI 拆除 | 页面层对齐 `f444c55a`；AI 面板/Ask/队列/翻译/起名全删 | — |
 
@@ -617,9 +655,9 @@ pnpm --filter @workstudio/plugin-pptx bench            # 涉及渲染时
 | docx 样式管理器（删除/重命名/导入导出） | `SaveOptions.styleUpserts` 只 upsert，无删除/改名入口 → 等引擎 |
 | docx 引文目录（TOA） | 需要新的域与标记（`TA` 域）与引擎域模型 → 等 pin |
 | docx 公式选项（断行/分数线） | 需要重写 OMML 的 `m:mathPr`/`m:oMathParaPr`，本地无模型 → 等 pin |
-| docx 图标库 | 需要一套图标资源与插入为图片的链路（资源量最大）→ 排 P1-C 之后 |
+| — | ~~docx 图标库~~ 已交付（`793a0e2`，476 个 Fluent 图标 + 对话框） |
 | — | ~~docx 选择窗格~~ 已随 pin 交付（commit `5d00894`） |
-| docx 比较文档 / 中文版式 | L，原计划 P2 |
+| docx 比较文档 / 中文版式 | L；排期见 §3.5 的功能切片表 |
 | ~~pptx 3D/棱台/材质/光照~~ | 已随 pin 跟随交付：`setEffects` 之外的效果走 `effects-actions.ts` + `effect-presets.ts`（上游同款） |
 | ~~pptx 图片艺术效果/压缩~~ | 已交付：`picture-effects.ts` + `picture-format-actions.ts`（上游同款） |
 | ~~pptx 切换声音~~ | 已交付：`transition-sounds.ts` + `use-transition-sound.ts` |
