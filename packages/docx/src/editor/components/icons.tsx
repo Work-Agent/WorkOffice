@@ -1885,6 +1885,18 @@ export function IconStylesPane(props: IconProps) {
   )
 }
 
+/** Word’s Insert > Icons glyph: four small figures */
+export function IconIconSet(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <circle cx="4.6" cy="4.8" r="2.3" />
+      <rect x="9" y="2.6" width="4.5" height="4.5" rx="0.6" />
+      <path d="M2.4 13.2 4.7 9.2 7 13.2z" />
+      <circle cx="11.3" cy="11.2" r="2.1" />
+    </Svg>
+  )
+}
+
 /** Word’s Selection Pane glyph: a pane with a stacked list beside it */
 export function IconSelectionPane(props: IconProps) {
   return (

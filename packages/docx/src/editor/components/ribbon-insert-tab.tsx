@@ -14,6 +14,8 @@ import {
   type CoverPreset,
 } from '../editor/cover-pages'
 import { startShapeDrawMode } from '../editor/shape-draw'
+import { insertPreparedIcons, prepareLibraryIcons } from '../editor/insert-icons'
+import { IconsDialog } from './IconsDialog'
 import { useI18n, type StringKey } from '../i18n/locale'
 import { useModalKeys } from './modal-keys'
 import {
@@ -23,6 +25,7 @@ import {
   IconComment,
   IconDoc,
   IconEquation,
+  IconIconSet,
   IconFooter,
   IconHeader,
   IconLink,
@@ -702,6 +705,7 @@ export function InsertTab({
   const [bookmarkOpen, setBookmarkOpen] = useState(false)
   const [crossRefOpen, setCrossRefOpen] = useState(false)
   const [chartOpen, setChartOpen] = useState(false)
+  const [iconsOpen, setIconsOpen] = useState(false)
 
   const insertTable = (rows: number, cols: number) => {
     insertTableAt(editor, rows, cols)
@@ -852,6 +856,17 @@ export function InsertTab({
               <IconPicture size={BIG} />
             </span>
             <span>{t('ribbonPicture')}</span>
+          </button>
+          <button
+            className="rb-big"
+            disabled={!hasDoc}
+            data-tip={t('ribbonIcons')}
+            onClick={() => setIconsOpen(true)}
+          >
+            <span className="rb-big-icon">
+              <IconIconSet size={BIG} />
+            </span>
+            <span>{t('ribbonIcons')}</span>
           </button>
           <button
             className="rb-big"
@@ -1394,6 +1409,16 @@ export function InsertTab({
       {bookmarkOpen && <BookmarkModal editor={editor} onClose={() => setBookmarkOpen(false)} />}
       {crossRefOpen && <CrossRefModal editor={editor} onClose={() => setCrossRefOpen(false)} />}
       {chartOpen && <ChartInsertModal editor={editor} onClose={() => setChartOpen(false)} />}
+      {iconsOpen && (
+        <IconsDialog
+          onInsert={async (names) => {
+            await prepareLibraryIcons(names)
+            setIconsOpen(false)
+            insertPreparedIcons(editor, names)
+          }}
+          onClose={() => setIconsOpen(false)}
+        />
+      )}
     </>
   )
 }
