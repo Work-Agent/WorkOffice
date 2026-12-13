@@ -55,12 +55,13 @@ step('准备临时工作簿', async () => {
   assert.ok((await stat(path)).size > 0)
 })
 
-step('命令面（guide → 5 个命令）', async () => {
+step('命令面（guide → 6 个命令）', async () => {
   const commands = Object.keys(workstudio.commands).sort()
   assert.deepEqual(commands, [
     'xlsx.apply',
     'xlsx.create',
     'xlsx.guide',
+    'xlsx.locate',
     'xlsx.page',
     'xlsx.read',
   ])

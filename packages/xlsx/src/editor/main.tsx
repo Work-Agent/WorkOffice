@@ -86,6 +86,9 @@ async function bootstrap(): Promise<void> {
   await initSettings()
   const lang: Lang = langFromSettings()
   setModuleLang(lang)
+  // 数字分隔符跟随界面语言："15,68" 在逗号小数的语言下算 15.68，与 Excel 一致。
+  // 上游从桌面宿主拿 getNumberLocale；页面里语言由插件设置决定，直接用同一个 lang。
+  setNumberSeparators(separatorsForLocale(lang))
   document.documentElement.lang = htmlLang(lang)
   document.documentElement.dir = htmlDir(lang)
 
