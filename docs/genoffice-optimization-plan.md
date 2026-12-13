@@ -227,14 +227,23 @@ xlsx 是「物化整棵上游树 + 只 fork 改过的文件」，当前 `editor-
 - 闸门（vendor `f444c55a`）：`tsc` 0 · `node --test` 51/51 · vite build 过 · `verify` 11/11 ·
   `editor-diff --check` 67 一致
 
+**R1 附加：wasm 重锚（已完成，commit 见下）**
+
+- Rust 由 `mise install rust@1.99.1` 安装；本机没有 MSVC 链接器，所以 host 用
+  `1.99.1-x86_64-pc-windows-gnu` + mingw-w64（WinLibs UCRT，`--scope user`，winget 装）
+- `node scripts/build-wasm.mjs` 用 pin `f444c55a` 的源码重编成功（`rust/xlsx-engine/wasm.rs`
+  的 ABI 错位断言全部命中，协议版本仍是 `1`）：`2a36a39c…` / 7,359,561 字节
+- `wasm.lock.json` 重锚：`vendor: f444c55a`、`builtWith` 写清 gnu host + mingw，
+  不再带 `url`/`zipEntry`（这份产物还没进任何发布包，`auto` 先命中 `.cache/`，否则源码编）
+- 验证：`XLSX_ENGINE_WASM=fetch … --require` 过 · `verify` 11/11 · `smoke.mjs` 全过
+  （含 wasm 流式打开/写入/重开）· `node --test` 51/51
+
 **仍未做**
 
-- **wasm 重锚**：`wasm.lock.json` 还是旧发布产物，而引擎源码新增了 `chunks.rs`/`filter.rs`/
-  `preload_ranges.rs` 等 → 需要 `ensure-wasm --refresh` 或重新编译并与 `rust/xlsx-engine/wasm.rs`
-  的 ABI overlay 对齐（本轮 `dist/xlsx-engine.wasm` 未换，旧 ABI 仍自洽）
-- **R2 宿主 API**：新页面调的 `getNumberLocale` / `filterWorkbookRows` / `duplex` / 连接刷新
-  在 `workstudio-host.ts` 里还没有实现（编译期不报，运行到对应功能会缺失）
-- **R3 功能验收**：下面 11 项代码已随 pin 进树，但只过了编译/自检，未逐项手测；
+- **R2 宿主 API**：新页面调的 `filterWorkbookRows`（大筛选）/ `duplex`（双面打印）/ 连接刷新
+  在 `workstudio-host.ts` 里还没有实现（编译期不报，运行到对应功能会缺失）；
+  `getNumberLocale` 已用「插件设置的语言」代替（`main.tsx` 调 `setNumberSeparators`）
+- **R3 功能验收**：下面 12 项代码已随 pin 进树，只过了编译/自检/冒烟，未逐项手测；
   大筛选面板/拆分窗口/页面布局视图与 `workstudio-host` 的 page op 也要对一遍
 - **其它插件**：docx / pdf 在新 pin 下 `tsc` 仍 0 错误；pptx 剩 1 个图表 kind 联合不一致
   （§4.1「图表类型」批次），已补两条 `paths` 映射（commit `762fdee`）

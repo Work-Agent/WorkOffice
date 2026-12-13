@@ -5,16 +5,15 @@
   "features": [
     "single-thread"
   ],
-  "vendor": "f6c2358c",
-  "builtWith": "rustc 1.99.1 (release artifact)",
-  "builtAt": "2026-12-03T02:03:40.641Z",
-  "url": "https://github.com/Work-Agent/WorkOffice/releases/download/v0.3.7/xlsx-0.3.7.zip",
-  "zipEntry": "dist/xlsx-engine.wasm",
-  "sha256": "af43087ab1134d6fddbde33ecc070fbfa9a7d5e5406a5d3e4cff41218e2e8c72",
-  "size": 6972792,
+  "vendor": "f444c55a",
+  "builtWith": "rustc 1.99.1 (x86_64-pc-windows-gnu) + mingw-w64 gcc 16.2.0",
+  "builtAt": "2026-12-13T05:13:41.703Z",
+  "sha256": "2a36a39cea08a43682e90a9f9c473a3a1586aef1a72e08e3727d0d48966416b8",
+  "size": 7359561,
   "compile": {
     "rustc": "1.99.1",
-    "reason": "1.100.0 起 wasm32-wasip1 会链接 crt1-reactor.o（自带 _initialize），与 rust/xlsx-engine/wasm.rs 显式导出的 _initialize 撞 duplicate symbol"
+    "host": "x86_64-pc-windows-gnu",
+    "reason": "1.100.0 起 wasm32-wasip1 会链接 crt1-reactor.o（自带 _initialize），与 rust/xlsx-engine/wasm.rs 显式导出的 _initialize 撞 duplicate symbol；另外 mise 默认装的是 msvc host，本机没有 MSVC 链接器，用 gnu host + mingw-w64 才能编（build script 要在 host 上链接）。"
   },
-  "note": "2026-12-12 复核：v0.3.4 与 v0.3.7 的发布包都带这一份（af4308…，6,972,792 字节；包内 dist/xlsx-engine.json 自证 source=built、builtAt 2026-12-03T02:03:40Z）。上一版锁定 8d700c…（6,975,352 字节）在任何发布包里都找不到，也无法用仓库当前工具链复现，导致全新克隆 + XLSX_REQUIRE_WASM=1 必然失败；这里改钉实际分发的产物。若要回到「源码可复现」的字节，需在 rustc 1.99.1 下跑 node scripts/build-wasm.mjs，再 node scripts/fetch-wasm.mjs --file <wasm> --update-lock 重新锚定。"
+  "note": "2026-12-13 重锚：pin 升到 f444c55a（引擎新增 chunks/filter/formula_dependencies/index_scheduler/preload_ranges/shared_strings/valueless_cells），按「上游源码 + rust/xlsx-engine/wasm.rs 的 reactor ABI」重新编译，协议版本仍是 1（xlsx_protocol_version 导出、engine/wasm.ts 的 abi 断言与 smoke 全过）。这份产物**尚未进入任何发布包**，所以 lock 不再带 url/zipEntry：`XLSX_ENGINE_WASM=auto` 会先在缓存里按 sha256 找，找不到就用 build-wasm 从源码编（需要 rustc 1.99.1 + mingw-w64 host 链接器）。复现：`mise install rust@1.99.1 && mise exec rust@1.99.1 -- rustup toolchain install 1.99.1-x86_64-pc-windows-gnu`，把 mingw64/bin 放进 PATH、`RUSTUP_TOOLCHAIN=1.99.1-x86_64-pc-windows-gnu`，然后 `node scripts/build-wasm.mjs`，最后 `node scripts/fetch-wasm.mjs --file dist/xlsx-engine.wasm --update-lock`。发布流程一旦把这份产物打进下一个 release，就把 url/zipEntry 补回来并复核 sha256。"
 }

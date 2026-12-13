@@ -128,17 +128,34 @@ node scripts/build-wasm.mjs                   # 只编译（需要 cargo）
 注意：编译必须用 `wasm.lock.json → compile.rustc` 那个版本（现在 1.99.1）。
 Rust 1.100.0 起 `wasm32-wasip1` 会链接 `crt1-reactor.o`（自带 `_initialize`），和
 `rust/xlsx-engine/wasm.rs` 里显式导出的 `_initialize` 撞 `duplicate symbol`，cargo 直接报错。
-**同一版本编译出的字节可复现**（vendor `f6c2358c` + rustc 1.99.1 → `sha256 8d700c38…`），
-重编之后用它重新锚定即可。
 
-> **改 lock 的规矩**：`sha256` / `size` / `url` 必须指同一份产物，而且那份产物要么能由
-> 仓库源码复现，要么能证明就是发布包里的那一份（`zipEntry` + 包内 `dist/xlsx-engine.json` 自证）。
+host 还需要一个 C 链接器（build script / proc-macro 要在 host 上链接）：
+
+```bash
+# 没有 MSVC 时（本仓开发机的实际路径）：
+mise install rust@1.99.1
+mise exec rust@1.99.1 -- rustup toolchain install 1.99.1-x86_64-pc-windows-gnu
+mise exec rust@1.99.1 -- rustup target add wasm32-wasip1 --toolchain 1.99.1-x86_64-pc-windows-gnu
+winget install --scope user --id BrechtSanders.WinLibs.POSIX.UCRT   # mingw-w64（UCRT）
+
+export PATH="<winlibs>/mingw64/bin:$PATH"
+export RUSTUP_TOOLCHAIN=1.99.1-x86_64-pc-windows-gnu
+node scripts/build-wasm.mjs
+node scripts/fetch-wasm.mjs --file dist/xlsx-engine.wasm --update-lock
+```
+
+有 MSVC（Visual Studio Build Tools）时不用切 gnu：默认的 `x86_64-pc-windows-msvc` host
+直接编 wasm 即可。
+
+> **改 lock 的规矩**：`sha256` / `size` 必须指同一份产物，而且那份产物要么能由仓库源码复现，
+> 要么能证明就是发布包里的那一份（`url` + `zipEntry` + 包内 `dist/xlsx-engine.json` 自证）。
 >
-> 2026-12-12 复核：v0.3.4 与 v0.3.7 的发布包实际都带 `af4308…`（6,972,792 字节），
-> 旧 lock 钉的 `8d700c…`（6,975,352 字节）**在任何发布包里都不存在**，所以全新克隆 +
-> `XLSX_REQUIRE_WASM=1` 必然失败。lock 已改钉发布包里的 `af4308…`。
-> 若在 rustc 1.99.1 下重编出可复现字节，`node scripts/fetch-wasm.mjs --file <wasm> --update-lock`
-> 重新锚定后**记得把 `url` 一起改**。
+> 2026-12-13 重锚：pin 升到 `f444c55a`（引擎新增 chunks/filter/formula_dependencies/
+> index_scheduler/preload_ranges/shared_strings/valueless_cells），按源码重编为
+> `2a36a39c…`（7,359,561 字节）。协议版仍是 1，`smoke.mjs` 与 `verify` 均通过。
+> 这份产物还没进发布包，所以 lock 暂时不带 `url`/`zipEntry`：`auto` 先按 sha256 命中
+> `.cache/` 缓存，否则回退到 `build-wasm` 从源码编；发布包一旦包含它，再把 url/zipEntry
+> 补回来并复核 sha256。
 
 产物：
 

@@ -148,8 +148,23 @@ fork 127 → 98，并把上游修复接回来。再往下削就只有一条路�
 - `rust/xlsx-engine/wasm.rs` 是**接入层 ABI 补丁**，始终 overlay 到 vendor 源码副本上编译；
 - 源码路径只认 `vendor/genoffice/apps/sheets/native/xlsx-engine`（`--source` 仅作应急覆盖）；
 - 产物 `dist/xlsx-engine.wasm` + `.json`（sha256/体积/导出面），`verify.mjs` 校验导出面与体积。
-- `wasm.lock.json` 固定已发布插件包中的 WASM 文件、字节数和 SHA‑256。构建只提取指定的 WASM 文件，校验后再缓存。离线构建可以提供同一份 ZIP 或原始 WASM。
-  **`url` / `zipEntry` / `sha256` / `size` 必须是同一份产物，且要么能由本仓库源码复现、要么能证明就是发布包里的那一份**（包内 `dist/xlsx-engine.json` 自证）。当前钉 `af4308…`（v0.3.4/v0.3.7 发布包实际内容）；历史上钉过 `8d700c…`，2026-12 复核发现任何发布包都不含它，全新克隆 + `XLSX_REQUIRE_WASM=1` 会失败，已改锚。
+- `wasm.lock.json` 固定引擎产物的字节数与 SHA‑256，构建只认这份字节。
+  **`sha256` / `size` 必须是同一份产物，且能由本仓库源码复现**（编译参数见 lock 的 `compile`）。
+  当前锚：`2a36a39c…`（7,359,561 字节），**2026-12-13 从 pin `f444c55a` 的源码自编**——
+  引擎加了 `chunks` / `filter` / `formula_dependencies` / `index_scheduler` / `preload_ranges` /
+  `shared_strings` / `valueless_cells`，旧发布包里的 `af4308…` 已不是这份源码的产物。
+
+  构建要求（两条都不能省）：
+  - **rustc 固定 1.99.1**：1.100.0 起 `wasm32-wasip1` 会链接 `crt1-reactor.o`（自带 `_initialize`），
+    与 `rust/xlsx-engine/wasm.rs` 显式导出的 `_initialize` 撞 `duplicate symbol`；
+  - **host 需要一个 C 链接器**：build script / proc-macro 要在 host 上链接。装了 MSVC 就用默认
+    `x86_64-pc-windows-msvc`；没有 MSVC 时用 `1.99.1-x86_64-pc-windows-gnu` + mingw-w64
+    （实测 WinLibs UCRT，`RUSTUP_TOOLCHAIN=1.99.1-x86_64-pc-windows-gnu` 且 `mingw64/bin` 在 PATH）。
+
+  协议版仍然是 `1`（`xlsx_protocol_version` 导出，`engine/wasm.ts` 启动断言 + `smoke.mjs` 验证）。
+  这份产物**尚未进任何发布包**，所以 lock 暂时不带 `url` / `zipEntry`：`XLSX_ENGINE_WASM=auto`
+  会先按 sha256 命中缓存，否则回退到 `build-wasm` 从源码编。发布包一旦包含它，再把
+  `url` / `zipEntry` 补回来并复核 sha256。
 
 页面侧不再有"页面内 gateway 产字节"这条路径，因此 `workstudio-save.ts` 里的 `assembleWithJsZip` 调用删除；页面只保留 `planWorkbookSave`（请求映射），字节只由引擎产生。
 
