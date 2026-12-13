@@ -567,4 +567,5 @@ export const ms = {
   appOrganizerOverwrite: 'Gantikan gaya “{name}” yang sedia ada?',
   appOrganizerSaveConfirm: 'Simpan perubahan gaya ke “{name}”?',
   appStyleDeleteConfirm: 'Padam gaya “{name}”? Teks yang menggunakannya kembali kepada gaya lalai.',
+  appFontLigAll: 'Semua',
 }

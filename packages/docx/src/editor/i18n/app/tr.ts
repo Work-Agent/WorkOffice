@@ -617,4 +617,5 @@ export const tr = {
   appOrganizerSaveConfirm: 'Stil değişiklikleri “{name}” dosyasına kaydedilsin mi?',
   appStyleDeleteConfirm:
     '“{name}” stili silinsin mi? Bu stili kullanan metin varsayılan stile döner.',
+  appFontLigAll: 'Tümü',
 }

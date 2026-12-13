@@ -622,4 +622,5 @@ export const hu = {
   appOrganizerSaveConfirm: 'Menti a stílusmódosításokat ide: „{name}”?',
   appStyleDeleteConfirm:
     'Törli a(z) „{name}” stílust? Az ezt használó szöveg visszaáll az alapértelmezett stílusra.',
+  appFontLigAll: 'Mind',
 }

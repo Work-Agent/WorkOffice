@@ -591,4 +591,5 @@ export const ko = {
   appOrganizerSaveConfirm: '스타일 변경 내용을 “{name}”에 저장할까요?',
   appStyleDeleteConfirm:
     '스타일 “{name}”을(를) 삭제할까요? 이 스타일을 사용하는 텍스트는 기본 스타일로 돌아갑니다.',
+  appFontLigAll: '모두',
 }

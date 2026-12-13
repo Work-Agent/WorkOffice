@@ -561,4 +561,5 @@ export const vi = {
   appOrganizerOverwrite: 'Thay thế kiểu “{name}” hiện có?',
   appOrganizerSaveConfirm: 'Lưu các thay đổi kiểu vào “{name}”?',
   appStyleDeleteConfirm: 'Xóa kiểu “{name}”? Văn bản dùng kiểu này sẽ trở về kiểu mặc định.',
+  appFontLigAll: 'Tất cả',
 }

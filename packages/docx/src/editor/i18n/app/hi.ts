@@ -563,4 +563,5 @@ export const hi = {
   appOrganizerOverwrite: 'मौजूदा शैली “{name}” बदलें?',
   appOrganizerSaveConfirm: 'शैली परिवर्तन “{name}” में सहेजें?',
   appStyleDeleteConfirm: 'शैली “{name}” हटाएँ? इसका उपयोग करने वाला पाठ डिफ़ॉल्ट शैली पर लौट आएगा।',
+  appFontLigAll: 'सभी',
 }

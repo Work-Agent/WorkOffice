@@ -591,4 +591,5 @@ export const ja = {
   appOrganizerSaveConfirm: 'スタイルの変更を「{name}」に保存しますか？',
   appStyleDeleteConfirm:
     'スタイル「{name}」を削除しますか？ このスタイルを使っている文字は既定のスタイルに戻ります。',
+  appFontLigAll: 'すべて',
 }

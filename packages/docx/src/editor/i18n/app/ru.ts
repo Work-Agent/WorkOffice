@@ -572,4 +572,5 @@ export const ru = {
   appOrganizerSaveConfirm: 'Сохранить изменения стилей в «{name}»?',
   appStyleDeleteConfirm:
     'Удалить стиль «{name}»? Текст с этим стилем вернётся к стилю по умолчанию.',
+  appFontLigAll: 'Все',
 }

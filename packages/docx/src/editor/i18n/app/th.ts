@@ -560,4 +560,5 @@ export const th = {
   appOrganizerOverwrite: 'แทนที่สไตล์ “{name}” ที่มีอยู่หรือไม่',
   appOrganizerSaveConfirm: 'บันทึกการเปลี่ยนแปลงสไตล์ลงใน “{name}” หรือไม่',
   appStyleDeleteConfirm: 'ลบสไตล์ “{name}” หรือไม่ ข้อความที่ใช้สไตล์นี้จะกลับไปใช้สไตล์เริ่มต้น',
+  appFontLigAll: 'ทั้งหมด',
 }

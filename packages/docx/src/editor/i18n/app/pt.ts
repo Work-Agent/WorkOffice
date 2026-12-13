@@ -565,4 +565,5 @@ export const pt = {
   appOrganizerOverwrite: 'Substituir o estilo existente “{name}”?',
   appOrganizerSaveConfirm: 'Salvar as alterações de estilos em “{name}”?',
   appStyleDeleteConfirm: 'Excluir o estilo “{name}”? O texto que o usa volta ao estilo padrão.',
+  appFontLigAll: 'Todas',
 }

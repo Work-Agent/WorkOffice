@@ -566,4 +566,5 @@ export const id = {
   appOrganizerOverwrite: 'Ganti gaya “{name}” yang sudah ada?',
   appOrganizerSaveConfirm: 'Simpan perubahan gaya ke “{name}”?',
   appStyleDeleteConfirm: 'Hapus gaya “{name}”? Teks yang memakainya kembali ke gaya default.',
+  appFontLigAll: 'Semua',
 }

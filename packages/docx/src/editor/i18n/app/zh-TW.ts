@@ -550,4 +550,5 @@ export const zhTW = {
   appOrganizerOverwrite: '要取代現有樣式「{name}」嗎？',
   appOrganizerSaveConfirm: '要將樣式變更儲存到「{name}」嗎？',
   appStyleDeleteConfirm: '要刪除樣式「{name}」嗎？使用該樣式的文字會回到預設樣式。',
+  appFontLigAll: '全部',
 }

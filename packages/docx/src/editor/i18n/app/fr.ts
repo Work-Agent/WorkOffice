@@ -578,4 +578,5 @@ export const fr = {
   appOrganizerSaveConfirm: 'Enregistrer les modifications de styles dans « {name} » ?',
   appStyleDeleteConfirm:
     'Supprimer le style « {name} » ? Le texte qui l’utilise reprend le style par défaut.',
+  appFontLigAll: 'Toutes',
 }

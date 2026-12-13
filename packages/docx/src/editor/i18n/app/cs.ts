@@ -564,4 +564,5 @@ export const cs = {
   appOrganizerSaveConfirm: 'Uložit změny stylů do „{name}“?',
   appStyleDeleteConfirm:
     'Odstranit styl „{name}“? Text, který ho používá, se vrátí k výchozímu stylu.',
+  appFontLigAll: 'Vše',
 }

@@ -575,4 +575,5 @@ export const nl = {
   appOrganizerSaveConfirm: 'Stijlwijzigingen opslaan in “{name}”?',
   appStyleDeleteConfirm:
     'Stijl “{name}” verwijderen? Tekst die deze gebruikt, krijgt weer de standaardstijl.',
+  appFontLigAll: 'Alle',
 }

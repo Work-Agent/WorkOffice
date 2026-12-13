@@ -630,4 +630,5 @@ export const zh = {
   appOrganizerOverwrite: '替换已有样式「{name}」？',
   appOrganizerSaveConfirm: '将样式更改保存到「{name}」？',
   appStyleDeleteConfirm: '删除样式「{name}」？使用该样式的文字将恢复为默认样式。',
+  appFontLigAll: '全部',
 }

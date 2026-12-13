@@ -570,4 +570,5 @@ export const it = {
   appOrganizerSaveConfirm: 'Salvare le modifiche agli stili in “{name}”?',
   appStyleDeleteConfirm:
     'Eliminare lo stile “{name}”? Il testo che lo usa torna allo stile predefinito.',
+  appFontLigAll: 'Tutte',
 }

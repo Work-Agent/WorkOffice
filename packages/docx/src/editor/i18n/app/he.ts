@@ -555,4 +555,5 @@ export const he = {
   appOrganizerOverwrite: 'להחליף את הסגנון הקיים “{name}”?',
   appOrganizerSaveConfirm: 'לשמור את שינויי הסגנונות ב-“{name}”?',
   appStyleDeleteConfirm: 'למחוק את הסגנון “{name}”? טקסט שמשתמש בו יחזור לסגנון ברירת המחדל.',
+  appFontLigAll: 'הכול',
 }

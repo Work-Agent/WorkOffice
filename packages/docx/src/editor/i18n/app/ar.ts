@@ -558,4 +558,5 @@ export const ar = {
   appOrganizerOverwrite: 'هل تريد استبدال النمط الموجود “{name}”؟',
   appOrganizerSaveConfirm: 'هل تريد حفظ تغييرات الأنماط في “{name}”؟',
   appStyleDeleteConfirm: 'هل تريد حذف النمط “{name}”؟ سيعود النص الذي يستخدمه إلى النمط الافتراضي.',
+  appFontLigAll: 'الكل',
 }
