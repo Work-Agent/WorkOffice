@@ -1,16 +1,17 @@
+/** Insert › Audio › Record Audio…: record from the microphone, listen, insert as an audio object */
 import { useEffect, useRef, useState } from 'react'
 import { useI18n } from '../i18n/locale'
-import { blobToWavBase64, clockLabel, startMicrophoneRecording } from '../record-audio'
-import type { NarrationRecorder } from '../narration/recorder'
+import { takeAsWav } from '../narration/encode'
+import { NarrationRecorder } from '../narration/recorder'
 import { useModalDialog } from './modal-dialog'
 
-type Phase = 'idle' | 'recording' | 'busy' | 'recorded' | 'denied' | 'failed'
+type Phase = 'idle' | 'starting' | 'recording' | 'recorded' | 'denied' | 'failed'
 
-/**
- * Insert ▸ Media ▸ 录制音频…: record from the microphone, listen back, insert as an
- * audio object. The recording is re-encoded to PCM WAV (`record-audio.ts`) so the
- * file plays in PowerPoint as well as in this viewer.
- */
+const clock = (ms: number): string => {
+  const s = Math.floor(ms / 1000)
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
+}
+
 export function RecordAudioDialog({
   onInsert,
   onClose,
@@ -22,24 +23,26 @@ export function RecordAudioDialog({
   const [name, setName] = useState(() => t('ribbonRecordedSound'))
   const [phase, setPhase] = useState<Phase>('idle')
   const [elapsed, setElapsed] = useState(0)
+  const [busy, setBusy] = useState(false)
   const recorderRef = useRef<NarrationRecorder | null>(null)
-  const takeRef = useRef<string | null>(null)
+  const takeRef = useRef<Blob | null>(null)
   const playerRef = useRef<HTMLAudioElement | null>(null)
 
-  const stopPlayback = (): void => {
+  const stopPlayback = () => {
     const player = playerRef.current
     if (!player) return
     player.pause()
     URL.revokeObjectURL(player.src)
     playerRef.current = null
   }
-  const release = (): void => {
-    void recorderRef.current?.stop().catch(() => {})
+  const release = () => {
+    recorderRef.current?.dispose()
     recorderRef.current = null
     stopPlayback()
   }
-  useEffect(() => release, [])
-  const close = (): void => {
+  // the microphone and the player are let go however the dialog goes away
+  useEffect(() => release, []) // eslint-disable-line react-hooks/exhaustive-deps
+  const close = () => {
     release()
     onClose()
   }
@@ -51,98 +54,89 @@ export function RecordAudioDialog({
     return () => window.clearInterval(timer)
   }, [phase])
 
-  const record = async (): Promise<void> => {
+  const record = async () => {
     stopPlayback()
     takeRef.current = null
     setElapsed(0)
-    setPhase('busy')
-    if (!(await window.slidesApi.microphoneAccess())) {
-      setPhase('denied')
-      return
-    }
+    setPhase('starting')
+    if (!(await window.slidesApi.microphoneAccess())) return setPhase('denied')
     try {
-      recorderRef.current = await startMicrophoneRecording()
+      recorderRef.current = await NarrationRecorder.start()
       setPhase('recording')
     } catch {
       setPhase('failed')
     }
   }
 
-  const stop = async (): Promise<void> => {
+  const stop = async () => {
     const recorder = recorderRef.current
     if (!recorder) return
     recorderRef.current = null
-    setPhase('busy')
+    const { audio, endMs } = await recorder.stop()
+    takeRef.current = audio.size > 0 ? audio : null
+    setElapsed(endMs)
+    setPhase(takeRef.current ? 'recorded' : 'failed')
+  }
+
+  const play = () => {
+    stopPlayback()
+    if (!takeRef.current) return
+    playerRef.current = new Audio(URL.createObjectURL(takeRef.current))
+    void playerRef.current.play().catch(() => {})
+  }
+
+  const insert = async () => {
+    if (!takeRef.current || busy) return
+    setBusy(true)
     try {
-      const { audio, endMs } = await recorder.stop()
-      setElapsed(endMs)
-      if (audio.size === 0) {
-        setPhase('failed')
-        return
-      }
-      takeRef.current = (await blobToWavBase64(audio)).base64
-      setPhase('recorded')
+      const wav = await takeAsWav(takeRef.current)
+      release()
+      onInsert(name.trim() || t('ribbonRecordedSound'), wav)
     } catch {
+      setBusy(false)
       setPhase('failed')
     }
   }
 
-  const play = (): void => {
-    stopPlayback()
-    if (!takeRef.current) return
-    playerRef.current = new Audio(`data:audio/wav;base64,${takeRef.current}`)
-    void playerRef.current.play().catch(() => {})
-  }
-
   return (
     <div className="modal-backdrop" onClick={close}>
-      <div className="modal record-audio" {...dialogProps} onClick={(e) => e.stopPropagation()}>
+      <div className="modal record-audio-dlg" {...dialogProps} onClick={(e) => e.stopPropagation()}>
         <h2 id={titleId}>{t('ribbonRecordAudioTitle')}</h2>
-        <label className="record-name">
+        <label>
           {t('ribbonRecordAudioName')}
-          <input
-            type="text"
-            name="recordName"
-            value={name}
-            spellCheck={false}
-            onChange={(e) => setName(e.target.value)}
-          />
+          <input type="text" value={name} onChange={(e) => setName(e.target.value)} />
         </label>
-        <div className={`record-clock${phase === 'recording' ? ' on' : ''}`}>
-          {clockLabel(elapsed)}
+        <div className="record-audio-row">
+          <button
+            disabled={phase === 'recording' || phase === 'starting'}
+            onClick={() => void record()}
+          >
+            {t('ribbonRecord')}
+          </button>
+          <button disabled={phase !== 'recording'} onClick={() => void stop()}>
+            {t('ribbonAnimMediaStop')}
+          </button>
+          <button disabled={phase !== 'recorded'} onClick={play}>
+            {t('ribbonAnimMediaPlay')}
+          </button>
+          <span className="record-audio-time" role="timer" aria-live="off">
+            {clock(elapsed)}
+          </span>
         </div>
-        {phase === 'denied' && <p className="record-hint error">{t('ribbonRecordAudioDenied')}</p>}
-        {phase === 'failed' && <p className="record-hint error">{t('ribbonRecordAudioFailed')}</p>}
+        {(phase === 'denied' || phase === 'failed') && (
+          <p className="dlg-note" role="alert">
+            {t(phase === 'denied' ? 'ribbonRecordAudioDenied' : 'ribbonRecordAudioFailed')}
+          </p>
+        )}
         <div className="modal-actions">
           <button onClick={close}>{t('ribbonCancel')}</button>
-          {phase === 'recording' ? (
-            <button className="primary" onClick={() => void stop()}>
-              {t('ribbonAnimMediaStop')}
-            </button>
-          ) : phase === 'recorded' ? (
-            <>
-              <button onClick={play}>{t('ribbonAnimMediaPlay')}</button>
-              <button
-                className="primary"
-                disabled={!takeRef.current || name.trim() === ''}
-                onClick={() => {
-                  if (!takeRef.current) return
-                  onInsert(name.trim(), takeRef.current)
-                  close()
-                }}
-              >
-                {t('ribbonInsert')}
-              </button>
-            </>
-          ) : (
-            <button
-              className="primary"
-              disabled={phase === 'busy'}
-              onClick={() => void record()}
-            >
-              {t('ribbonRecordAudio').replace(/[…\.]+$/, '')}
-            </button>
-          )}
+          <button
+            className="primary"
+            disabled={phase !== 'recorded' || busy}
+            onClick={() => void insert()}
+          >
+            {t('ribbonInsert')}
+          </button>
         </div>
       </div>
     </div>

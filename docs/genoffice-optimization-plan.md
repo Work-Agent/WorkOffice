@@ -169,9 +169,9 @@ pptx 在 `b0f3f26` 整体对齐了 vendor `f444c55a`，本表原先按「`ribbon
 | 项 | 现状 |
 | --- | --- |
 | 与 pin 的机械校验 | `audit-host-surface.mjs` 缺 0 · `sync-upstream --check` 干净 · `check-i18n` ok |
-| 逐文件实测 | 上游 359 个渲染层文件：一致 226 · 不同 84（51 个 i18n 分片 + AI 拆除 + 插件新增）· 缺 49（`ai`/`i18n/ai` 44 + 其余 5 个同属 AI/等宿主） |
-| 唯一实现不同的功能件 | `RecordAudioDialog`（本地 `record-audio.ts` vs 上游 `narration/encode`）——需要时再回并 |
-| 插件自有（保留，不算缺口） | 打印顺序「横向/纵向」（`print-html.ts` fork）· 绘图网格偏好（`grid-prefs.ts`）· 录制音频（`record-audio.ts`） |
+| 逐文件实测 | 上游 359 个渲染层文件：一致 **227** · 不同 **83**（51 个 i18n 分片 + AI 拆除 + 插件新增）· 缺 49（`ai`/`i18n/ai` 44 + 其余 5 个同属 AI/等宿主） |
+| 实现分歧 | **0**：`RecordAudioDialog` 已回并上游（`f1bd04b` 之后的收尾），自写 `record-audio.ts` 删除 |
+| 插件自有（保留，不算缺口） | 打印顺序「横向/纵向」（`print-html.ts` 是 fork）· 图标库按钮（`RibbonInsertTab` +31 行）· `image-loader` 的等待/失败守卫（+50 行） |
 | 等宿主 | 共享会话（H4）· 第二屏（H5）· 流式写盘（H6）· 截图取源（H8）· 打印参数（H9） |
 
 ### 4.2 等宿主

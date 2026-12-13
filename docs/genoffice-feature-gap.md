@@ -187,12 +187,12 @@ Ribbon 还缺 537 条上游文案（主要在目录/索引/引文、比较文档
 
 > **状态更新 3（2026-12-13，pin 跟随完成）**：pptx 页面层已对齐 vendor `f444c55a`，
 > 本节下面那些「0 键 · 确认缺」的历史判断**已经失效**。逐文件实测（行尾归一后逐个比）：
-> 上游 359 个渲染层文件 → 本地**逐字一致 226**、不同 84、缺 49；
+> 上游 359 个渲染层文件 → 本地**逐字一致 227**、不同 83、缺 49；
 > 不同的 84 里 51 个是 i18n 分片（上游文案 + 插件自有键），其余是 AI 拆除（`App.tsx` −475 行、
 > `Ribbon` −131、`FileToolsDialogs` −45）与插件加的东西（`RibbonInsertTab` +31 = 图标库按钮）；
 > 缺的 49 里 44 个是 `ai`/`i18n/ai`（不做），另 5 个是 `AiAskPopover`/`AudienceView`/
-> `file-naming.ts`/`strings-ai.ts`（同样是 AI 或等宿主）。**唯一实现不同的功能件**是
-> `RecordAudioDialog`（本地走 `record-audio.ts`，上游走 `narration/encode`）。
+> `file-naming.ts`/`strings-ai.ts`（同样是 AI 或等宿主）。剩下的「不同」全部是
+> AI 拆除与插件新增，**没有一个功能件走两套实现**（`RecordAudioDialog` 已回并上游）。
 > 机械校验：`audit-host-surface.mjs` 上游用到 281 个 `slidesApi` 成员 / 我们实现 294 / 缺 0；
 > `sync-upstream --check` 干净；`check-i18n` 与 `sync-i18n-shards --check` ok。
 > AI 全删（面板、Ask 弹层、编辑队列、翻译、拼写检查、AI 起名、`AudienceView`）。
@@ -225,7 +225,8 @@ pin 跟随后的实际状态（上游有 = 我们有）：
   因此从 `sync-upstream` 的镜像清单里移除
 - **绘图网格偏好**：`grid-prefs.ts` + `GridSettingsDialog` + `SlideCanvas` 网格吸附
   （上游同位置是 `GridOptionsDialog` 的简化版）
-- **录制音频**：`record-audio.ts` + `RecordAudioDialog`（麦克风 → PCM WAV → `addMediaBytes`）
+- ~~录制音频~~：已回并上游（`RecordAudioDialog` + `narration/encode.takeAsWav`），
+  自写的 `record-audio.ts` 删除
 
 仍然不做 / 等宿主：
 
