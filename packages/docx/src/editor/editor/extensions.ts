@@ -1,11 +1,11 @@
 import { ScriptFonts } from './script-fonts'
 import { MultiSelect } from './multi-select'
-import { CrossCellDrag } from '@docs/editor/cross-cell-drag'
-import { DoubleClickWordExtension } from '@docs/editor/dblclick-word'
-import { selectionHighlightOverlay } from '@docs/editor/selection-highlight'
+import { CrossCellDrag } from './cross-cell-drag'
+import { DoubleClickWordExtension } from './dblclick-word'
+import { selectionHighlightOverlay } from './selection-highlight'
 import { FormattingMarksExtension } from './formatting-marks'
-import { OutlineViewExtension } from '@docs/editor/outline-view'
-import { StoryViewExtension } from '@docs/editor/story-view'
+import { OutlineViewExtension } from './outline-view'
+import { StoryViewExtension } from './story-view'
 import { Editor, Extension, Node } from '@tiptap/core'
 
 /** Chromium paints CJK/Latin selection seams as separate glyph boxes; fill the gap. */

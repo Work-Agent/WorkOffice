@@ -566,4 +566,7 @@ export const ko = {
   appUpdateStyleTip: '현재 선택 영역의 서식으로 이 스타일을 업데이트합니다(styles.xml에 기록)',
   appNewStyleFromSelection: '선택 영역에서 새 스타일 만들기',
   appStyleNamePlaceholder: '스타일 이름',
+  appRulerTopMargin: '위쪽 여백',
+  appRulerBottomMargin: '아래쪽 여백',
+  appRulerVertical: '세로 눈금자'
 }

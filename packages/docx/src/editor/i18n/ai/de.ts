@@ -38,14 +38,6 @@ export const de = {
   aiChipChartData: 'Diagrammdaten aktualisieren',
   aiChipChartTitle: 'Diagrammtitel ändern',
   aiChipTableEdit: 'Zeilen/Spalten anpassen',
-  aiQueueTitle: 'Wartende Änderungen',
-  aiQueueHint:
-    'Klicke auf eine Zeile, um die Stelle zu finden; beim Senden werden alle Änderungen in einer Anfrage angewendet',
-  aiQueueSend: '{count} Änderungen senden',
-  aiQueueDiscard: 'Verwerfen',
-  aiQueueDiscardConfirm: 'Alle {count} wartenden Änderungen verwerfen?',
-  aiQueueRowEdit: 'Bearbeiten',
-  aiQueueOrphan: 'Der Zieltext wurde gelöscht',
   aiQueueFullNotice: 'Warteschlange voll (max. {max})',
   aiQueueSubmitted: 'Stapel von {count} Änderungen:',
   aiSumReadComments: 'Kommentare gelesen',
@@ -112,23 +104,6 @@ export const de = {
     'Bildanhänge konnten nicht gelesen werden; diese Nachricht wurde ohne Bilder gesendet',
   aiImageReadFail: '{name}: Lesen fehlgeschlagen',
   aiTooManyImages: 'Höchstens {max} Bilder pro Nachricht; überzählige wurden ignoriert',
-  aiUnknownError: 'Unbekannter Fehler',
-  aiTimeoutError:
-    'Zeitüberschreitung der KI-Anfrage: keine Antwort vom Netzwerk, der Vorgang wurde abgebrochen. Prüfe deine Verbindung und versuche es erneut',
-  aiRegionError:
-    'Der Anbieter dieses Modells bedient Ihre aktuelle Region nicht — wählen Sie ein anderes Modell oder wechseln Sie das Netzwerk',
-  aiOverloadedError: 'Der KI-Dienst ist derzeit überlastet — bitte gleich erneut versuchen',
-  aiNetworkError:
-    'Netzwerkproblem: Der KI-Dienst ist nicht erreichbar. Prüfe deine Verbindung und versuche es erneut',
-  aiCreditsExhausted:
-    'Deine Genspark-Credits sind aufgebraucht. Lade unter genspark.ai/pricing auf und versuche es erneut',
-  aiSumReadAttachment: 'Anlage lesen',
-  aiSumImageAttachment: 'Bildanlage {name}',
-  aiSumRead: '{name} lesen',
-  aiSumReadAttachmentName: 'Anlage {name} lesen',
-  aiSumSkillsList: 'Installierte Skills aufgelistet',
-  aiSumSkillRead: 'Skill {name} gelesen',
-  aiSumRunCli: '{args} ausgeführt',
   aiSumWebSearch: 'Websuche',
   aiSumWebSearchDone: '„{query}“ gesucht ({count} Ergebnisse)',
   aiSumImageSearch: 'Bildersuche',
@@ -196,7 +171,6 @@ export const de = {
   aiMindMapBtn: 'KI-Mindmap',
   aiMindMapPrompt:
     'Erstelle eine Mindmap zu diesem Dokument und ordne die Hauptthemen und Schlüsselkonzepte nach seiner Abschnittsstruktur',
-  aiSumMindMap: 'Mindmap erstellen',
   aiMindMapTitle: 'Mindmap',
   aiMindMapNodes: '{count} Knoten',
   aiMindMapAskPrompt: 'Erzähl mir über „{label}“ in diesem Dokument',

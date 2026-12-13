@@ -127,3 +127,48 @@ export function setSelectionBorders(mode: TableBorderMode, line: BorderLine): Co
     return true
   }
 }
+
+/**
+ * Word's Borders and Shading dialog, cell scope: put `line` on exactly the
+ * chosen sides of every selected cell (unlike `setSelectionBorders`, whose
+ * modes decide the sides from the selection's outer / inner edges).
+ * `clear` sets the unchosen sides to No Border, which is what turning the
+ * side checkboxes off in the dialog means.
+ */
+export function setCellsBorders(
+  sides: readonly Side[],
+  line: BorderLine,
+  clear = false,
+): Command {
+  return (state, dispatch) => {
+    if (!isInTable(state)) return false
+    const rect = targetRect(selectedRect(state), state.selection instanceof CellSelection)
+    let tr = state.tr
+    const seen = new Set<number>()
+    for (let row = rect.top; row < rect.bottom; row++) {
+      for (let col = rect.left; col < rect.right; col++) {
+        const cellPos = rect.map.map[row * rect.map.width + col]
+        if (seen.has(cellPos)) continue
+        seen.add(cellPos)
+        const pos = rect.tableStart + cellPos
+        const node = state.doc.nodeAt(pos)
+        if (!node) continue
+        const next: Sides = { ...((node.attrs.borders as Sides | null) ?? {}) }
+        let changed = false
+        for (const side of SIDES) {
+          if (sides.includes(side)) {
+            next[side] = line
+            changed = true
+          } else if (clear && next[side]?.style !== 'none') {
+            next[side] = NONE
+            changed = true
+          }
+        }
+        if (changed) tr = tr.setNodeMarkup(pos, undefined, { ...node.attrs, borders: next })
+      }
+    }
+    if (!tr.docChanged) return false
+    dispatch?.(tr)
+    return true
+  }
+}

@@ -38,14 +38,6 @@ export const nl = {
   aiChipChartData: 'Grafiekgegevens bijwerken',
   aiChipChartTitle: 'Grafiektitel wijzigen',
   aiChipTableEdit: 'Rijen/kolommen aanpassen',
-  aiQueueTitle: 'Wijzigingen in wachtrij',
-  aiQueueHint:
-    'Klik op een rij om de passage te vinden; verzenden past alle wijzigingen toe in één verzoek',
-  aiQueueSend: '{count} wijzigingen verzenden',
-  aiQueueDiscard: 'Wissen',
-  aiQueueDiscardConfirm: 'Alle {count} wijzigingen in de wachtrij wissen?',
-  aiQueueRowEdit: 'Bewerken',
-  aiQueueOrphan: 'De doeltekst is verwijderd',
   aiQueueFullNotice: 'Wachtrij vol (max. {max})',
   aiQueueSubmitted: 'Batch van {count} wijzigingen:',
   aiSumReadComments: 'Opmerkingen gelezen',
@@ -110,23 +102,6 @@ export const nl = {
     'Afbeeldingsbijlagen konden niet worden gelezen; dit bericht is zonder afbeeldingen verzonden',
   aiImageReadFail: '{name}: lezen mislukt',
   aiTooManyImages: 'Maximaal {max} afbeeldingen per bericht; extra afbeeldingen zijn genegeerd',
-  aiUnknownError: 'Onbekende fout',
-  aiTimeoutError:
-    'AI-verzoek verlopen: geen reactie van het netwerk, uitvoering gestopt. Controleer je verbinding en probeer het opnieuw',
-  aiRegionError:
-    'De aanbieder van dit model bedient uw huidige regio niet — kies een ander model of wissel van netwerk',
-  aiOverloadedError: 'De AI-service is momenteel overbelast — probeer het zo opnieuw',
-  aiNetworkError:
-    'Netwerkprobleem: kan de AI-service niet bereiken. Controleer je verbinding en probeer het opnieuw',
-  aiCreditsExhausted:
-    'Je Genspark-credits zijn op. Waardeer op via genspark.ai/pricing en probeer het opnieuw',
-  aiSumReadAttachment: 'Bijlage lezen',
-  aiSumImageAttachment: 'Afbeeldingsbijlage {name}',
-  aiSumRead: '{name} lezen',
-  aiSumReadAttachmentName: 'Bijlage {name} lezen',
-  aiSumSkillsList: 'Geïnstalleerde skills opgelijst',
-  aiSumSkillRead: 'Skill {name} gelezen',
-  aiSumRunCli: '{args} uitgevoerd',
   aiSumWebSearch: 'Zoeken op internet',
   aiSumWebSearchDone: 'Gezocht naar "{query}" ({count} resultaten)',
   aiSumImageSearch: 'Afbeeldingen zoeken',
@@ -194,7 +169,6 @@ export const nl = {
   aiMindMapBtn: 'AI-mindmap',
   aiMindMapPrompt:
     'Maak een mindmap van dit document en orden de hoofdonderwerpen en kernconcepten naar de sectiestructuur',
-  aiSumMindMap: 'Mindmap maken',
   aiMindMapTitle: 'Mindmap',
   aiMindMapNodes: '{count} knooppunten',
   aiMindMapAskPrompt: 'Vertel me over "{label}" in dit document',

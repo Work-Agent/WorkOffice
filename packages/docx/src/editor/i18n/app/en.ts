@@ -587,5 +587,8 @@ export const en = {
   appCtxDeleteComment: 'Delete Comment',
   appCtxResolveComment: 'Resolve Comment',
   appRevisionsAcceptedN: '{n} changes accepted',
-  appRevisionsRejectedN: '{n} changes rejected'
+  appRevisionsRejectedN: '{n} changes rejected',
+  appRulerTopMargin: 'Top Margin',
+  appRulerBottomMargin: 'Bottom Margin',
+  appRulerVertical: 'Vertical Ruler'
 }

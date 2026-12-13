@@ -786,6 +786,8 @@ export interface InsertTabProps extends TabProps {
   commentsAllowed: boolean
   /** a new table activates Table Design (Word); an existing one only shows the tabs */
   onTableInserted: () => void
+  /** 插入 ▸ 自动图文集：新建（存选区）/ 插入（列已存条目） */
+  onAutoText?: (mode: 'new' | 'insert') => void
 }
 
 /** One-time "AI rewrites the whole document" acknowledgement */

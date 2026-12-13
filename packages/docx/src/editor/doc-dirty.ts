@@ -64,6 +64,12 @@ export interface DocDirtyState {
   zoteroDocumentDataDirty: boolean
   themeFontsDirty: boolean
   themeColorsDirty: boolean
+  /** docProps edits waiting for the next save (File > Properties) */
+  propertyChanges?: unknown
+  /** footnote / endnote options waiting for the next save (settings.xml) */
+  notePropsDirty?: boolean
+  /** hyphenation options waiting for the next save (settings.xml) */
+  hyphenationDirty?: boolean
   commentsDirty: boolean
   protectionDirty: boolean
   writeProtectionDirty: boolean
@@ -97,6 +103,9 @@ export function isDocDirty(s: DocDirtyState): boolean {
     s.zoteroDocumentDataDirty ||
     s.themeFontsDirty ||
     s.themeColorsDirty ||
+    s.propertyChanges != null ||
+    s.notePropsDirty === true ||
+    s.hyphenationDirty === true ||
     s.commentsDirty ||
     s.protectionDirty ||
     s.writeProtectionDirty ||
@@ -116,6 +125,11 @@ export interface CrossDocEditStateSink {
   setPendingNumbering: (value: PendingNumbering) => void
   setDefaultFonts?: (fonts: DefaultFonts | undefined) => void
   setStyleUpserts: (value: Record<string, StyleUpsert>) => void
+  setPropertyChanges?: (value: null) => void
+  setNoteProps?: (value: null) => void
+  setNotePropsDirty?: (dirty: boolean) => void
+  setHyphenation?: (value: null) => void
+  setHyphenationDirty?: (dirty: boolean) => void
 }
 
 /**
@@ -135,4 +149,9 @@ export function resetCrossDocEditState(sink: CrossDocEditStateSink): void {
   sink.setPendingNumbering(EMPTY_PENDING_NUMBERING)
   sink.setStyleUpserts({})
   sink.setDefaultFonts?.(undefined)
+  sink.setPropertyChanges?.(null)
+  sink.setNoteProps?.(null)
+  sink.setNotePropsDirty?.(false)
+  sink.setHyphenation?.(null)
+  sink.setHyphenationDirty?.(false)
 }

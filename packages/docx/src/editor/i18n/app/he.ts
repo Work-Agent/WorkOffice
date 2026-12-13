@@ -532,4 +532,7 @@ export const he = {
   appUpdateStyleTip: 'עדכון סגנון זה לפי הקטע המסומן הנוכחי (נכתב חזרה אל styles.xml)',
   appNewStyleFromSelection: 'סגנון חדש מהקטע המסומן הנוכחי',
   appStyleNamePlaceholder: 'שם הסגנון',
+  appRulerTopMargin: 'שוליים עליונים',
+  appRulerBottomMargin: 'שוליים תחתונים',
+  appRulerVertical: 'סרגל אנכי'
 }

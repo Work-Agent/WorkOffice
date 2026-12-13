@@ -32,7 +32,7 @@ import { getLang, t } from '../i18n/locale'
 import { collectRevisions } from '../editor/revisions'
 import { absoluteDate, authorInitials, authorInk } from '../editor/comment-card'
 import { balloonRevKinds, currentBalloonMode } from '../editor/revision-view'
-import { trackChangesOptionsState } from '@docs/editor/track-changes-options'
+import { trackChangesOptionsState } from '../editor/track-changes-options'
 
 export const MARKUP_AREA_W = 200
 /** Word's comment column: a separate strip right of the markup area (or of the page) */

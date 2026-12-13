@@ -597,4 +597,7 @@ export const hu = {
   appCtxResolveComment: 'Megjegyzés megoldottnak jelölése',
   appRevisionsAcceptedN: '{n} módosítás elfogadva',
   appRevisionsRejectedN: '{n} módosítás elutasítva',
+  appRulerTopMargin: 'Felső margó',
+  appRulerBottomMargin: 'Alsó margó',
+  appRulerVertical: 'Függőleges vonalzó'
 }

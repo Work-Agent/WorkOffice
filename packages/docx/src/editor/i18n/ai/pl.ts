@@ -37,14 +37,6 @@ export const pl = {
   aiChipChartData: 'Zaktualizuj dane wykresu',
   aiChipChartTitle: 'Zmień tytuł wykresu',
   aiChipTableEdit: 'Dostosuj wiersze/kolumny',
-  aiQueueTitle: 'Zmiany w kolejce',
-  aiQueueHint:
-    'Kliknij wiersz, aby zlokalizować fragment; wysłanie zastosuje wszystkie zmiany w jednym żądaniu',
-  aiQueueSend: 'Wyślij zmiany: {count}',
-  aiQueueDiscard: 'Wyczyść',
-  aiQueueDiscardConfirm: 'Wyczyścić wszystkie zmiany w kolejce ({count})?',
-  aiQueueRowEdit: 'Edytuj',
-  aiQueueOrphan: 'Docelowy tekst został usunięty',
   aiQueueFullNotice: 'Kolejka pełna (maks. {max})',
   aiQueueSubmitted: 'Pakiet {count} zmian:',
   aiSumReadComments: 'Odczyt komentarzy',
@@ -109,23 +101,6 @@ export const pl = {
     'Nie udało się odczytać załączonych obrazów; ta wiadomość została wysłana bez obrazów',
   aiImageReadFail: '{name}: odczyt nie powiódł się',
   aiTooManyImages: 'Maksymalnie {max} obrazów na wiadomość; nadmiarowe zostały zignorowane',
-  aiUnknownError: 'Nieznany błąd',
-  aiTimeoutError:
-    'Przekroczono limit czasu żądania AI: brak odpowiedzi sieci, przerwano. Sprawdź połączenie i spróbuj ponownie',
-  aiRegionError:
-    'Dostawca tego modelu nie obsługuje Twojego obecnego regionu — wybierz inny model lub zmień sieć',
-  aiOverloadedError: 'Usługa AI jest obecnie przeciążona — spróbuj ponownie za chwilę',
-  aiNetworkError:
-    'Problem z siecią: nie można połączyć się z usługą AI. Sprawdź połączenie i spróbuj ponownie',
-  aiCreditsExhausted:
-    'Twoje kredyty Genspark wyczerpały się. Doładuj konto na genspark.ai/pricing i spróbuj ponownie',
-  aiSumReadAttachment: 'Odczyt załącznika',
-  aiSumImageAttachment: 'Załącznik graficzny {name}',
-  aiSumRead: 'Odczyt {name}',
-  aiSumReadAttachmentName: 'Odczyt załącznika {name}',
-  aiSumSkillsList: 'Wypisano zainstalowane skille',
-  aiSumSkillRead: 'Przeczytano skill {name}',
-  aiSumRunCli: 'Wykonano {args}',
   aiSumWebSearch: 'Wyszukiwanie w internecie',
   aiSumWebSearchDone: 'Wyszukano „{query}” ({count} wyników)',
   aiSumImageSearch: 'Wyszukiwanie obrazów',
@@ -193,7 +168,6 @@ export const pl = {
   aiMindMapBtn: 'Mapa myśli AI',
   aiMindMapPrompt:
     'Wygeneruj mapę myśli tego dokumentu, porządkując główne tematy i kluczowe pojęcia według struktury sekcji',
-  aiSumMindMap: 'Generuj mapę myśli',
   aiMindMapTitle: 'Mapa myśli',
   aiMindMapNodes: '{count} węzłów',
   aiMindMapAskPrompt: 'Opowiedz o „{label}” w tym dokumencie',

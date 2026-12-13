@@ -543,4 +543,7 @@ export const id = {
     'Perbarui gaya ini dengan format pilihan saat ini (ditulis kembali ke styles.xml)',
   appNewStyleFromSelection: 'Gaya baru dari pilihan saat ini',
   appStyleNamePlaceholder: 'Nama gaya',
+  appRulerTopMargin: 'Margin atas',
+  appRulerBottomMargin: 'Margin bawah',
+  appRulerVertical: 'Penggaris vertikal'
 }

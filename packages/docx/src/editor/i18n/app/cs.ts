@@ -540,4 +540,7 @@ export const cs = {
   appUpdateStyleTip: 'Aktualizovat tento styl podle aktuálního výběru (zapíše se do styles.xml)',
   appNewStyleFromSelection: 'Nový styl z aktuálního výběru',
   appStyleNamePlaceholder: 'Název stylu',
+  appRulerTopMargin: 'Horní okraj',
+  appRulerBottomMargin: 'Dolní okraj',
+  appRulerVertical: 'Svislé pravítko'
 }

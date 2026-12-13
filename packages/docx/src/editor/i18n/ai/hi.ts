@@ -37,14 +37,6 @@ export const hi = {
   aiChipChartData: 'चार्ट डेटा अपडेट करें',
   aiChipChartTitle: 'चार्ट शीर्षक बदलें',
   aiChipTableEdit: 'पंक्ति/स्तंभ समायोजित करें',
-  aiQueueTitle: 'कतार में बदलाव',
-  aiQueueHint:
-    'अंश ढूँढने के लिए पंक्ति पर क्लिक करें; भेजने पर सभी बदलाव एक ही अनुरोध में लागू होते हैं',
-  aiQueueSend: '{count} बदलाव भेजें',
-  aiQueueDiscard: 'खाली करें',
-  aiQueueDiscardConfirm: 'कतार के सभी {count} बदलाव खाली करें?',
-  aiQueueRowEdit: 'संपादित करें',
-  aiQueueOrphan: 'लक्षित पाठ हटा दिया गया है',
   aiQueueFullNotice: 'कतार भर गई है (अधिकतम {max})',
   aiQueueSubmitted: '{count} बदलावों का बैच:',
   aiSumReadComments: 'टिप्पणियाँ पढ़ीं',
@@ -108,23 +100,6 @@ export const hi = {
   aiImagesSendFailed: 'छवि अनुलग्नक पढ़े नहीं जा सके; यह संदेश बिना छवियों के भेजा गया',
   aiImageReadFail: '{name}: पढ़ने में विफल',
   aiTooManyImages: 'प्रति संदेश अधिकतम {max} चित्र; अतिरिक्त को अनदेखा कर दिया गया',
-  aiUnknownError: 'अज्ञात त्रुटि',
-  aiTimeoutError:
-    'AI अनुरोध का समय समाप्त: नेटवर्क से कोई प्रतिक्रिया नहीं मिली, इसलिए रोक दिया गया। कनेक्शन जांचें और फिर से प्रयास करें',
-  aiRegionError:
-    'इस मॉडल का प्रदाता आपके वर्तमान क्षेत्र में सेवा नहीं देता — कोई दूसरा मॉडल चुनें या नेटवर्क बदलें',
-  aiOverloadedError: 'AI सेवा अभी व्यस्त है — कृपया थोड़ी देर बाद फिर से प्रयास करें',
-  aiNetworkError:
-    'नेटवर्क समस्या: AI सेवा से कनेक्ट नहीं हो सका। कनेक्शन जांचें और फिर से प्रयास करें',
-  aiCreditsExhausted:
-    'आपके Genspark क्रेडिट समाप्त हो गए हैं। genspark.ai/pricing पर रिचार्ज करें और फिर से प्रयास करें',
-  aiSumReadAttachment: 'अनुलग्नक पढ़ें',
-  aiSumImageAttachment: 'चित्र अनुलग्नक {name}',
-  aiSumRead: '{name} पढ़ें',
-  aiSumReadAttachmentName: 'अनुलग्नक {name} पढ़ें',
-  aiSumSkillsList: 'इंस्टॉल किए गए स्किल सूचीबद्ध',
-  aiSumSkillRead: 'स्किल {name} पढ़ा गया',
-  aiSumRunCli: '{args} चलाया गया',
   aiSumWebSearch: 'वेब खोज',
   aiSumWebSearchDone: '"{query}" खोजा ({count} परिणाम)',
   aiSumImageSearch: 'चित्र खोज',
@@ -190,7 +165,6 @@ export const hi = {
   aiMindMapBtn: 'AI माइंड मैप',
   aiMindMapPrompt:
     'इस दस्तावेज़ का माइंड मैप बनाएँ और मुख्य विषयों तथा प्रमुख अवधारणाओं को अनुभाग संरचना के अनुसार व्यवस्थित करें',
-  aiSumMindMap: 'माइंड मैप बनाएँ',
   aiMindMapTitle: 'माइंड मैप',
   aiMindMapNodes: '{count} नोड',
   aiMindMapAskPrompt: 'इस दस्तावेज़ में «{label}» के बारे में बताएँ',

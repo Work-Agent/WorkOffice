@@ -537,4 +537,7 @@ export const th = {
   appUpdateStyleTip: 'อัปเดตสไตล์นี้ด้วยรูปแบบของส่วนที่เลือกปัจจุบัน (เขียนกลับไปยัง styles.xml)',
   appNewStyleFromSelection: 'สร้างสไตล์ใหม่จากส่วนที่เลือกปัจจุบัน',
   appStyleNamePlaceholder: 'ชื่อสไตล์',
+  appRulerTopMargin: 'ระยะขอบบน',
+  appRulerBottomMargin: 'ระยะขอบล่าง',
+  appRulerVertical: 'ไม้บรรทัดแนวตั้ง'
 }

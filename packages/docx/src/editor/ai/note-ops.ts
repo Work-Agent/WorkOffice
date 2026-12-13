@@ -167,9 +167,9 @@ export function noteInsertPos(
   return posAfterText(block, start + 1, afterText, `block ${blockIndex}`)
 }
 
-/** Rewrite every reference mark of `kind` in `tr` to its 1-based document-order number. */
-export function renumber(tr: Transaction, kind: NoteKind): void {
-  let num = 0
+/** Rewrite every reference mark of `kind` in `tr` to its document-order number (from `startAt`, w:numStart). */
+export function renumber(tr: Transaction, kind: NoteKind, startAt = 1): void {
+  let num = startAt - 1
   tr.doc.descendants((node, pos) => {
     if (node.type.name !== 'docNoteRef' || node.attrs.kind !== kind) return true
     num++

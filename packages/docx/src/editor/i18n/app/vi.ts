@@ -538,4 +538,7 @@ export const vi = {
   appUpdateStyleTip: 'Cập nhật kiểu này từ vùng chọn hiện tại (ghi lại vào styles.xml)',
   appNewStyleFromSelection: 'Tạo kiểu mới từ vùng chọn hiện tại',
   appStyleNamePlaceholder: 'Tên kiểu',
+  appRulerTopMargin: 'Lề trên',
+  appRulerBottomMargin: 'Lề dưới',
+  appRulerVertical: 'Thước dọc'
 }

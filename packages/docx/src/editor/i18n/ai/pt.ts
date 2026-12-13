@@ -38,14 +38,6 @@ export const pt = {
   aiChipChartData: 'Atualizar os dados do gráfico',
   aiChipChartTitle: 'Alterar o título do gráfico',
   aiChipTableEdit: 'Ajustar linhas/colunas',
-  aiQueueTitle: 'Alterações na fila',
-  aiQueueHint:
-    'Clique numa linha para localizar o trecho; o envio aplica todas as alterações numa única solicitação',
-  aiQueueSend: 'Enviar {count} alterações',
-  aiQueueDiscard: 'Limpar',
-  aiQueueDiscardConfirm: 'Limpar as {count} alterações na fila?',
-  aiQueueRowEdit: 'Editar',
-  aiQueueOrphan: 'O texto alvo foi excluído',
   aiQueueFullNotice: 'Fila cheia (máx. {max})',
   aiQueueSubmitted: 'Lote de {count} alterações:',
   aiSumReadComments: 'Ler comentários',
@@ -110,24 +102,6 @@ export const pt = {
     'Não foi possível ler as imagens anexadas; esta mensagem foi enviada sem imagens',
   aiImageReadFail: '{name}: falha na leitura',
   aiTooManyImages: 'No máximo {max} imagens por mensagem; as excedentes foram ignoradas',
-  aiUnknownError: 'Erro desconhecido',
-  aiTimeoutError:
-    'A solicitação de IA expirou: sem resposta da rede, a execução foi interrompida. Verifique sua conexão e tente novamente',
-  aiRegionError:
-    'O fornecedor deste modelo não atende à sua região atual — escolha outro modelo ou mude de rede',
-  aiOverloadedError:
-    'O serviço de IA está sobrecarregado no momento — tente novamente em instantes',
-  aiNetworkError:
-    'Problema de rede: não foi possível conectar ao serviço de IA. Verifique sua conexão e tente novamente',
-  aiCreditsExhausted:
-    'Seus créditos Genspark acabaram. Recarregue em genspark.ai/pricing e tente novamente',
-  aiSumReadAttachment: 'Ler anexo',
-  aiSumImageAttachment: 'Imagem anexada {name}',
-  aiSumRead: 'Ler {name}',
-  aiSumReadAttachmentName: 'Ler anexo {name}',
-  aiSumSkillsList: 'Habilidades instaladas listadas',
-  aiSumSkillRead: 'Skill {name} lida',
-  aiSumRunCli: 'Executou {args}',
   aiSumWebSearch: 'Pesquisa na web',
   aiSumWebSearchDone: 'Pesquisou "{query}" ({count} resultados)',
   aiSumImageSearch: 'Pesquisa de imagens',
@@ -195,7 +169,6 @@ export const pt = {
   aiMindMapBtn: 'Mapa mental IA',
   aiMindMapPrompt:
     'Gere um mapa mental deste documento, organizando os temas principais e conceitos-chave pela estrutura de seções',
-  aiSumMindMap: 'Gerar mapa mental',
   aiMindMapTitle: 'Mapa mental',
   aiMindMapNodes: '{count} nós',
   aiMindMapAskPrompt: 'Fale sobre "{label}" neste documento',

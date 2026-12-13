@@ -546,4 +546,7 @@ export const it = {
   appUpdateStyleTip: 'Aggiorna questo stile con la selezione corrente (riscritto in styles.xml)',
   appNewStyleFromSelection: 'Nuovo stile dalla selezione corrente',
   appStyleNamePlaceholder: 'Nome dello stile',
+  appRulerTopMargin: 'Margine superiore',
+  appRulerBottomMargin: 'Margine inferiore',
+  appRulerVertical: 'Righello verticale'
 }

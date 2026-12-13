@@ -37,14 +37,6 @@ export const cs = {
   aiChipChartData: 'Aktualizovat data grafu',
   aiChipChartTitle: 'Změnit název grafu',
   aiChipTableEdit: 'Upravit řádky/sloupce',
-  aiQueueTitle: 'Zařazené úpravy',
-  aiQueueHint:
-    'Klepnutím na řádek najdete jeho pasáž; odeslání použije všechny úpravy jako jeden požadavek',
-  aiQueueSend: 'Odeslat úpravy ({count})',
-  aiQueueDiscard: 'Zahodit',
-  aiQueueDiscardConfirm: 'Zahodit všechny zařazené úpravy ({count})?',
-  aiQueueRowEdit: 'Upravit',
-  aiQueueOrphan: 'Cílový text byl odstraněn',
   aiQueueFullNotice: 'Fronta je plná (max. {max})',
   aiQueueSubmitted: 'Dávka úprav ({count}):',
   aiSumReadComments: 'Přečteny komentáře',
@@ -109,23 +101,6 @@ export const cs = {
     'Obrázkové přílohy se nepodařilo načíst; tato zpráva byla odeslána bez obrázků',
   aiImageReadFail: '{name}: načtení se nezdařilo',
   aiTooManyImages: 'Nejvýše {max} obrázků na zprávu; ostatní byly ignorovány',
-  aiUnknownError: 'Neznámá chyba',
-  aiTimeoutError:
-    'Časový limit požadavku AI vypršel: síť neodpověděla, běh byl zastaven. Zkontrolujte připojení a zkuste to znovu',
-  aiRegionError:
-    'Poskytovatel tohoto modelu neposkytuje služby ve vaší aktuální oblasti — vyberte jiný model nebo změňte síť',
-  aiOverloadedError: 'Služba AI je právě zaneprázdněna – zkuste to prosím za chvíli znovu',
-  aiNetworkError:
-    'Problém se sítí: nepodařilo se připojit ke službě AI. Zkontrolujte připojení a zkuste to znovu',
-  aiCreditsExhausted:
-    'Vaše kredity Genspark byly vyčerpány. Navštivte genspark.ai/pricing pro dobití a zkuste to znovu',
-  aiSumReadAttachment: 'Přečtena příloha',
-  aiSumImageAttachment: 'Obrázková příloha {name}',
-  aiSumRead: 'Přečteno {name}',
-  aiSumReadAttachmentName: 'Přečtena příloha {name}',
-  aiSumSkillsList: 'Výpis nainstalovaných skillů',
-  aiSumSkillRead: 'Přečten skill {name}',
-  aiSumRunCli: 'Spuštěno {args}',
   aiSumWebSearch: 'Hledání na webu',
   aiSumWebSearchDone: 'Hledáno „{query}“ ({count} výsledků)',
   aiSumImageSearch: 'Hledání obrázků',
@@ -192,7 +167,6 @@ export const cs = {
   aiMindMapBtn: 'Myšlenková mapa AI',
   aiMindMapPrompt:
     'Vytvoř myšlenkovou mapu tohoto dokumentu a uspořádej hlavní témata a klíčové pojmy podle struktury sekcí',
-  aiSumMindMap: 'Vytvořit myšlenkovou mapu',
   aiMindMapTitle: 'Myšlenková mapa',
   aiMindMapNodes: '{count} uzlů',
   aiMindMapAskPrompt: 'Pověz mi o „{label}“ v tomto dokumentu',

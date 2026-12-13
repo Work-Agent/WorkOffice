@@ -38,14 +38,6 @@ export const fr = {
   aiChipChartData: 'Mettre à jour les données du graphique',
   aiChipChartTitle: 'Modifier le titre du graphique',
   aiChipTableEdit: 'Ajuster lignes/colonnes',
-  aiQueueTitle: 'Modifications en attente',
-  aiQueueHint:
-    "Cliquez sur une ligne pour localiser le passage ; l'envoi applique toutes les modifications en une seule requête",
-  aiQueueSend: 'Envoyer {count} modifications',
-  aiQueueDiscard: 'Vider',
-  aiQueueDiscardConfirm: 'Vider les {count} modifications en attente ?',
-  aiQueueRowEdit: 'Modifier',
-  aiQueueOrphan: 'Le texte cible a été supprimé',
   aiQueueFullNotice: 'File pleine ({max} max)',
   aiQueueSubmitted: 'Lot de {count} modifications :',
   aiSumReadComments: 'Lecture des commentaires',
@@ -110,23 +102,6 @@ export const fr = {
   aiImagesSendFailed: 'Impossible de lire les images jointes ; ce message a été envoyé sans images',
   aiImageReadFail: '{name} : échec de la lecture',
   aiTooManyImages: 'Au plus {max} images par message ; les images en trop ont été ignorées',
-  aiUnknownError: 'Erreur inconnue',
-  aiTimeoutError:
-    "Délai de la requête IA dépassé : aucune réponse du réseau, l'exécution a été interrompue. Vérifiez votre connexion et réessayez",
-  aiRegionError:
-    'Le fournisseur de ce modèle ne dessert pas votre région actuelle — choisissez un autre modèle ou changez de réseau',
-  aiOverloadedError: "Le service d'IA est actuellement surchargé — réessayez dans un instant",
-  aiNetworkError:
-    'Problème réseau : impossible de joindre le service IA. Vérifiez votre connexion et réessayez',
-  aiCreditsExhausted:
-    'Vos crédits Genspark sont épuisés. Rechargez sur genspark.ai/pricing puis réessayez',
-  aiSumReadAttachment: 'Lire la pièce jointe',
-  aiSumImageAttachment: 'Pièce jointe image {name}',
-  aiSumRead: 'Lire {name}',
-  aiSumReadAttachmentName: 'Lire la pièce jointe {name}',
-  aiSumSkillsList: 'Compétences installées listées',
-  aiSumSkillRead: 'Lecture de la compétence {name}',
-  aiSumRunCli: 'A exécuté {args}',
   aiSumWebSearch: 'Recherche web',
   aiSumWebSearchDone: 'Recherche « {query} » ({count} résultats)',
   aiSumImageSearch: "Recherche d'images",
@@ -194,7 +169,6 @@ export const fr = {
   aiMindMapBtn: 'Carte mentale IA',
   aiMindMapPrompt:
     'Génère une carte mentale de ce document en organisant les thèmes principaux et les concepts clés selon sa structure de sections',
-  aiSumMindMap: 'Générer la carte mentale',
   aiMindMapTitle: 'Carte mentale',
   aiMindMapNodes: '{count} nœuds',
   aiMindMapAskPrompt: 'Parle-moi de « {label} » dans ce document',

@@ -544,4 +544,7 @@ export const ms = {
   appUpdateStyleTip: 'Kemas kini gaya ini dengan pilihan semasa (ditulis semula ke styles.xml)',
   appNewStyleFromSelection: 'Gaya baharu daripada pilihan semasa',
   appStyleNamePlaceholder: 'Nama gaya',
+  appRulerTopMargin: 'Jidar atas',
+  appRulerBottomMargin: 'Jidar bawah',
+  appRulerVertical: 'Pembaris menegak'
 }

@@ -591,4 +591,7 @@ export const tr = {
   appCtxResolveComment: 'Açıklamayı Çöz',
   appRevisionsAcceptedN: '{n} değişiklik kabul edildi',
   appRevisionsRejectedN: '{n} değişiklik reddedildi',
+  appRulerTopMargin: 'Üst Kenar Boşluğu',
+  appRulerBottomMargin: 'Alt Kenar Boşluğu',
+  appRulerVertical: 'Dikey Cetvel'
 }

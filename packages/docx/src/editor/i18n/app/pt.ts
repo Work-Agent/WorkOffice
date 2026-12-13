@@ -541,4 +541,7 @@ export const pt = {
   appUpdateStyleTip: 'Atualizar este estilo com a seleção atual (gravado de volta em styles.xml)',
   appNewStyleFromSelection: 'Novo estilo a partir da seleção atual',
   appStyleNamePlaceholder: 'Nome do estilo',
+  appRulerTopMargin: 'Margem superior',
+  appRulerBottomMargin: 'Margem inferior',
+  appRulerVertical: 'Régua vertical'
 }

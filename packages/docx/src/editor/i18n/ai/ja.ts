@@ -36,14 +36,6 @@ export const ja = {
   aiChipChartData: 'グラフのデータを更新',
   aiChipChartTitle: 'グラフのタイトルを変更',
   aiChipTableEdit: '行と列を調整',
-  aiQueueTitle: '送信待ちの修正',
-  aiQueueHint:
-    '行をクリックすると本文の該当箇所へ移動します。送信時にすべての修正を 1 回のリクエストにまとめます',
-  aiQueueSend: '{count} 件の修正を送信',
-  aiQueueDiscard: 'クリア',
-  aiQueueDiscardConfirm: '送信待ちの修正 {count} 件をクリアしますか?',
-  aiQueueRowEdit: '編集',
-  aiQueueOrphan: '対象のテキストは削除されました',
   aiQueueFullNotice: 'キューが上限です(最大 {max} 件)',
   aiQueueSubmitted: '{count} 件の一括修正:',
   aiSumReadComments: 'コメントを読む',
@@ -108,23 +100,6 @@ export const ja = {
     '画像添付ファイルを読み込めなかったため、このメッセージは画像なしで送信されました',
   aiImageReadFail: '{name}: 読み取りに失敗しました',
   aiTooManyImages: '画像は 1 メッセージにつき最大 {max} 枚までです。超過分は無視されました',
-  aiUnknownError: '不明なエラー',
-  aiTimeoutError:
-    'AIリクエストがタイムアウトしました：ネットワークからの応答がないため中断しました。接続を確認して再試行してください',
-  aiRegionError:
-    'このモデルの提供元は現在の地域ではサービスを提供していません。別のモデルを選ぶか、ネットワークを切り替えてください',
-  aiOverloadedError: 'AI サービスが混み合っています。しばらくしてからもう一度お試しください',
-  aiNetworkError:
-    'ネットワークに問題があり、AI サービスに接続できません。接続を確認して再試行してください',
-  aiCreditsExhausted:
-    'Gensparkクレジットを使い切りました。genspark.ai/pricing でチャージしてから再試行してください',
-  aiSumReadAttachment: '添付ファイルを読み取り',
-  aiSumImageAttachment: '画像添付 {name}',
-  aiSumRead: '{name} を読み取り',
-  aiSumReadAttachmentName: '添付ファイル {name} を読み取り',
-  aiSumSkillsList: 'インストール済みスキルを一覧表示',
-  aiSumSkillRead: 'スキル {name} を読み込み',
-  aiSumRunCli: '{args} を実行',
   aiSumWebSearch: 'ウェブ検索',
   aiSumWebSearchDone: '「{query}」を検索({count} 件)',
   aiSumImageSearch: '画像検索',
@@ -192,7 +167,6 @@ export const ja = {
   aiMindMapBtn: 'AI マインドマップ',
   aiMindMapPrompt:
     'このドキュメントのマインドマップを生成し、章構成に沿って主要トピックとキーワードを整理してください',
-  aiSumMindMap: 'マインドマップを生成',
   aiMindMapTitle: 'マインドマップ',
   aiMindMapNodes: '{count} ノード',
   aiMindMapAskPrompt: 'このドキュメントの「{label}」について教えて',

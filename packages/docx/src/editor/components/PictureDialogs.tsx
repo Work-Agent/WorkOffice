@@ -572,3 +572,115 @@ export function CropDialog({ dataUrl, onApply, onCancel }: CropProps) {
     </div>
   )
 }
+
+/**
+ * 压缩图片（Word 的 Compress Pictures）：按比例重采样后重新编码。
+ *
+ * 与 CropDialog 的同一个落点：返回一个新的 dataUrl，由 Ribbon 的
+ * `applyPictureBytes` 写回图片节点。不改变可见尺寸（只改像素密度），所以
+ * 版式不受影响；JPEG 保持 JPEG（质量 0.85），其余保持 PNG（保留透明）。
+ */
+const COMPRESS_SCALES = [1, 0.75, 0.5, 0.25] as const
+
+interface CompressProps {
+  dataUrl: string
+  onApply: (compressedDataUrl: string) => void
+  onCancel: () => void
+}
+
+export function CompressDialog({ dataUrl, onApply, onCancel }: CompressProps) {
+  const { t } = useI18n()
+  const modalKeys = useModalKeys(onCancel)
+  const [scale, setScale] = useState<number>(0.75)
+  const [size, setSize] = useState<{ w: number; h: number } | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    let cancelled = false
+    const img = new Image()
+    img.onload = () => {
+      if (!cancelled) setSize({ w: img.naturalWidth, h: img.naturalHeight })
+    }
+    img.src = dataUrl
+    return () => {
+      cancelled = true
+    }
+  }, [dataUrl])
+
+  const out = size
+    ? {
+        w: Math.max(1, Math.round(size.w * scale)),
+        h: Math.max(1, Math.round(size.h * scale)),
+      }
+    : null
+
+  const apply = useCallback(async () => {
+    if (!size || busy) return
+    setBusy(true)
+    try {
+      const img = new Image()
+      await new Promise<void>((resolve, reject) => {
+        img.onload = () => resolve()
+        img.onerror = () => reject(new Error('decode failed'))
+        img.src = dataUrl
+      })
+      const canvas = document.createElement('canvas')
+      canvas.width = Math.max(1, Math.round(size.w * scale))
+      canvas.height = Math.max(1, Math.round(size.h * scale))
+      const ctx = canvas.getContext('2d')
+      if (!ctx) throw new Error('no 2d context')
+      ctx.imageSmoothingQuality = 'high'
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
+      const jpeg = dataUrl.startsWith('data:image/jpeg')
+      onApply(jpeg ? canvas.toDataURL('image/jpeg', 0.85) : canvas.toDataURL('image/png'))
+    } finally {
+      setBusy(false)
+    }
+  }, [busy, dataUrl, onApply, scale, size])
+
+  return (
+    <div
+      className="modal-backdrop"
+      ref={modalKeys.ref}
+      onKeyDown={modalKeys.onKeyDown}
+      onClick={onCancel}
+    >
+      <div
+        className="modal gs-form"
+        role="dialog"
+        aria-modal="true"
+        style={{ width: 380 }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <h2>{t('ribbonCompressPictures')}</h2>
+        <div className="list-dialog-symbols" style={{ gridTemplateColumns: 'repeat(4, 1fr)' }}>
+          {COMPRESS_SCALES.map((value) => (
+            <button
+              key={value}
+              type="button"
+              className={`list-gallery-card${scale === value ? ' selected' : ''}`}
+              onClick={() => setScale(value)}
+            >
+              {`${Math.round(value * 100)}%`}
+            </button>
+          ))}
+        </div>
+        {size && out && (
+          <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 8 }}>
+            {`${t('ribbonPixels', { w: size.w })} × ${t('ribbonPixels', { w: size.h })}`}
+            {' → '}
+            {`${t('ribbonPixels', { w: out.w })} × ${t('ribbonPixels', { w: out.h })}`}
+          </div>
+        )}
+        <div className="modal-actions">
+          <button type="button" onClick={onCancel}>
+            {t('ribbonCancel')}
+          </button>
+          <button type="button" className="primary" disabled={!size || busy} onClick={() => void apply()}>
+            {busy ? t('ribbonProcessing') : t('ribbonApply')}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}

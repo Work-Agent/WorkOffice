@@ -2,13 +2,11 @@ import { useState } from 'react'
 import type { Editor } from '@tiptap/core'
 import type { ZoteroCommand } from '../../shared/ipc'
 import {
-  bibliographyLine,
-  citationText,
   generateCaptionXml,
   generateIndexFieldXml,
   type Block,
-  type SourceInfo,
 } from '@genoffice/docx-engine'
+import { bibliographyLine, citationText, type BibliographySource } from '../bibliography'
 import { Dropdown } from '@genoffice/ui'
 import { PromptModal } from './PromptModal'
 import {
@@ -25,6 +23,7 @@ import {
   IconCitation,
   IconEndnote,
   IconFootnote,
+  IconGear,
   IconIndex,
   IconRefresh,
   IconToc,
@@ -134,8 +133,8 @@ function SourceModal({
   onAdd,
   onClose,
 }: {
-  sources: SourceInfo[]
-  onAdd: (source: SourceInfo) => void
+  sources: BibliographySource[]
+  onAdd: (source: BibliographySource) => void
   onClose: () => void
 }) {
   const { t } = useI18n()
@@ -228,10 +227,12 @@ function SourceModal({
 interface ReferencesTabProps extends TabProps {
   blocks: Block[]
   onInsertNote: (kind: 'footnote' | 'endnote') => void
-  sources: SourceInfo[]
+  /** 引用 ▸ 脚注 组 ▸ 选项…：脚注/尾注的位置与编号 */
+  onNoteOptions?: () => void
+  sources: BibliographySource[]
   /** footnotes/endnotes hold Zotero citation fields the bridge cannot see yet */
   zoteroNoteFields?: boolean
-  onAddSource: (source: SourceInfo) => void
+  onAddSource: (source: BibliographySource) => void
   /** TOC page-number backfill: docHeadings in document order → real page numbers */
   headingPages?: () => number[] | null
 }
@@ -243,6 +244,7 @@ export function ReferencesTab({
   dropdown,
   setDropdown,
   onInsertNote,
+  onNoteOptions,
   sources,
   zoteroNoteFields,
   onAddSource,
@@ -296,7 +298,7 @@ export function ReferencesTab({
       .run()
   }
 
-  const insertCitation = (source: SourceInfo) => {
+  const insertCitation = (source: BibliographySource) => {
     editor
       .chain()
       .focus()
@@ -499,6 +501,19 @@ export function ReferencesTab({
             </span>
             <span>{t('ribbonEndnote')}</span>
           </button>
+          {onNoteOptions && (
+            <button
+              className="rb-big"
+              disabled={!hasDoc}
+              data-tip={t('ribbonPbOptions')}
+              onClick={() => onNoteOptions()}
+            >
+              <span className="rb-big-icon">
+                <IconGear size={BIG} />
+              </span>
+              <span>{t('ribbonPbOptions')}</span>
+            </button>
+          )}
         </div>
         <div className="ribbon-group-label">{t('ribbonGroupFootnotes')}</div>
       </div>

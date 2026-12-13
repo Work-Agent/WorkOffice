@@ -33,9 +33,9 @@ import {
   type HeaderFooter,
   type NoteInfo,
   type ParsedDocFull,
+  type PropertyChanges,
   type SectionInfo,
   type SectionSettings,
-  type SourceInfo,
   type StyleUpsert,
   type ThemeColors,
   type ThemeFonts,
@@ -43,6 +43,7 @@ import {
   type PictureWatermarkSpec,
   type WatermarkSpec,
 } from '@genoffice/docx-engine'
+import type { BibliographySource } from './bibliography'
 import type { Dispatch, SetStateAction } from 'react'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import type { AiDocContent, OpenDocxResult } from '../shared/ipc'
@@ -55,6 +56,9 @@ import {
   type PendingNumbering,
 } from './doc-state'
 import { hfSaveOptions } from './hf-sections'
+import { applyDrawingGrid, readDrawingGrid, readSettingsXml, type DrawingGrid } from './drawing-grid'
+import { applyNoteProps, notePropsOf, notePropsValue, type NotePropsValues } from './note-props'
+import { applyHyphenation, parseHyphenation, type Hyphenation } from './hyphenation'
 import { fetchDocBytes } from './doc-bytes'
 import { parseDocxOffThread } from './parse-off-thread'
 import { PHASED_APPEND } from './editor/streaming-tail-guard'
@@ -112,6 +116,21 @@ export type PendingPdfExport = {
   closePreview: boolean
 }
 
+/** 脚注/尾注选项的对话框状态：文件里没写这两项时为 null（保存时保持不写） */
+function notePropsStateOf(parsed: ParsedDocFull): NotePropsValues | null {
+  if (!parsed.footnoteProps && !parsed.endnoteProps) return null
+  return {
+    footnote: notePropsValue('footnote', parsed.footnoteProps),
+    endnote: notePropsValue('endnote', parsed.endnoteProps),
+  }
+}
+
+/** 断字设置：settings.xml 里没写任何一项时 null（保存时保持不写） */
+function hyphenationStateOf(bytes: Uint8Array): Hyphenation | null {
+  const xml = readSettingsXml(bytes)
+  return xml ? (parseHyphenation(xml) ?? null) : null
+}
+
 /** The App state the file actions need; built fresh per call. */
 export interface FileActionContext {
   editor: Editor | null
@@ -152,6 +171,24 @@ export interface FileActionContext {
   pageColorDirty: boolean
   setPageColor: (value: string | null) => void
   setPageColorDirty: (dirty: boolean) => void
+  /** word/settings.xml drawing grid (View > Gridlines / Layout > Drawing Grid) */
+  drawingGrid: DrawingGrid | null
+  drawingGridDirty: boolean
+  setDrawingGrid: (value: DrawingGrid | null) => void
+  setDrawingGridDirty: (dirty: boolean) => void
+  /** docProps core/app/custom edits waiting for the next save (File > Properties) */
+  propertyChanges: PropertyChanges | null
+  setPropertyChanges: (value: PropertyChanges | null) => void
+  /** 脚注/尾注选项 (settings.xml w:footnotePr / w:endnotePr) */
+  noteProps: NotePropsValues | null
+  notePropsDirty: boolean
+  setNoteProps: (value: NotePropsValues | null) => void
+  setNotePropsDirty: (dirty: boolean) => void
+  /** 断字 (settings.xml w:autoHyphenation …) */
+  hyphenation: Hyphenation | null
+  hyphenationDirty: boolean
+  setHyphenation: (value: Hyphenation | null) => void
+  setHyphenationDirty: (dirty: boolean) => void
   header: HeaderFooter | null
   headerDirty: boolean
   footer: HeaderFooter | null
@@ -223,9 +260,9 @@ export interface FileActionContext {
   setFootnotes: (value: NoteInfo[]) => void
   setEndnotes: (value: NoteInfo[]) => void
   setNotesDirty: (dirty: boolean) => void
-  sources: SourceInfo[]
+  sources: BibliographySource[]
   sourcesDirty: boolean
-  setSources: (value: SourceInfo[]) => void
+  setSources: (value: BibliographySource[]) => void
   setSourcesDirty: (dirty: boolean) => void
   zoteroDocumentData: string
   zoteroDocumentDataDirty: boolean
@@ -564,6 +601,12 @@ export async function loadFile(
     ctx.setSectionDirty(false)
     ctx.setPageColor(readPageColor(parsed))
     ctx.setPageColorDirty(false)
+    ctx.setDrawingGrid(readDrawingGrid(parsed.internal.originalBytes) ?? null)
+    ctx.setDrawingGridDirty(false)
+    ctx.setNoteProps(notePropsStateOf(parsed))
+    ctx.setNotePropsDirty(false)
+    ctx.setHyphenation(hyphenationStateOf(parsed.internal.originalBytes))
+    ctx.setHyphenationDirty(false)
     ctx.setHeader(
       parsed.headerText || parsed.headerHasPageNumber || parsed.headerParas?.length
         ? {
@@ -715,6 +758,12 @@ export async function newFile(ctx: FileActionContext): Promise<boolean | undefin
     ctx.setSectionDirty(false)
     ctx.setPageColor(readPageColor(parsed))
     ctx.setPageColorDirty(false)
+    ctx.setDrawingGrid(readDrawingGrid(parsed.internal.originalBytes) ?? null)
+    ctx.setDrawingGridDirty(false)
+    ctx.setNoteProps(notePropsStateOf(parsed))
+    ctx.setNotePropsDirty(false)
+    ctx.setHyphenation(hyphenationStateOf(parsed.internal.originalBytes))
+    ctx.setHyphenationDirty(false)
     ctx.setHeader(null)
     ctx.setHeaderDirty(false)
     ctx.setFooter(null)
@@ -828,6 +877,24 @@ export async function buildDocBytes(
   )
   // chart data edits patch the chart's own zip part, not the body XML
   const partXml: Record<string, string> = {}
+  // the drawing grid rides in word/settings.xml; the pinned engine has no model
+  // for it, so the part is patched whole and handed to SaveOptions.partXml
+  if (ctx.drawingGridDirty || ctx.notePropsDirty || ctx.hyphenationDirty) {
+    const settingsXml = readSettingsXml(doc.parsed.internal.originalBytes)
+    if (settingsXml) {
+      let patched = settingsXml
+      if (ctx.drawingGridDirty) patched = applyDrawingGrid(patched, ctx.drawingGrid)
+      if (ctx.notePropsDirty && ctx.noteProps) {
+        patched = applyNoteProps(
+          patched,
+          notePropsOf(ctx.noteProps.footnote, 'footnote'),
+          notePropsOf(ctx.noteProps.endnote, 'endnote'),
+        )
+      }
+      if (ctx.hyphenationDirty) patched = applyHyphenation(patched, ctx.hyphenation)
+      partXml['word/settings.xml'] = patched
+    }
+  }
   const partBinary: Record<string, string> = {}
   for (const { partPath, patch } of plan.chartPatches) {
     const originalPart = doc.parsed.extras.chartParts[partPath]
@@ -911,6 +978,7 @@ export async function buildDocBytes(
     evenAndOddHeaders: ctx.evenOddHfDirty ? ctx.evenOddHf : undefined,
     mirrorMargins: ctx.mirrorMarginsDirty ? ctx.mirrorMargins : undefined,
     partXml: Object.keys(partXml).length > 0 ? partXml : undefined,
+    properties: ctx.propertyChanges ?? undefined,
     partBinary: Object.keys(partBinary).length > 0 ? partBinary : undefined,
     comments: ctx.commentsDirty ? ctx.comments : undefined,
     protection: ctx.protectionDirty ? ctx.protection : undefined,
@@ -1242,6 +1310,20 @@ async function saveOnce(
     ctx.setSectionDirty(false)
     ctx.setPageColor(readPageColor(reparsed))
     ctx.setPageColorDirty(false)
+    ctx.setDrawingGrid(readDrawingGrid(reparsed.internal.originalBytes) ?? null)
+    ctx.setDrawingGridDirty(false)
+    ctx.setPropertyChanges(null)
+    ctx.setNoteProps(
+      reparsed.footnoteProps || reparsed.endnoteProps
+        ? {
+            footnote: notePropsValue('footnote', reparsed.footnoteProps),
+            endnote: notePropsValue('endnote', reparsed.endnoteProps),
+          }
+        : null,
+    )
+    ctx.setNotePropsDirty(false)
+    ctx.setHyphenation(hyphenationStateOf(reparsed.internal.originalBytes))
+    ctx.setHyphenationDirty(false)
     ctx.setHeader(
       reparsed.headerText || reparsed.headerHasPageNumber || reparsed.headerParas?.length
         ? {

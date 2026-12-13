@@ -540,4 +540,7 @@ export const hi = {
   appUpdateStyleTip: 'वर्तमान चयन से इस शैली को अपडेट करें (styles.xml में वापस लिखा जाता है)',
   appNewStyleFromSelection: 'वर्तमान चयन से नई शैली',
   appStyleNamePlaceholder: 'शैली का नाम',
+  appRulerTopMargin: 'ऊपरी मार्जिन',
+  appRulerBottomMargin: 'निचला मार्जिन',
+  appRulerVertical: 'लंबवत रूलर'
 }

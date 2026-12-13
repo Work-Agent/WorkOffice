@@ -1,0 +1,164 @@
+import { useState } from 'react'
+import { useI18n, type StringKey } from '../i18n/locale'
+import type { NoteKind } from '../note-format'
+import {
+  NOTE_NUM_FORMATS,
+  NOTE_RESTARTS,
+  noteNumSample,
+  notePosOptions,
+  type NotePropsValue,
+  type NotePos,
+  type NoteRestart,
+} from '../note-props'
+import { useModalKeys } from './modal-keys'
+
+/**
+ * Word's 脚注和尾注 dialog (引用 ▸ 脚注 组 ▸ 对话框启动器), options page:
+ * 位置 / 编号格式 / 起始编号 / 编号方式, 应用于整篇文档.
+ *
+ * Conversion (脚注↔尾注) needs a body-wide rewrite and is not offered here;
+ * the dialog writes document-level settings only (per-section overrides would
+ * need a sectPr save path the pinned engine does not expose).
+ */
+
+const POS_LABEL: Record<NotePos, StringKey> = {
+  pageBottom: 'ribbonFnDlgBottomOfPage',
+  beneathText: 'ribbonFnDlgBelowText',
+  docEnd: 'ribbonFnDlgEndOfDocument',
+  sectEnd: 'ribbonFnDlgEndOfSection',
+}
+
+const RESTART_LABEL: Record<NoteRestart, StringKey> = {
+  continuous: 'ribbonBreakContinuous',
+  eachSect: 'ribbonLnRestartSection',
+  eachPage: 'ribbonLnRestartPage',
+}
+
+const TABS: ReadonlyArray<[NoteKind, StringKey]> = [
+  ['footnote', 'ribbonFnDlgTitle'],
+  ['endnote', 'ribbonFnDlgEndnotes'],
+]
+
+export function FootnoteOptionsDialog({
+  initial,
+  onApply,
+  onClose,
+}: {
+  initial: Record<NoteKind, NotePropsValue>
+  onApply: (value: Record<NoteKind, NotePropsValue>) => void
+  onClose: () => void
+}) {
+  const { t } = useI18n()
+  const keys = useModalKeys(onClose)
+  const [tab, setTab] = useState<NoteKind>('footnote')
+  const [value, setValue] = useState(initial)
+  const current = value[tab]
+  const patch = (next: Partial<NotePropsValue>): void =>
+    setValue((all) => ({ ...all, [tab]: { ...all[tab], ...next } }))
+  const startValid = Number.isInteger(current.numStart) && current.numStart >= 1
+
+  return (
+    <div
+      className="modal-backdrop"
+      ref={keys.ref}
+      onKeyDown={keys.onKeyDown}
+      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
+    >
+      <form
+        className="modal gs-form fn-dialog"
+        noValidate
+        onSubmit={(e) => {
+          e.preventDefault()
+          e.stopPropagation()
+          if (!startValid) return
+          onApply(value)
+          onClose()
+        }}
+      >
+        <h2>{t('ribbonGroupFootnotes')}</h2>
+        <div className="dlg-tabs" role="tablist">
+          {TABS.map(([kind, label]) => (
+            <button
+              key={kind}
+              type="button"
+              role="tab"
+              aria-selected={tab === kind}
+              className={tab === kind ? 'active' : undefined}
+              onClick={() => setTab(kind)}
+            >
+              {t(label)}
+            </button>
+          ))}
+        </div>
+        <div role="tabpanel" className="fn-body">
+          <label className="fn-field">
+            {t('ribbonBookmarkSortLocation')}
+            <select
+              name="fn-pos"
+              value={current.pos}
+              onChange={(e) => patch({ pos: e.target.value as NotePos })}
+            >
+              {notePosOptions(tab).map((pos) => (
+                <option key={pos} value={pos}>
+                  {t(POS_LABEL[pos])}
+                </option>
+              ))}
+            </select>
+          </label>
+          <fieldset className="fn-format">
+            <legend>{t('ribbonFnDlgFormat')}</legend>
+            <label className="fn-field">
+              {t('ribbonListFormatText')}
+              <select
+                name="fn-numfmt"
+                value={current.numFmt}
+                onChange={(e) => patch({ numFmt: e.target.value })}
+              >
+                {NOTE_NUM_FORMATS.map((fmt) => (
+                  <option key={fmt} value={fmt}>
+                    {noteNumSample(fmt, 3)} — {noteNumSample(fmt, 4)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="fn-field">
+              {t('ribbonListStartAt')}
+              <input
+                type="number"
+                name="fn-numstart"
+                min={1}
+                max={99999}
+                step={1}
+                value={Number.isNaN(current.numStart) ? '' : current.numStart}
+                onChange={(e) => patch({ numStart: e.target.valueAsNumber })}
+              />
+            </label>
+            <label className="fn-field">
+              {t('ribbonLnNumbering')}
+              <select
+                name="fn-restart"
+                value={current.numRestart}
+                onChange={(e) => patch({ numRestart: e.target.value as NoteRestart })}
+              >
+                {NOTE_RESTARTS.map((restart) => (
+                  <option key={restart} value={restart}>
+                    {t(RESTART_LABEL[restart])}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </fieldset>
+          <p className="fn-apply-note">{t('ribbonPbApplyWhole')}</p>
+        </div>
+        <div className="modal-actions">
+          <button type="button" onClick={onClose}>
+            {t('ribbonCancel')}
+          </button>
+          <button type="submit" className="primary" disabled={!startValid}>
+            {t('ribbonOk')}
+          </button>
+        </div>
+      </form>
+    </div>
+  )
+}

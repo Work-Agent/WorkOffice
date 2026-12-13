@@ -692,6 +692,7 @@ export function InsertTab({
   isProtected,
   commentsAllowed,
   onTableInserted,
+  onAutoText,
 }: InsertTabProps) {
   const { t } = useI18n()
   const [grid, setGrid] = useState<{ r: number; c: number }>({ r: 0, c: 0 })
@@ -1084,6 +1085,42 @@ export function InsertTab({
               </div>
             )}
           </div>
+          {onAutoText && (
+            <div className="rb-split-wrap">
+              <button
+                className={`rb-big${dropdown === 'autoText' ? ' active' : ''}`}
+                disabled={!hasDoc}
+                data-tip={t('ribbonAutoText')}
+                onClick={() => toggleDropdown(setDropdown, 'autoText')}
+              >
+                <span className="rb-big-icon" style={{ fontSize: 15, lineHeight: 1.2 }}>
+                  AT
+                  <IconCaret />
+                </span>
+                <span>{t('ribbonAutoText')}</span>
+              </button>
+              {dropdown === 'autoText' && (
+                <div data-rb-panel="" className="layout-menu">
+                  <button
+                    onClick={() => {
+                      setDropdown(() => null)
+                      onAutoText('new')
+                    }}
+                  >
+                    {t('ribbonAutoTextNew')}
+                  </button>
+                  <button
+                    onClick={() => {
+                      setDropdown(() => null)
+                      onAutoText('insert')
+                    }}
+                  >
+                    {t('ribbonAutoText')}
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
         </div>
         <div className="ribbon-group-label">{t('ribbonGroupText')}</div>
       </div>

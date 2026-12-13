@@ -37,14 +37,6 @@ export const ru = {
   aiChipChartData: 'Обновить данные диаграммы',
   aiChipChartTitle: 'Изменить заголовок диаграммы',
   aiChipTableEdit: 'Изменить строки/столбцы',
-  aiQueueTitle: 'Правки в очереди',
-  aiQueueHint:
-    'Нажмите на строку, чтобы найти фрагмент; при отправке все правки применяются одним запросом',
-  aiQueueSend: 'Отправить правок: {count}',
-  aiQueueDiscard: 'Очистить',
-  aiQueueDiscardConfirm: 'Очистить все правки в очереди ({count})?',
-  aiQueueRowEdit: 'Изменить',
-  aiQueueOrphan: 'Целевой текст удалён',
   aiQueueFullNotice: 'Очередь заполнена (макс. {max})',
   aiQueueSubmitted: 'Пакет из {count} правок:',
   aiSumReadComments: 'Чтение примечаний',
@@ -109,23 +101,6 @@ export const ru = {
     'Не удалось прочитать вложенные изображения; это сообщение отправлено без изображений',
   aiImageReadFail: '{name}: не удалось прочитать',
   aiTooManyImages: 'Не более {max} изображений на сообщение; лишние проигнорированы',
-  aiUnknownError: 'Неизвестная ошибка',
-  aiTimeoutError:
-    'Тайм-аут запроса ИИ: сеть не отвечает, выполнение остановлено. Проверьте подключение и повторите попытку',
-  aiRegionError:
-    'Поставщик этой модели не обслуживает ваш текущий регион — выберите другую модель или смените сеть',
-  aiOverloadedError: 'Сервис ИИ сейчас перегружен — повторите попытку чуть позже',
-  aiNetworkError:
-    'Проблема с сетью: не удалось подключиться к сервису ИИ. Проверьте подключение и повторите попытку',
-  aiCreditsExhausted:
-    'Кредиты Genspark исчерпаны. Пополните баланс на genspark.ai/pricing и повторите попытку',
-  aiSumReadAttachment: 'Чтение вложения',
-  aiSumImageAttachment: 'Вложенное изображение {name}',
-  aiSumRead: 'Чтение {name}',
-  aiSumReadAttachmentName: 'Чтение вложения {name}',
-  aiSumSkillsList: 'Список установленных навыков',
-  aiSumSkillRead: 'Прочитан навык {name}',
-  aiSumRunCli: 'Выполнено: {args}',
   aiSumWebSearch: 'Поиск в Интернете',
   aiSumWebSearchDone: 'Поиск «{query}» ({count} результатов)',
   aiSumImageSearch: 'Поиск изображений',
@@ -192,7 +167,6 @@ export const ru = {
   aiMindMapBtn: 'ИИ-ментальная карта',
   aiMindMapPrompt:
     'Создай ментальную карту этого документа, организовав основные темы и ключевые понятия по структуре разделов',
-  aiSumMindMap: 'Создать ментальную карту',
   aiMindMapTitle: 'Ментальная карта',
   aiMindMapNodes: '{count} узлов',
   aiMindMapAskPrompt: 'Расскажи про «{label}» в этом документе',

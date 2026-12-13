@@ -66,6 +66,9 @@
       "@genoffice/pptx-engine/chart-workbook": [
         "../../vendor/genoffice/packages/pptx-engine/src/chart-workbook.ts"
       ],
+      "@genoffice/pptx-engine/chartex-build": [
+        "../../vendor/genoffice/packages/pptx-engine/src/chartex-build.ts"
+      ],
       "@genoffice/pptx-engine/custgeom": [
         "../../vendor/genoffice/packages/pptx-engine/src/custgeom.ts"
       ]

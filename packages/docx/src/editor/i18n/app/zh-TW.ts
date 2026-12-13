@@ -527,4 +527,7 @@ export const zhTW = {
   appUpdateStyleTip: '用目前選取範圍的格式更新此樣式(寫回 styles.xml)',
   appNewStyleFromSelection: '從目前選取範圍建立新樣式',
   appStyleNamePlaceholder: '樣式名稱',
+  appRulerTopMargin: '上邊界',
+  appRulerBottomMargin: '下邊界',
+  appRulerVertical: '垂直尺規'
 }

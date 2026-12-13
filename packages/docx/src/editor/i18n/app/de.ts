@@ -554,4 +554,7 @@ export const de = {
     'Diese Formatvorlage mit der Formatierung der aktuellen Auswahl aktualisieren (wird in styles.xml zurückgeschrieben)',
   appNewStyleFromSelection: 'Neue Formatvorlage aus der aktuellen Auswahl',
   appStyleNamePlaceholder: 'Name der Formatvorlage',
+  appRulerTopMargin: 'Oberer Seitenrand',
+  appRulerBottomMargin: 'Unterer Seitenrand',
+  appRulerVertical: 'Vertikales Lineal'
 }

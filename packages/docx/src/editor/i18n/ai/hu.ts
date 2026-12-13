@@ -41,14 +41,6 @@ export const hu = {
   aiChipChartData: 'Diagramadatok frissítése',
   aiChipChartTitle: 'Diagram címének módosítása',
   aiChipTableEdit: 'Sorok/oszlopok módosítása',
-  aiQueueTitle: 'Sorban álló módosítások',
-  aiQueueHint:
-    'Kattints egy sorra, hogy megtaláld a kapcsolódó szakaszt; a küldés az összes módosítást egyetlen kérésként alkalmazza',
-  aiQueueSend: '{count} módosítás küldése',
-  aiQueueDiscard: 'Elvetés',
-  aiQueueDiscardConfirm: 'Elveted mind a {count} sorban álló módosítást?',
-  aiQueueRowEdit: 'Szerkesztés',
-  aiQueueOrphan: 'A célszöveg törlődött',
   aiQueueFullNotice: 'A sor megtelt (max. {max})',
   aiQueueSubmitted: 'Elküldött köteg ({count} módosítás):',
   aiSumReadComments: 'Megjegyzések elolvasva',
@@ -112,23 +104,6 @@ export const hu = {
   aiImagesSendFailed: 'A képmellékleteket nem sikerült beolvasni; az üzenet képek nélkül ment el',
   aiImageReadFail: '{name}: a beolvasás nem sikerült',
   aiTooManyImages: 'Üzenetenként legfeljebb {max} kép lehet; a többit figyelmen kívül hagytuk',
-  aiUnknownError: 'Ismeretlen hiba',
-  aiTimeoutError:
-    'Az AI-kérés túllépte az időkorlátot: nem érkezett válasz a hálózatról, ezért a futás leállt. Ellenőrizd a kapcsolatot, és próbáld újra',
-  aiRegionError:
-    'A modell szolgáltatója nem érhető el az aktuális régiódban — válassz másik modellt, vagy válts hálózatot',
-  aiOverloadedError: 'Az AI-szolgáltatás jelenleg elfoglalt — próbáld újra egy pillanat múlva',
-  aiNetworkError:
-    'Hálózati probléma: nem sikerült elérni az AI-szolgáltatást. Ellenőrizd a kapcsolatot, és próbáld újra',
-  aiCreditsExhausted:
-    'Elfogytak a Genspark-kreditjeid. Töltsd fel az egyenlegedet a genspark.ai/pricing oldalon, majd próbáld újra',
-  aiSumReadAttachment: 'Melléklet elolvasva',
-  aiSumImageAttachment: 'Képmelléklet: {name}',
-  aiSumRead: '{name} elolvasva',
-  aiSumReadAttachmentName: 'Melléklet elolvasva: {name}',
-  aiSumSkillsList: 'Telepített képességek listázva',
-  aiSumSkillRead: 'Képesség elolvasva: {name}',
-  aiSumRunCli: '{args} futtatva',
   aiSumWebSearch: 'Webes keresés',
   aiSumWebSearchDone: 'Keresés: „{query}” ({count} találat)',
   aiSumImageSearch: 'Képkeresés',
@@ -195,7 +170,6 @@ export const hu = {
   aiMindMapBtn: 'AI gondolattérkép',
   aiMindMapPrompt:
     'Készíts gondolattérképet a dokumentumról, amely a fő témákat és a kulcsfontosságú fogalmakat a szakaszok struktúrája szerint rendszerezi',
-  aiSumMindMap: 'Gondolattérkép készítése',
   aiMindMapTitle: 'Gondolattérkép',
   aiMindMapNodes: '{count} csomópont',
   aiMindMapAskPrompt: 'Mesélj a dokumentum ezen részéről: „{label}”',

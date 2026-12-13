@@ -13,7 +13,7 @@ import {
   type RevColor,
   type RevMark,
   type TrackChangesOptions,
-} from '@docs/editor/track-changes-options'
+} from '../editor/track-changes-options'
 import { useModalKeys } from './modal-keys'
 
 type TKey = Parameters<ReturnType<typeof useI18n>['t']>[0]

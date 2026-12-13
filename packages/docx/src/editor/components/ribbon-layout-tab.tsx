@@ -11,6 +11,7 @@ import { useMeasurement } from '../use-measurement'
 import {
   IconCaret,
   IconColumns,
+  IconGridlines,
   IconMargins,
   IconOrientation,
   IconPageBreak,
@@ -149,6 +150,11 @@ interface LayoutTabProps extends TabProps {
   ) => void
   mirrorMargins: boolean
   onMirrorMargins: (on: boolean) => void
+  /** Layout > Arrange > Drawing Grid… (word/settings.xml grid) */
+  onDrawingGridDialog: () => void
+  /** 断字 ▾：无 / 自动 / 断字选项… */
+  onHyphenation?: (mode: 'none' | 'auto') => void
+  onHyphenationDialog?: () => void
 }
 
 export function LayoutTab({
@@ -163,6 +169,9 @@ export function LayoutTab({
   onPaperSizeAll,
   mirrorMargins,
   onMirrorMargins,
+  onDrawingGridDialog,
+  onHyphenation,
+  onHyphenationDialog,
 }: LayoutTabProps) {
   const { t } = useI18n()
   const { format } = useMeasurement()
@@ -593,6 +602,52 @@ export function LayoutTab({
             )}
           </div>
         </div>
+        {onHyphenation && (
+          <div className="rb-split-wrap">
+            <button
+              className={`rb-big${dropdown === 'hyphenation' ? ' active' : ''}`}
+              disabled={!enabled}
+              data-tip={t('ribbonHyphenation')}
+              onClick={() => toggleDropdown(setDropdown, 'hyphenation')}
+            >
+              <span className="rb-big-icon">
+                <span className="rb-hyph-glyph">hy</span>
+                <IconCaret />
+              </span>
+              <span>{t('ribbonHyphenation')}</span>
+            </button>
+            {dropdown === 'hyphenation' && (
+              <div data-rb-panel="" className="layout-menu">
+                <button
+                  onClick={() => {
+                    onHyphenation('none')
+                    setDropdown(() => null)
+                  }}
+                >
+                  <b>{t('ribbonNone')}</b>
+                </button>
+                <button
+                  onClick={() => {
+                    onHyphenation('auto')
+                    setDropdown(() => null)
+                  }}
+                >
+                  <b>{t('ribbonHyphAuto')}</b>
+                </button>
+                {onHyphenationDialog && (
+                  <button
+                    onClick={() => {
+                      onHyphenationDialog()
+                      setDropdown(() => null)
+                    }}
+                  >
+                    <b>{t('ribbonPbOptions')}</b>
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        )}
         <div className="ribbon-group-label">{t('ribbonGroupPageSetup')}</div>
       </div>
 
@@ -683,6 +738,19 @@ export function LayoutTab({
                 ))}
               </div>
             )}
+          </div>
+          <div className="rb-split-wrap">
+            <button
+              className="rb-big"
+              disabled={!enabled}
+              data-tip={t('ribbonDocGridDrawing')}
+              onClick={() => onDrawingGridDialog()}
+            >
+              <span className="rb-big-icon">
+                <IconGridlines size={BIG} />
+              </span>
+              <span>{t('ribbonDocGridDrawing').replace(/\s*(?:…|\.\.\.)$/, '')}</span>
+            </button>
           </div>
         </div>
         <div className="ribbon-group-label">{t('ribbonGroupArrange')}</div>

@@ -605,5 +605,8 @@ export const zh = {
   appCtxDeleteComment: '删除批注',
   appCtxResolveComment: '解决批注',
   appRevisionsAcceptedN: '已接受 {n} 处修订',
-  appRevisionsRejectedN: '已拒绝 {n} 处修订'
+  appRevisionsRejectedN: '已拒绝 {n} 处修订',
+  appRulerTopMargin: '上边距',
+  appRulerBottomMargin: '下边距',
+  appRulerVertical: '垂直标尺'
 }

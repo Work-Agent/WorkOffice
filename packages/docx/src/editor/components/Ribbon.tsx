@@ -32,7 +32,6 @@ import type {
   HeaderFooter,
   Run,
   SectionSettings,
-  SourceInfo,
   StyleInfo,
   StyleUpsert,
   TableAutoFitMode,
@@ -44,6 +43,8 @@ import type {
   PictureWatermarkSpec,
   WatermarkSpec,
 } from '@genoffice/docx-engine'
+
+import type { BibliographySource } from '../bibliography'
 import {
   Dropdown,
   isSymbolFontFamily,
@@ -170,7 +171,7 @@ import {
   toggleParaSpace as toggleParaSpaceImpl,
 } from './ribbon-tabs'
 import { WRAP_OPTIONS } from './ContextMenu'
-import { CropDialog, CutoutDialog } from './PictureDialogs'
+import { CompressDialog, CropDialog, CutoutDialog } from './PictureDialogs'
 import {
   IconAlignCenter,
   IconAlignJustify,
@@ -233,6 +234,7 @@ import {
   IconSuperscript,
   IconTableDelete,
   IconRepeatHeader,
+  IconSort,
   IconTableProperties,
   IconReplace,
   IconSearch,
@@ -280,6 +282,21 @@ interface RibbonProps {
   docDefaults?: DocDefaults
   /** Open the paragraph dialog (line-spacing rule / exact value entry lives there) */
   onParagraphDialog?: () => void
+  /** Open Word’s Borders and Shading dialog for the current paragraphs */
+  onBordersShadingDialog?: () => void
+  /** Open the same dialog for the selected table cells (table design tab) */
+  onCellBordersShadingDialog?: () => void
+  /** Home ▸ font group ▸ 文字效果 (w14 outline / glow, legacy effects) */
+  onTextEffectsDialog?: () => void
+  /** Home ▸ paragraph group / table layout ▸ data ▸ 排序 */
+  onSortDialog?: () => void
+  /** Home ▸ styles group ▸ 显示格式 (Shift+F1) */
+  onRevealFormatting?: () => void
+  /** 布局 ▸ 页面设置 ▸ 断字 ▾：无 / 自动；对话框单独一个回调 */
+  onHyphenation?: (mode: 'none' | 'auto') => void
+  onHyphenationDialog?: () => void
+  /** 插入 ▸ 自动图文集：新建 / 插入 */
+  onAutoText?: (mode: 'new' | 'insert') => void
   /** Paste ▸ Set Default Paste…: the host's preferences dialog holds the default paste mode */
   onPasteDefaults?: () => void
   /** Word's table dialogs live in App so the right-click menu and the Table menu share them */
@@ -329,10 +346,12 @@ interface RibbonProps {
   onInkClearAll: () => void
   /** References → footnotes / endnotes / citations */
   onInsertNote: (kind: 'footnote' | 'endnote') => void
-  sources: SourceInfo[]
+  /** References → footnotes group → 选项…: position and numbering */
+  onNoteOptions?: () => void
+  sources: BibliographySource[]
   /** footnotes/endnotes hold Zotero citation fields the bridge cannot see yet */
   zoteroNoteFields?: boolean
-  onAddSource: (source: SourceInfo) => void
+  onAddSource: (source: BibliographySource) => void
   /** TOC page-number backfill: docHeadings in document order → real page numbers (null when not computable) */
   headingPages?: () => number[] | null
   zoom: number
@@ -407,6 +426,10 @@ interface RibbonProps {
   onReadMode: (v: boolean) => void
   showGrid: boolean
   onShowGrid: (v: boolean) => void
+  /** Layout > Arrange > Drawing Grid… dialog opener */
+  onDrawingGridDialog: () => void
+  /** File > Properties (docProps 摘要 / 自定义) dialog opener */
+  onPropertiesDialog?: () => void
   splitView: boolean
   onSplitView: (v: boolean) => void
   onPagePreview: () => void
@@ -633,6 +656,14 @@ function RibbonInner({
   documentListPresets,
   recentListPresets,
   onParagraphDialog,
+  onBordersShadingDialog,
+  onCellBordersShadingDialog,
+  onTextEffectsDialog,
+  onSortDialog,
+  onRevealFormatting,
+  onHyphenation,
+  onHyphenationDialog,
+  onAutoText,
   onPasteDefaults,
   onTableDialog,
   tableGridlines,
@@ -671,6 +702,7 @@ function RibbonInner({
   inkCount,
   onInkClearAll,
   onInsertNote,
+  onNoteOptions,
   sources,
   zoteroNoteFields,
   onAddSource,
@@ -735,6 +767,8 @@ function RibbonInner({
   onReadMode,
   showGrid,
   onShowGrid,
+  onDrawingGridDialog,
+  onPropertiesDialog,
   splitView,
   onSplitView,
   onPagePreview,
@@ -781,7 +815,7 @@ function RibbonInner({
   const wasInImage = useRef(false)
   const wasInHf = useRef(false)
   /** Picture Format → remove background / crop dialogs */
-  const [pictureDialog, setPictureDialog] = useState<'cutout' | 'crop' | null>(null)
+  const [pictureDialog, setPictureDialog] = useState<'cutout' | 'crop' | 'compress' | null>(null)
   // Word's Lock aspect ratio is per picture: a newly selected picture starts locked
   const [lockAspect, setLockAspect] = useState(true)
   useEffect(() => setLockAspect(true), [fs.imageKey])
@@ -1954,6 +1988,17 @@ function RibbonInner({
                 >
                   {t('ribbonSave')} <span className="file-menu-key">Ctrl+S</span>
                 </button>
+                {onPropertiesDialog && (
+                  <button
+                    disabled={!hasDoc}
+                    onClick={() => {
+                      setDropdown(null)
+                      onPropertiesDialog()
+                    }}
+                  >
+                    {t('ribbonPropertiesTitle')}
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -2243,6 +2288,17 @@ function RibbonInner({
                     <IconCrop size={28} />
                   </span>
                   <span>{t('ribbonCrop')}</span>
+                </button>
+                <button
+                  className="rb-big"
+                  disabled={!canEdit}
+                  data-tip={t('ribbonCompressPictures')}
+                  onClick={() => setPictureDialog('compress')}
+                >
+                  <span className="rb-big-icon">
+                    <IconCrop size={28} />
+                  </span>
+                  <span>{t('ribbonCompressPictures')}</span>
                 </button>
                 <button
                   className="rb-big"
@@ -2607,6 +2663,20 @@ function RibbonInner({
               </div>
               <div className="ribbon-group-label">{t('ribbonGroupBorders')}</div>
             </div>
+            {onCellBordersShadingDialog && (
+              <>
+                <div className="ribbon-sep" />
+                <div className="table-tool-group">
+                  <button
+                    className="table-command-row"
+                    onClick={() => onCellBordersShadingDialog()}
+                  >
+                    {`${t('ribbonBordersShading')}…`}
+                  </button>
+                  <div className="ribbon-group-label">{t('ribbonGroupShading')}</div>
+                </div>
+              </>
+            )}
           </div>
         ) : tab === 'tableLayout' ? (
           <div className="table-ribbon-body">
@@ -2938,6 +3008,19 @@ function RibbonInner({
                   <IconRepeatHeader size={17} />
                   {t('ribbonRepeatHeaderRows')}
                 </button>
+                {onSortDialog && (
+                  <button
+                    className="table-command-row"
+                    disabled={!canEdit}
+                    onClick={() => {
+                      setDropdown(null)
+                      onSortDialog()
+                    }}
+                  >
+                    <IconSort size={17} />
+                    <span>{t('ribbonSort')}</span>
+                  </button>
+                )}
               </div>
               <div className="ribbon-group-label">{t('ribbonGroupData')}</div>
             </div>
@@ -3376,6 +3459,17 @@ function RibbonInner({
                       </div>
                     )}
                   </div>
+                  {onTextEffectsDialog && (
+                    <button
+                      className="rb-icon rb-txe-btn"
+                      disabled={!canEdit}
+                      data-tip={t('ribbonTextEffects')}
+                      aria-label={t('ribbonTextEffects')}
+                      onClick={() => onTextEffectsDialog()}
+                    >
+                      <span className="rb-txe-glyph">A</span>
+                    </button>
+                  )}
                   {/* font color: main button applies pen color, caret opens palette */}
                   <div className="rb-split-wrap">
                     <button
@@ -3821,9 +3915,33 @@ function RibbonInner({
                         <button onClick={() => applyHomeBorders(null)}>
                           {t('ribbonNoBorders')}
                         </button>
+                        {onBordersShadingDialog && (
+                          <>
+                            <div className="spacing-menu-sep" />
+                            <button
+                              onClick={() => {
+                                setDropdown(null)
+                                onBordersShadingDialog()
+                              }}
+                            >
+                              {`${t('ribbonBordersShading')}…`}
+                            </button>
+                          </>
+                        )}
                       </div>
                     )}
                   </div>
+                  {onSortDialog && (
+                    <button
+                      className="rb-icon"
+                      disabled={!canEdit}
+                      data-tip={t('ribbonSort')}
+                      aria-label={t('ribbonSort')}
+                      onClick={() => onSortDialog()}
+                    >
+                      <IconSort />
+                    </button>
+                  )}
                 </div>
               </div>
               <div className="ribbon-group-label">{t('ribbonGroupParagraph')}</div>
@@ -3868,6 +3986,16 @@ function RibbonInner({
                   </span>
                   <span>{t('ribbonStylesPane')}</span>
                 </button>
+                {onRevealFormatting && (
+                  <button
+                    className="rb-small"
+                    disabled={!hasDoc}
+                    data-tip={t('ribbonRevealFormatting')}
+                    onClick={() => onRevealFormatting()}
+                  >
+                    {t('ribbonRevealFormatting')}
+                  </button>
+                )}
               </div>
               <div className="ribbon-group-label">{t('ribbonGroupStyles')}</div>
             </div>
@@ -3941,6 +4069,7 @@ function RibbonInner({
             isProtected={isProtected}
             commentsAllowed={commentsAllowed}
             onTableInserted={() => setTab('tableDesign')}
+            onAutoText={onAutoText}
           />
         ) : tab === 'design' ? (
           <DesignTab
@@ -3975,6 +4104,9 @@ function RibbonInner({
             onPaperSizeAll={onPaperSizeAll}
             mirrorMargins={mirrorMargins}
             onMirrorMargins={onMirrorMargins}
+            onDrawingGridDialog={onDrawingGridDialog}
+            onHyphenation={onHyphenation}
+            onHyphenationDialog={onHyphenationDialog}
           />
         ) : tab === 'references' ? (
           <ReferencesTab
@@ -3984,6 +4116,7 @@ function RibbonInner({
             dropdown={dropdown}
             setDropdown={setDropdown}
             onInsertNote={onInsertNote}
+            onNoteOptions={onNoteOptions}
             sources={sources}
             zoteroNoteFields={zoteroNoteFields}
             onAddSource={onAddSource}
@@ -4058,6 +4191,16 @@ function RibbonInner({
           onApply={(png) => {
             setPictureDialog(null)
             void applyPictureBytes(png)
+          }}
+          onCancel={() => setPictureDialog(null)}
+        />
+      )}
+      {pictureDialog === 'compress' && imageDataUrl && (
+        <CompressDialog
+          dataUrl={imageDataUrl}
+          onApply={(compressed) => {
+            setPictureDialog(null)
+            void applyPictureBytes(compressed)
           }}
           onCancel={() => setPictureDialog(null)}
         />

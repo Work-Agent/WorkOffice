@@ -39,14 +39,6 @@ export const it = {
   aiChipChartData: 'Aggiorna i dati del grafico',
   aiChipChartTitle: 'Modifica il titolo del grafico',
   aiChipTableEdit: 'Regola righe/colonne',
-  aiQueueTitle: 'Modifiche in coda',
-  aiQueueHint:
-    "Fai clic su una riga per individuare il passaggio; con l'invio tutte le modifiche vengono applicate in un'unica richiesta",
-  aiQueueSend: 'Invia {count} modifiche',
-  aiQueueDiscard: 'Svuota',
-  aiQueueDiscardConfirm: 'Svuotare le {count} modifiche in coda?',
-  aiQueueRowEdit: 'Modifica',
-  aiQueueOrphan: 'Il testo di destinazione è stato eliminato',
   aiQueueFullNotice: 'Coda piena (max {max})',
   aiQueueSubmitted: 'Lotto di {count} modifiche:',
   aiSumReadComments: 'Lettura commenti',
@@ -112,23 +104,6 @@ export const it = {
     'Impossibile leggere le immagini allegate; questo messaggio è stato inviato senza immagini',
   aiImageReadFail: '{name}: lettura non riuscita',
   aiTooManyImages: 'Al massimo {max} immagini per messaggio; quelle in eccesso sono state ignorate',
-  aiUnknownError: 'Errore sconosciuto',
-  aiTimeoutError:
-    'Richiesta IA scaduta: nessuna risposta dalla rete, esecuzione interrotta. Controlla la connessione e riprova',
-  aiRegionError:
-    'Il fornitore di questo modello non serve la tua regione attuale — scegli un altro modello o cambia rete',
-  aiOverloadedError: 'Il servizio IA è momentaneamente sovraccarico — riprova tra poco',
-  aiNetworkError:
-    'Problema di rete: impossibile raggiungere il servizio IA. Controlla la connessione e riprova',
-  aiCreditsExhausted:
-    'I tuoi crediti Genspark sono esauriti. Ricarica su genspark.ai/pricing e riprova',
-  aiSumReadAttachment: 'Lettura allegato',
-  aiSumImageAttachment: 'Immagine allegata {name}',
-  aiSumRead: 'Lettura di {name}',
-  aiSumReadAttachmentName: 'Lettura allegato {name}',
-  aiSumSkillsList: 'Skill installate elencate',
-  aiSumSkillRead: 'Skill {name} letta',
-  aiSumRunCli: 'Ha eseguito {args}',
   aiSumWebSearch: 'Ricerca web',
   aiSumWebSearchDone: 'Ricerca di "{query}" ({count} risultati)',
   aiSumImageSearch: 'Ricerca immagini',
@@ -196,7 +171,6 @@ export const it = {
   aiMindMapBtn: 'Mappa mentale IA',
   aiMindMapPrompt:
     'Genera una mappa mentale di questo documento, organizzando i temi principali e i concetti chiave secondo la struttura delle sezioni',
-  aiSumMindMap: 'Genera mappa mentale',
   aiMindMapTitle: 'Mappa mentale',
   aiMindMapNodes: '{count} nodi',
   aiMindMapAskPrompt: 'Parlami di "{label}" in questo documento',

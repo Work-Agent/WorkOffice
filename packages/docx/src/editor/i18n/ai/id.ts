@@ -37,14 +37,6 @@ export const id = {
   aiChipChartData: 'Perbarui data grafik',
   aiChipChartTitle: 'Ubah judul grafik',
   aiChipTableEdit: 'Sesuaikan baris/kolom',
-  aiQueueTitle: 'Perubahan dalam antrean',
-  aiQueueHint:
-    'Klik baris untuk menemukan bagiannya; pengiriman menerapkan semua perubahan dalam satu permintaan',
-  aiQueueSend: 'Kirim {count} perubahan',
-  aiQueueDiscard: 'Kosongkan',
-  aiQueueDiscardConfirm: 'Kosongkan {count} perubahan dalam antrean?',
-  aiQueueRowEdit: 'Edit',
-  aiQueueOrphan: 'Teks target telah dihapus',
   aiQueueFullNotice: 'Antrean penuh (maks. {max})',
   aiQueueSubmitted: 'Batch {count} perubahan:',
   aiSumReadComments: 'Membaca komentar',
@@ -108,23 +100,6 @@ export const id = {
   aiImagesSendFailed: 'Lampiran gambar tidak dapat dibaca; pesan ini dikirim tanpa gambar',
   aiImageReadFail: '{name}: gagal dibaca',
   aiTooManyImages: 'Maksimal {max} gambar per pesan; kelebihannya diabaikan',
-  aiUnknownError: 'Kesalahan tidak dikenal',
-  aiTimeoutError:
-    'Permintaan AI habis waktu: jaringan tidak merespons sehingga proses dihentikan. Periksa koneksi Anda lalu coba lagi',
-  aiRegionError:
-    'Penyedia model ini tidak melayani wilayah Anda saat ini — pilih model lain atau ganti jaringan',
-  aiOverloadedError: 'Layanan AI sedang sibuk — silakan coba lagi sebentar lagi',
-  aiNetworkError:
-    'Masalah jaringan: tidak dapat terhubung ke layanan AI. Periksa koneksi Anda lalu coba lagi',
-  aiCreditsExhausted:
-    'Kredit Genspark Anda telah habis. Isi ulang di genspark.ai/pricing lalu coba lagi',
-  aiSumReadAttachment: 'Baca lampiran',
-  aiSumImageAttachment: 'Lampiran gambar {name}',
-  aiSumRead: 'Baca {name}',
-  aiSumReadAttachmentName: 'Baca lampiran {name}',
-  aiSumSkillsList: 'Menampilkan skill terpasang',
-  aiSumSkillRead: 'Membaca skill {name}',
-  aiSumRunCli: 'Menjalankan {args}',
   aiSumWebSearch: 'Pencarian web',
   aiSumWebSearchDone: 'Mencari "{query}" ({count} hasil)',
   aiSumImageSearch: 'Pencarian gambar',
@@ -190,7 +165,6 @@ export const id = {
   aiMindMapBtn: 'Peta Pikiran AI',
   aiMindMapPrompt:
     'Buat peta pikiran dari dokumen ini, susun topik utama dan konsep kunci menurut struktur bagiannya',
-  aiSumMindMap: 'Buat peta pikiran',
   aiMindMapTitle: 'Peta pikiran',
   aiMindMapNodes: '{count} node',
   aiMindMapAskPrompt: 'Jelaskan tentang "{label}" dalam dokumen ini',

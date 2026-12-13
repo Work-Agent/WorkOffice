@@ -91,9 +91,9 @@ import {
   type HfImage,
   type NoteInfo,
   type ParsedDocFull,
+  type PropertyChanges,
   type SectionInfo,
   type SectionSettings,
-  type SourceInfo,
   pendingHeadingLevel,
   pictureWatermarkPreviewImage,
   previewFontSettings,
@@ -105,6 +105,7 @@ import {
   type PictureWatermarkSpec,
   type WatermarkSpec,
 } from '@genoffice/docx-engine'
+import type { BibliographySource } from './bibliography'
 import type { AiSettings, MenuCommand, OpenDocxResult } from '../shared/ipc'
 import { AI_PROVIDERS } from '../shared/ipc'
 import { ZoteroDocumentController } from './zotero/controller'
@@ -242,6 +243,16 @@ import { MultipageGrid, snapshotCanvas, type CanvasSnapshot } from './components
 import { layoutMultipage, multipageColumns, multipageZoomForColumns } from './multipage'
 import { setColumnLayout } from './editor/column-layout'
 import { pageMargins } from './page-margins'
+import {
+  gridlinesCss,
+  setSnapToGridEnabled,
+  setSnapToObjectsEnabled,
+  snapToGridEnabled,
+  snapToObjectsEnabled,
+  type DrawingGrid,
+} from './drawing-grid'
+import { DrawingGridDialog, type DrawingGridResult } from './components/DrawingGridDialog'
+import { VerticalRuler, vrulerBarWidth } from './components/VerticalRuler'
 import { syncLineNumbers } from './editor/line-numbers'
 import {
   MARKUP_AREA_W,
@@ -315,12 +326,60 @@ import {
   insertImageFromDataUrl,
   insertImageViaDialog,
   insertPageBreakAt,
+  activeParaAttrs,
   setParaAttrs,
   type InkPenSettings,
   type RevisionDisplayMode,
   type ViewMode,
 } from './components/ribbon-tabs'
 import { ComparePanel } from './components/ComparePanel'
+import {
+  bordersShadingAttrs,
+  bordersShadingFromAttrs,
+  type BordersShadingValue,
+} from './borders-shading'
+import { BordersShadingDialog } from './components/BordersShadingDialog'
+import { CellBordersShadingDialog } from './components/CellBordersShadingDialog'
+import {
+  DEFAULT_CELL_BORDERS,
+  applyCellBordersShading,
+  type CellBordersShadingValue,
+} from './cell-borders-shading'
+import { PropertiesDialog } from './components/PropertiesDialog'
+import { FootnoteOptionsDialog } from './components/FootnoteOptionsDialog'
+import { TextEffectsDialog } from './components/TextEffectsDialog'
+import { SortDialog } from './components/SortDialog'
+import { AutoTextDialog } from './components/AutoTextDialog'
+import {
+  entryFromSelection,
+  insertAutoText,
+  loadAutoText,
+  saveAutoText,
+  withEntry,
+  withoutEntry,
+  type AutoTextEntry,
+} from './auto-text'
+import { RevealFormattingDialog, revealedStyleName } from './components/RevealFormattingDialog'
+import { HyphenationDialog } from './components/HyphenationDialog'
+import {
+  DEFAULT_HYPHENATION,
+  hyphenationCss,
+  type Hyphenation,
+} from './hyphenation'
+import { sortScope, sortSelection, type SortOptions, type SortScope } from './editor/sort-paragraphs'
+import {
+  DEFAULT_TEXT_EFFECTS,
+  textEffectsAttrs,
+  textEffectsValue,
+  type TextEffectsValue,
+} from './editor/text-effects'
+import { mergePropertyChanges } from './doc-properties'
+import {
+  applyNotePropsToEditor,
+  defaultNoteProps,
+  notePropsOf,
+  type NotePropsValues,
+} from './note-props'
 import {
   EditorContextMenu,
   FontDialog,
@@ -344,6 +403,7 @@ import {
   editableOrToast,
   ensureCaretInTable,
   insertRowsOrColumns,
+  inTableOrSelected,
   selectTablePart,
   splitTableAtSelection,
 } from './editor/table-ops'
@@ -399,7 +459,7 @@ import {
   resolveNotes,
   resolveTextboxes,
   type StoryRevision,
-} from '@docs/editor/story-revisions'
+} from './editor/story-revisions'
 import { formattingMarksPluginKey, sectionBreakMap } from './editor/formatting-marks'
 import { NavPane } from './components/NavPane'
 import { StylesPane } from './components/StylesPane'
@@ -411,7 +471,7 @@ import {
   trackChangesOptionsCss,
   trackChangesOptionsState,
   type TrackChangesOptions,
-} from '@docs/editor/track-changes-options'
+} from './editor/track-changes-options'
 import { Ruler } from './components/Ruler'
 import { docBodyFont, docHasCjk, docLineFactor, docStyleCss, docThemeCss } from './doc-style-css'
 import { isDocDirty, runGuardedCandidate, runGuardedDocumentAction } from './doc-dirty'
@@ -522,6 +582,18 @@ function hashStr(str: string): number {
 }
 
 const EMPTY_BLOCKS: Block[] = []
+
+/** counts shown before the statistics are taken (a properties tab opened on an empty doc) */
+const EMPTY_STATS: DocStats = {
+  pages: 0,
+  words: 0,
+  asianChars: 0,
+  nonAsianWords: 0,
+  charsNoSpace: 0,
+  charsWithSpace: 0,
+  paragraphs: 0,
+  lines: 0,
+}
 
 // O(doc) derivations cached by PM doc reference: caret moves and unrelated
 // state updates reuse the last result instead of re-walking the whole document
@@ -887,6 +959,16 @@ export function App() {
   const [trailingStartType, setTrailingStartType] = useState<SectionInfo['startType'] | null>(null)
   const [pageColor, setPageColor] = useState<string | null>(null)
   const [pageColorDirty, setPageColorDirty] = useState(false)
+  const [drawingGrid, setDrawingGrid] = useState<DrawingGrid | null>(null)
+  const [drawingGridDirty, setDrawingGridDirty] = useState(false)
+  const [showDrawingGridDialog, setShowDrawingGridDialog] = useState(false)
+  /** docProps edits from File > Properties, written by the next save */
+  const [propertyChanges, setPropertyChanges] = useState<PropertyChanges | null>(null)
+  const [showProperties, setShowProperties] = useState(false)
+  /** 脚注/尾注选项 (formatting dialog), written into settings.xml on save */
+  const [noteProps, setNoteProps] = useState<NotePropsValues | null>(null)
+  const [notePropsDirty, setNotePropsDirty] = useState(false)
+  const [showFnOptions, setShowFnOptions] = useState(false)
   const [header, setHeader] = useState<HeaderFooter | null>(null)
   const [headerDirty, setHeaderDirty] = useState(false)
   const [footer, setFooter] = useState<HeaderFooter | null>(null)
@@ -1068,7 +1150,7 @@ export function App() {
   /** Endnote-area anchor: measured flow-end Y (layout px from the page-wrap top); null until measured */
   const [endnotesAreaTop, setEndnotesAreaTop] = useState<number | null>(null)
   const [notesDirty, setNotesDirty] = useState(false)
-  const [sources, setSources] = useState<SourceInfo[]>([])
+  const [sources, setSources] = useState<BibliographySource[]>([])
   const [sourcesDirty, setSourcesDirty] = useState(false)
   const [zoteroDocumentData, setZoteroDocumentDataState] = useState('')
   const [zoteroDocumentDataDirty, setZoteroDocumentDataDirty] = useState(false)
@@ -1183,6 +1265,27 @@ export function App() {
   const saveImageAs = useCallback((src: string) => void window.desktop.saveImageAs(src), [])
   const [showFontDialog, setShowFontDialog] = useState(false)
   const [showParaDialog, setShowParaDialog] = useState(false)
+  const [showBsDialog, setShowBsDialog] = useState(false)
+  const [showCellBsDialog, setShowCellBsDialog] = useState(false)
+  /** 文字效果 dialog: the opening selection's effects, edited then applied as a mark patch */
+  const [showTextEffects, setShowTextEffects] = useState(false)
+  const [textEffectsInitial, setTextEffectsInitial] =
+    useState<TextEffectsValue>(DEFAULT_TEXT_EFFECTS)
+  /** 排序 dialog: what the selection offers as keys, captured on open */
+  const [showSort, setShowSort] = useState(false)
+  /** 显示格式 (Shift+F1): what formatting the caret carries */
+  const [showReveal, setShowReveal] = useState(false)
+  /** 自动图文集：新建/插入对话框与条目（localStorage） */
+  const [autoTextDialog, setAutoTextDialog] = useState<{
+    mode: 'new' | 'insert'
+    suggestedName: string
+  } | null>(null)
+  const [autoTextEntries, setAutoTextEntries] = useState<AutoTextEntry[]>(loadAutoText)
+  /** 断字 (settings.xml), 保存时写回；未声明时 null */
+  const [hyphenation, setHyphenation] = useState<Hyphenation | null>(null)
+  const [hyphenationDirty, setHyphenationDirty] = useState(false)
+  const [showHyphDialog, setShowHyphDialog] = useState(false)
+  const [sortDialogScope, setSortDialogScope] = useState<SortScope | null>(null)
   /** label the reader gives a span they are withholding from the model */
   const [redactTarget, setRedactTarget] = useState<{
     from: number
@@ -2213,6 +2316,20 @@ export function App() {
     pageColorDirty,
     setPageColor,
     setPageColorDirty,
+    drawingGrid,
+    drawingGridDirty,
+    setDrawingGrid,
+    setDrawingGridDirty,
+    propertyChanges,
+    setPropertyChanges,
+    noteProps,
+    notePropsDirty,
+    setNoteProps,
+    setNotePropsDirty,
+    hyphenation,
+    hyphenationDirty,
+    setHyphenation,
+    setHyphenationDirty,
     header,
     headerDirty,
     footer,
@@ -5710,9 +5827,9 @@ export function App() {
     }
   }, [editor, doc, docLoading])
 
-  /** Word word-count dialog: pages/lines estimated from the current layout */
-  const openStats = useCallback(() => {
-    if (!editor) return
+  /** Word's counts for the open document (Word Count dialog and File > Properties) */
+  const computeDocStats = useCallback((): DocStats | null => {
+    if (!editor) return null
     const text = documentTextForWordCount(editor.state.doc)
     const pm = document.querySelector('.ProseMirror')
     const zoomFactor = zoom / 100
@@ -5732,7 +5849,7 @@ export function App() {
       if (node.isTextblock && documentTextForWordCount(node).trim() !== '') paragraphs++
       return true
     })
-    setStats({
+    return {
       pages: pageInfo.total,
       words: countWords(text),
       asianChars: asianCharCount(text),
@@ -5741,8 +5858,21 @@ export function App() {
       charsWithSpace: text.replace(/\n/g, '').length,
       paragraphs,
       lines,
-    })
+    }
   }, [editor, zoom, pageInfo.total])
+
+  /** Word word-count dialog: pages/lines estimated from the current layout */
+  const openStats = useCallback(() => {
+    const next = computeDocStats()
+    if (next) setStats(next)
+  }, [computeDocStats])
+
+  /** File > Properties: the stats tab shows the counts as of opening */
+  const [propertyStats, setPropertyStats] = useState<DocStats | null>(null)
+  const openProperties = useCallback(() => {
+    setPropertyStats(computeDocStats() ?? EMPTY_STATS)
+    setShowProperties(true)
+  }, [computeDocStats])
 
   // "has unsaved changes" check shared by the close guard and autosave; refreshed on every
   // render (all edit paths forceRender), so the guard's query reads the latest value
@@ -6600,6 +6730,13 @@ export function App() {
     },
     onListDialog: (kind: ListDialogKind) => setListDialog(kind),
     onParagraphDialog: () => setShowParaDialog(true),
+    onBordersShadingDialog: () => {
+      // Word's dialog follows the selection: inside a table it formats the
+      // selected cells, elsewhere the paragraphs
+      const active = getActiveSubEditor() ?? editor
+      if (active && inTableOrSelected(active.state)) setShowCellBsDialog(true)
+      else setShowBsDialog(true)
+    },
     onPasteDefaults: () => setShowAutoCorrect(true),
     onTableDialog: (kind: TableDialogKind) => {
       if (
@@ -6679,7 +6816,7 @@ export function App() {
     onInkHighlighter: setInkHighlighter,
     onInkClearAll: clearInks,
     onInsertNote: insertNote,
-    onAddSource: (source: SourceInfo) => {
+    onAddSource: (source: BibliographySource) => {
       setSources((prev) => [...prev, source])
       setSourcesDirty(true)
       setStatus(t('appSourceAdded', { title: source.title }))
@@ -6733,8 +6870,57 @@ export function App() {
     onViewMode: setViewMode,
     onReadMode: setReadMode,
     onShowGrid: setShowGrid,
+    onDrawingGrid: (result: DrawingGridResult) => {
+      setDrawingGrid(result.grid)
+      setDrawingGridDirty(true)
+      setShowGrid(result.show)
+      setSnapToGridEnabled(result.snap)
+      setSnapToObjectsEnabled(result.snapObjects)
+    },
     onSplitView: setSplitView,
     onPagePreview: () => setShowPagePreview(true),
+    onPropertiesDialog: openProperties,
+    onNoteOptions: () => setShowFnOptions(true),
+    onRevealFormatting: () => setShowReveal(true),
+    onAutoText: (mode: 'new' | 'insert') => {
+      const active = getActiveSubEditor() ?? editor
+      const selection = active?.state.selection
+      const picked =
+        active && selection
+          ? active.state.doc.textBetween(selection.from, selection.to, ' ').trim().slice(0, 24)
+          : ''
+      if (mode === 'new' && !picked) {
+        showToast(t('ribbonAutoTextSelect'), 'error')
+        return
+      }
+      setAutoTextEntries(loadAutoText())
+      setAutoTextDialog({ mode, suggestedName: picked })
+    },
+    onHyphenation: (mode: 'none' | 'auto') => {
+      setHyphenation({ ...(hyphenation ?? DEFAULT_HYPHENATION), auto: mode === 'auto' })
+      setHyphenationDirty(true)
+    },
+    onHyphenationDialog: () => setShowHyphDialog(true),
+    onSortDialog: () => {
+      const active = getActiveSubEditor() ?? editor
+      if (!active) return
+      const scope = sortScope(active.state)
+      if (typeof scope === 'string') {
+        showToast(t(scope === 'mergedCells' ? 'ribbonSortMergedCells' : 'ribbonSortNeedsParagraphs'), 'error')
+        return
+      }
+      setSortDialogScope(scope)
+      setShowSort(true)
+    },
+    onTextEffectsDialog: () => {
+      const active = getActiveSubEditor() ?? editor
+      setTextEffectsInitial(
+        active
+          ? textEffectsValue(active.getAttributes('docTextStyle') as Record<string, unknown>)
+          : DEFAULT_TEXT_EFFECTS,
+      )
+      setShowTextEffects(true)
+    },
   })
 
   const closeCommentsPanel = useCallback(() => {
@@ -7116,6 +7302,7 @@ export function App() {
     rulerBase && rulerSwap
       ? { ...rulerBase, marginLeft: rulerBase.marginRight, marginRight: rulerBase.marginLeft }
       : rulerBase
+  const vRulerShown = Boolean(doc && showRuler && rulerSection && !multipage)
   const docZoomStyle = {
     zoom: zoom / 100,
     '--page-w': canvasBox ? `${paperW}px` : undefined,
@@ -7164,7 +7351,13 @@ export function App() {
     >
       <ToastHost />
       {docCss && <style data-doc-css="">{docCss}</style>}
+      {doc && drawingGrid && (
+        <style data-drawing-grid="">{`.show-grid .doc-page { ${gridlinesCss(drawingGrid)} }`}</style>
+      )}
       {tcOptionsStyle && <style data-rev-options="">{tcOptionsStyle}</style>}
+      {hyphenation?.auto && (
+        <style data-hyphenation="">{`.doc-page { ${hyphenationCss(hyphenation)} }`}</style>
+      )}
       {revisionAuthorCss && <style data-rev-authors="">{revisionAuthorCss}</style>}
       {liveLineFactor != null && (
         <style data-doc-css="">{`.doc-page { --doc-line-factor:${liveLineFactor} }`}</style>
@@ -7282,6 +7475,8 @@ export function App() {
         viewMode={viewMode}
         readMode={readMode}
         showGrid={showGrid}
+        onDrawingGridDialog={() => setShowDrawingGridDialog(true)}
+        onCellBordersShadingDialog={() => setShowCellBsDialog(true)}
         splitView={splitView}
         {...ribbonActions}
       />
@@ -7316,7 +7511,25 @@ export function App() {
             )}
 
             {doc && <PasteOptionsChip editor={editor} />}
-            <div className="editor-area">
+            <div
+              className={vRulerShown ? 'editor-area with-rulers' : 'editor-area'}
+              style={
+                vRulerShown
+                  ? ({ '--vruler-w': `${vrulerBarWidth(zoom / 100)}px` } as CSSProperties)
+                  : undefined
+              }
+            >
+              {vRulerShown && rulerSection && (
+                <VerticalRuler
+                  section={rulerSection}
+                  editor={editor}
+                  zoom={zoom / 100}
+                  onMarginsChange={({ top, bottom }) => {
+                    const sec = sections[activeSection]?.settings ?? section
+                    if (sec) ribbonActions.onSection({ ...sec, marginTop: top, marginBottom: bottom })
+                  }}
+                />
+              )}
               <main
                 className={`editor-scroll${imageDragOver ? ' image-drop-target' : ''}${doc ? '' : ' start-screen-host'}`}
                 ref={scrollContainerRef}
@@ -7873,6 +8086,134 @@ export function App() {
           onClose={() => setShowParaDialog(false)}
         />
       )}
+      {doc && editor && showBsDialog && (
+        <BordersShadingDialog
+          initial={bordersShadingFromAttrs(activeParaAttrs(getActiveSubEditor() ?? editor))}
+          onApply={(value: BordersShadingValue) =>
+            setParaAttrs(getActiveSubEditor() ?? editor, bordersShadingAttrs(value))
+          }
+          onClose={() => setShowBsDialog(false)}
+        />
+      )}
+      {doc && showHyphDialog && (
+        <HyphenationDialog
+          initial={hyphenation}
+          onApply={(value: Hyphenation) => {
+            setHyphenation(value)
+            setHyphenationDirty(true)
+          }}
+          onClose={() => setShowHyphDialog(false)}
+        />
+      )}
+      {doc && autoTextDialog && (
+        <AutoTextDialog
+          mode={autoTextDialog.mode}
+          suggestedName={autoTextDialog.suggestedName}
+          entries={autoTextEntries}
+          onSave={(name) => {
+            const active = getActiveSubEditor() ?? editor
+            if (!active) return
+            const entry = entryFromSelection(active, name)
+            if (!entry) return
+            const next = withEntry(autoTextEntries, entry)
+            setAutoTextEntries(next)
+            saveAutoText(next)
+          }}
+          onInsert={(entry) => {
+            const active = getActiveSubEditor() ?? editor
+            if (active) insertAutoText(active, entry)
+          }}
+          onDelete={(name) => {
+            const next = withoutEntry(autoTextEntries, name)
+            setAutoTextEntries(next)
+            saveAutoText(next)
+          }}
+          onClose={() => setAutoTextDialog(null)}
+        />
+      )}
+      {doc && showReveal && (
+        <RevealFormattingDialog
+          format={formatState}
+          styleName={revealedStyleName(formatState.paraStyleId, ribbonStyles)}
+          onClose={() => setShowReveal(false)}
+        />
+      )}
+      {doc && editor && showSort && (
+        <SortDialog
+          scope={sortDialogScope}
+          onSort={(options: SortOptions) => {
+            const active = getActiveSubEditor() ?? editor
+            if (!active) return
+            const refusal = sortSelection(active, options)
+            if (refusal) {
+              showToast(
+                t(refusal === 'mergedCells' ? 'ribbonSortMergedCells' : 'ribbonSortNeedsParagraphs'),
+                'error',
+              )
+            }
+          }}
+          onClose={() => setShowSort(false)}
+        />
+      )}
+      {doc && editor && showTextEffects && (
+        <TextEffectsDialog
+          initial={textEffectsInitial}
+          onApply={(value: TextEffectsValue) => {
+            const active = getActiveSubEditor() ?? editor
+            active?.chain().focus().setMark('docTextStyle', textEffectsAttrs(value)).run()
+          }}
+          onClose={() => setShowTextEffects(false)}
+        />
+      )}
+      {doc && editor && showFnOptions && (
+        <FootnoteOptionsDialog
+          initial={
+            noteProps ?? {
+              footnote: defaultNoteProps('footnote'),
+              endnote: defaultNoteProps('endnote'),
+            }
+          }
+          onApply={(value: NotePropsValues) => {
+            setNoteProps(value)
+            setNotePropsDirty(true)
+            const active = getActiveSubEditor() ?? editor
+            if (active) {
+              applyNotePropsToEditor(active, {
+                footnote: notePropsOf(value.footnote, 'footnote'),
+                endnote: notePropsOf(value.endnote, 'endnote'),
+              })
+            }
+          }}
+          onClose={() => setShowFnOptions(false)}
+        />
+      )}
+      {doc && editor && showCellBsDialog && (
+        <CellBordersShadingDialog
+          initial={DEFAULT_CELL_BORDERS}
+          onApply={(value: CellBordersShadingValue) =>
+            applyCellBordersShading(getActiveSubEditor() ?? editor, value)
+          }
+          onClose={() => setShowCellBsDialog(false)}
+        />
+      )}
+      {doc && showProperties && (
+        <PropertiesDialog
+          fileName={doc.fileName}
+          properties={doc.parsed.properties}
+          pending={propertyChanges}
+          stats={propertyStats ?? EMPTY_STATS}
+          created={doc.parsed.properties.core.created}
+          modified={doc.parsed.properties.core.modified}
+          lastModifiedBy={doc.parsed.properties.core.lastModifiedBy}
+          revision={doc.parsed.properties.core.revision}
+          onApply={(changes) =>
+            setPropertyChanges((pending: PropertyChanges | null) =>
+              mergePropertyChanges(pending, changes),
+            )
+          }
+          onClose={() => setShowProperties(false)}
+        />
+      )}
       {doc && redactTarget && (
         <RedactDialog
           seed={redactTarget.seed}
@@ -8100,6 +8441,16 @@ export function App() {
 
       {showAutoCorrect && <AutoCorrectDialog onClose={() => setShowAutoCorrect(false)} />}
       {showPreferences && <PreferencesDialog onClose={() => setShowPreferences(false)} />}
+      {showDrawingGridDialog && (
+        <DrawingGridDialog
+          grid={drawingGrid}
+          snap={snapToGridEnabled()}
+          snapObjects={snapToObjectsEnabled()}
+          show={showGrid}
+          onApply={ribbonActions.onDrawingGrid}
+          onClose={() => setShowDrawingGridDialog(false)}
+        />
+      )}
 
       {docPwdPrompt && (
         <PasswordDialog

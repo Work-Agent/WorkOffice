@@ -1,4 +1,5 @@
 import type { TextEffect, TextGlow } from '@genoffice/docx-engine'
+import { parseTextOutlineAttr } from './text-outline'
 
 const TEXT_EFFECTS: ReadonlySet<string> = new Set(['outline', 'emboss', 'imprint', 'shadow'])
 
@@ -99,3 +100,62 @@ export function textAlignDecl(align: string): string {
     ? 'text-align:justify;text-align-last:justify;text-justify:distribute'
     : `text-align:${align}`
 }
+
+/** 「文字效果」对话框的值：w14 轮廓 / w14 发光 / 旧式效果（w:outline|emboss|imprint|shadow） */
+export interface TextEffectsValue {
+  outline: { on: boolean; color: string; widthPt: number; alpha: number }
+  glow: { on: boolean; color: string; radiusPt: number; alpha: number }
+  effect: TextEffect | 'none'
+}
+
+export const DEFAULT_TEXT_EFFECTS: TextEffectsValue = {
+  outline: { on: false, color: '000000', widthPt: 1, alpha: 1 },
+  glow: { on: false, color: 'FFFF00', radiusPt: 4, alpha: 1 },
+  effect: 'none',
+}
+
+/** docTextStyle 的 attrs（mark 上存 JSON 字符串）→ 对话框值 */
+export function textEffectsValue(attrs: Record<string, unknown>): TextEffectsValue {
+  const outline = attrs.textOutline ? parseTextOutlineAttr(String(attrs.textOutline)) : undefined
+  const glow = attrs.glow ? parseGlowAttr(String(attrs.glow)) : undefined
+  const effect = parseTextEffectAttr(attrs.textEffect)
+  return {
+    outline: outline
+      ? { on: true, color: outline.color, widthPt: outline.widthPt, alpha: outline.alpha ?? 1 }
+      : DEFAULT_TEXT_EFFECTS.outline,
+    glow: glow
+      ? { on: true, color: glow.color, radiusPt: glow.radiusPt, alpha: glow.alpha ?? 1 }
+      : DEFAULT_TEXT_EFFECTS.glow,
+    effect: effect ?? 'none',
+  }
+}
+
+/** 对话框值 → setMark 的 patch（关掉的效果写 null，清掉文件里的值） */
+export function textEffectsAttrs(value: TextEffectsValue): Record<string, unknown> {
+  return {
+    textOutline: value.outline.on
+      ? JSON.stringify({
+          color: value.outline.color.replace(/^#/, '').toLowerCase(),
+          widthPt: Math.max(0.25, value.outline.widthPt),
+          ...(value.outline.alpha < 1 ? { alpha: value.outline.alpha } : {}),
+        })
+      : null,
+    glow: value.glow.on
+      ? JSON.stringify({
+          color: value.glow.color.replace(/^#/, '').toLowerCase(),
+          radiusPt: Math.max(0.5, value.glow.radiusPt),
+          ...(value.glow.alpha < 1 ? { alpha: value.glow.alpha } : {}),
+        })
+      : null,
+    textEffect: value.effect === 'none' ? null : value.effect,
+  }
+}
+
+/** 旧式效果的可选项（Word 的「文字效果」下拉） */
+export const LEGACY_TEXT_EFFECTS: ReadonlyArray<TextEffect | 'none'> = [
+  'none',
+  'outline',
+  'shadow',
+  'emboss',
+  'imprint',
+]

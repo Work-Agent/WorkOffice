@@ -37,14 +37,6 @@ export const ms = {
   aiChipChartData: 'Kemas kini data carta',
   aiChipChartTitle: 'Tukar tajuk carta',
   aiChipTableEdit: 'Laraskan baris/lajur',
-  aiQueueTitle: 'Perubahan dalam baris gilir',
-  aiQueueHint:
-    'Klik baris untuk mencari bahagiannya; penghantaran menggunakan semua perubahan dalam satu permintaan',
-  aiQueueSend: 'Hantar {count} perubahan',
-  aiQueueDiscard: 'Kosongkan',
-  aiQueueDiscardConfirm: 'Kosongkan {count} perubahan dalam baris gilir?',
-  aiQueueRowEdit: 'Edit',
-  aiQueueOrphan: 'Teks sasaran telah dipadamkan',
   aiQueueFullNotice: 'Baris gilir penuh (maks. {max})',
   aiQueueSubmitted: 'Kelompok {count} perubahan:',
   aiSumReadComments: 'Membaca komen',
@@ -108,23 +100,6 @@ export const ms = {
   aiImagesSendFailed: 'Lampiran imej tidak dapat dibaca; mesej ini dihantar tanpa imej',
   aiImageReadFail: '{name}: gagal dibaca',
   aiTooManyImages: 'Maksimum {max} imej setiap mesej; yang lebihan diabaikan',
-  aiUnknownError: 'Ralat tidak diketahui',
-  aiTimeoutError:
-    'Permintaan AI tamat masa: rangkaian tidak memberi respons, proses dihentikan. Semak sambungan anda dan cuba lagi',
-  aiRegionError:
-    'Penyedia model ini tidak memberi perkhidmatan di rantau semasa anda — pilih model lain atau tukar rangkaian',
-  aiOverloadedError: 'Perkhidmatan AI sedang sibuk — sila cuba lagi sebentar lagi',
-  aiNetworkError:
-    'Masalah rangkaian: tidak dapat menghubungi perkhidmatan AI. Semak sambungan anda dan cuba lagi',
-  aiCreditsExhausted:
-    'Kredit Genspark anda telah habis. Tambah nilai di genspark.ai/pricing dan cuba lagi',
-  aiSumReadAttachment: 'Baca lampiran',
-  aiSumImageAttachment: 'Lampiran imej {name}',
-  aiSumRead: 'Baca {name}',
-  aiSumReadAttachmentName: 'Baca lampiran {name}',
-  aiSumSkillsList: 'Senarai skill dipasang',
-  aiSumSkillRead: 'Baca skill {name}',
-  aiSumRunCli: 'Jalankan {args}',
   aiSumWebSearch: 'Carian web',
   aiSumWebSearchDone: 'Mencari "{query}" ({count} hasil)',
   aiSumImageSearch: 'Carian imej',
@@ -191,7 +166,6 @@ export const ms = {
   aiMindMapBtn: 'Peta Minda AI',
   aiMindMapPrompt:
     'Jana peta minda dokumen ini, susun topik utama dan konsep utama mengikut struktur bahagiannya',
-  aiSumMindMap: 'Jana peta minda',
   aiMindMapTitle: 'Peta minda',
   aiMindMapNodes: '{count} nod',
   aiMindMapAskPrompt: 'Terangkan tentang "{label}" dalam dokumen ini',
