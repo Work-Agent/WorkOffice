@@ -35,6 +35,9 @@
 **功能缺口**（对照上游：哪些功能根本还没有入口，卡在哪，要不要等宿主）→
 [`docs/genoffice-feature-gap.md`](./docs/genoffice-feature-gap.md)（docx §3 / pptx §4 / xlsx §5 / pdf §6 / 宿主壳 §7）
 
+**优化方案**（分插件缺口明细 + 优化流程 SOP + 批次排期 + 闸门 + 度量 + 工作单模板）→
+[`docs/genoffice-optimization-plan.md`](./docs/genoffice-optimization-plan.md)
+
 ## 插件
 
 | 包 | id | 页面 | 说明 |

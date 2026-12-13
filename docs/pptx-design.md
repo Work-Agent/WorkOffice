@@ -142,12 +142,13 @@ src/
 ├─ engine/image-effects.ts  图片效果（亮度/对比度/水印等 blip 补丁）
 ├─ page/{main,host,channel,lease}.ts   页面入口 / 适配层 / 通道 / 队列
 ├─ page/{index.html,settings/,public/} 页面壳、设置页、图标
-├─ shared/                  与页面共用的纯逻辑（deck / read / check / spec / ops / design / …）
+├─ shared/                  与页面共用的纯逻辑（deck / read / check / spec / ops / design / picture-adjust / …）
+│   └─ ops-picture-adjust.ts  页面自带 op：setPictureAdjust（图片校正/重新着色，写 <a:lum>/<a:duotone>/<a:grayscl>/<a:biLevel>）
 ├─ editor/                  GenOffice Slides renderer 全量 fork
 └─ tools/{catalog.ts,op-catalog.generated.ts}  op 目录（分组 / 签名 / 示例）
-scripts/{build,gen-commands,gen-op-catalog,gen-seed,verify,sync-upstream,audit-upstream-drift}.mjs
+scripts/{build,gen-commands,gen-op-catalog,gen-seed,verify,sync-upstream,audit-upstream-drift,port-i18n-keys}.mjs
 benchmarks/{run,quality,large-deck,render,visual}.mjs
-tests/*.test.mjs            12 个：引擎 / 页面接缝 / 尺寸 / 视频时间线 / 打印 / 设置 / 主版 / …
+tests/*.test.mjs            13 个：引擎 / 页面接缝 / 尺寸 / 视频时间线 / 打印 / 设置 / 主版 / 图片效果 / …
 assets/seed.pptx            create 的空白模板（16:9 一页）
 skills/pptx/{SKILL.md,design.md,spec.md}
 ```
@@ -202,6 +203,9 @@ commands.json / api.json / api.d.ts
 
 上游 6 组注册 75 条 op → 目录暴露 `aiCallable` 的 62 条 → 加本插件的 `editChart` = **63 条 / 7 组**
 （`text / element / insert / table / slide / deck / chart`）。
+
+页面侧另自带 1 条 op（不进模型目录）：`setPictureAdjust`（图片格式的校正/重新着色，见 `shared/ops-picture-adjust.ts`）——
+在 `page/host.ts` 里注册到同一张 pptx-ops 注册表，所以和别的编辑一样共享 runTxn 事务与 undo 栈。
 
 两条硬规则：
 

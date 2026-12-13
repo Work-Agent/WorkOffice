@@ -7,6 +7,7 @@
   "type": "module",
   "scripts": {
     "setup": "node scripts/setup-genoffice.mjs && pnpm install",
+    "audit:genoffice": "node scripts/audit-genoffice-live.mjs --write",
     "build": "pnpm --filter \"./packages/*\" run build",
     "build:docx": "pnpm --filter @workstudio/plugin-docx build",
     "build:xlsx": "pnpm --filter @workstudio/plugin-xlsx build",
