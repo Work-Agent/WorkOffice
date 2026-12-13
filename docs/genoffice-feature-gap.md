@@ -14,7 +14,7 @@
 | --- | --- | --- | --- | --- |
 | **xlsx** | 物化整树跟 pin + 新功能验收 | ✅ 已跟 pin（wasm 重锚 `bc3d5dd`，R3 审计完成） | **0** 项缺口 | `node packages/xlsx/scripts/audit-features.mjs` → ok 10 · 降级 2 · 缺 0；`docs/xlsx-feature-status.md`；51 tests |
 | **pptx** | 页面层跟 pin，AI 全不做 | ✅ 已跟 pin（`b0f3f26`），AI 已拆除（`f1bd04b`） | **0** 个缺的宿主成员 | `node packages/pptx/scripts/audit-host-surface.mjs` → 上游 281 / 我们 294 / 缺 0；`sync-upstream --check` 干净；`check-i18n`、`sync-i18n-shards --check` ok；112 tests |
-| **docx** | 按功能切片跟 pin（不整树 rebaseline） | 🚧 已交付 5 片：选择窗格、图标库、拼音指南、中文版式（段落级）、AI 残留清理 | 上游 630 文件 / 本地 442：一致 129 · **有差异 269**（多为老 fork）· **仅上游 232**（`ai` 15 + `zotero` 2 不做 → 实际 215） | `node packages/docx/scripts/audit-upstream.mjs`（加 `--list` 看清单）；169 tests · verify（12 命令） |
+| **docx** | 按功能切片跟 pin（不整树 rebaseline） | 🚧 已交付 **12 个功能入口 + 5 个 pin 切片**（入口逐个核过：组件文件在，且 App/Ribbon 里有渲染点） | 上游 630 文件 / 本地 442：一致 129 · **有差异 269**（多为老 fork）· **仅上游 232**（`ai` 15 + `zotero` 2 不做 → 实际 215） | `node packages/docx/scripts/audit-upstream.mjs`（加 `--list` 看清单）；169 tests · verify（12 命令） |
 | **pdf** | 只做 renderer 页面侧；编辑层/表单/签名明确不做 | ✅ P1 六项已交付（打印套件、双页、标题大纲、夜间+手形、表格线校正、缺字形提示） | 上游 137 文件 / 已接 28 / **未覆盖 109**（编辑层/表单/签名/脱敏属 P4） | `node packages/pdf/scripts/audit-upstream-coverage.mjs`；91 tests |
 | **壳（宿主）** | 11 项工单，先提 H1/H2 | ⏸ 工单未提交（等本仓功能面收口） | 11 项全未提 | 本文 §7；优化方案 §9 |
 
@@ -185,8 +185,14 @@ Ribbon 还缺 537 条上游文案（主要在目录/索引/引文、比较文档
 
 ## 4. pptx：缺的功能
 
-> **状态更新 3（2026-12-13，pin 跟随完成）**：pptx 页面层已**整体对齐** vendor `f444c55a`
-> （App / Ribbon / 组件全量取上游），本节下面那些「0 键 · 确认缺」的历史判断**已经失效**。
+> **状态更新 3（2026-12-13，pin 跟随完成）**：pptx 页面层已对齐 vendor `f444c55a`，
+> 本节下面那些「0 键 · 确认缺」的历史判断**已经失效**。逐文件实测（行尾归一后逐个比）：
+> 上游 359 个渲染层文件 → 本地**逐字一致 226**、不同 84、缺 49；
+> 不同的 84 里 51 个是 i18n 分片（上游文案 + 插件自有键），其余是 AI 拆除（`App.tsx` −475 行、
+> `Ribbon` −131、`FileToolsDialogs` −45）与插件加的东西（`RibbonInsertTab` +31 = 图标库按钮）；
+> 缺的 49 里 44 个是 `ai`/`i18n/ai`（不做），另 5 个是 `AiAskPopover`/`AudienceView`/
+> `file-naming.ts`/`strings-ai.ts`（同样是 AI 或等宿主）。**唯一实现不同的功能件**是
+> `RecordAudioDialog`（本地走 `record-audio.ts`，上游走 `narration/encode`）。
 > 机械校验：`audit-host-surface.mjs` 上游用到 281 个 `slidesApi` 成员 / 我们实现 294 / 缺 0；
 > `sync-upstream --check` 干净；`check-i18n` 与 `sync-i18n-shards --check` ok。
 > AI 全删（面板、Ask 弹层、编辑队列、翻译、拼写检查、AI 起名、`AudienceView`）。
