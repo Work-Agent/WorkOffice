@@ -553,5 +553,19 @@ export const fr = {
   appStyleNamePlaceholder: 'Nom du style',
   appRulerTopMargin: 'Marge supérieure',
   appRulerBottomMargin: 'Marge inférieure',
-  appRulerVertical: 'Règle verticale'
+  appRulerVertical: 'Règle verticale',
+  appParaAsianLineBreak: 'Saut de ligne',
+  appParaAsianKinsoku:
+    'Utiliser les règles asiatiques pour contrôler le premier et le dernier caractère',
+  appParaAsianWordWrap: 'Autoriser la coupure du texte latin au milieu d’un mot',
+  appParaAsianHangPunct: 'Autoriser la ponctuation en retrait',
+  appParaAsianCharSpacing: 'Espacement des caractères',
+  appParaAsianTopLinePunct: 'Autoriser la compression de la ponctuation en début de ligne',
+  appParaAsianAutoSpaceLatin:
+    'Ajuster automatiquement l’espace entre le texte asiatique et le texte latin',
+  appParaAsianAutoSpaceDigits:
+    'Ajuster automatiquement l’espace entre le texte asiatique et les nombres',
+  appParaAsianTextAlign: 'Alignement du texte :',
+  appParaAsianAlignBaseline: 'Ligne de base',
+  appParaTabAsian: 'Typographie asiatique',
 }

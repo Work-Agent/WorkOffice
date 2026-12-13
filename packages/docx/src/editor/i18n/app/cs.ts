@@ -542,5 +542,16 @@ export const cs = {
   appStyleNamePlaceholder: 'Název stylu',
   appRulerTopMargin: 'Horní okraj',
   appRulerBottomMargin: 'Dolní okraj',
-  appRulerVertical: 'Svislé pravítko'
+  appRulerVertical: 'Svislé pravítko',
+  appParaAsianLineBreak: 'Zalomení řádku',
+  appParaAsianKinsoku: 'Používat asijská pravidla pro první a poslední znaky',
+  appParaAsianWordWrap: 'Povolit zalomení latinky uprostřed slova',
+  appParaAsianHangPunct: 'Povolit předsazenou interpunkci',
+  appParaAsianCharSpacing: 'Mezery mezi znaky',
+  appParaAsianTopLinePunct: 'Povolit zhuštění interpunkce na začátku řádku',
+  appParaAsianAutoSpaceLatin: 'Automaticky upravit mezeru mezi asijským textem a latinkou',
+  appParaAsianAutoSpaceDigits: 'Automaticky upravit mezeru mezi asijským textem a čísly',
+  appParaAsianTextAlign: 'Zarovnání textu:',
+  appParaAsianAlignBaseline: 'Účaří',
+  appParaTabAsian: 'Asijská typografie',
 }

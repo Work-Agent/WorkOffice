@@ -590,5 +590,16 @@ export const en = {
   appRevisionsRejectedN: '{n} changes rejected',
   appRulerTopMargin: 'Top Margin',
   appRulerBottomMargin: 'Bottom Margin',
-  appRulerVertical: 'Vertical Ruler'
+  appRulerVertical: 'Vertical Ruler',
+  appParaAsianLineBreak: 'Line Break',
+  appParaAsianKinsoku: 'Use Asian rules for controlling first and last characters',
+  appParaAsianWordWrap: 'Allow Latin text to wrap in the middle of a word',
+  appParaAsianHangPunct: 'Allow hanging punctuation',
+  appParaAsianCharSpacing: 'Character Spacing',
+  appParaAsianTopLinePunct: 'Allow punctuation at the start of the line to compress',
+  appParaAsianAutoSpaceLatin: 'Automatically adjust space between Asian and Latin text',
+  appParaAsianAutoSpaceDigits: 'Automatically adjust space between Asian text and numbers',
+  appParaAsianTextAlign: 'Text Alignment:',
+  appParaAsianAlignBaseline: 'Baseline',
+  appParaTabAsian: 'Asian Typography',
 }

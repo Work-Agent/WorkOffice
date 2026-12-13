@@ -543,5 +543,17 @@ export const pt = {
   appStyleNamePlaceholder: 'Nome do estilo',
   appRulerTopMargin: 'Margem superior',
   appRulerBottomMargin: 'Margem inferior',
-  appRulerVertical: 'Régua vertical'
+  appRulerVertical: 'Régua vertical',
+  appParaAsianLineBreak: 'Quebra de Linha',
+  appParaAsianKinsoku: 'Usar regras asiáticas para controlar o primeiro e o último caracteres',
+  appParaAsianWordWrap: 'Permitir quebra de texto latino no meio de uma palavra',
+  appParaAsianHangPunct: 'Permitir pontuação deslocada',
+  appParaAsianCharSpacing: 'Espaçamento entre Caracteres',
+  appParaAsianTopLinePunct: 'Permitir compactação de pontuação no início da linha',
+  appParaAsianAutoSpaceLatin: 'Ajustar automaticamente o espaçamento entre texto asiático e latino',
+  appParaAsianAutoSpaceDigits:
+    'Ajustar automaticamente o espaçamento entre texto asiático e números',
+  appParaAsianTextAlign: 'Alinhamento do Texto:',
+  appParaAsianAlignBaseline: 'Linha de base',
+  appParaTabAsian: 'Tipografia Asiática',
 }

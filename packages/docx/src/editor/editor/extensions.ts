@@ -330,6 +330,12 @@ const anchorAttrs = {
   wordWrap: { default: null as boolean | null },
   /** w:overflowPunct; false = a line-end CJK stop never hangs into the margin */
   overflowPunct: { default: null as boolean | null },
+  /** w:kinsoku; false = 行首/行尾禁则关掉（Word 默认开） */
+  kinsoku: { default: null as boolean | null },
+  /** w:topLinePunct; true = 行首标点压缩（Word 默认关） */
+  topLinePunct: { default: null as boolean | null },
+  /** w:textAlignment：竖排网格里文字的纵向位置（top/center/baseline/bottom/auto） */
+  textAlignment: { default: null as string | null },
   /** paragraph-style chain w:lang w:eastAsia; runs without their own value inherit it */
   eaLang: { default: null as string | null },
   shadingFill: { default: null as string | null },
@@ -779,6 +785,9 @@ const CLIPBOARD_PARA_ATTR_TYPES: Record<string, 'string' | 'number' | 'boolean'>
   autoSpace: 'boolean',
   wordWrap: 'boolean',
   overflowPunct: 'boolean',
+  kinsoku: 'boolean',
+  topLinePunct: 'boolean',
+  textAlignment: 'string',
   eaLang: 'string',
   shadingFill: 'string',
   shadingDisplay: 'string',

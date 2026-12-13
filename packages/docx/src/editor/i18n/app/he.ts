@@ -534,5 +534,16 @@ export const he = {
   appStyleNamePlaceholder: 'שם הסגנון',
   appRulerTopMargin: 'שוליים עליונים',
   appRulerBottomMargin: 'שוליים תחתונים',
-  appRulerVertical: 'סרגל אנכי'
+  appRulerVertical: 'סרגל אנכי',
+  appParaAsianLineBreak: 'מעבר שורה',
+  appParaAsianKinsoku: 'שימוש בכללים אסייתיים לבקרת התו הראשון והאחרון',
+  appParaAsianWordWrap: 'אפשר גלישת טקסט לטיני באמצע מילה',
+  appParaAsianHangPunct: 'אפשר סימני פיסוק תלויים',
+  appParaAsianCharSpacing: 'מרווח בין תווים',
+  appParaAsianTopLinePunct: 'אפשר דחיסת סימני פיסוק בתחילת שורה',
+  appParaAsianAutoSpaceLatin: 'התאמה אוטומטית של הרווח בין טקסט אסייתי לטקסט לטיני',
+  appParaAsianAutoSpaceDigits: 'התאמה אוטומטית של הרווח בין טקסט אסייתי למספרים',
+  appParaAsianTextAlign: 'יישור טקסט:',
+  appParaAsianAlignBaseline: 'קו בסיס',
+  appParaTabAsian: 'טיפוגרפיה אסייתית',
 }

@@ -548,5 +548,16 @@ export const it = {
   appStyleNamePlaceholder: 'Nome dello stile',
   appRulerTopMargin: 'Margine superiore',
   appRulerBottomMargin: 'Margine inferiore',
-  appRulerVertical: 'Righello verticale'
+  appRulerVertical: 'Righello verticale',
+  appParaAsianLineBreak: 'Interruzione di riga',
+  appParaAsianKinsoku: 'Usa regole asiatiche per controllare il primo e ultimo carattere',
+  appParaAsianWordWrap: 'Consenti al testo latino di andare a capo a metà parola',
+  appParaAsianHangPunct: 'Consenti punteggiatura esterna ai margini',
+  appParaAsianCharSpacing: 'Spaziatura caratteri',
+  appParaAsianTopLinePunct: 'Consenti compressione della punteggiatura a inizio riga',
+  appParaAsianAutoSpaceLatin: 'Regola automaticamente lo spazio tra testo asiatico e latino',
+  appParaAsianAutoSpaceDigits: 'Regola automaticamente lo spazio tra testo asiatico e numeri',
+  appParaAsianTextAlign: 'Allineamento testo:',
+  appParaAsianAlignBaseline: 'Linea di base',
+  appParaTabAsian: 'Tipografia asiatica',
 }

@@ -539,5 +539,16 @@ export const th = {
   appStyleNamePlaceholder: 'ชื่อสไตล์',
   appRulerTopMargin: 'ระยะขอบบน',
   appRulerBottomMargin: 'ระยะขอบล่าง',
-  appRulerVertical: 'ไม้บรรทัดแนวตั้ง'
+  appRulerVertical: 'ไม้บรรทัดแนวตั้ง',
+  appParaAsianLineBreak: 'การแบ่งบรรทัด',
+  appParaAsianKinsoku: 'ใช้กฎภาษาเอเชียในการควบคุมอักขระตัวแรกและตัวสุดท้าย',
+  appParaAsianWordWrap: 'อนุญาตให้ข้อความละตินตัดกลางคำได้',
+  appParaAsianHangPunct: 'อนุญาตให้เครื่องหมายวรรคตอนล้ำขอบ',
+  appParaAsianCharSpacing: 'ระยะห่างอักขระ',
+  appParaAsianTopLinePunct: 'อนุญาตให้บีบเครื่องหมายวรรคตอนที่ต้นบรรทัด',
+  appParaAsianAutoSpaceLatin: 'ปรับระยะห่างระหว่างข้อความภาษาเอเชียและละตินโดยอัตโนมัติ',
+  appParaAsianAutoSpaceDigits: 'ปรับระยะห่างระหว่างข้อความภาษาเอเชียและตัวเลขโดยอัตโนมัติ',
+  appParaAsianTextAlign: 'การจัดแนวข้อความ:',
+  appParaAsianAlignBaseline: 'เส้นฐาน',
+  appParaTabAsian: 'การพิมพ์ภาษาเอเชีย',
 }

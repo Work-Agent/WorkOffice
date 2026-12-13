@@ -9,6 +9,12 @@ import { effectiveSizeHalfPoints } from '../editor/text-style-resolve'
 import { textHasCjk } from '../line-metrics'
 import { runUiOps } from '../ai/ops'
 import { useModalKeys } from './modal-keys'
+import { ParagraphAsianTab } from './ParagraphAsianTab'
+import {
+  asianTypographyAttrs,
+  asianTypographyFromAttrs,
+  type AsianTypographyState,
+} from './paragraph-asian-typography'
 import { LengthInput } from './LengthInput'
 import {
   pickByUnit,
@@ -56,7 +62,13 @@ const SPECIAL_OPTIONS: Array<{ key: SpecialIndent; nameKey: StringKey }> = [
 /** Letter width: the indent bound when no section is known */
 const DEFAULT_PAGE_WIDTH = 12240
 
-type Tab = 'indents' | 'breaks'
+type Tab = 'indents' | 'breaks' | 'asian'
+
+const TAB_LABELS: Record<Tab, StringKey> = {
+  indents: 'appParaTabIndents',
+  breaks: 'appParaTabBreaks',
+  asian: 'appParaTabAsian',
+}
 
 const FLAG_KEYS = ['widowControl', 'keepNext', 'keepLines', 'suppressLineNumbers'] as const
 type FlagKey = (typeof FLAG_KEYS)[number]
@@ -129,6 +141,9 @@ export function ParagraphDialog({
   }
   const [flags, setFlags] = useState(initFlags)
   const [initialFlags] = useState(flags)
+  // 中文版式：未改动的项不写直接 pPr（跟 Word 一样继续跟样式）
+  const [asian, setAsian] = useState<AsianTypographyState>(() => asianTypographyFromAttrs(attrs))
+  const [initialAsian] = useState(asian)
   const initOutline = outlineLevelOf(editor)
   const [outline, setOutline] = useState(initOutline.level)
   // unset align means "start": visually left in LTR, right in RTL (same as the ribbon)
@@ -168,8 +183,17 @@ export function ParagraphDialog({
       if (flags[k] !== initialFlags[k]) changed[k] = flags[k]
     if (flags.pageBreakBefore !== initialFlags.pageBreakBefore)
       changed.pageBreakBefore = flags.pageBreakBefore
+    // 上游的 asianTypographyAttrs 还会吐 *Direct / autoSpaceDE/DN 这几个本插件 schema
+    // 还没有的「直接格式」标记，这里只取我们认识的键
+    const ASIAN_KEYS = ['textAlignment', 'kinsoku', 'topLinePunct', 'wordWrap', 'overflowPunct', 'autoSpace'] as const
+    const asianPatch = Object.fromEntries(
+      Object.entries(asianTypographyAttrs(asian, initialAsian)).filter(([k]) =>
+        (ASIAN_KEYS as readonly string[]).includes(k),
+      ),
+    )
     setParaAttrs(editor, {
       ...spacing,
+      ...asianPatch,
       indentLeft: indentLeft !== 0 ? indentLeft : null,
       indentRight: indentRight !== 0 ? indentRight : null,
       ...specialIndentAttrs(special, charUnitTwips),
@@ -240,7 +264,7 @@ export function ParagraphDialog({
       <div className="modal">
         <h2>{t('appParagraph')}</h2>
         <div className="dlg-tabs" role="tablist">
-          {(['indents', 'breaks'] as const).map((k) => (
+          {(['indents', 'breaks', 'asian'] as const).map((k) => (
             <button
               key={k}
               type="button"
@@ -249,11 +273,13 @@ export function ParagraphDialog({
               className={tab === k ? 'active' : ''}
               onClick={() => setTab(k)}
             >
-              {t(k === 'indents' ? 'appParaTabIndents' : 'appParaTabBreaks')}
+              {t(TAB_LABELS[k])}
             </button>
           ))}
         </div>
-        {tab === 'breaks' ? (
+        {tab === 'asian' ? (
+          <ParagraphAsianTab state={asian} onChange={setAsian} />
+        ) : tab === 'breaks' ? (
           <div className="para-checks">
             {FLAG_KEYS.map((k) => check(k, t(FLAG_LABELS[k])))}
             {check('pageBreakBefore', t('appParaPageBreakBefore'))}

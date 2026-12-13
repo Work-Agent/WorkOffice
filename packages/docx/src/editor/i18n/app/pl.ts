@@ -548,5 +548,16 @@ export const pl = {
   appStyleNamePlaceholder: 'Nazwa stylu',
   appRulerTopMargin: 'Górny margines',
   appRulerBottomMargin: 'Dolny margines',
-  appRulerVertical: 'Linijka pionowa'
+  appRulerVertical: 'Linijka pionowa',
+  appParaAsianLineBreak: 'Podział wiersza',
+  appParaAsianKinsoku: 'Używaj azjatyckich reguł kontroli pierwszego i ostatniego znaku',
+  appParaAsianWordWrap: 'Zezwalaj na zawijanie tekstu łacińskiego w środku wyrazu',
+  appParaAsianHangPunct: 'Zezwalaj na wiszącą interpunkcję',
+  appParaAsianCharSpacing: 'Odstępy między znakami',
+  appParaAsianTopLinePunct: 'Zezwalaj na kompresję interpunkcji na początku wiersza',
+  appParaAsianAutoSpaceLatin: 'Automatycznie dopasuj odstęp między tekstem azjatyckim a łacińskim',
+  appParaAsianAutoSpaceDigits: 'Automatycznie dopasuj odstęp między tekstem azjatyckim a liczbami',
+  appParaAsianTextAlign: 'Wyrównanie tekstu:',
+  appParaAsianAlignBaseline: 'Linia bazowa',
+  appParaTabAsian: 'Typografia azjatycka',
 }

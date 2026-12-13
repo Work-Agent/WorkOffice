@@ -546,5 +546,16 @@ export const ms = {
   appStyleNamePlaceholder: 'Nama gaya',
   appRulerTopMargin: 'Jidar atas',
   appRulerBottomMargin: 'Jidar bawah',
-  appRulerVertical: 'Pembaris menegak'
+  appRulerVertical: 'Pembaris menegak',
+  appParaAsianLineBreak: 'Pemisah Baris',
+  appParaAsianKinsoku: 'Gunakan peraturan Asia untuk mengawal aksara pertama dan terakhir',
+  appParaAsianWordWrap: 'Benarkan teks Latin dibalut di tengah perkataan',
+  appParaAsianHangPunct: 'Benarkan tanda baca tergantung',
+  appParaAsianCharSpacing: 'Jarak Aksara',
+  appParaAsianTopLinePunct: 'Benarkan pemampatan tanda baca pada permulaan baris',
+  appParaAsianAutoSpaceLatin: 'Laraskan ruang antara teks Asia dan Latin secara automatik',
+  appParaAsianAutoSpaceDigits: 'Laraskan ruang antara teks Asia dan nombor secara automatik',
+  appParaAsianTextAlign: 'Penjajaran Teks:',
+  appParaAsianAlignBaseline: 'Garis dasar',
+  appParaTabAsian: 'Tipografi Asia',
 }

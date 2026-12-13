@@ -537,5 +537,16 @@ export const ar = {
   appStyleNamePlaceholder: 'اسم النمط',
   appRulerTopMargin: 'الهامش العلوي',
   appRulerBottomMargin: 'الهامش السفلي',
-  appRulerVertical: 'المسطرة العمودية'
+  appRulerVertical: 'المسطرة العمودية',
+  appParaAsianLineBreak: 'فاصل الأسطر',
+  appParaAsianKinsoku: 'استخدام القواعد الآسيوية للتحكم في الأحرف الأولى والأخيرة',
+  appParaAsianWordWrap: 'السماح بالتفاف النص اللاتيني في منتصف الكلمة',
+  appParaAsianHangPunct: 'السماح بعلامات الترقيم المعلقة',
+  appParaAsianCharSpacing: 'تباعد الأحرف',
+  appParaAsianTopLinePunct: 'السماح بضغط علامات الترقيم في بداية السطر',
+  appParaAsianAutoSpaceLatin: 'ضبط المسافة تلقائيًا بين النص الآسيوي والنص اللاتيني',
+  appParaAsianAutoSpaceDigits: 'ضبط المسافة تلقائيًا بين النص الآسيوي والأرقام',
+  appParaAsianTextAlign: 'محاذاة النص:',
+  appParaAsianAlignBaseline: 'خط الأساس',
+  appParaTabAsian: 'الطباعة الآسيوية',
 }

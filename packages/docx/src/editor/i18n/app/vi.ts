@@ -540,5 +540,16 @@ export const vi = {
   appStyleNamePlaceholder: 'Tên kiểu',
   appRulerTopMargin: 'Lề trên',
   appRulerBottomMargin: 'Lề dưới',
-  appRulerVertical: 'Thước dọc'
+  appRulerVertical: 'Thước dọc',
+  appParaAsianLineBreak: 'Ngắt dòng',
+  appParaAsianKinsoku: 'Dùng quy tắc châu Á để kiểm soát ký tự đầu và cuối',
+  appParaAsianWordWrap: 'Cho phép văn bản Latinh ngắt dòng giữa từ',
+  appParaAsianHangPunct: 'Cho phép dấu câu treo',
+  appParaAsianCharSpacing: 'Giãn cách ký tự',
+  appParaAsianTopLinePunct: 'Cho phép nén dấu câu ở đầu dòng',
+  appParaAsianAutoSpaceLatin: 'Tự động điều chỉnh khoảng cách giữa văn bản châu Á và Latinh',
+  appParaAsianAutoSpaceDigits: 'Tự động điều chỉnh khoảng cách giữa văn bản châu Á và số',
+  appParaAsianTextAlign: 'Căn chỉnh văn bản:',
+  appParaAsianAlignBaseline: 'Đường cơ sở',
+  appParaTabAsian: 'Kiểu chữ châu Á',
 }

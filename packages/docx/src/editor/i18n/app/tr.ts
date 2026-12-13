@@ -593,5 +593,18 @@ export const tr = {
   appRevisionsRejectedN: '{n} değişiklik reddedildi',
   appRulerTopMargin: 'Üst Kenar Boşluğu',
   appRulerBottomMargin: 'Alt Kenar Boşluğu',
-  appRulerVertical: 'Dikey Cetvel'
+  appRulerVertical: 'Dikey Cetvel',
+  appParaAsianLineBreak: 'Satır Sonu',
+  appParaAsianKinsoku: 'İlk ve son karakterleri denetlemek için Asya dilleri kurallarını kullan',
+  appParaAsianWordWrap: 'Latin metnin sözcük ortasında kaydırılmasına izin ver',
+  appParaAsianHangPunct: 'Asılı noktalamaya izin ver',
+  appParaAsianCharSpacing: 'Karakter Aralığı',
+  appParaAsianTopLinePunct: 'Satır başındaki noktalama işaretlerinin sıkıştırılmasına izin ver',
+  appParaAsianAutoSpaceLatin:
+    'Asya dillerindeki metinle Latin metin arasındaki boşluğu otomatik ayarla',
+  appParaAsianAutoSpaceDigits:
+    'Asya dillerindeki metinle sayılar arasındaki boşluğu otomatik ayarla',
+  appParaAsianTextAlign: 'Metin Hizalama:',
+  appParaAsianAlignBaseline: 'Taban çizgisi',
+  appParaTabAsian: 'Asya Dilleri Tipografisi',
 }

@@ -608,5 +608,16 @@ export const zh = {
   appRevisionsRejectedN: '已拒绝 {n} 处修订',
   appRulerTopMargin: '上边距',
   appRulerBottomMargin: '下边距',
-  appRulerVertical: '垂直标尺'
+  appRulerVertical: '垂直标尺',
+  appParaAsianLineBreak: '换行',
+  appParaAsianKinsoku: '按中文习惯控制首尾字符',
+  appParaAsianWordWrap: '允许西文在单词中间换行',
+  appParaAsianHangPunct: '允许标点溢出边界',
+  appParaAsianCharSpacing: '字符间距',
+  appParaAsianTopLinePunct: '允许行首标点压缩',
+  appParaAsianAutoSpaceLatin: '自动调整中文与西文的间距',
+  appParaAsianAutoSpaceDigits: '自动调整中文与数字的间距',
+  appParaAsianTextAlign: '文本对齐方式：',
+  appParaAsianAlignBaseline: '基线',
+  appParaTabAsian: '中文版式',
 }

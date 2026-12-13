@@ -548,5 +548,18 @@ export const ru = {
   appStyleNamePlaceholder: 'Имя стиля',
   appRulerTopMargin: 'Верхнее поле',
   appRulerBottomMargin: 'Нижнее поле',
-  appRulerVertical: 'Вертикальная линейка'
+  appRulerVertical: 'Вертикальная линейка',
+  appParaAsianLineBreak: 'Разрыв строки',
+  appParaAsianKinsoku: 'Использовать азиатские правила контроля первого и последнего знаков',
+  appParaAsianWordWrap: 'Разрешить перенос латинского текста в середине слова',
+  appParaAsianHangPunct: 'Разрешить выступающие знаки препинания',
+  appParaAsianCharSpacing: 'Межзнаковый интервал',
+  appParaAsianTopLinePunct: 'Разрешить сжатие знаков препинания в начале строки',
+  appParaAsianAutoSpaceLatin:
+    'Автоматически настраивать интервал между азиатским и латинским текстом',
+  appParaAsianAutoSpaceDigits:
+    'Автоматически настраивать интервал между азиатским текстом и цифрами',
+  appParaAsianTextAlign: 'Выравнивание текста:',
+  appParaAsianAlignBaseline: 'По базовой линии',
+  appParaTabAsian: 'Азиатская типографика',
 }

@@ -215,6 +215,9 @@ function formatAttrs(format: ParaFormat | undefined, runs?: Run[]): Record<strin
     autoSpace: format?.autoSpace ?? null,
     wordWrap: format?.wordWrap ?? null,
     overflowPunct: format?.overflowPunct ?? null,
+    kinsoku: format?.kinsoku ?? null,
+    topLinePunct: format?.topLinePunct ?? null,
+    textAlignment: format?.textAlignment ?? null,
     eaLang: format?.eastAsiaLang ?? null,
     snapToGrid: format?.snapToGrid ?? null,
     emptyRunSize: format?.emptyRunSizeHalfPoints ?? null,
@@ -3187,6 +3190,9 @@ function nodeFormat(node: PmNode): ParaFormat | undefined {
   if (node.attrs?.overflowPunct != null) {
     format.overflowPunct = node.attrs.overflowPunct as boolean
   }
+  if (node.attrs?.kinsoku != null) format.kinsoku = node.attrs.kinsoku as boolean
+  if (node.attrs?.topLinePunct != null) format.topLinePunct = node.attrs.topLinePunct as boolean
+  if (node.attrs?.textAlignment != null) format.textAlignment = String(node.attrs.textAlignment)
   if (node.attrs?.eaLang) format.eastAsiaLang = String(node.attrs.eaLang)
   if (node.attrs?.shadingFill) format.shadingFill = String(node.attrs.shadingFill)
   if (node.attrs?.borders) format.borders = String(node.attrs.borders)
@@ -3793,6 +3799,9 @@ function normalizedFormat(format: ParaFormat | undefined): unknown {
     format.autoSpace ?? null,
     format.wordWrap ?? null,
     format.overflowPunct ?? null,
+    format.kinsoku ?? null,
+    format.topLinePunct ?? null,
+    format.textAlignment ?? null,
     format.emptyRunSizeHalfPoints ?? null,
   ]
 }

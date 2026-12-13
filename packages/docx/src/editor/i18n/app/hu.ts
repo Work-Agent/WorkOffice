@@ -599,5 +599,17 @@ export const hu = {
   appRevisionsRejectedN: '{n} módosítás elutasítva',
   appRulerTopMargin: 'Felső margó',
   appRulerBottomMargin: 'Alsó margó',
-  appRulerVertical: 'Függőleges vonalzó'
+  appRulerVertical: 'Függőleges vonalzó',
+  appParaAsianLineBreak: 'Sortörés',
+  appParaAsianKinsoku: 'Ázsiai szabályok használata az első és utolsó karakterekhez',
+  appParaAsianWordWrap: 'Latin betűs szöveg szó közbeni törésének engedélyezése',
+  appParaAsianHangPunct: 'Kilógó írásjelek engedélyezése',
+  appParaAsianCharSpacing: 'Betűköz',
+  appParaAsianTopLinePunct: 'Sor eleji írásjelek tömörítésének engedélyezése',
+  appParaAsianAutoSpaceLatin:
+    'Térköz automatikus igazítása az ázsiai és a latin betűs szöveg között',
+  appParaAsianAutoSpaceDigits: 'Térköz automatikus igazítása az ázsiai szöveg és a számok között',
+  appParaAsianTextAlign: 'Szövegigazítás:',
+  appParaAsianAlignBaseline: 'Alapvonal',
+  appParaTabAsian: 'Ázsiai tipográfia',
 }

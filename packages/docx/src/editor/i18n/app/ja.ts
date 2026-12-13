@@ -568,5 +568,16 @@ export const ja = {
   appStyleNamePlaceholder: 'スタイル名',
   appRulerTopMargin: '上余白',
   appRulerBottomMargin: '下余白',
-  appRulerVertical: '垂直ルーラー'
+  appRulerVertical: '垂直ルーラー',
+  appParaAsianLineBreak: '改行時の処理',
+  appParaAsianKinsoku: '禁則処理を行う',
+  appParaAsianWordWrap: '英単語の途中で改行する',
+  appParaAsianHangPunct: '句読点のぶら下げを行う',
+  appParaAsianCharSpacing: '文字幅と間隔',
+  appParaAsianTopLinePunct: '行頭の記号を 1/2 の幅にする',
+  appParaAsianAutoSpaceLatin: '日本語と英字の間隔を自動調整する',
+  appParaAsianAutoSpaceDigits: '日本語と数字の間隔を自動調整する',
+  appParaAsianTextAlign: '文字の配置:',
+  appParaAsianAlignBaseline: '英字下揃え',
+  appParaTabAsian: '体裁',
 }

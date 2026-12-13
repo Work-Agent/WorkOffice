@@ -553,5 +553,16 @@ export const nl = {
   appStyleNamePlaceholder: 'Stijlnaam',
   appRulerTopMargin: 'Bovenmarge',
   appRulerBottomMargin: 'Ondermarge',
-  appRulerVertical: 'Verticale liniaal'
+  appRulerVertical: 'Verticale liniaal',
+  appParaAsianLineBreak: 'Regeleinde',
+  appParaAsianKinsoku: 'Aziatische regels gebruiken voor het eerste en laatste teken',
+  appParaAsianWordWrap: 'Latijnse tekst midden in een woord laten teruglopen',
+  appParaAsianHangPunct: 'Hangende interpunctie toestaan',
+  appParaAsianCharSpacing: 'Tekenafstand',
+  appParaAsianTopLinePunct: 'Comprimeren van interpunctie aan het begin van de regel toestaan',
+  appParaAsianAutoSpaceLatin: 'Ruimte tussen Aziatische en Latijnse tekst automatisch aanpassen',
+  appParaAsianAutoSpaceDigits: 'Ruimte tussen Aziatische tekst en cijfers automatisch aanpassen',
+  appParaAsianTextAlign: 'Tekstuitlijning:',
+  appParaAsianAlignBaseline: 'Basislijn',
+  appParaTabAsian: 'Aziatische typografie',
 }

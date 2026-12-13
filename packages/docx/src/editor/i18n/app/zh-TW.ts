@@ -529,5 +529,16 @@ export const zhTW = {
   appStyleNamePlaceholder: '樣式名稱',
   appRulerTopMargin: '上邊界',
   appRulerBottomMargin: '下邊界',
-  appRulerVertical: '垂直尺規'
+  appRulerVertical: '垂直尺規',
+  appParaAsianLineBreak: '換行',
+  appParaAsianKinsoku: '使用中文規則控制第一個和最後一個字元',
+  appParaAsianWordWrap: '允許英文文字在字中換行',
+  appParaAsianHangPunct: '允許標點符號溢出邊界',
+  appParaAsianCharSpacing: '字元間距',
+  appParaAsianTopLinePunct: '允許行首標點符號壓縮',
+  appParaAsianAutoSpaceLatin: '自動調整中英文字元間距',
+  appParaAsianAutoSpaceDigits: '自動調整中文字元與數字間距',
+  appParaAsianTextAlign: '文字對齊方式：',
+  appParaAsianAlignBaseline: '基準線',
+  appParaTabAsian: '中文印刷樣式',
 }

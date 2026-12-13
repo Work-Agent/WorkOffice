@@ -568,5 +568,16 @@ export const ko = {
   appStyleNamePlaceholder: '스타일 이름',
   appRulerTopMargin: '위쪽 여백',
   appRulerBottomMargin: '아래쪽 여백',
-  appRulerVertical: '세로 눈금자'
+  appRulerVertical: '세로 눈금자',
+  appParaAsianLineBreak: '줄 바꿈',
+  appParaAsianKinsoku: '금칙 처리',
+  appParaAsianWordWrap: '영어 단어 잘림 허용',
+  appParaAsianHangPunct: '문장 부호 끌어 맞춤',
+  appParaAsianCharSpacing: '문자 간격',
+  appParaAsianTopLinePunct: '줄 첫머리에 오는 문장 부호를 반자로',
+  appParaAsianAutoSpaceLatin: '한글과 영어 간격을 자동으로 조절',
+  appParaAsianAutoSpaceDigits: '한글과 숫자 간격을 자동으로 조절',
+  appParaAsianTextAlign: '텍스트 맞춤:',
+  appParaAsianAlignBaseline: '기준선',
+  appParaTabAsian: '한글 입력 체계',
 }

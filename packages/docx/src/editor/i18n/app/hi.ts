@@ -542,5 +542,16 @@ export const hi = {
   appStyleNamePlaceholder: 'शैली का नाम',
   appRulerTopMargin: 'ऊपरी मार्जिन',
   appRulerBottomMargin: 'निचला मार्जिन',
-  appRulerVertical: 'लंबवत रूलर'
+  appRulerVertical: 'लंबवत रूलर',
+  appParaAsianLineBreak: 'लाइन ब्रेक',
+  appParaAsianKinsoku: 'पहले और अंतिम वर्णों को नियंत्रित करने के लिए एशियाई नियमों का उपयोग करें',
+  appParaAsianWordWrap: 'लैटिन टेक्स्ट को शब्द के बीच में रैप होने दें',
+  appParaAsianHangPunct: 'हैंगिंग विराम चिह्नों की अनुमति दें',
+  appParaAsianCharSpacing: 'वर्ण स्पेसिंग',
+  appParaAsianTopLinePunct: 'पंक्ति की शुरुआत के विराम चिह्नों को संपीड़ित होने दें',
+  appParaAsianAutoSpaceLatin: 'एशियाई और लैटिन टेक्स्ट के बीच का स्पेस स्वतः समायोजित करें',
+  appParaAsianAutoSpaceDigits: 'एशियाई टेक्स्ट और संख्याओं के बीच का स्पेस स्वतः समायोजित करें',
+  appParaAsianTextAlign: 'टेक्स्ट संरेखण:',
+  appParaAsianAlignBaseline: 'आधार रेखा',
+  appParaTabAsian: 'एशियाई टाइपोग्राफ़ी',
 }

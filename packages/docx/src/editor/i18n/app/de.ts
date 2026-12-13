@@ -556,5 +556,17 @@ export const de = {
   appStyleNamePlaceholder: 'Name der Formatvorlage',
   appRulerTopMargin: 'Oberer Seitenrand',
   appRulerBottomMargin: 'Unterer Seitenrand',
-  appRulerVertical: 'Vertikales Lineal'
+  appRulerVertical: 'Vertikales Lineal',
+  appParaAsianLineBreak: 'Zeilenumbruch',
+  appParaAsianKinsoku: 'Asiatische Regeln zur Kontrolle des ersten und letzten Zeichens verwenden',
+  appParaAsianWordWrap: 'Umbruch von lateinischem Text innerhalb eines Wortes zulassen',
+  appParaAsianHangPunct: 'Hängende Interpunktion zulassen',
+  appParaAsianCharSpacing: 'Zeichenabstand',
+  appParaAsianTopLinePunct: 'Komprimierung von Satzzeichen am Zeilenanfang zulassen',
+  appParaAsianAutoSpaceLatin:
+    'Abstand zwischen asiatischem und lateinischem Text automatisch anpassen',
+  appParaAsianAutoSpaceDigits: 'Abstand zwischen asiatischem Text und Zahlen automatisch anpassen',
+  appParaAsianTextAlign: 'Textausrichtung:',
+  appParaAsianAlignBaseline: 'Grundlinie',
+  appParaTabAsian: 'Asiatische Typografie',
 }

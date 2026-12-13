@@ -545,5 +545,16 @@ export const id = {
   appStyleNamePlaceholder: 'Nama gaya',
   appRulerTopMargin: 'Margin atas',
   appRulerBottomMargin: 'Margin bawah',
-  appRulerVertical: 'Penggaris vertikal'
+  appRulerVertical: 'Penggaris vertikal',
+  appParaAsianLineBreak: 'Pemisah Baris',
+  appParaAsianKinsoku: 'Gunakan aturan Asia untuk mengontrol karakter pertama dan terakhir',
+  appParaAsianWordWrap: 'Izinkan teks Latin terpotong di tengah kata',
+  appParaAsianHangPunct: 'Izinkan tanda baca menggantung',
+  appParaAsianCharSpacing: 'Jarak Karakter',
+  appParaAsianTopLinePunct: 'Izinkan pemampatan tanda baca di awal baris',
+  appParaAsianAutoSpaceLatin: 'Sesuaikan jarak antara teks Asia dan Latin secara otomatis',
+  appParaAsianAutoSpaceDigits: 'Sesuaikan jarak antara teks Asia dan angka secara otomatis',
+  appParaAsianTextAlign: 'Perataan Teks:',
+  appParaAsianAlignBaseline: 'Garis dasar',
+  appParaTabAsian: 'Tipografi Asia',
 }
