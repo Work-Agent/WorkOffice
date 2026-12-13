@@ -1,7 +1,58 @@
 # GenOffice 功能缺口（对照上游最新代码）
 
-对照对象：**上游工作副本 `D:\DevProgram\genoffice`**（`f444c55a`，2026-12-11），
-本地 pin 是 `f6c2358c`（2026-11-17）。**中间 221 个提交**。
+对照对象：**vendor 里的 GenOffice**（`vendor/genoffice`，pin `f444c55a`，2026-12-11）。
+本文最初是拿本地 pin `f6c2358c`（2026-11-17）与上游 `f444c55a` 之间那 **221 个提交**做的对照，
+那部分结论保留在 §9 当历史记录；**pin 现已对齐 `f444c55a`**，逐插件的当前进度见下面快照。
+
+---
+
+## 迁移进度快照（2026-12-13）
+
+一句话：**pin 已经跟上 `f444c55a`**（xlsx + pptx 整树、pdf 本地面），剩下的是 docx 的 fork 深度。
+
+| 插件 | 目标态 | 现在在哪 | 距离 | 闸门 / 证据（可复跑） |
+| --- | --- | --- | --- | --- |
+| **xlsx** | 物化整树跟 pin + 新功能验收 | ✅ 已跟 pin（wasm 重锚 `bc3d5dd`，R3 审计完成） | **0** 项缺口 | `node packages/xlsx/scripts/audit-features.mjs` → ok 10 · 降级 2 · 缺 0；`docs/xlsx-feature-status.md`；51 tests |
+| **pptx** | 页面层跟 pin，AI 全不做 | ✅ 已跟 pin（`b0f3f26`），AI 已拆除（`f1bd04b`） | **0** 个缺的宿主成员 | `node packages/pptx/scripts/audit-host-surface.mjs` → 上游 281 / 我们 294 / 缺 0；`sync-upstream --check` 干净；`check-i18n`、`sync-i18n-shards --check` ok；112 tests |
+| **docx** | 按功能切片跟 pin（不整树 rebaseline） | 🚧 已交付 5 片：选择窗格、图标库、拼音指南、中文版式（段落级）、AI 残留清理 | 上游 630 文件 / 本地 442：一致 129 · **有差异 269**（多为老 fork）· **仅上游 232**（`ai` 15 + `zotero` 2 不做 → 实际 215） | `node packages/docx/scripts/audit-upstream.mjs`（加 `--list` 看清单）；169 tests · verify（12 命令） |
+| **pdf** | 只做 renderer 页面侧；编辑层/表单/签名明确不做 | ✅ P1 六项已交付（打印套件、双页、标题大纲、夜间+手形、表格线校正、缺字形提示） | 上游 137 文件 / 已接 28 / **未覆盖 109**（编辑层/表单/签名/脱敏属 P4） | `node packages/pdf/scripts/audit-upstream-coverage.mjs`；91 tests |
+| **壳（宿主）** | 11 项工单，先提 H1/H2 | ⏸ 工单未提交（等本仓功能面收口） | 11 项全未提 | 本文 §7；优化方案 §9 |
+
+### 门禁现状（全仓）
+
+```text
+pnpm typecheck                          0 错误
+docx 169 · pptx 112 · xlsx 51 · pdf 91  全部通过（合计 423）
+docx verify（12 命令）· pptx verify（19 命令 / 8 agent / 8 page）· build 全绿
+pptx：check-i18n / sync-i18n-shards --check / sync-upstream --check 三闸门干净
+```
+
+### 文案键距离（fork 深度的直接读数）
+
+| 范围 | 本地 | 上游 | 差 |
+| --- | ---: | ---: | --- |
+| docx Ribbon | 1223 | 1760 | 缺 537 |
+| docx app | 587 | 870 | 缺 283 |
+| pptx Ribbon | 1719 | 1621 | 多 98（插件自有键） |
+| pptx app | 443 | 437 | 多 6（插件自有键） |
+| pptx panes | 341 | 341 | 0 |
+
+docx 那 537 条缺口集中在**目录/索引/引文、比较文档、样式管理器、对象对齐**几簇，
+和 §3 表里仍标「确认缺」的入口一一对应；pptx 的「多」是 pin 跟随后的正常形态
+（分片 = 上游文案 + 插件自有键，由 `sync-i18n-shards --check` 校验）。
+
+### 下一步（按性价比）
+
+| 顺序 | 事项 | 依据 |
+| --- | --- | --- |
+| 1 | docx **公式选项**（断行/对齐/分数线）或 **样式管理器**（复制/删除/重命名） | M 级，不动 `extensions.ts`，见优化方案 §3.5 |
+| 2 | docx **目录/索引/引文** | 要先 rebaseline `toc-update` 等老 fork（§3.5 切片表） |
+| 3 | docx **图形对象**（对齐/组合/排列） | 卡在 `extensions.ts` 缺 3 个导出 + `obstacle-plan.ts` |
+| 4 | docx **比较文档** / **内核批次 4** | L / XL，需要 golden 语料与开关 |
+| 5 | 宿主工单 **H1（邮件合并数据源）/ H2（本机字体索引）** | 解锁 docx 两个组件与字高精度 |
+
+---
+
 
 这份文档只回答一件事：**上游有、我们没有的「功能」**。不列代码差异、不列文件行数。
 

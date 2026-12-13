@@ -530,19 +530,33 @@ pnpm --filter @workstudio/plugin-pptx bench            # 涉及渲染时
 
 ## 8. 度量与看板
 
+### 8.1 当前读数（2026-12-13，全部可复跑）
+
 | 指标 | 采集方式 | 当前 | 目标 |
 | --- | --- | --- | --- |
-| docx `仅 upstream 有` | `audit-genoffice-fork.mjs` | 55（pin；物化 9 文件与删除 9 死文件相抵后 -1） | P1 结束 ≤44；P2 结束 ≤30 |
-| docx 新旧内核差异 | `compare:kernels` | 字体 17/20、表格 3/4 | 有逐条结论后切默认 |
-| docx 回归条数 | `node --test packages/docx/tests` | 147 条（本轮 +47：文档属性 9 / 单元格边框 7 / 脚注 8 / 文字效果 5 / 排序 7 / 显示格式 5 / 断字 6） | 每个新入口至少 1 条 |
-| pptx 回归条数 | `node --test packages/pptx/tests` | 112 条（本轮 +3：网格偏好） | 保持全绿 |
-| pptx 漂移处置率 | `audit-upstream-drift.mjs` | 22/22 已给处置 | 保持 100% |
-| pptx 缺失簇 | 本文 §4.1 | 16 簇 → 12 簇（符号库、表格布局组、网格选项清零；图片格式只剩艺术效果/压缩） | P1 结束 ≤8 |
-| xlsx fork 一致 | `editor-diff --check` | 97 一致 | 保持（升 pin 后仍 97） |
-| pdf 未覆盖文件 | `audit-upstream-coverage.mjs` | pin `f6c2358c` 基线本轮 104 → 98；vendor 切到 `f444c55a` 时上游新增文件，按当次审计重算（109 / 137） | P1 结束 ≤99（可做项清零） |
-| 宿主工单 | 本文 §9 | 11 项 | P3 完成 4 项 |
+| pin | `git -C vendor/genoffice rev-parse --short=8 HEAD` | `f444c55a` | 保持对齐（R1：先补当前 pin，升级单独成批） |
+| pptx 页面桥缺口 | `node packages/pptx/scripts/audit-host-surface.mjs` | 上游 281 / 实现 294 / **缺 0** | 保持 0 |
+| pptx 镜像漂移 | `node packages/pptx/scripts/sync-upstream.mjs --check` | 干净（`DEFERRED_DRIFT` 已清空） | 保持 |
+| pptx i18n 分片 | `node packages/pptx/scripts/sync-i18n-shards.mjs --check` | 与上游一致（插件自有键 ribbon 98 / app 6 / panes 0） | 保持 |
+| docx 与 pin 的距离 | `node packages/docx/scripts/audit-upstream.mjs` | 上游 630 / fork 442：一致 129 · 有差异 269 · 仅上游 **232**（`ai` 15 + `zotero` 2 不做） | 切片推进，先把「仅上游」压到 ≤150 |
+| docx 功能切片 | 本文 §3.5 | 已交付 5 片（选择窗格 / 图标库 / 拼音指南 / 中文版式-段落级 / AI 清理）；待做：公式选项、样式管理器、目录索引、图形对象、比较文档、内核批次 4 | 见 §8.2 |
+| xlsx 功能缺口 | `node packages/xlsx/scripts/audit-features.mjs` | ok 10 · 降级 2 · 缺 0（2 项降级等宿主） | 保持缺 0 |
+| pdf 未覆盖 | `node packages/pdf/scripts/audit-upstream-coverage.mjs` | 上游 137 / 已接 28 / 未覆盖 **109**（编辑层/表单/签名属 P4） | 可做项清零，其余标 P4 |
+| 回归条数 | `node --test packages/<p>/tests/*.test.mjs` | docx **169** · pptx **112** · xlsx **51** · pdf **91**（合计 423） | 每个新入口 ≥1 条，保持全绿 |
+| 闸门 | `pnpm typecheck` + 各包 `verify` | tsc 0 · docx verify 12 命令 · pptx verify 19/8/8 · build 全绿 | 每批合并前全绿 |
+| 宿主工单 | 本文 §9 | 11 项，**已提交 0 项**（P3） | 先提 H1/H2 |
 
-看板建议：每个插件一行，字段 = 批次 / 功能 / 状态（未开始/进行/待闸门/完成/不做）/ 证据链接。
+### 8.2 进度看板（每插件一行）
+
+| 插件 | 阶段 | 状态 | 证据 |
+| --- | --- | --- | --- |
+| xlsx | R0 重基线 → R1 升 pin → wasm 重锚 → R3 审计 | ✅ 完成 | `50577e6` · `bc3d5dd` · `e0cbeba`/`f3ff864` · `docs/xlsx-feature-status.md` |
+| pptx | 页面桥 → ipc → 物化模块 → Ribbon/App → i18n → 清 `DEFERRED_DRIFT` → AI 拆除 → 重复组去重 | ✅ 完成 | `b0f3f26` · `f1bd04b` · `7c13e11` · 本文 §4.3 |
+| pdf | P1-A 查看器六项 | ✅ 完成 | 本文 §6.1 |
+| docx | 就地补功能（P1-B/C）→ 功能切片跟 pin | 🚧 进行中：**已交付 12 个功能入口**（§13 首表）+ **5 个 pin 切片**（选择窗格 / 图标库 / 拼音指南 / 中文版式-段落级 / AI 清理）；剩余：公式选项、样式管理器（M）、目录/索引/引文（M–L，需先 rebaseline `toc-update`）、图形对象（卡 `extensions.ts`）、比较文档（L）、内核批次 4（XL，需语料） | 本文 §3.3 · §3.5 · §13 |
+| 壳 | 11 项宿主工单 | ⏸ 未提交 | 本文 §9 |
+
+看板约定：状态只有五种——未开始 / 进行中 / 待闸门（代码完成、闸门未全绿）/ 完成 / 不做（写明理由）。
 
 ---
 
