@@ -417,12 +417,15 @@ check('i18n 键集一致', () => {
   // `defineStrings` 只在类型层约束，而 `src/editor` 不在 tsc 主路径里 —— 这条
   // check 是加键时唯一的兜底。
   const dir = join(root, 'src/editor/i18n')
+  // shard 只 fork「我们改过的那几个键」；整份与上游一致的 shard 已经回落 vendor，
+  // 所以缺目录时读物化视图（build/sheets/src/renderer/i18n）。
+  const materialized = join(root, 'build/sheets/src/renderer/i18n')
   const keysOf = (file) =>
     new Set([...readFileSync(file, 'utf8').matchAll(/^ {2}([A-Za-z][A-Za-z0-9_]*):/gm)].map((m) => m[1]))
   for (const shard of ['app', 'dialogs']) {
-    const shardDir = join(dir, shard)
+    const shardDir = existsSync(join(dir, shard)) ? join(dir, shard) : join(materialized, shard)
     const zhPath = join(shardDir, 'zh.ts')
-    assert.ok(existsSync(zhPath), `缺少 ${shard}/zh.ts`)
+    assert.ok(existsSync(zhPath), `缺少 ${shard}/zh.ts（fork 与物化视图都没有）`)
     const zh = keysOf(zhPath)
     assert.ok(zh.size > 0, `${shard}/zh.ts 没有解析到键`)
     const missing = []

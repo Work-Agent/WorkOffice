@@ -121,9 +121,10 @@ export const pt = {
   appChartNoRepoint: 'Este gráfico não permite redefinir os intervalos de dados.',
   appKeepOneSeries: 'Mantenha pelo menos uma série.',
   appNoCategoriesToSwitch: 'Não há categorias para alternar.',
-  appComboNoSelectData:
-    'Alterar a fonte de dados de um gráfico de combinação ainda não é suportado.',
+  appSelectDataUnsupported: 'Não há suporte para alterar a origem de dados deste tipo de gráfico.',
   appSeriesName: 'Nome da série',
+  appSeriesType: 'Tipo de série',
+  appSecondaryAxis: 'Eixo secundário',
   appValuesRange: 'Intervalo de valores',
   appCategoriesRange: 'Intervalo de categorias',
   appKeepUnchanged: 'Manter inalterado',
@@ -207,6 +208,13 @@ export const pt = {
   appInvalidGroupField: 'Campo de agrupamento inválido.',
   appInvalidPageField: 'Campo de filtro de relatório inválido.',
   appPivotPageItemMissing: 'O item de filtro "{item}" não pertence ao campo "{label}".',
+  appInvalidPivotBaseField:
+    'O campo base de "Mostrar valores como" deve estar em linhas ou colunas.',
+  appPivotBaseFieldMissing:
+    'O modo "Mostrar valores como" de um campo de valores precisa de um campo base.',
+  appPivotBaseFieldNotAxis:
+    'O campo base "{label}" deve estar nas linhas ou colunas da tabela dinâmica.',
+  appPivotBaseItemMissing: 'O item base "{item}" não pertence ao campo "{label}".',
   appInvalidLabelFilterField: 'O campo do filtro de rótulo é inválido.',
   appInvalidValueFieldIndex: 'O índice do campo de valores {index} é inválido.',
   appInvalidValueField: 'Campo de valores inválido.',
@@ -357,8 +365,8 @@ export const pt = {
     'Esta planilha contém uma Tabela Dinâmica — mover intervalos ainda não é suportado.',
   appMergeOverTable:
     'A seleção sobrepõe uma tabela do Excel — mesclar células dentro de uma tabela ainda não é suportado.',
-  appTableFilterNoEdit:
-    'O filtro desta planilha pertence a uma tabela do Excel — a edição ainda não pode ser salva.',
+  appFilterToggleFailed:
+    'O filtro não foi aplicado — selecione primeiro o intervalo com seus dados.',
   appAutofillStreaming:
     'O preenchimento automático em uma área ainda em streaming não é permitido por enquanto.',
   appDvNeedsIndexed:
@@ -412,6 +420,9 @@ export const pt = {
   appTableNameUsed: 'O nome de tabela "{name}" já foi usado nesta sessão.',
   appTableNameInFile: 'O nome de tabela "{name}" já é usado por uma tabela no arquivo.',
   appTableOverlapsSession: 'O intervalo sobrepõe a tabela "{name}" criada nesta sessão.',
+  appTableOverlapsFile: 'O intervalo sobrepõe a tabela "{name}" do arquivo.',
+  appTableAlreadyInTable:
+    'A seleção já está na tabela "{name}" — altere o estilo em Design da Tabela.',
   appTablesNeedFile: 'Abra primeiro um arquivo XLSX — as tabelas são gravadas no arquivo.',
   appTableSelectRange: 'Selecione primeiro o intervalo de dados — cabeçalhos na primeira linha.',
   appTableCreated: 'Tabela criada — salve com ⌘S.',
@@ -615,8 +626,6 @@ export const pt = {
   appSaveFailed: 'Não foi possível salvar a pasta de trabalho.',
   appCfRuleUnsaveable:
     'Esta regra de formatação condicional não pode ser salva em xlsx — use outro tipo de regra.',
-  appSaveErrX14Dv:
-    'Esta planilha tem validação de dados estendida (x14); editar suas regras de validação ainda não é suportado.',
   appSaveErrMultiSelectList:
     'A validação de lista de seleção múltipla não pode ser salva em xlsx — exclua a regra antes de salvar.',
   appSaveErrX14Cf:
@@ -744,6 +753,7 @@ export const pt = {
   appExportPdfTitle: 'Exportar como PDF',
   appSaveTitle: 'Salvar (⌘S)',
   appSaveAs: 'Salvar Como',
+  aiNameFile: 'Nomear com IA…',
   appUndo: 'Desfazer',
   appRedo: 'Refazer',
   appUnsavedEditOne: '● {count} edição não salva',
@@ -776,7 +786,6 @@ export const pt = {
   appLinkPlaceholder: 'https://example.com ou Sheet1!A1',
   appRemoveLink: 'Remover Link',
   appNotAvailableYet: 'Ainda não disponível',
-  appComingSoon: 'Em breve',
   appGroupChartLayouts: 'Layouts de gráfico',
   appAddChartElement: 'Adicionar Elemento de Gráfico',
   appAddChartElementTitle: 'Títulos, rótulos de dados, legenda',
@@ -1267,6 +1276,7 @@ export const pt = {
   appGroupForecast: 'Previsão',
   appWhatIfAnalysis: 'Teste de Hipóteses',
   appGoalSeek: 'Atingir meta',
+  appDataTable: 'Tabela de dados',
   appWhatIfTitle: 'Resolver uma entrada para um valor-alvo',
   appGoalSeekNeedsFormula: 'A célula deve conter uma fórmula.',
   appGoalSeekByCellNotNumber: 'A célula a alterar deve conter um número ou estar vazia.',
@@ -1349,6 +1359,22 @@ export const pt = {
   appOpenFileFirst: 'Abra um arquivo primeiro',
   appNoPassword: 'Sem senha',
   appProtectWorkbook: 'Proteger Pasta de Trabalho',
+  appChangePassword: 'Alterar Senha',
+  appWorkbookPasswordChanged: 'A senha da pasta de trabalho foi atualizada.',
+  appEncryptedOpenTitle: 'Abrir pasta de trabalho protegida por senha',
+  appEncryptedOpenCopy: 'Digite a senha para desbloquear esta pasta de trabalho.',
+  appEncryptedPasswordLabel: 'Senha',
+  appEncryptedOpen: 'Abrir',
+  appChangePasswordTitle: 'Alterar a senha da pasta de trabalho',
+  appChangePasswordCopy: 'Escolha uma nova senha e confirme-a abaixo.',
+  appNewPasswordLabel: 'Nova senha',
+  appConfirmPasswordLabel: 'Confirmar nova senha',
+  appPasswordsMismatch: 'As senhas não coincidem.',
+  appPasswordUpdateFailed: 'Não foi possível atualizar a senha da pasta de trabalho.',
+  appPasswordUpdating: 'Atualizando…',
+  appUpdatePassword: 'Atualizar senha',
+  appWorkbookNotPasswordProtected:
+    'Esta pasta de trabalho não está protegida por uma senha de abertura.',
   appAllowEditRanges: 'Permitir Edição de Intervalos',
   appGroupClipboard: 'Área de Transferência',
   appPaste: 'Colar',
@@ -1612,78 +1638,36 @@ export const pt = {
   appVisualFlipV: 'Inverter verticalmente',
   appVisualFlipH: 'Inverter horizontalmente',
   appCtxPasteVisual: 'Colar imagem ou forma',
-  appFilterToggleFailed:
-    'O filtro não foi aplicado — selecione primeiro o intervalo com seus dados.',
-  appTableAlreadyInTable:
-    'A seleção já está na tabela "{name}" — altere o estilo em Design da Tabela.',
-  appNotePictureRemoved: 'Imagem removida da nota em {cell}.',
-  appNotePictureInserted: 'Imagem adicionada à nota em {cell}. Salve para gravá-la no arquivo.',
-  appShowingFormulasActive: 'Exibindo fórmulas',
-  appDataTable: 'Tabela de dados',
+
+  // ── Spelling check (F7 / Review ▸ Proofing) ──
   appSpellTitle: 'Ortografia',
   appSpellBtnDetail: 'Verificar o texto da planilha (F7)',
   appSpellToggle: 'Verificar ortografia',
   appSpellToggleTip:
     'Ativa a verificação ortográfica (F7 e o botão Revisão); desativada, as caixas de comentário deixam de mostrar sublinhados',
-  appSpellOff: 'A verificação ortográfica está desativada. Ative-a em Revisão ▸ Revisão de Texto.',
   appSpellOn: 'Verificação ortográfica ativada.',
-  appSpellIgnoredAll: '"{word}" não será mais sinalizado nesta sessão.',
-  appSpellLearned: '"{word}" foi adicionado ao dicionário.',
-  appSpellChanged: '{address} corrigido.',
-  appSpellChangeFailed: 'Não foi possível corrigir {address}.',
-  appSpellChangedAll: 'Corrigidas {count} células de "{word}".',
-  appSpellUnavailable: 'A verificação ortográfica não está disponível nesta janela.',
+  appSpellOff: 'A verificação ortográfica está desativada. Ative-a em Revisão ▸ Revisão de Texto.',
+  appSpellRecheck: 'Verificar novamente',
   appSpellNone: 'Nenhum erro de ortografia suspeito encontrado.',
   appSpellFindings: '{count} erros suspeitos. Clique em uma linha para localizar.',
   appSpellTruncated: 'Células de texto demais; somente as primeiras foram verificadas.',
   appSpellColWord: 'Suspeita',
-  appSpellNoSuggestions: 'Sem sugestões',
   appSpellIgnore: 'Ignorar',
   appSpellIgnoreAll: 'Ignorar tudo',
   appSpellLearn: 'Adicionar ao dicionário',
+  appSpellNoSuggestions: 'Sem sugestões',
+  appSpellIgnoredAll: '"{word}" não será mais sinalizado nesta sessão.',
+  appSpellLearned: '"{word}" foi adicionado ao dicionário.',
+  appSpellChanged: '{address} corrigido.',
+  appSpellChangeFailed: 'Não foi possível corrigir {address}.',
+  appSpellUnavailable: 'A verificação ortográfica não está disponível nesta janela.',
   appSpellReplaceAll: 'Substituir tudo por "{suggestion}"',
-  appSpellRecheck: 'Verificar novamente',
-  appNoteInsertPicture: 'Inserir imagem',
-  appNotePictureRemove: 'Remover imagem',
-  appTableOverlapsFile: 'O intervalo sobrepõe a tabela "{name}" do arquivo.',
-  appInvalidPivotBaseField:
-    'O campo base de "Mostrar valores como" deve estar em linhas ou colunas.',
-  appPivotBaseFieldMissing:
-    'O modo "Mostrar valores como" de um campo de valores precisa de um campo base.',
-  appPivotBaseFieldNotAxis:
-    'O campo base "{label}" deve estar nas linhas ou colunas da tabela dinâmica.',
-  appPivotBaseItemMissing: 'O item base "{item}" não pertence ao campo "{label}".',
-  appSelectDataUnsupported: 'Não há suporte para alterar a origem de dados deste tipo de gráfico.',
-  appSeriesType: 'Tipo de série',
-  appSecondaryAxis: 'Eixo secundário',
+  appSpellChangedAll: 'Corrigidas {count} células de "{word}".',
+  // ── WorkStudio 插件自有文案（上游没有这些键；fork 只多这几行）──
+  appTableFilterNoEdit:
+    'O filtro desta planilha pertence a uma tabela do Excel — a edição ainda não pode ser salva.',
+  appSaveErrX14Dv:
+    'Esta planilha tem validação de dados estendida (x14); editar suas regras de validação ainda não é suportado.',
   appCsvValuesOnly:
     'A CSV file keeps cell values only: formulas become plain values, and formatting, charts, tables and notes are not written.',
-  redactMenuLabel: 'Ocultar a seleção da IA',
-  redactCancel: 'Cancelar',
-  redactDialogDesc:
-    'O conteúdo selecionado continua no documento e no arquivo; o modelo vê apenas o marcador. Dê-lhe um nome para que saiba o que representa.',
-  redactDialogPlaceholder: 'Nome do marcador, ex.: telefone do cliente',
-  redactDialogScope:
-    'Isso se aplica apenas à IA deste aplicativo. A CLI, as ferramentas MCP e a exportação sem interface leem o arquivo diretamente e ainda veem essas palavras.',
-  redactInsert: 'Ocultar',
-  redactRecoveredFromNames:
-    'Outro aplicativo reescreveu este arquivo e descartou o registro do que está oculto. As células ocultas foram recuperadas a partir dos nomes na pasta de trabalho; salvar restaura o registro completo.',
-  redactNeedsSavedRow:
-    'Esta linha ainda não está no arquivo. Salve primeiro e depois oculte a célula.',
-  appLinksBreak: "Interromper vínculos",
-  appLinksBreakConfirm: "Confirmar interrupção",
-  appLinksBroken: "Indisponível",
-  appLinksChangeSource: "Alterar origem",
-  appLinksLocate: "Localizar arquivo de origem",
-  appLinksNone: "Esta pasta de trabalho não tem vínculos para outras pastas de trabalho.",
-  appLinksPanel: "Vínculos externos",
-  appLinksPanelDetail: "Listar, atualizar e interromper vínculos a outras pastas de trabalho",
-  appLinksReachable: "Disponível",
-  appLinksSheets: "Planilhas",
-  appLinksSource: "Origem",
-  appLinksStatus: "Estado",
-  appLinksUnsaved: "Salve esta pasta de trabalho antes de listar as suas ligações externas.",
-  appLinksUpdate: "Atualizar valores",
-  appQueriesConnections: "Consultas e conexões",
-  appQueriesConnectionsTitle: "Listar as consultas e conexões de dados da pasta de trabalho",
 } satisfies Record<keyof typeof zh, string>

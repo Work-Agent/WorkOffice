@@ -1,6 +1,20 @@
 import type { zh } from './zh'
 
 export const ru = {
+  // ── Withholding cells from the model ──
+  redactMenuLabel: 'Скрыть выделение от ИИ',
+  redactDialogDesc:
+    'Выбранное остается в документе и в файле, а модель видит только метку. Дайте ей имя, чтобы было понятно, что она обозначает.',
+  redactDialogScope:
+    'Это касается только ИИ в этом приложении. CLI, инструменты MCP и экспорт без интерфейса читают файл напрямую и по-прежнему видят эти слова.',
+  redactDialogPlaceholder: 'Имя метки, напр. телефон клиента',
+  redactCancel: 'Отмена',
+  redactInsert: 'Скрыть',
+  redactEnable: 'Правый клик по выделению скрывает его от модели.',
+  redactNeedsSavedRow: 'Этой строки ещё нет в файле. Сначала сохраните, затем скройте ячейку.',
+  redactRecoveredFromNames:
+    'Другая программа переписала этот файл и потеряла запись о том, что скрыто. Скрытые ячейки восстановлены по именам в книге; сохранение возвращает полную запись.',
+
   appMergeWorkbooks: 'Объединить книги',
   appMergeWorkbooksTip: 'Добавить листы из других файлов Excel в эту книгу',
   appMergeWorkbooksPicking: 'Выберите файлы для объединения…',
@@ -101,9 +115,10 @@ export const ru = {
   appChartNoRepoint: 'Эта диаграмма не поддерживает переназначение диапазонов данных.',
   appKeepOneSeries: 'Оставьте хотя бы один ряд.',
   appNoCategoriesToSwitch: 'Нет категорий для переключения.',
-  appComboNoSelectData:
-    'Изменение источника данных комбинированной диаграммы пока не поддерживается.',
+  appSelectDataUnsupported: 'Изменение источника данных для этого типа диаграмм не поддерживается.',
   appSeriesName: 'Имя ряда',
+  appSeriesType: 'Тип ряда',
+  appSecondaryAxis: 'Вспомогательная ось',
   appValuesRange: 'Диапазон значений',
   appCategoriesRange: 'Диапазон категорий',
   appKeepUnchanged: 'Оставить без изменений',
@@ -187,6 +202,13 @@ export const ru = {
   appInvalidGroupField: 'Недопустимое поле группировки.',
   appInvalidPageField: 'Недопустимое поле фильтра отчёта.',
   appPivotPageItemMissing: 'Элемент фильтра «{item}» не входит в поле «{label}».',
+  appInvalidPivotBaseField:
+    'Базовое поле режима «Показать значения как» должно находиться в строках или столбцах.',
+  appPivotBaseFieldMissing:
+    'Для режима «Показать значения как» поля значений требуется базовое поле.',
+  appPivotBaseFieldNotAxis:
+    'Базовое поле «{label}» должно находиться в строках или столбцах сводной таблицы.',
+  appPivotBaseItemMissing: 'Базовый элемент «{item}» не входит в поле «{label}».',
   appInvalidLabelFilterField: 'Поле фильтра подписей недопустимо.',
   appInvalidValueFieldIndex: 'Индекс поля значений {index} недопустим.',
   appInvalidValueField: 'Недопустимое поле значений.',
@@ -328,8 +350,7 @@ export const ru = {
     'Этот лист содержит сводную таблицу — перемещение диапазонов пока не поддерживается.',
   appMergeOverTable:
     'Выделение пересекается с таблицей Excel — объединение ячеек внутри таблицы пока не поддерживается.',
-  appTableFilterNoEdit:
-    'Фильтр этого листа принадлежит таблице Excel — его изменение пока нельзя сохранить.',
+  appFilterToggleFailed: 'Фильтр не применён — сначала выделите диапазон с данными.',
   appAutofillStreaming:
     'Автозаполнение в область, которая ещё загружается потоково, пока не разрешено.',
   appDvNeedsIndexed:
@@ -382,6 +403,9 @@ export const ru = {
   appTableNameUsed: 'Имя таблицы «{name}» уже использовалось в этом сеансе.',
   appTableNameInFile: 'Имя таблицы "{name}" уже используется таблицей в файле.',
   appTableOverlapsSession: 'Диапазон пересекается с таблицей «{name}», созданной в этом сеансе.',
+  appTableOverlapsFile: 'Диапазон пересекается с таблицей «{name}» в файле.',
+  appTableAlreadyInTable:
+    'Выделение уже находится в таблице «{name}» — измените стиль в разделе «Конструктор таблиц».',
   appTablesNeedFile: 'Сначала откройте файл XLSX — таблицы записываются в файл.',
   appTableSelectRange: 'Сначала выделите диапазон данных — заголовки в его первой строке.',
   appTableCreated: 'Таблица создана — сохраните с помощью ⌘S.',
@@ -578,8 +602,6 @@ export const ru = {
   appSaveFailed: 'Не удаётся сохранить книгу.',
   appCfRuleUnsaveable:
     'Это правило условного форматирования нельзя сохранить в xlsx — выберите другой тип правила.',
-  appSaveErrX14Dv:
-    'На этом листе есть расширенная (x14) проверка данных; редактирование её правил проверки пока не поддерживается.',
   appSaveErrMultiSelectList:
     'Проверку данных со списком множественного выбора нельзя сохранить в xlsx — удалите это правило перед сохранением.',
   appSaveErrX14Cf:
@@ -710,6 +732,7 @@ export const ru = {
   appExportPdfTitle: 'Экспорт в PDF',
   appSaveTitle: 'Сохранить (⌘S)',
   appSaveAs: 'Сохранить как',
+  aiNameFile: 'Назвать с помощью ИИ…',
   appUndo: 'Отменить',
   appRedo: 'Вернуть',
   appUnsavedEditOne: '● Несохранённых изменений: {count}',
@@ -741,7 +764,6 @@ export const ru = {
   appLinkPlaceholder: 'напр. https://example.com или Sheet1!A1',
   appRemoveLink: 'Удалить ссылку',
   appNotAvailableYet: 'Пока недоступно',
-  appComingSoon: 'Скоро будет',
   appGroupChartLayouts: 'Макеты диаграмм',
   appAddChartElement: 'Добавить элемент диаграммы',
   appAddChartElementTitle: 'Названия, подписи данных, легенда',
@@ -1232,6 +1254,7 @@ export const ru = {
   appGroupForecast: 'Прогноз',
   appWhatIfAnalysis: 'Анализ «что если»',
   appGoalSeek: 'Подбор параметра',
+  appDataTable: 'Таблица данных',
   appWhatIfTitle: 'Найти вход для целевого значения',
   appGoalSeekNeedsFormula: 'Целевая ячейка должна содержать формулу.',
   appGoalSeekByCellNotNumber: 'Изменяемая ячейка должна содержать число или быть пустой.',
@@ -1314,6 +1337,21 @@ export const ru = {
   appOpenFileFirst: 'Сначала откройте файл',
   appNoPassword: 'Без пароля',
   appProtectWorkbook: 'Защитить книгу',
+  appChangePassword: 'Изменить пароль',
+  appWorkbookPasswordChanged: 'Пароль книги обновлён.',
+  appEncryptedOpenTitle: 'Открыть книгу, защищённую паролем',
+  appEncryptedOpenCopy: 'Введите пароль, чтобы разблокировать эту книгу.',
+  appEncryptedPasswordLabel: 'Пароль',
+  appEncryptedOpen: 'Открыть',
+  appChangePasswordTitle: 'Изменить пароль книги',
+  appChangePasswordCopy: 'Введите новый пароль и подтвердите его ниже.',
+  appNewPasswordLabel: 'Новый пароль',
+  appConfirmPasswordLabel: 'Подтвердите новый пароль',
+  appPasswordsMismatch: 'Пароли не совпадают.',
+  appPasswordUpdateFailed: 'Не удалось обновить пароль книги.',
+  appPasswordUpdating: 'Обновление…',
+  appUpdatePassword: 'Обновить пароль',
+  appWorkbookNotPasswordProtected: 'Эта книга не защищена паролем на открытие.',
   appAllowEditRanges: 'Разрешить изменение диапазонов',
   appGroupClipboard: 'Буфер обмена',
   appPaste: 'Вставить',
@@ -1500,6 +1538,11 @@ export const ru = {
   appNotePicturesNone: 'Ни одна заметка в этой книге не содержит изображения.',
   appNotePictureUnavailable: 'Это изображение не может быть показано.',
   appNotePicturesToggle: 'Изображения заметок',
+  appNoteInsertPicture: 'Вставить изображение',
+  appNotePictureInserted:
+    'Изображение добавлено в примечание в {cell}. Сохраните, чтобы записать его в файл.',
+  appNotePictureRemoved: 'Изображение удалено из примечания в {cell}.',
+  appNotePictureRemove: 'Убрать изображение',
   appCommentsPaneTitle: 'Примечания',
   appThreadReply: 'Ответить',
   appThreadReplyPlaceholder: 'Ответить…',
@@ -1568,77 +1611,36 @@ export const ru = {
   appVisualFlipV: 'Отразить сверху вниз',
   appVisualFlipH: 'Отразить слева направо',
   appCtxPasteVisual: 'Вставить рисунок или фигуру',
-  appFilterToggleFailed: 'Фильтр не применён — сначала выделите диапазон с данными.',
-  appTableAlreadyInTable:
-    'Выделение уже находится в таблице «{name}» — измените стиль в разделе «Конструктор таблиц».',
-  appNotePictureRemoved: 'Изображение удалено из примечания в {cell}.',
-  appNotePictureInserted:
-    'Изображение добавлено в примечание в {cell}. Сохраните, чтобы записать его в файл.',
-  appShowingFormulasActive: 'Показываются формулы',
-  appDataTable: 'Таблица данных',
+
+  // ── Spelling check (F7 / Review ▸ Proofing) ──
   appSpellTitle: 'Орфография',
   appSpellBtnDetail: 'Проверить текст листа (F7)',
   appSpellToggle: 'Проверка орфографии',
   appSpellToggleTip:
     'Включает проверку орфографии (F7 и кнопка на вкладке «Рецензирование»); при выключении поле комментариев больше не показывает подчёркивания',
-  appSpellOff: 'Проверка орфографии выключена. Включите её в Рецензирование ▸ Правописание.',
   appSpellOn: 'Проверка орфографии включена.',
-  appSpellIgnoredAll: 'Слово «{word}» больше не помечается в этом сеансе.',
-  appSpellLearned: 'Слово «{word}» добавлено в словарь.',
-  appSpellChanged: '{address} исправлено.',
-  appSpellChangeFailed: 'Не удалось исправить {address}.',
-  appSpellChangedAll: 'Исправлено {count} ячеек со словом «{word}».',
-  appSpellUnavailable: 'Проверка орфографии недоступна в этом окне.',
+  appSpellOff: 'Проверка орфографии выключена. Включите её в Рецензирование ▸ Правописание.',
+  appSpellRecheck: 'Проверить снова',
   appSpellNone: 'Подозрительных орфографических ошибок не найдено.',
   appSpellFindings: 'Подозрительных ошибок: {count}. Щёлкните строку, чтобы перейти.',
   appSpellTruncated: 'Слишком много текстовых ячеек; проверены только первые.',
   appSpellColWord: 'Сомнительное',
-  appSpellNoSuggestions: 'Нет вариантов',
   appSpellIgnore: 'Пропустить',
   appSpellIgnoreAll: 'Пропустить все',
   appSpellLearn: 'Добавить в словарь',
+  appSpellNoSuggestions: 'Нет вариантов',
+  appSpellIgnoredAll: 'Слово «{word}» больше не помечается в этом сеансе.',
+  appSpellLearned: 'Слово «{word}» добавлено в словарь.',
+  appSpellChanged: '{address} исправлено.',
+  appSpellChangeFailed: 'Не удалось исправить {address}.',
+  appSpellUnavailable: 'Проверка орфографии недоступна в этом окне.',
   appSpellReplaceAll: 'Заменить все на «{suggestion}»',
-  appSpellRecheck: 'Проверить снова',
-  appNoteInsertPicture: 'Вставить изображение',
-  appNotePictureRemove: 'Убрать изображение',
-  appTableOverlapsFile: 'Диапазон пересекается с таблицей «{name}» в файле.',
-  appInvalidPivotBaseField:
-    'Базовое поле режима «Показать значения как» должно находиться в строках или столбцах.',
-  appPivotBaseFieldMissing:
-    'Для режима «Показать значения как» поля значений требуется базовое поле.',
-  appPivotBaseFieldNotAxis:
-    'Базовое поле «{label}» должно находиться в строках или столбцах сводной таблицы.',
-  appPivotBaseItemMissing: 'Базовый элемент «{item}» не входит в поле «{label}».',
-  appSelectDataUnsupported: 'Изменение источника данных для этого типа диаграмм не поддерживается.',
-  appSeriesType: 'Тип ряда',
-  appSecondaryAxis: 'Вспомогательная ось',
+  appSpellChangedAll: 'Исправлено {count} ячеек со словом «{word}».',
+  // ── WorkStudio 插件自有文案（上游没有这些键；fork 只多这几行）──
+  appTableFilterNoEdit:
+    'Фильтр этого листа принадлежит таблице Excel — его изменение пока нельзя сохранить.',
+  appSaveErrX14Dv:
+    'На этом листе есть расширенная (x14) проверка данных; редактирование её правил проверки пока не поддерживается.',
   appCsvValuesOnly:
     'A CSV file keeps cell values only: formulas become plain values, and formatting, charts, tables and notes are not written.',
-  redactMenuLabel: 'Скрыть выделение от ИИ',
-  redactCancel: 'Отмена',
-  redactDialogDesc:
-    'Выбранное остается в документе и в файле, а модель видит только метку. Дайте ей имя, чтобы было понятно, что она обозначает.',
-  redactDialogPlaceholder: 'Имя метки, напр. телефон клиента',
-  redactDialogScope:
-    'Это касается только ИИ в этом приложении. CLI, инструменты MCP и экспорт без интерфейса читают файл напрямую и по-прежнему видят эти слова.',
-  redactInsert: 'Скрыть',
-  redactRecoveredFromNames:
-    'Другая программа переписала этот файл и потеряла запись о том, что скрыто. Скрытые ячейки восстановлены по именам в книге; сохранение возвращает полную запись.',
-  redactNeedsSavedRow: 'Этой строки ещё нет в файле. Сначала сохраните, затем скройте ячейку.',
-  appLinksBreak: "Разорвать связь",
-  appLinksBreakConfirm: "Подтвердить разрыв",
-  appLinksBroken: "Недоступна",
-  appLinksChangeSource: "Изменить источник",
-  appLinksLocate: "Найти исходный файл",
-  appLinksNone: "В этой книге нет связей с другими книгами.",
-  appLinksPanel: "Внешние связи",
-  appLinksPanelDetail: "Просмотр, обновление и разрыв связей с другими книгами",
-  appLinksReachable: "Доступна",
-  appLinksSheets: "Листы",
-  appLinksSource: "Источник",
-  appLinksStatus: "Состояние",
-  appLinksUnsaved: "Сохраните эту книгу, прежде чем показывать её внешние ссылки.",
-  appLinksUpdate: "Обновить значения",
-  appQueriesConnections: "Запросы и подключения",
-  appQueriesConnectionsTitle: "Показать запросы и подключения к данным книги",
 } satisfies Record<keyof typeof zh, string>
