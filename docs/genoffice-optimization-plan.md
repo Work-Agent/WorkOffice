@@ -159,6 +159,36 @@ P0 解阻断点 ────► P1 当前 pin 补功能 ────► P2 分�
 | pptx-4 | SmartArt 编辑 + 图表类型扩展 + 动作设置 + 备注页视图 + 替换字体 + 录制音频 + **网格选项** | 网格选项 ✅（`grid-prefs.ts` + `GridSettingsDialog`，3 条回归；网格线并入吸附目标）；录制音频 ✅（`record-audio.ts` + `RecordAudioDialog`：麦克风 → PCM WAV → `addMediaBytes`）；动作设置等价入口在「链接」对话框（url/幻灯片/动作）；其余未做 |
 | pptx-5（P2）| 形状库全集 + 重用幻灯片 + 同义词库 | 按 `audit-upstream-drift` 的 take 桶取 |
 
+### 4.3.1 与 pin 的距离（2026-12-13 实测，pptx 仍未跟上 f444c55a）
+
+pin 已升到 `f444c55a`（xlsx 那批一起升的），但 **pptx 的页面层还停在 pin**。实测：
+
+| 实测项 | 结果 |
+| --- | --- |
+| 页面层文件 | 174（fork 79 / 与上游一致 52 / 插件自有 43） |
+| fork 上游有变 | 73；三方合并 83 处冲突：`App.tsx` 29、`Ribbon.tsx` 14、`ribbon-shared` 6、`shared/ipc.ts` 6、`main.tsx` 5、`styles.css` 5，其余 11 个文件各 1–3 处 |
+| 冲突性质 | 与 xlsx 同构但更碎：上游把 AI 深度织进 App/Ribbon（生成页、name-with-ai、LocalPageResult…），我们删过，要逐处重做删除 |
+| 物化镜像漂移 | 12 个文件（`sync-upstream.mjs` 的 `DEFERRED_DRIFT`）：动画 / 墨迹 / 打印三条链 |
+| 依赖链（真正的成本） | `AnimatedSlide.tsx` 要上游 `animation-play.ts`（903 行 vs 我们 431）与 morph 一族；`DrawTab`/`InkOverlay` 要新版 ink；`PrintDialog` 要新版 `print-html`；`video-export/*` 四件套互相咬 |
+
+结论：pptx 的 pin 跟随 = **pptx-2 + pptx-3 批次**（切换库/动画库、3D 效果那两行），
+建议按下面的顺序做，每步独立过闸门：
+
+1. `animation-play.ts` + morph 一族（先让 `AnimatedSlide`/`MorphStage` 对齐）
+2. `video-export/*` 四件套（transitions / timeline / frames / export-video）
+3. `ink` 三件套（ink.ts / InkOverlay / DrawTab）+ `icons`
+4. `print-html` + `PrintDialog` + `slide-size`
+5. `App.tsx` / `Ribbon.tsx` / `ribbon-shared` / `shared/ipc.ts` / `main.tsx` / `styles.css`
+   （AI 区块重删 + 新面接线，参照 xlsx R1 的决策表做法）
+6. 清 `DEFERRED_DRIFT`：`sync-upstream.mjs --check` 全绿即止
+
+本轮已交付（commit `2c7de43`，均在 `f6c2358c` 的页面层上）：
+图片格式（校正 / 重新着色 / 重设）端到端打通（op 注册 + `slidesApi.setPictureAdjust`
++ `insertBlipNodes`/`removeBlipEffects`，8 条回归）、40 个 i18n 键按语言从上游补齐、
+`node-zlib` shim 补 `inflateSync`/`inflateRawSync`、语言包移出镜像清单。
+闸门：tsc 0 · 112/112 tests · build 通过 · `verify` ok（19 命令 / 8 agent / 8 page）·
+check-i18n ok · `sync-upstream --check` ok（12 项显式排期）
+
 ### 4.4 pptx 特有风险
 
 - **元素 id**：保存后必须重新 `openPptx`，旧 `sourceId` 不可复用（设计文档已列）。测试里同样适用：`pic_2` 这类 id 只在一次 parse 内有效。
