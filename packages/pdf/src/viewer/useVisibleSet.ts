@@ -10,6 +10,8 @@ export function useVisibleSet(
   count: number,
   rootMargin: string,
   enabled = true,
+  /** 重新挂载的版本（如页排布切换）：重建 observer，重新观察新元素。 */
+  version?: unknown,
 ): { visible: Set<number>; setItemRef: (index: number) => (el: HTMLElement | null) => void } {
   const [visible, setVisible] = useState<Set<number>>(new Set())
   const itemRefs = useRef<(HTMLElement | null)[]>([])
@@ -33,7 +35,7 @@ export function useVisibleSet(
     )
     for (const el of itemRefs.current) if (el) io.observe(el)
     return () => io.disconnect()
-  }, [rootRef, count, rootMargin, enabled])
+  }, [rootRef, count, rootMargin, enabled, version])
   return {
     visible,
     setItemRef: (index) => (el) => {

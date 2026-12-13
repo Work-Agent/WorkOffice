@@ -6,6 +6,7 @@
 
 import type { PageEntry } from '../vendor'
 import { groupPageBlocks } from '../vendor'
+import type { PageRule } from '../rule-geom'
 import type { Block, PageLayout, Rect, RawTextItem } from '../text-types'
 import { pageEntryOf } from './page-entry'
 import { detectTables, overlapsTable } from './tables'
@@ -62,9 +63,10 @@ export function buildPageLayout(
   page: number,
   width: number,
   height: number,
+  rules?: readonly PageRule[],
 ): PageLayout {
   const geometryBlocks = groupPageBlocks(entry)
-  const tables = detectTables(entry)
+  const tables = detectTables(entry, rules)
   const fontSizes: [number, number][] = []
   for (const block of geometryBlocks) {
     const weight = block.lines.reduce((sum, line) => sum + line.text.length, 0)

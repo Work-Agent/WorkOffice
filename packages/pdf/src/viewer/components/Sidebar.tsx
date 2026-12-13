@@ -12,6 +12,7 @@ export function Sidebar({
   numPages,
   current,
   outline,
+  outlineGenerated,
   outlineLoading,
   outlineError,
   onSelectPage,
@@ -23,6 +24,7 @@ export function Sidebar({
   numPages: number
   current: number
   outline: OutlineNode[]
+  outlineGenerated: boolean
   outlineLoading: boolean
   outlineError: string | null
   onSelectPage: (page: number) => void
@@ -63,6 +65,7 @@ export function Sidebar({
         ) : (
           <OutlinePanel
             nodes={outline}
+            generated={outlineGenerated}
             loading={outlineLoading}
             error={outlineError}
             onSelect={onSelectOutline}

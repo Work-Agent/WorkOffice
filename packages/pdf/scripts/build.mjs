@@ -181,6 +181,15 @@ async function buildShared() {
     search: 'src/viewer/search.ts',
     'ocr-text': 'src/shared/ocr-text.ts',
     'page-cache': 'src/viewer/page-cache.ts',
+    spread: 'src/viewer/spread.ts',
+    'heading-outline': 'src/viewer/heading-outline.ts',
+    'unread-chars': 'src/shared/unread-chars.ts',
+    radicals: 'src/shared/radicals.ts',
+    'key-nav': 'src/viewer/keyNav.ts',
+    'view-state': 'src/viewer/view-state.ts',
+    'page-entry': 'src/shared/layout/page-entry.ts',
+    'rule-geom': 'src/shared/rule-geom.ts',
+    'layout-tables': 'src/shared/layout/tables.ts',
   }
   const outdir = join(pkgRoot, 'dist/shared')
   mkdirSync(outdir, { recursive: true })

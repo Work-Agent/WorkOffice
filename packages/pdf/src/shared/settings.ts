@@ -10,6 +10,8 @@ export const SETTINGS_VERSION = 1
 
 export type DefaultZoom = 'fitWidth' | 'fitPage' | 'actual'
 export type DefaultSidebar = 'none' | 'thumbs' | 'outline'
+export type DefaultSpread = 'single' | 'double'
+export type NightModeChoice = 'auto' | 'on' | 'off'
 export type LocaleChoice = 'auto' | 'zh' | 'en'
 
 export interface PdfSettings {
@@ -19,7 +21,13 @@ export interface PdfSettings {
   view: {
     defaultZoom: DefaultZoom
     defaultSidebar: DefaultSidebar
-    /** 自动保存每份文档的阅读状态（缩放 / 侧栏 / 旋转 / 页码）。 */
+    /** 首次打开时的页排布：单页 / 双页。 */
+    defaultSpread: DefaultSpread
+    /** 夜间阅读：页面位图反色（auto = 跟随深色界面）。 */
+    nightMode: NightModeChoice
+    /** 手型工具：拖动平移页面而不是选择文字。 */
+    handPan: boolean
+    /** 自动保存每份文档的阅读状态（缩放 / 侧栏 / 旋转 / 页码 / 页排布）。 */
     remember: boolean
   }
 }
@@ -27,7 +35,14 @@ export interface PdfSettings {
 export const DEFAULT_SETTINGS: PdfSettings = {
   version: SETTINGS_VERSION,
   locale: 'auto',
-  view: { defaultZoom: 'fitWidth', defaultSidebar: 'none', remember: true },
+  view: {
+    defaultZoom: 'fitWidth',
+    defaultSidebar: 'none',
+    defaultSpread: 'single',
+    nightMode: 'auto',
+    handPan: false,
+    remember: true,
+  },
 }
 
 function pick<T extends string>(value: unknown, allowed: readonly T[], fallback: T): T {
@@ -53,6 +68,9 @@ export function normalizeSettings(raw: unknown): PdfSettings {
     view: {
       defaultZoom: pick(view['defaultZoom'], ['fitWidth', 'fitPage', 'actual'] as const, DEFAULT_SETTINGS.view.defaultZoom),
       defaultSidebar: pick(view['defaultSidebar'], ['none', 'thumbs', 'outline'] as const, DEFAULT_SETTINGS.view.defaultSidebar),
+      defaultSpread: pick(view['defaultSpread'], ['single', 'double'] as const, DEFAULT_SETTINGS.view.defaultSpread),
+      nightMode: pick(view['nightMode'], ['auto', 'on', 'off'] as const, DEFAULT_SETTINGS.view.nightMode),
+      handPan: bool(view['handPan'], DEFAULT_SETTINGS.view.handPan),
       remember: bool(view['remember'], DEFAULT_SETTINGS.view.remember),
     },
   }
@@ -131,6 +149,35 @@ export const SETTINGS_FIELDS: readonly SettingsField[] = [
       { value: 'thumbs', label: '页面缩略图' },
       { value: 'outline', label: '书签大纲' },
     ],
+  },
+  {
+    kind: 'select',
+    key: 'view.defaultSpread',
+    group: 'view',
+    label: '默认页排布',
+    options: [
+      { value: 'single', label: '单页' },
+      { value: 'double', label: '双页' },
+    ],
+  },
+  {
+    kind: 'select',
+    key: 'view.nightMode',
+    group: 'view',
+    label: '夜间阅读',
+    options: [
+      { value: 'auto', label: '跟随界面主题' },
+      { value: 'on', label: '始终开启' },
+      { value: 'off', label: '关闭' },
+    ],
+    hint: '只反色页面位图，工具栏与侧栏跟随 WorkStudio 主题。',
+  },
+  {
+    kind: 'boolean',
+    key: 'view.handPan',
+    group: 'view',
+    label: '手型工具',
+    hint: '开启后拖动页面平移视图；关闭时可正常选择文字。',
   },
   {
     kind: 'select',

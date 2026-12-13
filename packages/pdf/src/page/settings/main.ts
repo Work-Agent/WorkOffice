@@ -12,7 +12,6 @@ import {
   SETTINGS_FIELDS,
   SETTINGS_GROUPS,
   readPath,
-  patchOf,
   type SettingsField,
 } from '../../shared/settings'
 import {
@@ -63,6 +62,29 @@ interface Binding {
   field: SettingsField
   read(): unknown
   write(value: unknown): void
+}
+
+/**
+ * 点路径 → 设置补丁。宿主的 settings/set 是浅合并，嵌套键必须带整份父对象，
+ * 否则改  会把 defaultZoom / remember 等同级键抹掉。
+ */
+function settingsPatch(key: string, value: unknown): Record<string, unknown> {
+  const parts = key.split('.')
+  if (parts.length === 1) return { [key]: value }
+  const rootKey = parts[0]!
+  const snapshot = currentSettings() as unknown as Record<string, unknown>
+  const raw = snapshot[rootKey]
+  const section: Record<string, unknown> =
+    raw && typeof raw === 'object' ? { ...(raw as Record<string, unknown>) } : {}
+  let node = section
+  for (const part of parts.slice(1, -1)) {
+    const child = node[part]
+    const copy = child && typeof child === 'object' ? { ...(child as Record<string, unknown>) } : {}
+    node[part] = copy
+    node = copy
+  }
+  node[parts[parts.length - 1]!] = value
+  return { [rootKey]: section }
 }
 
 function labelOf(field: SettingsField): string {
@@ -181,7 +203,7 @@ function render(): Binding[] {
       }
 
       const control = cell(field, (value) => {
-        void saveSettingsStrict(patchOf(field.key, value))
+        void saveSettingsStrict(settingsPatch(field.key, value))
           .then(() => say('已保存', 'ok'))
           .catch((error: unknown) => {
             say(error instanceof Error ? error.message : '保存失败', 'error')
@@ -233,11 +255,8 @@ async function boot(): Promise<void> {
   onSettingsChange((next) => sync(bindings, next))
 
   reset.addEventListener('click', () => {
-    const patch: Record<string, unknown> = {}
-    for (const field of SETTINGS_FIELDS) {
-      Object.assign(patch, patchOf(field.key, readPath(DEFAULT_SETTINGS, field.key)))
-    }
-    void saveSettingsStrict(patch)
+    // 顶层浅合并：只覆盖已知分组，保留 viewState 这类运行期键。
+    void saveSettingsStrict({ ...DEFAULT_SETTINGS } as unknown as Record<string, unknown>)
       .then(() => say('已恢复默认', 'ok'))
       .catch((error: unknown) =>
         say(error instanceof Error ? error.message : '恢复失败', 'error'),

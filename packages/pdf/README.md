@@ -92,9 +92,16 @@ pnpm --filter @workstudio/plugin-pdf ocr:smoke   # 端到端冒烟：三级引�
 | `locale` | 查看器语言（词典只有中 / 英；`auto` 跟随系统） |
 | `view.defaultZoom` | 默认缩放（如 `fitWidth`） |
 | `view.defaultSidebar` | 默认侧栏（`none` / 缩略图 / 大纲） |
-| `view.remember` | 按文件自动保存阅读状态（缩放 / 侧栏 / 旋转 / 页码） |
+| `view.defaultSpread` | 默认页排布（`single` / `double`） |
+| `view.nightMode` | 夜间阅读（`auto` 跟随界面主题 / `on` / `off`） |
+| `view.handPan` | 手型工具（拖动平移，不动文字选择） |
+| `view.remember` | 按文件自动保存阅读状态（缩放 / 侧栏 / 页排布 / 旋转 / 页码） |
 
 默认值与归一化在 `src/shared/settings.ts`，设置页与查看器共用。
+
+查看器键位与上游 `keyNav.ts` 一致：空格 / PageUp / PageDown 整屏滚动，←→ 按页（双页模式按行），
+缩略图侧栏内有焦点时 ↑↓ 按页，Home / End 到首尾；Ctrl/Cmd+P 打开打印对话框。
+阅读位置按「行内比例」记忆，换窗口尺寸或缩放后仍回到原处。
 
 ## 目录与产物
 
@@ -104,10 +111,10 @@ src/
 ├─ engine/{load,meta,ref,resource,text,text-client,cache}.ts
 ├─ engine/ocr/          OCR 三级引擎与模型资产
 ├─ page/{main,channel}.ts      页面入口与命令通道
-├─ viewer/              PDF.js 查看器（渲染 / 大纲 / 搜索 / 打印 / 文本导出 / OCR 对话框）
+├─ viewer/              PDF.js 查看器（渲染 / 大纲 / 搜索 / 打印对话框与预览 / 双页 / 夜间 / 手型 / 文本导出 / OCR）
 └─ shared/              页面与引擎共用的纯逻辑（chunk / settings / pdf-types / …）
 scripts/{build,gen-commands,verify,ocr-assets,ocr-smoke,audit-upstream-coverage}.mjs
-tests/*.test.mjs        chunk / engine / layout / geometry / search / text / print / ocr-text / …
+tests/*.test.mjs        chunk / engine / layout / geometry / search / text / print / spread / heading-outline / rule-geom / unread-chars / ocr-text / …
 src/page/public/icon.svg  插件图标
 ```
 
@@ -129,10 +136,14 @@ pnpm --filter @workstudio/plugin-pdf audit:upstream  # 上游覆盖审计（写 
 
 ## 限制与已知缺口
 
-- 上游 `apps/pdf` 是完整 PDF 编辑器（120 个 TS 文件），本插件只接「查看 + 只读文本 + 离线 OCR」：
-  同名已接 16、未覆盖 104（标注 17 / 表单 6 / 签名 11 / 脱敏 6 / 文本编辑 10 / 写盘导出 29 / 其它 25）。
+- 上游 `apps/pdf` 是完整 PDF 编辑器（pin `f6c2358c` 下 120 个 TS 文件，HEAD `f444c55a` 137 个），
+  本插件只接「查看 + 只读文本 + 离线 OCR」：pin 基线同名已接 22、未覆盖 98
+  （写盘导出 28 / 标注 17 / 签名 11 / 文本编辑 10 / AI 6 / 脱敏 6 / 表单 6 / 查看器 6 / 其它 8）。
   逐组原因见 [`docs/genoffice-feature-gap.md`](../../docs/genoffice-feature-gap.md) §6。
-  其中可直接做但没做的：双页 `spread`、`heading-outline`、`page-probe`、统一 `modal-dialog`、多语言 UI。
+  剩余查看器侧可做项已清空；其余属编辑层 / 宿主能力（P4）。多语言 UI 仍只有 zh / en（其余按 en 回落）。
+- 打印是页面栅格（150–200 DPI）+ 每张纸一页的版式；书册 / 海报 / 多页合一与原文件向量打印
+  需要宿主 `print-to-pdf`（工单 H7）。
+- 「页面规则」只用于导出时校正表格列边界，不在界面上画表格线；标注 / 表单 / 编辑层仍属范围外。
 - 文本抽取一期只保证「能取到文本」；版面重建（行 / 栏 / 表）以代码与测试为准。
 - 搜索需要页面拿到整份字节（PDF.js 的要求），所以大文件的打开成本主要是拼装，不是解析。
 - UI 只有 zh / en；上游是多语资源。

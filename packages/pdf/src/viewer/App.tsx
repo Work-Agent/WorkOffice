@@ -7,6 +7,9 @@ import { EmptyState } from './components/EmptyState'
 import { OcrDialog } from './components/OcrDialog'
 import { copyOcrSelection } from './components/OcrTextLayer'
 import { PasswordDialog } from './components/PasswordDialog'
+import { ManualDuplexDialog } from './components/ManualDuplexDialog'
+import { PrintDialog } from './components/PrintDialog'
+import type { PrintRequest } from './components/PrintDialog'
 import { SearchBar } from './components/SearchBar'
 import { Sidebar } from './components/Sidebar'
 import { Toolbar } from './components/Toolbar'
@@ -22,6 +25,13 @@ import { recognizePages } from './ocr'
 import type { OcrPage } from '../shared/ocr-text'
 import { loadOutline, pageOfDest } from './outline'
 import type { OutlineNode } from './outline'
+import { buildHeadingOutline } from './heading-outline'
+import { useHandPan } from './hand-pan'
+import { nextNightMode, resolveNightMode, useUiThemeIsDark } from './night-mode-pref'
+import { rowOfPage, spreadRows, stepPage as spreadStepPage } from './spread'
+import { navAction } from './keyNav'
+import { clampFraction, fractionOf, offsetOf } from './view-state'
+import type { Spread } from './spread'
 import { PdfPage } from './PdfPage'
 import { useVisibleSet } from './useVisibleSet'
 import { clearPageCache } from './page-cache'
@@ -38,8 +48,15 @@ import {
   ZOOM_STEPS,
 } from './view-config'
 import type { FitMode } from './view-config'
-import { currentSettings, rawSettings, saveSettings } from '../shared/settings-store'
+import {
+  currentSettings,
+  onSettingsChange,
+  rawSettings,
+  saveSettings,
+} from '../shared/settings-store'
 import { patchOf, readPath } from '../shared/settings'
+import type { PrintSetup } from '../shared/print'
+import type { PdfSettings } from '../shared/settings'
 
 const SAVE_COPY_LIMIT = 64 * 1024 * 1024
 const TOAST_MS = 6000
@@ -65,8 +82,11 @@ interface RememberedView {
   scale?: number
   fit?: FitMode
   sidebar?: 'thumbs' | 'outline' | null
+  spread?: Spread
   rotation?: number
   page?: number
+  /** 视口顶在该行内的比例（0 = 行顶，1 = 行底） */
+  frac?: number
   at?: number
 }
 
@@ -79,8 +99,10 @@ function initialView(version: string): {
   scale: number
   fit: FitMode
   sidebar: SidebarKind
+  spread: Spread
   rotation: number
   page: number
+  frac: number
 } {
   const settings = currentSettings()
   const fit: FitMode =
@@ -95,7 +117,8 @@ function initialView(version: string): {
       : settings.view.defaultSidebar === 'outline'
         ? 'outline'
         : null
-  const base = { scale: 1, fit, sidebar, rotation: 0, page: 1 }
+  const spread: Spread = settings.view.defaultSpread === 'double' ? 2 : 1
+  const base = { scale: 1, fit, sidebar, spread, rotation: 0, page: 1, frac: 0 }
   if (!settings.view.remember || !version) return base
 
   const remembered = readPath(settings, `viewState.${version}`) as RememberedView | undefined
@@ -112,11 +135,13 @@ function initialView(version: string): {
       remembered.sidebar === 'thumbs' || remembered.sidebar === 'outline' || remembered.sidebar === null
         ? remembered.sidebar
         : base.sidebar,
+    spread: remembered.spread === 2 ? 2 : remembered.spread === 1 ? 1 : base.spread,
     rotation: typeof remembered.rotation === 'number' ? remembered.rotation : base.rotation,
     page:
       typeof remembered.page === 'number' && remembered.page >= 1
         ? Math.floor(remembered.page)
         : base.page,
+    frac: clampFraction(remembered.frac),
   }
 }
 
@@ -146,6 +171,26 @@ function scheduleBackground(run: () => void): void {
     return
   }
   window.setTimeout(run, 300)
+}
+
+/** 一行（单页 / 双页）的显示尺寸：适合宽度按整行算。 */
+function rowDisplayBox(
+  geoms: readonly PageGeom[],
+  startPage: number,
+  spread: Spread,
+  rotation = 0,
+): { width: number; height: number } {
+  const first = Math.min(Math.max(1, startPage), geoms.length)
+  const indexes = spread === 2 ? [first - 1, first] : [first - 1]
+  const sizes = indexes
+    .filter((index) => index >= 0 && index < geoms.length)
+    .map((index) => geomDispSize(withViewRotation(geoms[index]!, rotation)))
+  return {
+    width:
+      sizes.reduce((sum, size) => sum + size.width, 0) +
+      Math.max(0, sizes.length - 1) * PAGE_GAP,
+    height: sizes.reduce((max, size) => Math.max(max, size.height), 0),
+  }
 }
 
 function clampScale(value: number): number {
@@ -258,6 +303,10 @@ export function App() {
   const [fit, setFit] = useState<FitMode>(initial.fit)
   const [viewRotation, setViewRotation] = useState(initial.rotation)
   const [sidebar, setSidebar] = useState<SidebarKind>(initial.sidebar)
+  const [spread, setSpread] = useState<Spread>(initial.spread)
+  // 夜间阅读 / 手型工具是用户偏好（插件设置），跨文档保留。
+  const [nightChoice, setNightChoice] = useState(() => currentSettings().view.nightMode)
+  const [handPan, setHandPan] = useState(() => currentSettings().view.handPan)
   const [searchOpen, setSearchOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [matchCase, setMatchCase] = useState(false)
@@ -280,9 +329,13 @@ export function App() {
   const [ocrPages, setOcrPages] = useState(new Map<number, OcrPage>())
   const [toast, setToast] = useState<string | null>(null)
   const [printProgress, setPrintProgress] = useState<{ done: number; total: number } | null>(null)
+  const [printOpen, setPrintOpen] = useState(false)
+  // 手动双面：奇数面印完后挂起偶数面，等用户翻面再继续。
+  const [printPending, setPrintPending] = useState<{ pages: number[]; setup: PrintSetup } | null>(null)
   const [outline, setOutline] = useState<OutlineNode[]>([])
   const [outlineLoading, setOutlineLoading] = useState(false)
   const [outlineError, setOutlineError] = useState<string | null>(null)
+  const [outlineGenerated, setOutlineGenerated] = useState(false)
   const [viewportSize, setViewportSize] = useState({ width: 0, height: 0 })
 
   const taskRef = useRef<PDFDocumentLoadingTask | null>(null)
@@ -305,10 +358,27 @@ export function App() {
   /** openDocument 里预计算首帧缩放时读最新值（回调不随 fit 重建）。 */
   const fitRef = useRef<FitMode>(initial.fit)
   const viewRotationRef = useRef(initial.rotation)
+  const spreadRef = useRef<Spread>(initial.spread)
 
   currentRef.current = current
   fitRef.current = fit
   viewRotationRef.current = viewRotation
+  spreadRef.current = spread
+
+  /** 当前视口顶在该行内的比例（行高取已渲染的 .pdf-row）。 */
+  const captureFraction = useCallback((): number => {
+    const container = containerRef.current
+    if (!container) return 0
+    const innerTop = pagesRef.current?.offsetTop ?? 0
+    const target = container.scrollTop + 80 - innerTop
+    let best: HTMLElement | undefined
+    for (const row of rowsRef.current) {
+      const el = row[0] === undefined ? undefined : pageElsRef.current.get(row[0])
+      if (el && el.offsetTop <= target) best = el
+    }
+    if (!best) return 0
+    return fractionOf(target - best.offsetTop, best.parentElement?.offsetHeight ?? 0)
+  }, [])
 
   // 自动保存阅读状态：只在「记住阅读状态」开启时写，写入去抖以避免滚动时频繁落盘。
   useEffect(() => {
@@ -320,12 +390,45 @@ export function App() {
         sidebar,
         rotation: viewRotation,
         page: current,
+        spread,
+        frac: captureFraction(),
       })
     }, 1200)
     return () => window.clearTimeout(id)
-  }, [boot.version, scale, fit, sidebar, viewRotation, current])
+  }, [boot.version, scale, fit, sidebar, spread, viewRotation, current, captureFraction])
 
   const showToast = useCallback((message: string) => setToast(message), [])
+
+  // 设置页改了夜间 / 手型偏好时跟随；编辑器内的开关也会写回设置。
+  useEffect(
+    () =>
+      onSettingsChange((next) => {
+        setNightChoice(next.view.nightMode)
+        setHandPan(next.view.handPan)
+      }),
+    [],
+  )
+
+  const darkUi = useUiThemeIsDark()
+  const nightMode = resolveNightMode(nightChoice, darkUi)
+  useHandPan(containerRef, handPan)
+
+  /** 嵌套键必须带整份 view：宿主 settings/set 是浅合并。 */
+  const saveViewPref = useCallback((patch: Partial<PdfSettings['view']>) => {
+    saveSettings(patchOf('view', { ...currentSettings().view, ...patch }))
+  }, [])
+
+  const toggleNight = useCallback(() => {
+    const next = nextNightMode(nightChoice)
+    setNightChoice(next)
+    saveViewPref({ nightMode: next })
+  }, [nightChoice, saveViewPref])
+
+  const toggleHand = useCallback(() => {
+    const next = !handPan
+    setHandPan(next)
+    saveViewPref({ handPan: next })
+  }, [handPan, saveViewPref])
 
   async function runOcr(pagesToRecognize: number[]): Promise<void> {
     if (status !== 'ready' || !doc || ocrJobRef.current) return
@@ -435,9 +538,7 @@ export function App() {
         }
         const container = containerRef.current
         if (fitNow && container && geoms.length > 0) {
-          const anchorGeom =
-            geoms[Math.min(fitAnchorRef.current, geoms.length) - 1] ?? geoms[0]!
-          const box = geomDispSize(withViewRotation(anchorGeom, viewRotationRef.current))
+          const box = rowDisplayBox(geoms, fitAnchorRef.current, spreadRef.current, viewRotationRef.current)
           setScale(
             fitScaleOf(
               fitNow,
@@ -554,6 +655,7 @@ export function App() {
     pages.length,
     '100% 0px',
     status === 'ready',
+    spread,
   )
 
   const retry = useCallback(async () => {
@@ -570,6 +672,32 @@ export function App() {
     [pages, viewRotation],
   )
 
+  // 打印按页面自身方向排版，不含视图旋转。
+  const printBoxes = useMemo(() => pages.map((geom) => geomDispSize(geom)), [pages])
+
+  const allPages = useMemo(
+    () => pages.map((_geom, index) => index + 1),
+    [pages.length],
+  )
+  const rows = useMemo(() => spreadRows(allPages, spread), [allPages, spread])
+  const rowsRef = useRef(rows)
+  rowsRef.current = rows
+
+  /** 一行（单页或双页）的显示尺寸；适合宽度 / 适合页面按整行算。 */
+  const rowBoxes = useMemo(
+    () =>
+      rows.map((row) => {
+        const sizes = row.map((pageNo) => pageBoxes[pageNo - 1] ?? { width: 0, height: 0 })
+        return {
+          width:
+            sizes.reduce((sum, size) => sum + size.width, 0) +
+            Math.max(0, sizes.length - 1) * PAGE_GAP,
+          height: sizes.reduce((max, size) => Math.max(max, size.height), 0),
+        }
+      }),
+    [rows, pageBoxes],
+  )
+
   useEffect(() => {
     const el = containerRef.current
     if (!el) return
@@ -580,14 +708,14 @@ export function App() {
     return () => observer.disconnect()
   }, [status])
 
-  // 适合宽度 / 适合页面：以点击时的页为锚，窗口 resize / 旋转时重算。
+  // 适合宽度 / 适合页面：以点击时的页所在的「行」为锚，窗口 resize / 旋转 / 页排布切换时重算。
   useEffect(() => {
-    if (!fit || pageBoxes.length === 0) return
+    if (!fit || rowBoxes.length === 0) return
     if (viewportSize.width < 50 || viewportSize.height < 50) return
-    const box =
-      pageBoxes[Math.min(fitAnchorRef.current, pageBoxes.length) - 1] ?? pageBoxes[0]!
+    const index = Math.min(rowOfPage(fitAnchorRef.current, spread), rowBoxes.length - 1)
+    const box = rowBoxes[index] ?? rowBoxes[0]!
     setScale(fitScaleOf(fit, viewportSize, box))
-  }, [fit, pageBoxes, viewportSize])
+  }, [fit, rowBoxes, spread, viewportSize])
 
   const zoomIn = useCallback(() => {
     setFit(null)
@@ -620,11 +748,12 @@ export function App() {
     }
   }, [pages.length])
 
+  // 翻页按「行」走：双页模式步进一页不会滚动，像按了死键。
   const stepPage = useCallback(
     (delta: number) => {
-      goToPage(currentRef.current + delta)
+      goToPage(spreadStepPage(allPages, spread, currentRef.current, delta))
     },
-    [goToPage],
+    [allPages, goToPage, spread],
   )
 
   const onScroll = useCallback(() => {
@@ -635,9 +764,11 @@ export function App() {
       if (!container) return
       const innerTop = pagesRef.current?.offsetTop ?? 0
       const target = container.scrollTop + 80 - innerTop
+      // 行首页决定当前页：双页模式里同行的两页共用一个 offsetTop。
       let best = 1
-      for (const [pageNo, el] of pageElsRef.current) {
-        if (el.offsetTop <= target) best = Math.max(best, pageNo)
+      for (const row of rowsRef.current) {
+        const el = row[0] === undefined ? undefined : pageElsRef.current.get(row[0])
+        if (el && el.offsetTop <= target) best = row[0] ?? best
       }
       setCurrent((prev) => (prev === best ? prev : best))
     })
@@ -759,9 +890,19 @@ export function App() {
     let cancelled = false
     setOutlineLoading(true)
     setOutlineError(null)
+    setOutlineGenerated(false)
     void loadOutline(doc)
-      .then((nodes) => {
-        if (!cancelled) setOutline(nodes)
+      .then(async (nodes) => {
+        if (cancelled) return
+        if (nodes.length > 0) {
+          setOutline(nodes)
+          return
+        }
+        // 没有嵌入式书签：用字号启发式生成标题大纲（只读，不改文档）。
+        const generated = await buildHeadingOutline(doc, () => cancelled).catch(() => null)
+        if (cancelled) return
+        setOutline(generated ?? [])
+        setOutlineGenerated(generated !== null)
       })
       .catch((cause) => {
         if (!cancelled) setOutlineError(cause instanceof Error ? cause.message : String(cause))
@@ -784,21 +925,53 @@ export function App() {
   )
 
   // ── 打印 / 另存副本 ────────────────────────────────────────────────
-  const doPrint = useCallback(async () => {
+  const openPrint = useCallback(() => {
     if (!doc || busy) return
-    setBusy(true)
-    setPrintProgress({ done: 0, total: doc.numPages })
-    try {
-      await printPdf(doc, {
-        onProgress: (done, total) => setPrintProgress({ done, total }),
+    setPrintOpen(true)
+  }, [doc, busy])
+
+  const runPrint = useCallback(
+    async (pages: number[], setup: PrintSetup): Promise<boolean> => {
+      if (!doc) return false
+      setBusy(true)
+      setPrintProgress({ done: 0, total: pages.length })
+      try {
+        await printPdf(doc, {
+          pages,
+          setup,
+          onProgress: (done, total) => setPrintProgress({ done, total }),
+        })
+        return true
+      } catch (cause) {
+        showToast(t('printFailed', { message: cause instanceof Error ? cause.message : String(cause) }))
+        return false
+      } finally {
+        setBusy(false)
+        setPrintProgress(null)
+      }
+    },
+    [doc, showToast, t],
+  )
+
+  const startPrint = useCallback(
+    (request: PrintRequest) => {
+      setPrintOpen(false)
+      setPrintPending(null)
+      void runPrint(request.pages, request.setup).then((ok) => {
+        if (!ok || request.duplex !== 'manual') return
+        if (request.evenPages.length === 0) return
+        setPrintPending({ pages: request.evenPages, setup: request.setup })
       })
-    } catch (cause) {
-      showToast(t('printFailed', { message: cause instanceof Error ? cause.message : String(cause) }))
-    } finally {
-      setBusy(false)
-      setPrintProgress(null)
-    }
-  }, [doc, busy, showToast, t])
+    },
+    [runPrint],
+  )
+
+  /** 导出/复制提示：有缺字形字符时补一句，别让用户以为文字完整。 */
+  const withUnread = useCallback(
+    (message: string, unread: number) =>
+      unread > 0 ? `${message} · ${t('exportUnread', { count: unread })}` : message,
+    [t],
+  )
 
   const doSaveCopy = useCallback(async () => {
     if (!doc || busy) return
@@ -830,15 +1003,22 @@ export function App() {
         return
       }
       await copyText(extracted.text)
-      showToast(extracted.truncated
-        ? t('exportPartial', { done: extracted.pages.length, total: doc.numPages })
-        : extracted.textless ? t('exportTextless', { count: extracted.textless }) : t('copiedText'))
+      showToast(
+        withUnread(
+          extracted.truncated
+            ? t('exportPartial', { done: extracted.pages.length, total: doc.numPages })
+            : extracted.textless
+              ? t('exportTextless', { count: extracted.textless })
+              : t('copiedText'),
+          extracted.unread,
+        ),
+      )
     } catch (cause) {
       showToast(t('copyFailed', { message: cause instanceof Error ? cause.message : String(cause) }))
     } finally {
       setBusy(false)
     }
-  }, [busy, doc, ocrPages, showToast, t])
+  }, [busy, doc, ocrPages, showToast, t, withUnread])
 
   const doExportText = useCallback(
     async (format: 'txt' | 'md') => {
@@ -857,20 +1037,30 @@ export function App() {
         } else {
           downloadText(boot.data.name, extracted.text, 'txt', 'text/plain')
         }
-        if (extracted.truncated) showToast(t('exportPartial', { done: extracted.pages.length, total: doc.numPages }))
-        else if (extracted.textless) showToast(t('exportTextless', { count: extracted.textless }))
+        if (extracted.truncated || extracted.textless || extracted.unread > 0) {
+          showToast(
+            withUnread(
+              extracted.truncated
+                ? t('exportPartial', { done: extracted.pages.length, total: doc.numPages })
+                : extracted.textless
+                  ? t('exportTextless', { count: extracted.textless })
+                  : t('exportSaved'),
+              extracted.unread,
+            ),
+          )
+        }
       } catch (cause) {
         showToast(t('exportFailed', { message: cause instanceof Error ? cause.message : String(cause) }))
       } finally {
         setBusy(false)
       }
     },
-    [boot.data.name, busy, doc, ocrPages, showToast, t],
+    [boot.data.name, busy, doc, ocrPages, showToast, t, withUnread],
   )
 
   // 键盘快捷键：用 ref 拿最新回调，监听只装一次。
-  const handlersRef = useRef({ doPrint, zoomIn, zoomOut, stepPage, closeSearch })
-  handlersRef.current = { doPrint, zoomIn, zoomOut, stepPage, closeSearch }
+  const handlersRef = useRef({ openPrint, zoomIn, zoomOut, stepPage, closeSearch })
+  handlersRef.current = { openPrint, zoomIn, zoomOut, stepPage, closeSearch }
   const uiRef = useRef({ searchOpen, sidebar })
   uiRef.current = { searchOpen, sidebar }
 
@@ -895,7 +1085,7 @@ export function App() {
       }
       if (mod && (event.key === 'p' || event.key === 'P')) {
         event.preventDefault()
-        void handlersRef.current.doPrint()
+        handlersRef.current.openPrint()
         return
       }
       if (mod && (event.key === '=' || event.key === '+')) {
@@ -908,25 +1098,26 @@ export function App() {
         handlersRef.current.zoomOut()
         return
       }
-      if (event.key === 'PageDown') {
-        event.preventDefault()
-        handlersRef.current.stepPage(1)
-        return
-      }
-      if (event.key === 'PageUp') {
-        event.preventDefault()
-        handlersRef.current.stepPage(-1)
-        return
-      }
-      if (event.key === 'Home') {
-        event.preventDefault()
-        handlersRef.current.stepPage(-1_000_000)
-        return
-      }
-      if (event.key === 'End') {
-        event.preventDefault()
-        handlersRef.current.stepPage(1_000_000)
-      }
+      // 键位表与上游 keyNav.ts 一致（当前 pin 已有，直接复用）。
+      const focusInThumbs = !!document.activeElement?.closest?.('.pdf-sidebar-thumbs')
+      const action = navAction(event.key, focusInThumbs)
+      if (!action) return
+      // 交互控件上保留原生行为：空格激活按钮、左右键切换单选项。
+      if (
+        !focusInThumbs &&
+        (event.key === ' ' || event.key === 'ArrowLeft' || event.key === 'ArrowRight') &&
+        target instanceof Element &&
+        target.closest('button, a, select, [role="button"], [role="radio"], [role="checkbox"]')
+      ) return
+      const container = containerRef.current
+      if (!container) return
+      event.preventDefault()
+      if (action.type === 'scrollBy') container.scrollBy({ top: action.delta, behavior: 'auto' })
+      else if (action.type === 'scrollViewport')
+        container.scrollBy({ top: action.dir * container.clientHeight * 0.875, behavior: 'auto' })
+      else if (action.type === 'scrollEdge')
+        container.scrollTop = action.edge === 'top' ? 0 : container.scrollHeight
+      else handlersRef.current.stepPage(action.dir)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -972,9 +1163,23 @@ export function App() {
       previewMatch({ pageIndex: target.page - 1, rects: target.rects, context: '' })
     } else {
       const page = target?.page ?? pageOfLocator(boot.locator)
-      if (page > 0) goToPage(page)
+      if (page > 0) {
+        goToPage(page)
+        // 上次读到页中：行内比例还原；等一帧让行宽/行高按当前缩放落定。
+        const frac = initial.frac
+        if (frac > 0) {
+          window.requestAnimationFrame(() => {
+            const el = pageElsRef.current.get(page)
+            const rowEl = el?.parentElement
+            const container = containerRef.current
+            if (!el || !rowEl || !container) return
+            const rowTop = container.scrollTop + (el.getBoundingClientRect().top - container.getBoundingClientRect().top)
+            container.scrollTop = Math.max(0, rowTop + offsetOf(frac, rowEl.offsetHeight) - 80)
+          })
+        }
+      }
     }
-  }, [status, pages.length, boot.locator, boot.version, goToPage, previewMatch])
+  }, [status, pages.length, boot.locator, boot.version, goToPage, previewMatch, initial.frac])
 
   const statusText = printProgress
     ? t('printProgress', { done: printProgress.done, total: printProgress.total })
@@ -994,6 +1199,9 @@ export function App() {
           scale={scale}
           fit={fit}
           sidebar={sidebar}
+          spread={spread}
+          nightMode={nightMode}
+          handPan={handPan}
           searching={searchOpen}
           ocrRunning={ocrRunning}
           busy={busy}
@@ -1007,10 +1215,13 @@ export function App() {
             setFit(mode)
           }}
           onRotate={() => setViewRotation((prev) => (prev + 90) % 360)}
+          onToggleSpread={() => setSpread((prev) => (prev === 2 ? 1 : 2))}
+          onToggleNight={toggleNight}
+          onToggleHand={toggleHand}
           onSidebar={toggleSidebar}
           onSearch={() => setSearchOpen((prev) => !prev)}
           onOcr={() => setOcrOpen(true)}
-          onPrint={() => void doPrint()}
+          onPrint={openPrint}
           onSaveCopy={() => void doSaveCopy()}
           canSaveCopy={boot.data.size <= SAVE_COPY_LIMIT}
           onCopyText={() => void doCopyText()}
@@ -1022,6 +1233,18 @@ export function App() {
       {ocrOpen && doc && (
         <OcrDialog current={current} total={doc.numPages} t={t}
           onClose={() => setOcrOpen(false)} onStart={(range) => void runOcr(range)} />
+      )}
+
+      {printOpen && doc && (
+        <PrintDialog
+          doc={doc}
+          numPages={pages.length}
+          current={current}
+          boxes={printBoxes}
+          t={t}
+          onClose={() => setPrintOpen(false)}
+          onPrint={startPrint}
+        />
       )}
 
       {ocrProgress && (
@@ -1044,6 +1267,19 @@ export function App() {
             <button className="pdf-banner-close" type="button" aria-label={t('dismiss')} onClick={() => setOcrProgress(null)}>×</button>
           )}
         </div>
+      )}
+
+      {printPending && (
+        <ManualDuplexDialog
+          sheets={printPending.pages.length}
+          t={t}
+          onCancel={() => setPrintPending(null)}
+          onContinue={() => {
+            const pending = printPending
+            setPrintPending(null)
+            if (pending) void runPrint(pending.pages, pending.setup)
+          }}
+        />
       )}
 
       {warnings.includes('metadata') && (
@@ -1115,6 +1351,7 @@ export function App() {
             numPages={pages.length}
             current={current}
             outline={outline}
+            outlineGenerated={outlineGenerated}
             outlineLoading={outlineLoading}
             outlineError={outlineError}
             onSelectPage={goToPage}
@@ -1124,7 +1361,7 @@ export function App() {
         )}
 
         <div
-          className="pdf-scroll"
+          className={`pdf-scroll${nightMode ? ' pdf-night' : ''}${handPan ? ' pdf-hand' : ''}`}
           ref={containerRef}
           onScroll={onScroll}
           tabIndex={0}
@@ -1132,36 +1369,45 @@ export function App() {
         >
           {ready && doc && (
             <div className="pdf-pages" ref={pagesRef}>
-              {pages.map((geom, index) => {
-                const pageNo = index + 1
-                const displayGeom = withViewRotation(geom, viewRotation)
-                const highlights =
-                  activeMatch && activeMatch.pageIndex === index ? activeMatch.rects : undefined
-                return (
-                  <div
-                    className="pdf-page-slot"
-                    key={pageNo}
-                    style={{ marginBottom: PAGE_GAP }}
-                    ref={setItemRef(index)}
-                    data-idx={index}
-                  >
-                    <PdfPage
-                      doc={doc}
-                      pageNo={pageNo}
-                      geom={displayGeom}
-                      scale={scale}
-                      viewRotation={viewRotation}
-                      visible={visible.has(index)}
-                      ocr={ocrPages.get(pageNo)}
-                      {...(highlights ? { highlights } : {})}
-                      onGeom={handleGeom}
-                      registerEl={registerEl}
-                      onGoToDest={(dest) => void onGoToDest(dest)}
-                      failedLabel={failedLabel}
-                    />
-                  </div>
-                )
-              })}
+              {rows.map((row, rowIndex) => (
+                <div
+                  className="pdf-row"
+                  key={`row-${rowIndex}-${row[0] ?? 0}`}
+                  style={{ gap: PAGE_GAP, marginBottom: PAGE_GAP }}
+                >
+                  {row.map((pageNo) => {
+                    const index = pageNo - 1
+                    const geom = pages[index]
+                    if (!geom) return null
+                    const displayGeom = withViewRotation(geom, viewRotation)
+                    const highlights =
+                      activeMatch && activeMatch.pageIndex === index ? activeMatch.rects : undefined
+                    return (
+                      <div
+                        className="pdf-page-slot"
+                        key={pageNo}
+                        ref={setItemRef(index)}
+                        data-idx={index}
+                      >
+                        <PdfPage
+                          doc={doc}
+                          pageNo={pageNo}
+                          geom={displayGeom}
+                          scale={scale}
+                          viewRotation={viewRotation}
+                          visible={visible.has(index)}
+                          ocr={ocrPages.get(pageNo)}
+                          {...(highlights ? { highlights } : {})}
+                          onGeom={handleGeom}
+                          registerEl={registerEl}
+                          onGoToDest={(dest) => void onGoToDest(dest)}
+                          failedLabel={failedLabel}
+                        />
+                      </div>
+                    )
+                  })}
+                </div>
+              ))}
             </div>
           )}
           {status === 'loading' && (

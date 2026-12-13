@@ -21,6 +21,7 @@ import { hasOfflineOcr, OFFLINE_OCR } from './ocr/assets'
 import { resolveOcr } from './ocr/engine'
 import { openOfflineOcr } from './ocr/offline'
 import { normalizeSearchText, wholeWordAt } from '../../../../shared/search'
+import { foldRadicals } from '../shared/radicals'
 import { matchRects, searchPage } from '../shared/match'
 import { searchLocator } from '../shared/locator'
 import type {
@@ -489,7 +490,7 @@ function findInEntry(
     return hits
   }
 
-  const needle = normalizeSearchText(query, options.caseSensitive)
+  const needle = normalizeSearchText(foldRadicals(query), options.caseSensitive)
   for (const hit of searchPage(entry, needle, !!options.caseSensitive, !!options.wholeWord)) {
     if (hits.length >= options.limit) break
     if (options.mode === 'field') {

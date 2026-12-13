@@ -503,6 +503,43 @@ button {
   flex: none;
 }
 
+/* 单页 = 每行一页；双页 = 每行两页（间距由行内 gap 给）。 */
+.pdf-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  flex: none;
+}
+
+/* 夜间阅读：只反色页面位图，工具栏 / 侧栏跟随宿主主题。 */
+.pdf-night {
+  background: #1e1e1e;
+}
+
+.pdf-night .pdf-page-content canvas {
+  filter: invert(1) hue-rotate(180deg);
+}
+
+.pdf-night .pdf-page {
+  background: #111;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 55%);
+}
+
+/* 手型工具 */
+.pdf-scroll.pdf-hand {
+  cursor: grab;
+}
+
+.pdf-scroll.pdf-hand.pdf-panning {
+  cursor: grabbing;
+}
+
+.pdf-outline-note {
+  padding: 6px 10px 2px;
+  color: var(--pdf-muted);
+  font-size: 12px;
+}
+
 .pdf-page {
   /* pdf.js TextLayer / setLayerDimensions 需要的缩放变量 */
   --user-unit: 1;
@@ -804,15 +841,215 @@ button {
     display: block !important;
   }
 
-  .pdf-print-root img {
-    display: block;
-    width: 100%;
+  /* 尺寸与 @page 由 viewer/print.ts 按页面设置注入；这里只保证分页。 */
+  .pdf-print-sheet {
+    position: relative;
+    overflow: hidden;
     page-break-after: always;
     break-after: page;
   }
 
-  .pdf-print-root img:last-child {
+  .pdf-print-sheet:last-child {
     page-break-after: auto;
     break-after: auto;
   }
+
+  .pdf-print-sheet img {
+    position: absolute;
+    display: block;
+  }
+
+  .pdf-print-sheet.is-grayscale img {
+    filter: grayscale(1);
+  }
+}
+
+/* ── 打印对话框 ─────────────────────────────────────────────────── */
+
+.pdf-print-dialog {
+  width: min(920px, 94vw);
+  max-height: 90vh;
+  padding: 16px 18px 12px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--pdf-surface);
+  color: var(--pdf-text);
+  box-shadow: var(--pdf-shadow);
+  overflow: auto;
+}
+
+.pdf-print-dialog::backdrop {
+  background: rgba(15, 23, 42, 0.45);
+}
+
+.pdf-print-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.pdf-print-head h2 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.pdf-print-summary {
+  color: var(--pdf-muted);
+  font-size: 12px;
+}
+
+.pdf-print-body {
+  display: flex;
+  gap: 20px;
+  align-items: flex-start;
+}
+
+.pdf-print-fields {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.pdf-print-section {
+  padding: 8px 0 10px;
+  border-top: 1px solid var(--pdf-border);
+}
+
+.pdf-print-section:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.pdf-print-section-title {
+  margin-bottom: 6px;
+  color: var(--pdf-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.pdf-print-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+
+.pdf-print-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 26px;
+}
+
+.pdf-print-field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.pdf-print-field > span:first-child {
+  min-width: 68px;
+  color: var(--pdf-muted);
+}
+
+.pdf-print-field select,
+.pdf-print-range-input {
+  max-width: 220px;
+}
+
+.pdf-print-number {
+  width: 74px;
+}
+
+.pdf-print-error {
+  margin: 6px 0 0;
+  color: var(--pdf-danger);
+  font-size: 12px;
+}
+
+.pdf-print-note {
+  margin: 4px 0 0;
+  color: var(--pdf-muted);
+  font-size: 12px;
+}
+
+.pdf-print-preview-column {
+  flex: none;
+  width: 300px;
+}
+
+.pdf-print-preview {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.pdf-print-preview-frame {
+  position: relative;
+  background: #fff;
+  border: 1px solid var(--pdf-border);
+  box-shadow: 0 2px 10px rgb(15 23 42 / 18%);
+  overflow: hidden;
+}
+
+.pdf-print-preview-page {
+  position: absolute;
+  overflow: hidden;
+  background: #fff;
+}
+
+.pdf-print-preview-canvas {
+  display: block;
+}
+
+.pdf-print-preview-nav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.pdf-print-preview-label {
+  min-width: 110px;
+  text-align: center;
+  color: var(--pdf-muted);
+  font-size: 12px;
+}
+
+/* ── 手动双面提示 ──────────────────────────────────────────────── */
+
+.pdf-duplex-dialog {
+  width: min(420px, 92vw);
+  padding: 18px 20px 14px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--pdf-surface);
+  color: var(--pdf-text);
+  box-shadow: var(--pdf-shadow);
+}
+
+.pdf-duplex-dialog::backdrop {
+  background: rgba(15, 23, 42, 0.45);
+}
+
+.pdf-duplex-dialog h2 {
+  margin: 0 0 6px;
+  font-size: 16px;
+}
+
+.pdf-duplex-picture {
+  display: block;
+  margin: 6px auto 2px;
+  color: var(--pdf-muted);
+}
+
+.pdf-duplex-steps {
+  margin: 8px 0 0;
+  padding-left: 20px;
+  color: var(--pdf-muted);
+}
+
+.pdf-duplex-steps li {
+  margin: 3px 0;
 }

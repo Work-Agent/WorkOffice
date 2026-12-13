@@ -5,6 +5,7 @@
 
 import type { PageEntry } from '../vendor'
 import { foldCase } from '../text-fold'
+import { foldRadicals } from '../radicals'
 import type { RawTextItem } from '../text-types'
 
 export function pageEntryOf(items: readonly RawTextItem[]): PageEntry {
@@ -12,12 +13,16 @@ export function pageEntryOf(items: readonly RawTextItem[]): PageEntry {
   const indexed: PageEntry['items'] = []
   for (const item of items) {
     if (typeof item.str !== 'string') continue
-    if (item.str.length > 0) {
+    // 部首 / 笔画码位先折到统一汉字：搜索与复制都按页面实际画出的字。
+    // 折叠可能把一个 BMP 码位变成增补平面（2 个 UTF-16 单元），
+    // start/end 一律按折叠后的长度记，和追加进 text 的内容严格一致。
+    const value = foldRadicals(item.str)
+    if (value.length > 0) {
       if (item.transform) {
         const h = item.height || Math.hypot(item.transform[2] ?? 0, item.transform[3] ?? 0)
         indexed.push({
           start: text.length,
-          end: text.length + item.str.length,
+          end: text.length + value.length,
           x: item.transform[4] ?? 0,
           y: item.transform[5] ?? 0,
           w: item.width ?? 0,
@@ -27,7 +32,7 @@ export function pageEntryOf(items: readonly RawTextItem[]): PageEntry {
           ...(typeof item.fontName === 'string' ? { font: item.fontName } : {}),
         })
       }
-      text += item.str
+      text += value
     }
     if (item.hasEOL) text += '\n'
   }

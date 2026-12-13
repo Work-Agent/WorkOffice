@@ -10,8 +10,15 @@ import { buildDocumentLayout, buildPageLayout } from '../shared/layout'
 import { pageEntryOf } from '../shared/layout/page-entry'
 import type { PageLayout, RawTextItem } from '../shared/text-types'
 import type { OcrPage } from '../shared/ocr-text'
+import { countUnread } from '../shared/unread-chars'
+import { extractPageRules } from './page-rules'
+import type { PageRule } from '../shared/rule-geom'
 
 const MAX_EXPORT_PAGES = 2000
+/** 最多为多少页读一次 operator list（取真实表格线）；其余页用文本聚类。 */
+const MAX_RULE_PAGES = 120
+/** 文本项太少的页（封面、插图）不值得为表格线多跑一次 operator list。 */
+const MIN_RULE_ITEMS = 24
 
 export interface ExtractedDocument {
   pages: PageLayout[]
@@ -20,6 +27,8 @@ export interface ExtractedDocument {
   truncated: boolean
   failedPages: number[]
   textless: number
+  /** 文本里无法解码的字符数（字体缺 ToUnicode / 缺字形） */
+  unread: number
 }
 
 function plainTextOf(pages: PageLayout[]): string {
@@ -66,6 +75,7 @@ export async function extractDocument(
   const total = Math.min(doc.numPages, MAX_EXPORT_PAGES)
   const pages: PageLayout[] = []
   const failedPages: number[] = []
+  let ruleBudget = MAX_RULE_PAGES
   for (let pageNo = 1; pageNo <= total; pageNo += 1) {
     const ocr = ocrPages.get(pageNo)
     if (ocr) {
@@ -79,12 +89,19 @@ export async function extractDocument(
         const width = Math.max(0, view[2]! - view[0]!)
         const height = Math.max(0, view[3]! - view[1]!)
         const content = await page.getTextContent()
+        let rules: PageRule[] | undefined
+        if (ruleBudget > 0 && content.items.length >= MIN_RULE_ITEMS) {
+          ruleBudget -= 1
+          // 表格线只用来校正列边界；读不到就回退纯文本聚类。
+          rules = await extractPageRules(page).catch(() => [])
+        }
         pages.push(
           buildPageLayout(
             pageEntryOf(content.items as unknown as RawTextItem[]),
             pageNo,
             width,
             height,
+            rules,
           ),
         )
       } finally {
@@ -95,13 +112,15 @@ export async function extractDocument(
     }
   }
   const decorated = buildDocumentLayout(pages)
+  const text = plainTextOf(decorated)
   return {
     pages: decorated,
-    text: plainTextOf(decorated),
+    text,
     markdown: markdownOf(decorated),
     truncated: doc.numPages > total || failedPages.length > 0,
     failedPages,
     textless: pages.filter((page) => !page.blocks.some((block) => block.text.trim())).length,
+    unread: countUnread(text),
   }
 }
 

@@ -8,11 +8,15 @@ import {
   EyeIcon,
   FitPageIcon,
   FitWidthIcon,
+  HandIcon,
   MarkdownFileIcon,
+  MoonIcon,
   OutlineIcon,
   PrinterIcon,
   RotateIcon,
   SearchIcon,
+  SinglePageIcon,
+  SpreadIcon,
   TextFileIcon,
   ThumbsIcon,
   ZoomInIcon,
@@ -26,6 +30,9 @@ export interface ToolbarProps {
   scale: number
   fit: FitMode
   sidebar: 'thumbs' | 'outline' | null
+  spread: 1 | 2
+  nightMode: boolean
+  handPan: boolean
   searching: boolean
   ocrRunning: boolean
   busy: boolean
@@ -36,6 +43,9 @@ export interface ToolbarProps {
   onZoomOut: () => void
   onFit: (mode: Exclude<FitMode, null>) => void
   onRotate: () => void
+  onToggleSpread: () => void
+  onToggleNight: () => void
+  onToggleHand: () => void
   onSidebar: (mode: 'thumbs' | 'outline') => void
   onSearch: () => void
   onOcr: () => void
@@ -152,6 +162,36 @@ export function Toolbar(props: ToolbarProps) {
           title={t('rotate')}
         >
           <RotateIcon />
+        </button>
+        <button
+          type="button"
+          className={`pdf-btn${props.spread === 2 ? ' is-active' : ''}`}
+          onClick={props.onToggleSpread}
+          aria-label={props.spread === 2 ? t('singlePage') : t('twoPage')}
+          aria-pressed={props.spread === 2}
+          title={props.spread === 2 ? t('singlePage') : t('twoPage')}
+        >
+          {props.spread === 2 ? <SinglePageIcon /> : <SpreadIcon />}
+        </button>
+        <button
+          type="button"
+          className={`pdf-btn${props.nightMode ? ' is-active' : ''}`}
+          onClick={props.onToggleNight}
+          aria-label={t('nightMode')}
+          aria-pressed={props.nightMode}
+          title={t('nightMode')}
+        >
+          <MoonIcon />
+        </button>
+        <button
+          type="button"
+          className={`pdf-btn${props.handPan ? ' is-active' : ''}`}
+          onClick={props.onToggleHand}
+          aria-label={t('handTool')}
+          aria-pressed={props.handPan}
+          title={t('handTool')}
+        >
+          <HandIcon />
         </button>
       </div>
 

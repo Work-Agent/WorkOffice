@@ -1,6 +1,7 @@
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { normalizeSearchText, searchSnippet } from '../../../../shared/search'
 import { pageEntryOf } from '../shared/layout/page-entry'
+import { foldRadicals } from '../shared/radicals'
 import { searchPage } from '../shared/match'
 import type { RawTextItem, Rect } from '../shared/text-types'
 import type { PageEntry } from '../shared/vendor'
@@ -51,7 +52,7 @@ export function searchInIndex(
   query: string,
   { matchCase = false, wholeWord = false }: SearchOptions = {},
 ): SearchMatch[] {
-  const needle = normalizeSearchText(query, matchCase)
+  const needle = normalizeSearchText(foldRadicals(query), matchCase)
   if (!needle) return []
   const matches: SearchMatch[] = []
   for (let pageIndex = 0; pageIndex < index.length; pageIndex++) {

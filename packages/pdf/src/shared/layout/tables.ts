@@ -2,9 +2,13 @@
 //
 // 用文本项的左边界与行基线识别规则网格。两列时还需有参数表的内容证据，
 // 避免把齐头排版的两栏正文当成表格。
+// 有页面规则（真实表格线）时，用竖线校正列边界：文本层缺字 / 字距变化时
+// 单纯按左边界聚类容易把两列并成一列。
 // 被表格覆盖的段落块在 buildPageLayout 里丢弃，避免正文重复。
 
 import type { PageEntry } from '../vendor'
+import type { PageRule } from '../rule-geom'
+import { verticalRuleXs } from '../rule-geom'
 import type { Rect } from '../text-types'
 
 export interface DetectedTable {
@@ -40,7 +44,7 @@ export function overlapsTable(rect: Rect, tables: readonly DetectedTable[]): boo
 }
 
 /** 把一页的 indexed items 聚成「行 → 表格候选」 */
-export function detectTables(entry: PageEntry): DetectedTable[] {
+export function detectTables(entry: PageEntry, rules?: readonly PageRule[]): DetectedTable[] {
   const cells: Cell[] = []
   for (const item of entry.items) {
     if (item.rot || !(item.w > 0) || !(item.h > 0)) continue
@@ -65,7 +69,7 @@ export function detectTables(entry: PageEntry): DetectedTable[] {
   let run: Cell[][] = []
   const flush = (): void => {
     if (run.length >= MIN_ROWS) {
-      const table = tableOfRows(run)
+      const table = tableOfRows(run, rules)
       if (table) tables.push(table)
     }
     run = []
@@ -81,43 +85,10 @@ export function detectTables(entry: PageEntry): DetectedTable[] {
   return tables
 }
 
-function tableOfRows(rows: Cell[][]): DetectedTable | null {
+function tableOfRows(rows: Cell[][], rules?: readonly PageRule[]): DetectedTable | null {
   const sizes = rows.flat().map((cell) => cell.h)
   const fs = median(sizes)
   if (!(fs > 0)) return null
-
-  // 列：按左边界聚类，容差 0.6 个字高
-  const starts = rows.flat().map((cell) => cell.x).sort((a, b) => a - b)
-  const clusters: number[][] = []
-  for (const x of starts) {
-    const cluster = clusters.at(-1)
-    if (cluster && x - cluster[0]! <= fs * COL_TOL) cluster.push(x)
-    else clusters.push([x])
-  }
-  const centers = clusters.filter((cluster) => cluster.length >= 2).map(median)
-  if (centers.length < MIN_COLUMNS) return null
-
-  const grid: string[][] = []
-  for (const row of rows) {
-    const line = new Array<string>(centers.length).fill('')
-    for (const cell of [...row].sort((a, b) => a.x - b.x)) {
-      let best = 0
-      let bestDistance = Infinity
-      for (let i = 0; i < centers.length; i += 1) {
-        const distance = Math.abs(cell.x - centers[i]!)
-        if (distance < bestDistance) {
-          bestDistance = distance
-          best = i
-        }
-      }
-      if (bestDistance > fs * COL_TOL) return null
-      line[best] = `${line[best]} ${cell.text}`.trim()
-    }
-    if (line.filter(Boolean).length / centers.length < MIN_ROW_COVERAGE) return null
-    grid.push(line)
-  }
-
-  if (centers.length === 2 && !isKeyValueTable(grid)) return null
 
   const all = rows.flat()
   const bbox: Rect = [
@@ -126,11 +97,97 @@ function tableOfRows(rows: Cell[][]): DetectedTable | null {
     Math.max(...all.map((cell) => cell.x + cell.w)),
     Math.max(...all.map((cell) => cell.y + cell.h)),
   ]
+
+  // 有真实表格线时，先按竖线定列；线不够（< 2 列）就回到文本聚类。
+  const ruled = rules ? ruledColumns(rows, rules, bbox, fs) : null
+  const centers = ruled?.centers ?? clusteredColumns(rows, fs)
+  if (centers.length < MIN_COLUMNS) return null
+
+  const grid: string[][] = []
+  for (const row of rows) {
+    const line = new Array<string>(centers.length).fill('')
+    for (const cell of [...row].sort((a, b) => a.x - b.x)) {
+      const best = ruled
+        ? columnInIntervals(cell.x, ruled.bounds, fs)
+        : nearestCenter(cell.x, centers, fs)
+      if (best < 0) return null
+      line[best] = `${line[best]} ${cell.text}`.trim()
+    }
+    if (line.filter(Boolean).length / centers.length < MIN_ROW_COVERAGE) return null
+    grid.push(line)
+  }
+
+  if (centers.length === 2 && !isKeyValueTable(grid)) return null
+
   return {
     bbox,
     text: grid.map((line) => line.join('\t')).join('\n'),
     rows: grid,
   }
+}
+
+/** 列中心：按左边界聚类，容差 0.6 个字高。 */
+function clusteredColumns(rows: Cell[][], fs: number): number[] {
+  const starts = rows.flat().map((cell) => cell.x).sort((a, b) => a - b)
+  const clusters: number[][] = []
+  for (const x of starts) {
+    const cluster = clusters.at(-1)
+    if (cluster && x - cluster[0]! <= fs * COL_TOL) cluster.push(x)
+    else clusters.push([x])
+  }
+  return clusters.filter((cluster) => cluster.length >= 2).map(median)
+}
+
+interface RuledColumns {
+  /** 每列的中心 x（竖线围成的区间中点） */
+  centers: number[]
+  /** 区间边界：columns = bounds.length - 1 */
+  bounds: number[]
+}
+
+/** 用表格竖线定列；线不足两列或区间过窄时返回 null。 */
+function ruledColumns(
+  rows: Cell[][],
+  rules: readonly PageRule[],
+  bbox: Rect,
+  fs: number,
+): RuledColumns | null {
+  const xs = verticalRuleXs(rules, bbox)
+  if (xs.length < MIN_COLUMNS + 1) return null
+  const bounds: number[] = []
+  for (const x of xs) {
+    if (bounds.length === 0 || x - bounds[bounds.length - 1]! > fs * 0.5) bounds.push(x)
+  }
+  if (bounds.length < MIN_COLUMNS + 1) return null
+  const centers: number[] = []
+  for (let i = 0; i < bounds.length - 1; i += 1) {
+    centers.push((bounds[i]! + bounds[i + 1]!) / 2)
+  }
+  // 每个单元格必须落进某个区间（允许半个字高的外扩）
+  for (const cell of rows.flat()) {
+    if (columnInIntervals(cell.x, bounds, fs) < 0) return null
+  }
+  return { centers, bounds }
+}
+
+function columnInIntervals(x: number, bounds: readonly number[], fs: number): number {
+  for (let i = 0; i < bounds.length - 1; i += 1) {
+    if (x >= bounds[i]! - fs * 0.5 && x <= bounds[i + 1]! + fs * 0.5) return i
+  }
+  return -1
+}
+
+function nearestCenter(x: number, centers: readonly number[], fs: number): number {
+  let best = 0
+  let bestDistance = Infinity
+  for (let i = 0; i < centers.length; i += 1) {
+    const distance = Math.abs(x - centers[i]!)
+    if (distance < bestDistance) {
+      bestDistance = distance
+      best = i
+    }
+  }
+  return bestDistance > fs * COL_TOL ? -1 : best
 }
 
 function isKeyValueTable(rows: string[][]): boolean {

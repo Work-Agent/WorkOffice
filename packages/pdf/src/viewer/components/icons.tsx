@@ -136,3 +136,31 @@ export const CloseIcon = (props: Props) => (
     <path d="m18 6-12 12M6 6l12 12" />
   </Svg>
 )
+
+export const SpreadIcon = (props: Props) => (
+  <Svg {...props}>
+    <rect x="2.5" y="4" width="8" height="16" rx="1" />
+    <rect x="13.5" y="4" width="8" height="16" rx="1" />
+  </Svg>
+)
+
+export const SinglePageIcon = (props: Props) => (
+  <Svg {...props}>
+    <rect x="6" y="3" width="12" height="18" rx="1" />
+  </Svg>
+)
+
+export const MoonIcon = (props: Props) => (
+  <Svg {...props}>
+    <path d="M21 12.8A8.5 8.5 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z" />
+  </Svg>
+)
+
+export const HandIcon = (props: Props) => (
+  <Svg {...props}>
+    <path d="M8 12V5.5a1.5 1.5 0 0 1 3 0V11" />
+    <path d="M11 11V4.5a1.5 1.5 0 0 1 3 0V11" />
+    <path d="M14 11V6.5a1.5 1.5 0 0 1 3 0V13" />
+    <path d="M8 12.5 6.6 11a1.6 1.6 0 0 0-2.3 2.2l3.2 4.3A5.5 5.5 0 0 0 11.9 20h1.6a4.5 4.5 0 0 0 4.5-4.5V13" />
+  </Svg>
+)
