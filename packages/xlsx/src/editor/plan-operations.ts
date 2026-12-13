@@ -16,6 +16,7 @@ import {
 } from '@genoffice/xlsx-gateway/domain/cell-address'
 import {
   CHART_EDIT_TYPES,
+  chartCellLimitError,
   chartDataFromColumns,
   chartDataFromValues,
 } from '@genoffice/xlsx-gateway/domain/chart-visual'

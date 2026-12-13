@@ -19,9 +19,11 @@ import {
 import { settleFormulas } from './formula-settle'
 import { formulaViewSheets } from './formula-view'
 import { t } from './i18n/locale'
+import { withCanonicalNumbers } from './number-separators'
 import { DATE_1904_OFFSET, isCalendarDatePattern, patternType } from './numfmt-fix'
 import { showToast } from './toast-bus'
 import type { LazyWorkbookState, UniverRuntime } from './univer-state'
+import { neutralizeCsvFormulaField } from '@genoffice/xlsx-gateway/domain/csv-formula-guard'
 
 /// Rows fetched per getDisplayValues call, bounding the facade's allocation.
 const EXPORT_ROW_BLOCK = 4096
@@ -79,7 +81,8 @@ export function csvFromDisplayRows(
 export function withoutFormulaView<T>(sheets: Set<string>, sheetId: string, read: () => T): T {
   const hadFormulaView = sheets.delete(sheetId)
   try {
-    return read()
+    // the written file keeps canonical numbers whatever the region shows
+    return withCanonicalNumbers(read)
   } finally {
     if (hadFormulaView) sheets.add(sheetId)
   }
@@ -247,7 +250,14 @@ export function sheetHasFormulas(sheet: CsvWorksheet): boolean {
   return found
 }
 
-export async function handleExportCsv(ctx: CsvExportContext, targetPath?: string): Promise<void> {
+/** Export ▸ CSV. `neutralizeFormulas` rides the command path only (the
+    preference); a CSV Save As passes nothing — the plain save keeps every
+    cell's bytes (see save-actions). */
+export async function handleExportCsv(
+  ctx: CsvExportContext,
+  targetPath?: string,
+  opts?: { neutralizeFormulas?: boolean },
+): Promise<void> {
   const runtime = ctx.univerRef.current
   if (!runtime || !activeCsvSheet(runtime)) return
   const state = ctx.lazyWorkbookRef.current

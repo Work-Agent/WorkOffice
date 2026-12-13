@@ -12,6 +12,7 @@ import '@genoffice/ui/color-picker.css'
 import '@genoffice/ui/dropdown.css'
 import '@genoffice/ui/ribbon-collapse.css'
 import '@genoffice/ui/markdown.css'
+import '@genoffice/ui/image-viewer.css'
 import '@univerjs/preset-sheets-core/lib/index.css'
 
 import { App } from './App'
@@ -20,10 +21,12 @@ import {
   registerTextDingbatsFace,
   untilCellFontsLoaded,
 } from './cell-font-fallback'
+import { connectMeasurementUnit } from '@genoffice/ui/use-measurement-unit'
 import { LocaleProvider, setModuleLang } from './i18n/locale'
 import { installWorkStudioHost, readHostTheme, type XlsxPageData } from './workstudio-host'
 import { langFromSettings } from './lang'
 import { initSettings } from '@xlsx/shared/settings-store'
+import { separatorsForLocale, setNumberSeparators } from './number-separators'
 import './styles.css'
 
 const root = document.getElementById('root')

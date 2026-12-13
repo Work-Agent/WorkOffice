@@ -1,5 +1,5 @@
 {
-  "vendorCommit": "f6c2358c",
+  "vendorCommit": "f444c55a",
   "vendorSource": "apps/sheets/src/renderer",
   "notes": {},
   "forked": [
@@ -7,7 +7,6 @@
     "ExcelShell.tsx",
     "ExternalLinksPanel.tsx",
     "ThreadedCommentsPane.tsx",
-    "WorkbookVisuals.tsx",
     "aggregate-range.ts",
     "aggregate.ts",
     "assets/file-document.png",

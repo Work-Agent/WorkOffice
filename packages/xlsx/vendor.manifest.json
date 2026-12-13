@@ -1,7 +1,7 @@
 {
   "repo": "vendor/genoffice",
   "url": "https://github.com/genspark-ai/genoffice.git",
-  "commit": "f6c2358c",
+  "commit": "f444c55a",
   "sparse": [
     "/packages/",
     "/apps/sheets/native/xlsx-engine/",

@@ -707,6 +707,10 @@ export async function installWorkStudioHost(options: HostOptions): Promise<void>
       toast('合并工作簿需要文件选择器，当前宿主未提供；可直接把源文件拖进窗口（待接入）')
       return null
     },
+    // 复制为 EMF 是 Windows 宿主 helper 的能力，页面侧明确不支持：
+    // 返回 false 后 renderer 直接跳过 payload 构造（copy-emf.ts 也是 try/catch 兜底）。
+    isCopyEmfAvailable: async () => false,
+    appendCopyEmf: async () => ({ ok: false }),
     openWorkbooksForMerge: async () => null,
     reopenWorkbook: async () => currentFile,
     onSidecarCrashed: () => () => {},
