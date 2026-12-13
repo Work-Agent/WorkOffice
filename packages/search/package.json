@@ -1,6 +1,6 @@
 {
   "name": "@workstudio/plugin-search",
-  "version": "0.3.10",
+  "version": "0.3.11",
   "description": "工作区全文搜索，包含 Office 正文与原文定位",
   "author": "work-studio",
   "license": "Apache-2.0",

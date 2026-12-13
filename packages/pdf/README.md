@@ -8,7 +8,7 @@
 
 | 项 | 值 |
 | --- | --- |
-| 包 | `@workstudio/plugin-pdf` `0.3.10` |
+| 包 | `@workstudio/plugin-pdf` `0.3.11` |
 | 宿主契约 | `@work-studio/sdk` `^0.2.0` |
 | 实现方案 | [`docs/pdf-design.md`](../../docs/pdf-design.md)（命令与资源 / 页面通道 / 字节预算 / 文本抽取 / 验收） |
 | 未完成的边界与宿主缺口 | [`docs/genoffice-feature-gap.md`](../../docs/genoffice-feature-gap.md) §6 |

@@ -1,6 +1,6 @@
 {
   "name": "@workstudio/plugin-docx",
-  "version": "0.3.10",
+  "version": "0.3.11",
   "description": "Word 文档（.docx/.doc）：WorkStudio SDK 文档页插件。旧版 .doc/.dot 导入为 .docx 副本；页面打开才写，Agent 写经页面队列。",
   "author": "work-studio",
   "license": "Apache-2.0",
