@@ -1114,4 +1114,15 @@ export const ar = {
   ribbonXePageFormat: 'تنسيق رقم الصفحة',
   ribbonXePageRange: 'نطاق الصفحات',
   ribbonXeSubentry: 'الإدخال الفرعي',
+  ribbonCrossRefAbove: 'أعلاه',
+  ribbonCrossRefBelow: 'أدناه',
+  ribbonIndexNotFound: 'لا يحتوي هذا المستند على فهرس لتحديثه. أدرج فهرسًا من «فهرس» أولًا.',
+  ribbonItAuthorities: 'جدول المراجع',
+  ribbonItFigures: 'جدول الرسوم التوضيحية',
+  ribbonToaNone:
+    'لا توجد اقتباسات معلَّمة في هذه الفئة. علِّم اقتباساً أولاً باستخدام تعليم الاقتباس.',
+  ribbonToaNotFound: 'لا يحتوي هذا المستند على جدول مراجع لتحديثه. أدرج واحداً أولاً.',
+  ribbonTofNoCaptions:
+    'لا يحتوي هذا المستند على تسميات توضيحية. أضف أولاً تسمية توضيحية إلى صورة أو جدول باستخدام إدراج تسمية توضيحية.',
+  ribbonTofNotFound: 'لا يحتوي هذا المستند على جدول رسوم توضيحية لتحديثه. أدرج واحداً أولاً.',
 }

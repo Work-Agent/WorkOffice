@@ -1132,4 +1132,18 @@ export const de = {
   ribbonXePageFormat: 'Seitenzahlenformat',
   ribbonXePageRange: 'Seitenbereich',
   ribbonXeSubentry: 'Untereintrag',
+  ribbonCrossRefAbove: 'oben',
+  ribbonCrossRefBelow: 'unten',
+  ribbonIndexNotFound:
+    'Dieses Dokument enthält keinen Index zum Aktualisieren. Fügen Sie zuerst über „Index“ einen ein.',
+  ribbonItAuthorities: 'Rechtsgrundlagenverzeichnis',
+  ribbonItFigures: 'Abbildungsverzeichnis',
+  ribbonToaNone:
+    'In dieser Kategorie sind keine Zitate markiert. Markieren Sie zuerst eines mit „Zitat markieren“.',
+  ribbonToaNotFound:
+    'Dieses Dokument enthält kein Rechtsgrundlagenverzeichnis, das aktualisiert werden kann. Fügen Sie zuerst eines ein.',
+  ribbonTofNoCaptions:
+    'Dieses Dokument enthält keine Beschriftungen. Fügen Sie zuerst mit „Beschriftung einfügen“ eine zu einem Bild oder einer Tabelle hinzu.',
+  ribbonTofNotFound:
+    'Dieses Dokument enthält kein Abbildungsverzeichnis, das aktualisiert werden kann. Fügen Sie zuerst eines ein.',
 }

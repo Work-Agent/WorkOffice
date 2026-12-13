@@ -1230,4 +1230,17 @@ export const hu = {
   ribbonXePageFormat: 'Oldalszám formátuma',
   ribbonXePageRange: 'Oldaltartomány',
   ribbonXeSubentry: 'Albejegyzés',
+  ribbonCrossRefAbove: 'fent',
+  ribbonCrossRefBelow: 'lent',
+  ribbonIndexNotFound:
+    'Ebben a dokumentumban nincs frissíthető tárgymutató. Előbb szúrjon be egyet a Tárgymutató paranccsal.',
+  ribbonItAuthorities: 'Hivatkozásjegyzék',
+  ribbonItFigures: 'Ábrajegyzék',
+  ribbonToaNone:
+    'Ebben a kategóriában nincs megjelölt hivatkozás. Előbb jelöljön meg egyet a Hivatkozás megjelölése paranccsal.',
+  ribbonToaNotFound:
+    'Ebben a dokumentumban nincs frissíthető hivatkozásjegyzék. Előbb szúrjon be egyet.',
+  ribbonTofNoCaptions:
+    'Ebben a dokumentumban nincsenek képaláírások. Előbb adjon képaláírást egy képhez vagy táblázathoz a Képaláírás beszúrása paranccsal.',
+  ribbonTofNotFound: 'Ebben a dokumentumban nincs frissíthető ábrajegyzék. Előbb szúrjon be egyet.',
 }

@@ -1297,4 +1297,13 @@ export const zh = {
   ribbonXePageFormat: '页码格式',
   ribbonXePageRange: '页面范围',
   ribbonXeSubentry: '次索引项',
+  ribbonCrossRefAbove: '见上方',
+  ribbonCrossRefBelow: '见下方',
+  ribbonIndexNotFound: '文档中没有可更新的索引，请先通过“索引”插入。',
+  ribbonItAuthorities: '引文目录',
+  ribbonItFigures: '图表目录',
+  ribbonToaNone: '该类别没有已标记的引文。请先用“标记引文”标记。',
+  ribbonToaNotFound: '文档中没有可更新的引文目录。请先插入一个。',
+  ribbonTofNoCaptions: '文档中没有题注。请先用“插入题注”给图片或表格加题注。',
+  ribbonTofNotFound: '文档中没有可更新的图表目录。请先插入一个。',
 }

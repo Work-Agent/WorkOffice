@@ -1136,4 +1136,15 @@ export const ja = {
   ribbonXePageFormat: 'ページ番号の書式',
   ribbonXePageRange: 'ページ範囲',
   ribbonXeSubentry: '副索引項目',
+  ribbonCrossRefAbove: '上',
+  ribbonCrossRefBelow: '下',
+  ribbonIndexNotFound: '更新できる索引がありません。先に［索引］から挿入してください。',
+  ribbonItAuthorities: '引用文献一覧',
+  ribbonItFigures: '図表目次',
+  ribbonToaNone:
+    'この分類には登録された引用文がありません。先に「引用文の登録」で登録してください。',
+  ribbonToaNotFound: 'この文書には更新できる引用文献一覧がありません。先に挿入してください。',
+  ribbonTofNoCaptions:
+    'この文書には図表番号がありません。先に「図表番号の挿入」で図や表に図表番号を付けてください。',
+  ribbonTofNotFound: 'この文書には更新できる図表目次がありません。先に挿入してください。',
 }

@@ -146,7 +146,7 @@ P0 解阻断点 ────► P1 当前 pin 补功能 ────► P2 分�
 | 中文版式 | `ParagraphAsianTab` + `paragraph-asian-typography` + schema 三个属性 | ✅ `93c6c1f`（4 条回归）；文档级「排版选项…」等 settings.xml 那批 |
 | 公式选项 | `EquationOptionsDialog`（从上游 `MenuDialogs` 抽出）+ `math-defaults.ts` + `SaveOptions.mathPr` | ✅ 上一批（6 条回归） |
 | 样式管理器 | 本地对话框 + `style-delete.ts`（取上游）+ 引擎 `style-organizer`；不做写回源文件（等宿主） | ✅ 上一批（5 条回归） |
-| 目录/索引/引文 | 先重建基线：`toc-update` 取上游（226→547 行）+ 物化 `index-tables`/`index-entry`/`table-formats`/`citations` | 🚧 前置完成（tsc 0，无新 UI）；下一步接选项对话框与 TOA/figures |
+| 目录/索引/引文 | 前置①：`toc-update` 取上游（226→547 行）+ `index-tables`/`index-entry`/`table-formats`/`citations`；前置②：`commands/reference-commands`（1175 行）+ `cross-reference`/`field-results`/`source-citations`/`number-refs`/`note-ref-fields`/`bookmark-range`/`field-switches`/`date-picture` | 🚧 前置①②完成（tsc 0，无新 UI）。**下一步的卡点**：`docXeMark` 只有 `term`，扩成上游的 `switches`/`ta`/`taRuns`/`tc`/`linkBegin`/`linkEnd`/`locked` + `linkMarkPairing` 才能接 `IndexTablesDialog` 与标记引文 |
 
 （`ai/` 与 `zotero/` 明确不做，别把它们算进缺口。）
 
@@ -558,7 +558,7 @@ pnpm --filter @workstudio/plugin-pptx bench            # 涉及渲染时
 | pptx 页面桥缺口 | `node packages/pptx/scripts/audit-host-surface.mjs` | 上游 281 / 实现 294 / **缺 0** | 保持 0 |
 | pptx 镜像漂移 | `node packages/pptx/scripts/sync-upstream.mjs --check` | 干净（`DEFERRED_DRIFT` 已清空） | 保持 |
 | pptx i18n 分片 | `node packages/pptx/scripts/sync-i18n-shards.mjs --check` | 与上游一致（插件自有键 ribbon 98 / app 6 / panes 0） | 保持 |
-| docx 与 pin 的距离 | `node packages/docx/scripts/audit-upstream.mjs` | 上游 630 / fork 451：一致 136 · 有差异 269 · 仅上游 **225**（`ai` 15 + `zotero` 2 不做） | 切片推进，先把「仅上游」压到 ≤150 |
+| docx 与 pin 的距离 | `node packages/docx/scripts/audit-upstream.mjs` | 上游 630 / fork 460：一致 **145** · 有差异 269 · 仅上游 **216**（`ai` 15 + `zotero` 2 不做） | 切片推进，先把「仅上游」压到 ≤150 |
 | docx 功能切片 | 本文 §3.5 | 已交付 **7 片**（选择窗格 / 图标库 / 拼音指南 / 中文版式-段落级 / 公式选项 / 样式管理器 / AI 清理）；待做：目录索引、图形对象、比较文档、内核批次 4 | 见 §8.2 |
 | xlsx 功能缺口 | `node packages/xlsx/scripts/audit-features.mjs` | ok 10 · 降级 2 · 缺 0（2 项降级等宿主） | 保持缺 0 |
 | pdf 未覆盖 | `node packages/pdf/scripts/audit-upstream-coverage.mjs` | 上游 137 / 已接 28 / 未覆盖 **109**（编辑层/表单/签名属 P4） | 可做项清零，其余标 P4 |
@@ -573,7 +573,7 @@ pnpm --filter @workstudio/plugin-pptx bench            # 涉及渲染时
 | xlsx | R0 重基线 → R1 升 pin → wasm 重锚 → R3 审计 | ✅ 完成 | `50577e6` · `bc3d5dd` · `e0cbeba`/`f3ff864` · `docs/xlsx-feature-status.md` |
 | pptx | 页面桥 → ipc → 物化模块 → Ribbon/App → i18n → 清 `DEFERRED_DRIFT` → AI 拆除 → 重复组去重 | ✅ 完成 | `b0f3f26` · `f1bd04b` · `7c13e11` · 本文 §4.3 |
 | pdf | P1-A 查看器六项 | ✅ 完成 | 本文 §6.1 |
-| docx | 就地补功能（P1-B/C）→ 功能切片跟 pin | 🚧 进行中：**已交付 14 个功能入口**（§13 首表）+ **7 个 pin 切片**（选择窗格 / 图标库 / 拼音指南 / 中文版式-段落级 / 公式选项 / 样式管理器 / AI 清理）；剩余：目录/索引的选项对话框（前置已重建：`toc-update` 取上游 + 4 个模块物化）、样式管理器「写回源文件」（等宿主）、图形对象（卡 `extensions.ts`）、比较文档（L）、内核批次 4（XL，需语料） | 本文 §3.3 · §3.5 · §13 |
+| docx | 就地补功能（P1-B/C）→ 功能切片跟 pin | 🚧 进行中：**已交付 14 个功能入口**（§13 首表）+ **7 个 pin 切片**（选择窗格 / 图标库 / 拼音指南 / 中文版式-段落级 / 公式选项 / 样式管理器 / AI 清理）；剩余：目录/索引的选项对话框（前置①②已就位；卡 `docXeMark` 的属性集）、样式管理器「写回源文件」（等宿主）、图形对象（卡 `extensions.ts`）、比较文档（L）、内核批次 4（XL，需语料） | 本文 §3.3 · §3.5 · §13 |
 | 壳 | 11 项宿主工单 | ⏸ 未提交 | 本文 §9 |
 
 看板约定：状态只有五种——未开始 / 进行中 / 待闸门（代码完成、闸门未全绿）/ 完成 / 不做（写明理由）。

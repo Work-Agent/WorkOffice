@@ -1130,4 +1130,18 @@ export const nl = {
   ribbonXePageFormat: 'Notatie paginanummer',
   ribbonXePageRange: 'Paginabereik',
   ribbonXeSubentry: 'Subvermelding',
+  ribbonCrossRefAbove: 'boven',
+  ribbonCrossRefBelow: 'onder',
+  ribbonIndexNotFound:
+    'Dit document heeft geen index om bij te werken. Voeg er eerst een in via Index.',
+  ribbonItAuthorities: 'Bronvermelding',
+  ribbonItFigures: 'Lijst met afbeeldingen',
+  ribbonToaNone:
+    'In die categorie zijn geen bronvermeldingen gemarkeerd. Markeer er eerst een met Bronvermelding markeren.',
+  ribbonToaNotFound:
+    'Dit document bevat geen bronvermeldingslijst om bij te werken. Voeg er eerst een in.',
+  ribbonTofNoCaptions:
+    'Dit document bevat geen bijschriften. Voeg er eerst een toe aan een afbeelding of tabel met Bijschrift invoegen.',
+  ribbonTofNotFound:
+    'Dit document bevat geen lijst met afbeeldingen om bij te werken. Voeg er eerst een in.',
 }

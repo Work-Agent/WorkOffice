@@ -1118,4 +1118,18 @@ export const cs = {
   ribbonXePageFormat: 'Formát čísla stránky',
   ribbonXePageRange: 'Rozsah stránek',
   ribbonXeSubentry: 'Podpoložka',
+  ribbonCrossRefAbove: 'výše',
+  ribbonCrossRefBelow: 'níže',
+  ribbonIndexNotFound:
+    'Dokument neobsahuje rejstřík k aktualizaci. Nejprve jej vložte příkazem Rejstřík.',
+  ribbonItAuthorities: 'Seznam citací',
+  ribbonItFigures: 'Seznam obrázků',
+  ribbonToaNone:
+    'V této kategorii nejsou označeny žádné citace. Nejprve nějakou označte příkazem Označit citaci.',
+  ribbonToaNotFound:
+    'Tento dokument neobsahuje seznam citací, který by šlo aktualizovat. Nejprve jej vložte.',
+  ribbonTofNoCaptions:
+    'Tento dokument neobsahuje žádné titulky. Nejprve přidejte titulek k obrázku nebo tabulce příkazem Vložit titulek.',
+  ribbonTofNotFound:
+    'Tento dokument neobsahuje seznam obrázků, který by šlo aktualizovat. Nejprve jej vložte.',
 }

@@ -1135,4 +1135,18 @@ export const fr = {
   ribbonXePageFormat: 'Format des numéros de page',
   ribbonXePageRange: 'Étendue de pages',
   ribbonXeSubentry: 'Sous-entrée',
+  ribbonCrossRefAbove: 'ci-dessus',
+  ribbonCrossRefBelow: 'ci-dessous',
+  ribbonIndexNotFound:
+    'Ce document ne contient aucun index à mettre à jour. Insérez-en un depuis Index.',
+  ribbonItAuthorities: 'Table des références',
+  ribbonItFigures: 'Table des illustrations',
+  ribbonToaNone:
+    'Aucune citation n’est marquée dans cette catégorie. Marquez-en d’abord une avec Marquer la citation.',
+  ribbonToaNotFound:
+    'Ce document ne contient aucune table des références à mettre à jour. Insérez-en d’abord une.',
+  ribbonTofNoCaptions:
+    'Ce document ne contient aucune légende. Ajoutez-en d’abord une à une image ou à un tableau avec Insérer une légende.',
+  ribbonTofNotFound:
+    'Ce document ne contient aucune table des illustrations à mettre à jour. Insérez-en d’abord une.',
 }

@@ -1099,4 +1099,13 @@ export const zhTW = {
   ribbonXePageFormat: '頁碼格式',
   ribbonXePageRange: '頁面範圍',
   ribbonXeSubentry: '次要項目',
+  ribbonCrossRefAbove: '如上',
+  ribbonCrossRefBelow: '如下',
+  ribbonIndexNotFound: '文件中沒有可更新的索引，請先透過「索引」插入。',
+  ribbonItAuthorities: '法律文件索引',
+  ribbonItFigures: '圖表目錄',
+  ribbonToaNone: '此類別沒有已標記的引文。請先用「標記引文」標記。',
+  ribbonToaNotFound: '文件中沒有可更新的法律文件索引。請先插入一個。',
+  ribbonTofNoCaptions: '文件中沒有標號。請先用「插入標號」為圖片或表格加上標號。',
+  ribbonTofNotFound: '文件中沒有可更新的圖表目錄。請先插入一個。',
 }

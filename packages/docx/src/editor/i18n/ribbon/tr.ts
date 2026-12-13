@@ -1225,4 +1225,15 @@ export const tr = {
   ribbonXePageFormat: 'Sayfa numarası biçimi',
   ribbonXePageRange: 'Sayfa aralığı',
   ribbonXeSubentry: 'Alt girdi',
+  ribbonCrossRefAbove: 'yukarıda',
+  ribbonCrossRefBelow: 'aşağıda',
+  ribbonIndexNotFound: 'Bu belgede güncelleştirilecek dizin yok. Önce Dizin ile bir tane ekleyin.',
+  ribbonItAuthorities: 'Kaynakça Tablosu',
+  ribbonItFigures: 'Şekiller Tablosu',
+  ribbonToaNone:
+    'Bu kategoride işaretlenmiş alıntı yok. Önce Alıntıyı İşaretle ile bir alıntı işaretleyin.',
+  ribbonToaNotFound: 'Bu belgede güncelleştirilecek kaynakça tablosu yok. Önce bir tane ekleyin.',
+  ribbonTofNoCaptions:
+    'Bu belgede resim yazısı yok. Önce Resim Yazısı Ekle ile bir resme veya tabloya resim yazısı ekleyin.',
+  ribbonTofNotFound: 'Bu belgede güncelleştirilecek şekiller tablosu yok. Önce bir tane ekleyin.',
 }

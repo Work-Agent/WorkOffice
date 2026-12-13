@@ -84,6 +84,6 @@ export function formatNoteNumber(fmt: string | undefined, n: number): string {
   }
 }
 
-export function noteMarkText(kind: NoteKind, no: number): string {
-  return formatNoteNumber(numFmt[kind], no)
+export function noteMarkText(kind: NoteKind, no: number, fmt?: string | null): string {
+  return formatNoteNumber(fmt ?? numFmt[kind], no)
 }

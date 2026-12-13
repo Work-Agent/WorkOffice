@@ -7226,3 +7226,37 @@ export const editorExtensions = [
   RevisionOriginalExtension,
   AutoDirectionExtension,
 ]
+
+/** 列表项（含文本框里编号段落的 strayList）在文档里的位置，编号装饰要据此重算 */
+export function listItemRefsOf(doc: PmNode): {
+  refs: ListItemRef[]
+  nodes: Array<{ pos: number; node: PmNode }>
+} {
+  const refs: ListItemRef[] = []
+  const nodes: Array<{ pos: number; node: PmNode }> = []
+  doc.descendants((node, pos) => {
+    if (node.type.name === 'docListItem') {
+      const deleted =
+        !!node.attrs.paraMarkDel ||
+        (node.attrs.blockRevision as { kind?: string } | null)?.kind === 'del'
+      refs.push({
+        numId: (node.attrs.numId as string | null) ?? null,
+        ilvl: Number(node.attrs.ilvl) || 0,
+        ...(deleted ? { deleted: true } : {}),
+      })
+      nodes.push({ pos, node })
+      return false
+    }
+    // numbered anchor paragraph of a textbox block: Word keeps it in the
+    // sequence, and its stray line shows the marker
+    const strayList =
+      node.type.name === 'docProtected' ? (node.attrs.strayList as ListItemRef | null) : null
+    if (strayList) {
+      refs.push({ numId: strayList.numId, ilvl: strayList.ilvl })
+      nodes.push({ pos, node })
+      return false
+    }
+    return true
+  })
+  return { refs, nodes }
+}

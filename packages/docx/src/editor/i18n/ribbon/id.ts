@@ -1124,4 +1124,18 @@ export const id = {
   ribbonXePageFormat: 'Format nomor halaman',
   ribbonXePageRange: 'Rentang halaman',
   ribbonXeSubentry: 'Subentri',
+  ribbonCrossRefAbove: 'di atas',
+  ribbonCrossRefBelow: 'di bawah',
+  ribbonIndexNotFound:
+    'Dokumen ini tidak memiliki indeks untuk diperbarui. Sisipkan dulu dari Indeks.',
+  ribbonItAuthorities: 'Tabel Otoritas',
+  ribbonItFigures: 'Tabel Gambar',
+  ribbonToaNone:
+    'Tidak ada kutipan yang ditandai dalam kategori itu. Tandai dulu satu dengan Tandai Kutipan.',
+  ribbonToaNotFound:
+    'Dokumen ini tidak memiliki tabel otoritas untuk diperbarui. Sisipkan dulu satu.',
+  ribbonTofNoCaptions:
+    'Dokumen ini tidak memiliki keterangan. Tambahkan dulu keterangan ke gambar atau tabel dengan Sisipkan Keterangan.',
+  ribbonTofNotFound:
+    'Dokumen ini tidak memiliki tabel gambar untuk diperbarui. Sisipkan dulu satu.',
 }

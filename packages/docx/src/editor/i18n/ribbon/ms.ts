@@ -1127,4 +1127,16 @@ export const ms = {
   ribbonXePageFormat: 'Format nombor halaman',
   ribbonXePageRange: 'Julat halaman',
   ribbonXeSubentry: 'Subentri',
+  ribbonCrossRefAbove: 'di atas',
+  ribbonCrossRefBelow: 'di bawah',
+  ribbonIndexNotFound:
+    'Dokumen ini tiada indeks untuk dikemas kini. Sisipkan dahulu daripada Indeks.',
+  ribbonItAuthorities: 'Jadual Autoriti',
+  ribbonItFigures: 'Jadual Rajah',
+  ribbonToaNone:
+    'Tiada petikan ditanda dalam kategori itu. Tandakan satu dengan Tanda Petikan dahulu.',
+  ribbonToaNotFound: 'Dokumen ini tiada jadual autoriti untuk dikemas kini. Selitkan satu dahulu.',
+  ribbonTofNoCaptions:
+    'Dokumen ini tiada kapsyen. Tambahkan kapsyen pada gambar atau jadual dengan Selitkan Kapsyen dahulu.',
+  ribbonTofNotFound: 'Dokumen ini tiada jadual rajah untuk dikemas kini. Selitkan satu dahulu.',
 }

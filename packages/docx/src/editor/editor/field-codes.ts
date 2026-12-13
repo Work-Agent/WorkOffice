@@ -209,3 +209,9 @@ export function setFieldInstr(
   editor.view.dispatch(tr)
   return true
 }
+
+export const PAGE_FIELD_INSTR = /^\s*(PAGE|NUMPAGES|SECTIONPAGES|PAGEREF)\b/i
+
+
+/** 域被锁定（Ctrl+F11）：结果不再重算 */
+export const isFieldLocked = (mark: Mark): boolean => mark.attrs.locked === true

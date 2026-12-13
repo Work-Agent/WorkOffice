@@ -1135,4 +1135,14 @@ export const ko = {
   ribbonXePageFormat: '페이지 번호 형식',
   ribbonXePageRange: '페이지 범위',
   ribbonXeSubentry: '하위 항목',
+  ribbonCrossRefAbove: '위',
+  ribbonCrossRefBelow: '아래',
+  ribbonIndexNotFound: '업데이트할 색인이 없습니다. 먼저 색인에서 삽입하세요.',
+  ribbonItAuthorities: '관련 근거 목차',
+  ribbonItFigures: '그림 목차',
+  ribbonToaNone: '이 범주에는 표시된 인용이 없습니다. 먼저 인용 표시로 표시하세요.',
+  ribbonToaNotFound: '이 문서에는 업데이트할 관련 근거 목차가 없습니다. 먼저 삽입하세요.',
+  ribbonTofNoCaptions:
+    '이 문서에는 캡션이 없습니다. 먼저 캡션 삽입으로 그림이나 표에 캡션을 추가하세요.',
+  ribbonTofNotFound: '이 문서에는 업데이트할 그림 목차가 없습니다. 먼저 삽입하세요.',
 }

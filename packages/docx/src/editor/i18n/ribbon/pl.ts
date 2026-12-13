@@ -1126,4 +1126,18 @@ export const pl = {
   ribbonXePageFormat: 'Format numeru strony',
   ribbonXePageRange: 'Zakres stron',
   ribbonXeSubentry: 'Hasło podrzędne',
+  ribbonCrossRefAbove: 'powyżej',
+  ribbonCrossRefBelow: 'poniżej',
+  ribbonIndexNotFound:
+    'Dokument nie zawiera indeksu do zaktualizowania. Najpierw wstaw go za pomocą polecenia Indeks.',
+  ribbonItAuthorities: 'Wykaz źródeł',
+  ribbonItFigures: 'Spis ilustracji',
+  ribbonToaNone:
+    'W tej kategorii nie oznaczono żadnych cytatów. Najpierw oznacz cytat poleceniem Oznacz cytat.',
+  ribbonToaNotFound:
+    'Ten dokument nie zawiera wykazu źródeł do zaktualizowania. Najpierw go wstaw.',
+  ribbonTofNoCaptions:
+    'Ten dokument nie zawiera podpisów. Najpierw dodaj podpis do obrazu lub tabeli poleceniem Wstaw podpis.',
+  ribbonTofNotFound:
+    'Ten dokument nie zawiera spisu ilustracji do zaktualizowania. Najpierw go wstaw.',
 }

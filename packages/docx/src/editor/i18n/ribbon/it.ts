@@ -1134,4 +1134,18 @@ export const it = {
   ribbonXePageFormat: 'Formato numeri di pagina',
   ribbonXePageRange: 'Intervallo di pagine',
   ribbonXeSubentry: 'Voce secondaria',
+  ribbonCrossRefAbove: 'sopra',
+  ribbonCrossRefBelow: 'sotto',
+  ribbonIndexNotFound:
+    'Il documento non contiene un indice da aggiornare. Inserirne uno da Indice.',
+  ribbonItAuthorities: 'Indice delle fonti',
+  ribbonItFigures: 'Indice delle figure',
+  ribbonToaNone:
+    'Nessuna citazione è segnata in questa categoria. Segnane prima una con Segna citazione.',
+  ribbonToaNotFound:
+    'Il documento non contiene un indice delle fonti da aggiornare. Inseriscine prima uno.',
+  ribbonTofNoCaptions:
+    'Il documento non contiene didascalie. Aggiungine prima una a un’immagine o a una tabella con Inserisci didascalia.',
+  ribbonTofNotFound:
+    'Il documento non contiene un indice delle figure da aggiornare. Inseriscine prima uno.',
 }

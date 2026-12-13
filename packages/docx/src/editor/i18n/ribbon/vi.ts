@@ -1118,4 +1118,16 @@ export const vi = {
   ribbonXePageFormat: 'Định dạng số trang',
   ribbonXePageRange: 'Phạm vi trang',
   ribbonXeSubentry: 'Mục con',
+  ribbonCrossRefAbove: 'ở trên',
+  ribbonCrossRefBelow: 'ở dưới',
+  ribbonIndexNotFound:
+    'Tài liệu không có chỉ mục để cập nhật. Hãy chèn chỉ mục từ nút Chỉ mục trước.',
+  ribbonItAuthorities: 'Bảng căn cứ',
+  ribbonItFigures: 'Bảng hình vẽ',
+  ribbonToaNone:
+    'Không có trích dẫn nào được đánh dấu trong thể loại đó. Hãy đánh dấu bằng Đánh dấu trích dẫn trước.',
+  ribbonToaNotFound: 'Tài liệu này không có bảng căn cứ nào để cập nhật. Hãy chèn một bảng trước.',
+  ribbonTofNoCaptions:
+    'Tài liệu này không có chú thích. Hãy thêm chú thích cho hình ảnh hoặc bảng bằng Chèn chú thích trước.',
+  ribbonTofNotFound: 'Tài liệu này không có bảng hình vẽ nào để cập nhật. Hãy chèn một bảng trước.',
 }

@@ -1135,4 +1135,17 @@ export const es = {
   ribbonXePageFormat: 'Formato de los números de página',
   ribbonXePageRange: 'Intervalo de páginas',
   ribbonXeSubentry: 'Subentrada',
+  ribbonCrossRefAbove: 'más arriba',
+  ribbonCrossRefBelow: 'más abajo',
+  ribbonIndexNotFound:
+    'Este documento no tiene ningún índice que actualizar. Inserte uno desde Índice.',
+  ribbonItAuthorities: 'Tabla de autoridades',
+  ribbonItFigures: 'Tabla de ilustraciones',
+  ribbonToaNone: 'No hay citas marcadas en esa categoría. Marque primero una con Marcar cita.',
+  ribbonToaNotFound:
+    'Este documento no tiene ninguna tabla de autoridades que actualizar. Inserte una primero.',
+  ribbonTofNoCaptions:
+    'Este documento no tiene títulos. Agregue primero uno a una imagen o una tabla con Insertar título.',
+  ribbonTofNotFound:
+    'Este documento no tiene ninguna tabla de ilustraciones que actualizar. Inserte una primero.',
 }

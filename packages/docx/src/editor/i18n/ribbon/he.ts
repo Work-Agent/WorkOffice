@@ -1108,4 +1108,13 @@ export const he = {
   ribbonXePageFormat: 'תבנית מספרי עמודים',
   ribbonXePageRange: 'טווח עמודים',
   ribbonXeSubentry: 'ערך משנה',
+  ribbonCrossRefAbove: 'למעלה',
+  ribbonCrossRefBelow: 'למטה',
+  ribbonIndexNotFound: 'במסמך אין אינדקס לעדכון. הוסיפו אינדקס מתוך "אינדקס" תחילה.',
+  ribbonItAuthorities: 'טבלת אסמכתאות',
+  ribbonItFigures: 'רשימת איורים',
+  ribbonToaNone: 'אין ציטוטים מסומנים בקטגוריה זו. סמן תחילה ציטוט באמצעות סמן ציטוט.',
+  ribbonToaNotFound: 'במסמך זה אין טבלת אסמכתאות לעדכון. הוסף אחת תחילה.',
+  ribbonTofNoCaptions: 'במסמך זה אין כיתובים. הוסף תחילה כיתוב לתמונה או לטבלה באמצעות הוסף כיתוב.',
+  ribbonTofNotFound: 'במסמך זה אין רשימת איורים לעדכון. הוסף אחת תחילה.',
 }

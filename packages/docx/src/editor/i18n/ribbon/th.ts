@@ -1110,4 +1110,15 @@ export const th = {
   ribbonXePageFormat: 'รูปแบบหมายเลขหน้า',
   ribbonXePageRange: 'ช่วงของหน้า',
   ribbonXeSubentry: 'รายการย่อย',
+  ribbonCrossRefAbove: 'ข้างบน',
+  ribbonCrossRefBelow: 'ข้างล่าง',
+  ribbonIndexNotFound: 'เอกสารนี้ไม่มีดัชนีให้อัปเดต โปรดแทรกจาก “ดัชนี” ก่อน',
+  ribbonItAuthorities: 'สารบัญอ้างอิง',
+  ribbonItFigures: 'สารบัญรูปภาพ',
+  ribbonToaNone:
+    'ไม่มีการอ้างอิงที่ทำเครื่องหมายไว้ในประเภทนี้ โปรดทำเครื่องหมายด้วยทำเครื่องหมายการอ้างอิงก่อน',
+  ribbonToaNotFound: 'เอกสารนี้ไม่มีสารบัญอ้างอิงให้อัปเดต โปรดแทรกก่อน',
+  ribbonTofNoCaptions:
+    'เอกสารนี้ไม่มีคำอธิบายภาพ โปรดเพิ่มคำอธิบายภาพให้รูปภาพหรือตารางด้วยแทรกคำอธิบายภาพก่อน',
+  ribbonTofNotFound: 'เอกสารนี้ไม่มีสารบัญรูปภาพให้อัปเดต โปรดแทรกก่อน',
 }

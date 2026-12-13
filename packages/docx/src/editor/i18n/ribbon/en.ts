@@ -1296,4 +1296,14 @@ export const en = {
   ribbonXePageFormat: 'Page number format',
   ribbonXePageRange: 'Page range',
   ribbonXeSubentry: 'Subentry',
+  ribbonCrossRefAbove: 'above',
+  ribbonCrossRefBelow: 'below',
+  ribbonIndexNotFound: 'This document has no index to update. Insert one from Index first.',
+  ribbonItAuthorities: 'Table of Authorities',
+  ribbonItFigures: 'Table of Figures',
+  ribbonToaNone: 'No citations are marked in that category. Mark one with Mark Citation first.',
+  ribbonToaNotFound: 'This document has no table of authorities to update. Insert one first.',
+  ribbonTofNoCaptions:
+    'This document has no captions. Add one to a picture or a table with Insert Caption first.',
+  ribbonTofNotFound: 'This document has no table of figures to update. Insert one first.',
 }
