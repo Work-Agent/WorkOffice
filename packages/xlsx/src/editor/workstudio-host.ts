@@ -709,6 +709,17 @@ export async function installWorkStudioHost(options: HostOptions): Promise<void>
     },
     // 复制为 EMF 是 Windows 宿主 helper 的能力，页面侧明确不支持：
     // 返回 false 后 renderer 直接跳过 payload 构造（copy-emf.ts 也是 try/catch 兜底）。
+    // 数字分隔符：页面里语言由插件设置决定，和 main.tsx 用同一个来源。
+    getNumberLocale: async () => langFromSettings(),
+    // 大筛选面板要宿主先索引整张表再按列分页（Electron 主进程才有这份索引）。
+    // 页面桥没有该能力：明确拒绝并给原因，面板会把它显示在弹层里，而不是抛 TypeError。
+    filterWorkbookRows: async () => {
+      throw new Error('大筛选面板需要宿主索引整张表，页面桥暂未实现该宿主 API（见 docs/xlsx-design.md §宿主 API）。')
+    },
+    // 刷新查询要宿主按 workbook 里的连接去联网取数，页面桥没有网络与连接解析。
+    refreshWorkbookConnection: async () => {
+      throw new Error('刷新查询需要宿主联网取数，页面桥暂未实现该宿主 API（见 docs/xlsx-design.md §宿主 API）。')
+    },
     isCopyEmfAvailable: async () => false,
     appendCopyEmf: async () => ({ ok: false }),
     openWorkbooksForMerge: async () => null,

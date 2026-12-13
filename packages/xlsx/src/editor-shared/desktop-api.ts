@@ -891,6 +891,15 @@ export const workbookFileSchema = z
     /// Byte size of the opened snapshot; gates the IronCalc recalc fallback.
     fileBytes: z.number().int().nonnegative().optional(),
     entryCount: z.number().int().nonnegative(),
+    /// CSV 会话方言（分隔符/行尾/BOM/原编码）：页面按它序列化保存。
+    csvDialect: z
+      .object({
+        delimiter: z.enum([',', ';', '\t']),
+        newline: z.enum(['\r\n', '\n', '\r']),
+        bom: z.boolean(),
+        encoding: z.enum(['utf-8', 'utf-16le', 'utf-16be', 'legacy']),
+      })
+      .optional(),
     sheets: z.array(worksheetMetadataSchema).min(1),
     /// workbookView/@activeTab — sheet index Excel had active on save.
     /// Defaulted so a stale sidecar binary keeps opening on the first sheet.

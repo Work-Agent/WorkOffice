@@ -42,14 +42,11 @@ import {
 import { settleFormulas } from './formula-settle'
 import type { CellScalar, CellState } from '@genoffice/xlsx-gateway/domain/workbook.types'
 import type { SheetRedactionState } from '@genoffice/xlsx-gateway/gateway/xlsx-redaction'
-/// The slicerState member of a save request (zod: non-strict object shape).
-type WorkbookSlicerSaveState = NonNullable<WorkbookSaveRequest['slicerState']>
 import type { ExternalLinkOps } from '../shared/desktop-api'
 import { formatAddress } from '@genoffice/xlsx-gateway/domain/cell-address'
 import { isErrorResult, verifiedFormulaValues } from './formula-values'
 import { COORDINATE_SHIFTING_OPS } from './formula-cached-fallback'
 import { modelCellValue, recalcResultKeepsCache } from './univer-sync'
-import { settleFormulas } from './formula-settle'
 import { t } from './i18n/locale'
 import { abortStagedEditsTransfer, stageEditsForSave, type StagedEdits } from './save-edits-staging'
 import { showToast } from './toast-bus'
@@ -62,7 +59,11 @@ import {
   collectFilterStates,
   collectNoteStates,
 } from './univer-sync'
-import type { LazyWorkbookState, UniverRuntime } from './univer-state'
+import type {
+  LazyWorkbookState,
+  PinnedClosureCell,
+  UniverRuntime,
+} from './univer-state'
 
 /** The App refs/state the save flow needs; built fresh per call. */
 export interface SaveContext {
@@ -984,3 +985,41 @@ export function localizeSaveError(message: string): string | null {
   const hit = SAVE_ERROR_PATTERNS.find(([pattern]) => message.includes(pattern))
   return hit ? t(hit[1]) : null
 }
+function formulaValueEntry(
+  state: LazyWorkbookState,
+  sheetId: string,
+  key: string,
+  cell: PinnedClosureCell,
+): RecalculatedFormulaValue | null {
+  // #ERROR! is IronCalc's own failure, never a value Excel would cache.
+  if (cell.v === undefined || cell.v === '#ERROR!') return null
+  if (state.editJournal.cells.get(sheetId)?.get(key)?.formula !== undefined) return null
+  const [row, column] = key.split(':').map(Number)
+  if (row === undefined || column === undefined) return null
+  const value = cell.isError && typeof cell.v === 'string' ? { error: cell.v } : cell.v
+  return { sheetId, row, column, value }
+}
+
+/**
+ * The formula caches a save refreshes from the external-links panel's overlay:
+ * a fresh sidecar computation, kept out of the engine overlay so an incomplete
+ * engine run cannot release it. These are pending work of their own — a save
+ * with nothing else to write still has to write them.
+ */
+function externalLinkFormulaValues(state: LazyWorkbookState): RecalculatedFormulaValue[] {
+  const values: RecalculatedFormulaValue[] = []
+  for (const [sheetId, cells] of state.recalc?.externalOverlay ?? []) {
+    if (isSheetRemoved(state.editJournal, sheetId)) continue
+    for (const [key, cell] of cells) {
+      const entry = formulaValueEntry(state, sheetId, key, cell)
+      if (entry !== null) values.push(entry)
+    }
+  }
+  return values
+}
+
+/** How many external-link formula caches a save would write (see handleSave's total). */
+export function externalLinkFormulaValueCount(state: LazyWorkbookState): number {
+  return externalLinkFormulaValues(state).length
+}
+

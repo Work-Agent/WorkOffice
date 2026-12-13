@@ -35,7 +35,6 @@ import { ProtectSheetDialog } from './ProtectSheetDialog'
 import type { SheetProtectionAllow } from '@genoffice/xlsx-gateway/gateway/xlsx-protection'
 import { GoToDialog } from './GoToDialog'
 import { QueriesDialog } from './QueriesDialog'
-import type { WorkbookQueriesResult } from '../shared/desktop-api'
 import { SheetTabContextMenu } from './SheetTabContextMenu'
 import type { SheetTabActions } from './sheet-tab-actions'
 import { PasteSpecialDialog } from './PasteSpecialDialog'
@@ -79,9 +78,6 @@ import type {
   WorkbookConnection as QueryConnection,
   WorkbookQueriesResult,
 } from '../shared/desktop-api'
-import { AiChatPanel, type AiChatMessage } from './ai/AiChatPanel'
-import { AiSelectionAsk } from './ai/AiSelectionAsk'
-import type { SelectionAskAnchor } from './ai/selection-ask'
 import {
   PivotDialog,
   type PivotCreateRequest,
@@ -449,9 +445,6 @@ interface ExcelShellProps {
   readonly calcManual: boolean
   /// The workbook's refreshable web queries.
   readonly queryConnections: readonly QueryConnection[]
-  /// Formula view (sheetView/@showFormulas) of the active sheet: the sheet
-  /// renders formulas instead of their values.
-  readonly showFormulas: boolean
   /// Goal Seek solve; rejects with a user-facing Error message.
   readonly onGoalSeek: (setCell: string, toValue: number, byCell: string) => Promise<GoalSeekResult>
   /// Data Table (What-If) run; rejects with a user-facing Error message.
@@ -587,7 +580,6 @@ export function ExcelShell({
   calcManual,
   queryConnections,
   showFormulas,
-  calcManual,
   onGoalSeek,
   onDataTable,
   onGetDataTableRange,
@@ -1044,7 +1036,6 @@ export function ExcelShell({
           }}
           calcManual={calcManual}
           queryConnections={queryConnections}
-          showFormulas={showFormulas}
           onRefreshPivot={onRefreshPivot}
           onIsSelectionInPivot={onIsSelectionInPivot}
           onCommand={dispatchCommand}
@@ -1982,7 +1973,6 @@ function Ribbon({
   zoomPercent,
   pageLayout,
   spellcheckOn,
-  showFormulas,
   selectedChart,
   selectedShape,
   selectedTable,
@@ -2023,11 +2013,6 @@ function Ribbon({
   readonly calcManual: boolean
   /** The workbook's refreshable web queries, listed under Data ▸ Get data. */
   readonly queryConnections: readonly QueryConnection[]
-  /** Open the AI panel and immediately send the given prompt */
-  readonly onAiRun: (prompt: string) => void
-  /** AI side panel visibility (docs/slides parity: the entry button toggles it) */
-  readonly aiOpen: boolean
-  readonly onAiToggle: () => void
   readonly onRefreshPivot: () => string | null
   readonly onIsSelectionInPivot: () => boolean
 }): React.JSX.Element {

@@ -2,6 +2,16 @@
 /// (number formats applied, formula results, values only), Excel-style
 /// quoting, CRLF rows. The main process runs the loss warning + save dialog
 /// and writes UTF-8 with a BOM so Excel reopens it correctly.
+/** CSV 导出的「公式中和」开关（localStorage，默认关）：只有显式的「导出 CSV」
+ *  命令会看它，普通保存不改写任何单元格。 */
+export const CSV_NEUTRALIZE_KEY = 'aisheets.csv-neutralize-formulas'
+
+export function csvNeutralizeFormulasEnabled(
+  storage: Pick<Storage, 'getItem'> = globalThis.localStorage,
+): boolean {
+  return storage.getItem(CSV_NEUTRALIZE_KEY) === '1'
+}
+
 
 import { isDefaultFormat, numfmt } from '@univerjs/core'
 import { INumfmtService } from '@univerjs/sheets'

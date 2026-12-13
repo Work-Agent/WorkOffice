@@ -45,14 +45,16 @@
     "typecheck": "node scripts/sync-renderer.mjs && tsc --noEmit",
     "test": "node --test tests/*.test.mjs",
     "test:build": "node scripts/build.mjs && node --test tests/*.test.mjs",
-    "verify": "node scripts/verify.mjs && node scripts/editor-diff.mjs --check",
+    "verify": "node scripts/sync-renderer.mjs && node scripts/verify.mjs && node scripts/audit-features.mjs && node scripts/editor-diff.mjs --check",
     "clean": "node -e \"const fs=require('node:fs');fs.rmSync('dist',{recursive:true,force:true});for(const f of ['commands.json','api.json','api.d.ts'])fs.rmSync(f,{force:true})\"",
     "sync": "node scripts/sync-renderer.mjs",
     "fork:check": "node scripts/editor-diff.mjs --check",
     "wasm:fetch": "node scripts/fetch-wasm.mjs",
     "wasm:pin": "node scripts/fetch-wasm.mjs --update-lock --file",
     "build:wasm": "node scripts/build-wasm.mjs",
-    "smoke": "node scripts/smoke.mjs"
+    "smoke": "node scripts/smoke.mjs",
+    "audit:features": "node scripts/audit-features.mjs",
+    "audit:features:write": "node scripts/audit-features.mjs --write"
   },
   "dependencies": {
     "@eslint-community/regexpp": "^4.12.4",

@@ -45,7 +45,6 @@
     "i18n/app/vi.ts",
     "i18n/app/zh-TW.ts",
     "i18n/app/zh.ts",
-    "i18n/locale.tsx",
     "i18n/strings.ts",
     "lang.ts",
     "lazy-find.ts",
