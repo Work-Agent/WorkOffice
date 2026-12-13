@@ -22,7 +22,7 @@ const vendor = resolve(root, '../../vendor/genoffice')
 /** @type {Array<{ from: string, to: string, transform?: (text: string) => string }>} */
 const files = [
   // 打印整页拼装（4/9 讲义、打印顺序）与打印对话框共用
-  { from: 'apps/slides/src/shared/print-html.ts', to: 'src/shared/print-html.ts' },
+  // print-html 不再镜像：它现在是 fork（自带打印顺序「横向/纵向」，上游没有），见 DEFERRED_DRIFT 上方注释
   // 共享会话：部分更新按 partPath 合并（宿主广播端仍待接）
   { from: 'apps/slides/src/shared/slide-update.ts', to: 'src/shared/slide-update.ts' },
 
@@ -71,7 +71,8 @@ const files = [
  * `--check` 只提示、不失败；清掉一条就从这里删一条。
  */
 const DEFERRED_DRIFT = [
-  'src/shared/print-html.ts',
+  // print-html.ts 不在这个列表里：它现在是 **fork**（我们保留了自有的打印顺序
+  // 「横向/纵向」，上游没有这个选项），所以不参与镜像校验。
   'src/editor/ink.ts',
   'src/editor/InkOverlay.tsx',
   'src/editor/components/DrawTab.tsx',

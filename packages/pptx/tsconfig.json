@@ -64,11 +64,29 @@
       "@genoffice/pptx-engine": [
         "../../vendor/genoffice/packages/pptx-engine/src/index.ts"
       ],
+      "@genoffice/pptx-engine/anim-behaviors": [
+        "../../vendor/genoffice/packages/pptx-engine/src/anim-behaviors.ts"
+      ],
+      "@genoffice/pptx-engine/anim-presets": [
+        "../../vendor/genoffice/packages/pptx-engine/src/anim-presets.ts"
+      ],
       "@genoffice/pptx-engine/background-promote": [
         "../../vendor/genoffice/packages/pptx-engine/src/background-promote.ts"
       ],
       "@genoffice/pptx-engine/chart-subkind": [
         "../../vendor/genoffice/packages/pptx-engine/src/chart-subkind.ts"
+      ],
+      "@genoffice/pptx-engine/dgm-colors": [
+        "../../vendor/genoffice/packages/pptx-engine/src/dgm-colors.ts"
+      ],
+      "@genoffice/pptx-engine/dgm-layouts": [
+        "../../vendor/genoffice/packages/pptx-engine/src/dgm-layouts.ts"
+      ],
+      "@genoffice/pptx-engine/dgm-nodes": [
+        "../../vendor/genoffice/packages/pptx-engine/src/dgm-nodes.ts"
+      ],
+      "@genoffice/pptx-engine/dgm-quick-styles": [
+        "../../vendor/genoffice/packages/pptx-engine/src/dgm-quick-styles.ts"
       ],
       "@genoffice/pptx-engine/identity": [
         "../../vendor/genoffice/packages/pptx-engine/src/identity.ts"
@@ -84,6 +102,9 @@
       ],
       "@genoffice/pptx-engine/table-grid": [
         "../../vendor/genoffice/packages/pptx-engine/src/table-grid.ts"
+      ],
+      "@genoffice/pptx-engine/transition-kinds": [
+        "../../vendor/genoffice/packages/pptx-engine/src/transition-kinds.ts"
       ],
       "@genoffice/pptx-ops": [
         "../../vendor/genoffice/packages/pptx-ops/src/index.ts"
@@ -106,11 +127,17 @@
       "@genoffice/ui/color-picker.css": [
         "../../vendor/genoffice/packages/ui/src/color-picker.css"
       ],
+      "@genoffice/ui/command-key": [
+        "../../vendor/genoffice/packages/ui/src/command-key.ts"
+      ],
       "@genoffice/ui/dropdown.css": [
         "../../vendor/genoffice/packages/ui/src/dropdown.css"
       ],
       "@genoffice/ui/markdown.css": [
         "../../vendor/genoffice/packages/ui/src/markdown.css"
+      ],
+      "@genoffice/ui/measurement": [
+        "../../vendor/genoffice/packages/ui/src/measurement.ts"
       ],
       "@genoffice/ui/ribbon-collapse.css": [
         "../../vendor/genoffice/packages/ui/src/ribbon-collapse.css"
@@ -120,6 +147,9 @@
       ],
       "@genoffice/ui/tokens.css": [
         "../../vendor/genoffice/packages/ui/src/tokens.css"
+      ],
+      "@genoffice/ui/use-measurement-unit": [
+        "../../vendor/genoffice/packages/ui/src/use-measurement-unit.ts"
       ],
       "@genoffice/zip-gate": [
         "../../vendor/genoffice/packages/zip-gate/src/index.ts"

@@ -98,7 +98,7 @@ test('notes pages carry the notes text, full pages honor the frame option', () =
   assert.match(notes, /second &lt;note&gt;/)
 
   const framed = buildPrintDocumentHtml({ srcs: srcs(1), ratio: 16 / 9, layout: 'full', frame: true })
-  assert.match(framed, /\.page > img \{ border: 1px solid #bbb; \}/)
+  assert.match(framed, /\.page\.full > img \{ border: 1px solid #bbb; \}/)
 })
 
 test('ranges and ratio normalization keep the printout sane', () => {
