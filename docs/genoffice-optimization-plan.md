@@ -75,7 +75,7 @@ P0 解阻断点 ────► P1 当前 pin 补功能 ────► P2 分�
 | 段落格式 | 文字效果（发光 / 映像 / 阴影 / 轮廓） | ✅ 轮廓/发光/旧式效果已交付（`TextEffectsDialog`）；映像/3D 缺引擎模型 | 本地实现（引擎已渲染并保存 `w14:textOutline`/`w14:glow`/`w:outline…`） | M（子集完成） | P1-B |
 | 页面 | 绘图网格 | ✅ 已交付（`DrawingGridDialog` + `drawing-grid.ts`） | 本地实现（settings.xml 六项 `w:drawingGrid*` + 视图网格） | S | P1-A |
 | 视图 | 垂直标尺 | ✅ 已交付（`VerticalRuler.tsx`） | 本地实现（`line-metrics` + `pagination-gaps` 页跟随） | S | P1-A |
-| 视图 | 选择窗格（图形列表 + 显隐/排序） | 确认缺 | 本地实现（z-order 那套 op 已有） | M | P1-B |
+| 视图 | 选择窗格（图形列表 + 点击定位） | ✅ 已交付（物化上游 `page-objects`/`object-multi-select`/`SelectionPane` + 样式组按钮，4 条回归） | 取上游（pin `f444c55a`） | M（已完成） | P1-B |
 | 视图 | 显示格式（Reveal Formatting） | ✅ 已交付（`RevealFormattingDialog`） | 本地实现（读 `RibbonFormatState`） | S（已完成） | P1-C |
 | 插入 | 自动图文集（building blocks） | ✅ 已交付本机条目（`auto-text.ts` + `AutoTextDialog`，5 条回归）；文档内 glossary 等 pin | 本地实现（localStorage 存 PM fragment） | S（已完成子集） | P1-C |
 | 插入 | 图标库（按类别分组的矢量图标） | 确认缺 | 本地实现（SVG 资源 + `insertContent`） | M | P1-C |
@@ -106,7 +106,7 @@ P0 解阻断点 ────► P1 当前 pin 补功能 ────► P2 分�
 | --- | --- | --- |
 | docx-1 | 清 AI 残留 + 绘图网格 + 垂直标尺 + 9 文件（`dblclick-word`/`selection-highlight`） | ✅ **已交付**：删除 9 个死 AI 文件 + 21 条 ai 文案；绘图网格/垂直标尺各带回归；9 文件物化为 pin 版本（`仅 upstream 有` 56→55）。校对语言改等 pin（引擎无 `Run.w:lang`） |
 | docx-2 | 文档属性 + 表格单元格边框和底纹对话框 + 脚注/尾注选项 | ✅ **已交付**：`doc-properties.ts`/`PropertiesDialog`（9 条回归）、`cell-borders-shading.ts`/`CellBordersShadingDialog`（7 条）、`note-props.ts`/`FootnoteOptionsDialog`（8 条）；属性走引擎 `SaveOptions.properties`，脚注选项走 settings.xml |
-| docx-3 | 排序 + 文字效果 + 选择窗格 + `cross-cell-drag`/`track-changes-options`/`print-page-of-selection` | **部分完成**：排序（7 条回归）、文字效果（5 条）已交付；9 个上游文件在 docx-1 已物化；选择窗格未做（本地缺 `page-objects` 模型，量级 L，见 §3.1 风险） |
+| docx-3 | 排序 + 文字效果 + 选择窗格 + `cross-cell-drag`/`track-changes-options`/`print-page-of-selection` | ✅ **已交付**：排序（7 条）、文字效果（5 条）、选择窗格（4 条，物化上游 `page-objects`/`object-multi-select`/`SelectionPane`，commit `5d00894`）；9 个上游文件在 docx-1 已物化 |
 | docx-4 | 图标库 + 自动图文集 + 显示格式 + 样式管理器 + 引文目录 + 断字 + 公式选项 | **部分完成**：显示格式（5 条）、断字（6 条）、自动图文集（5 条）已交付；图标库（需图标资源集）、样式管理器（引擎无删除/重命名样式入口）、引文目录（需新域）、公式选项（需改 OMML）未做 |
 | docx-5（P2） | 批次 4 接线：先切「行盒」（`compare:kernels` 0 差异），再字体/表格 | golden 语料建立 + 差异项逐条结论 |
 
@@ -202,6 +202,13 @@ pin 已升到 `f444c55a`（xlsx 那批一起升的），但 **pptx 的页面层�
 
 **结果**：pptx 页面层与 vendor `f444c55a` 一致、AI 全移除，闸门全绿（tsc 0 · 112/112 ·
 build · verify 19/8/8 · check-i18n · sync-i18n-shards · sync-upstream）。
+
+**AI 的真正拆除（`f1bd04b`）**：pin 跟随那批只做到「能编译」，AI 骨架仍在。随后一批
+把 App 的 AI 状态/逻辑/JSX 全部删掉（-11.6k 字符）、删除整棵 `ai/` 模块树、界面入口
+（拼写检查按钮、右键翻译、Tools › 翻译对话框、AI 起名）一并清掉，`command` 表里三个
+上游 AI 入口保留签名但为空实现（`menu-commands.ts` 是镜像，签名不能改）。同时删掉
+Ribbon 里重复的表格布局组（上游那套已由 App 接通，我们那套没人传 props）。
+`components/AudienceView.tsx` 也删了：它要第二窗口，等宿主 H4/H5。
 
 **踩坑（CRCRLF）**：合并落回时对已含 CRLF 的文本再做 `\n → \r\n`，写出了 `\r\r\n`；
 TS 把 `\r` 也当换行，于是报错行号翻倍、指向不存在的行（3013 行的文件报 5195 行）。
@@ -599,6 +606,8 @@ pnpm --filter @workstudio/plugin-pptx bench            # 涉及渲染时
 | pptx | 表格布局组 | `table-layout-actions.ts` + 表格设计选项卡内的行列/合并/单元格大小/文本版式组 | — |
 | pptx | 网格选项（间距/显示/对齐网格/参考线/智能参考线） | `grid-prefs.ts` + `GridSettingsDialog.tsx` + `SlideCanvas` 网格吸附 | 3 |
 | pptx | 录制音频 | `record-audio.ts` + `RecordAudioDialog.tsx`（麦克风 → PCM WAV → `addMediaBytes`） | — |
+| docx | 选择窗格 | `editor/page-objects.ts` + `object-multi-select.ts` + `SelectionPane.tsx`（取上游）+ Ribbon 样式组按钮 | 4 |
+| pptx | pin 跟随 + AI 拆除 | 页面层对齐 `f444c55a`；AI 面板/Ask/队列/翻译/起名全删 | — |
 
 剩余（按阻塞原因分类，不在本仓继续做）：
 
@@ -609,14 +618,14 @@ pnpm --filter @workstudio/plugin-pptx bench            # 涉及渲染时
 | docx 引文目录（TOA） | 需要新的域与标记（`TA` 域）与引擎域模型 → 等 pin |
 | docx 公式选项（断行/分数线） | 需要重写 OMML 的 `m:mathPr`/`m:oMathParaPr`，本地无模型 → 等 pin |
 | docx 图标库 | 需要一套图标资源与插入为图片的链路（资源量最大）→ 排 P1-C 之后 |
-| docx 选择窗格 | 本地缺 `page-objects` 对象模型（上游 HEAD 才有），量级 L → 等 pin |
+| — | ~~docx 选择窗格~~ 已随 pin 交付（commit `5d00894`） |
 | docx 比较文档 / 中文版式 | L，原计划 P2 |
-| pptx 3D/棱台/材质/光照 | `setEffects` 只到阴影/发光/映像/柔边 → 等 pin |
-| pptx 图片艺术效果/压缩 | 需要 `formatPicture`（像素重编码）→ 等 pin |
-| pptx 切换声音 | `setTransition` 无 sound 字段 → 等 pin |
-| pptx 自定义放映设置 | `getShowSetup`/`setShowSetup` 在 pin 之后 → 等 pin |
-| pptx SmartArt 深度编辑 | 依赖上游 HEAD 的 `SmartArt*Pane` 组件与模型 → 等 pin |
-| pptx 备注页视图 / 替换字体 / 重用幻灯片 / 同义词库 / 选择窗格 | 组件与（部分）引擎面缺失，量级 S–L；备注页视图与替换字体可在 pin 上做，排下一批 |
+| ~~pptx 3D/棱台/材质/光照~~ | 已随 pin 跟随交付：`setEffects` 之外的效果走 `effects-actions.ts` + `effect-presets.ts`（上游同款） |
+| ~~pptx 图片艺术效果/压缩~~ | 已交付：`picture-effects.ts` + `picture-format-actions.ts`（上游同款） |
+| ~~pptx 切换声音~~ | 已交付：`transition-sounds.ts` + `use-transition-sound.ts` |
+| ~~pptx 自定义放映设置~~ | 已交付：`SetUpShowDialog` + `CustomShowDialog`（`getShowSetup`/`setShowSetup` 已随 pin 进 IPC） |
+| ~~pptx SmartArt 深度编辑~~ | 已交付：`RibbonSmartArtTab` + `SmartArtTextPane` + `SmartArtInlineEdit` + `smartart-*` 五个模块 |
+| ~~pptx 备注页视图 / 替换字体 / 重用幻灯片 / 同义词库 / 选择窗格~~ | 已随 pin 跟随交付（`b0f3f26`）：`NotesPageView`/`ReplaceFontsDialog`/`ReuseSlidesPane`/`ThesaurusPane`/`SelectionPane` 都在 App 里渲染 |
 | pdf 打印拼版（书册/海报/多页合一）、编辑层、表单/签名/脱敏/附件 | 需 main 侧或宿主能力（H7 等） |
 | xlsx 全部新功能 | 整条线依赖换物化源（升 pin，xlsx-R0…R3） |
 | 宿主 11 项工单 | P3，另行提交 |
