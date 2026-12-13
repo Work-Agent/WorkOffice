@@ -131,7 +131,7 @@ export async function waitForRequest(events, from = 0, timeoutMs = 2000) {
 
 /** 测试里要用 pptx-engine/pptx-ops：node 解析不了 @genoffice/*，打成 bundle 再 import。 */
 let opsBundle = null
-async function vendorOps() {
+export async function vendorOps() {
   if (opsBundle) return opsBundle
   const { build } = await import('esbuild')
   // 每个 node --test 子进程用独立文件：多文件并行时同一个文件名会被别的进程覆盖。
@@ -141,6 +141,10 @@ async function vendorOps() {
       contents: [
         "export { openPptx, savePptx, listMasterParts, parseMasterPart } from '@genoffice/pptx-engine'",
         "export { runTxn } from '@genoffice/pptx-ops'",
+        // 插件侧的纯函数（图片格式：校正 / 重新着色）也打进来，测试与页面同源
+        "export { normalizePictureAdjust, adjustBlipNodes, applyPictureAdjust, recolorPresetKey, previewFilter, effectsOfNode } from 'D:/DevProgram/WorkOffice/packages/pptx/src/shared/picture-adjust'",
+        "export { setPictureAdjust, registerPictureAdjustOp } from 'D:/DevProgram/WorkOffice/packages/pptx/src/shared/ops-picture-adjust'",
+        "export { PICTURE_ADJUST_OP } from 'D:/DevProgram/WorkOffice/packages/pptx/src/shared/ops-picture-adjust'",
       ].join('\n'),
       resolveDir: vendor,
       loader: 'ts',

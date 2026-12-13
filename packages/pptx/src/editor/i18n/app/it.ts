@@ -313,4 +313,12 @@ export const it = {
   appStatusSummaryZoomInserted: 'Diapositiva zoom riepilogo inserita con {count} riquadri',
   appSectionSummary: 'Sezione riepilogo',
   appSectionN: 'Sezione {n}',
+  // app：符号对话框 / 图片工具（校正、重新着色）——文案取上游 apps/slides 同键
+  appGridDlgPerCm: '{n} griglie per cm',
+  appGridDlgShow: 'Visualizza griglia sullo schermo',
+  appGridDlgShowGuides: 'Visualizza guide di disegno sullo schermo',
+  appGridDlgShowSmart: 'Visualizza guide intelligenti quando le forme sono allineate',
+  appGridDlgSnap: 'Blocca oggetti sulla griglia',
+  appGridDlgSpacing: 'Spaziatura:',
+  appGridDlgTitle: 'Opzioni griglia',
 } satisfies Record<keyof typeof zh, string>

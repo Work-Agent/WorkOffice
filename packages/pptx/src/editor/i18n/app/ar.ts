@@ -294,4 +294,12 @@ export const ar = {
   appStatusSummaryZoomInserted: 'تم إدراج شريحة تكبير/تصغير الملخص مع {count} مربعات',
   appSectionSummary: 'مقطع الملخص',
   appSectionN: 'المقطع {n}',
+  // app：符号对话框 / 图片工具（校正、重新着色）——文案取上游 apps/slides 同键
+  appGridDlgPerCm: '{n} شبكات لكل سم',
+  appGridDlgShow: 'عرض الشبكة على الشاشة',
+  appGridDlgShowGuides: 'عرض خطوط إرشاد الرسم على الشاشة',
+  appGridDlgShowSmart: 'عرض الخطوط الإرشادية الذكية عند محاذاة الأشكال',
+  appGridDlgSnap: 'محاذاة الكائنات إلى الشبكة',
+  appGridDlgSpacing: 'التباعد:',
+  appGridDlgTitle: 'خيارات الشبكة',
 } satisfies Record<keyof typeof zh, string>

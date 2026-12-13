@@ -313,4 +313,12 @@ export const nl = {
   appStatusSummaryZoomInserted: 'Samenvattingszoomdia ingevoegd met {count} tegels',
   appSectionSummary: 'Samenvattingssectie',
   appSectionN: 'Sectie {n}',
+  // app：符号对话框 / 图片工具（校正、重新着色）——文案取上游 apps/slides 同键
+  appGridDlgPerCm: '{n} rasters per cm',
+  appGridDlgShow: 'Raster weergeven op scherm',
+  appGridDlgShowGuides: 'Tekenhulplijnen op het scherm weergeven',
+  appGridDlgShowSmart: 'Slimme hulplijnen weergeven wanneer vormen zijn uitgelijnd',
+  appGridDlgSnap: 'Objecten uitlijnen op raster',
+  appGridDlgSpacing: 'Afstand:',
+  appGridDlgTitle: 'Rasteropties',
 } satisfies Record<keyof typeof zh, string>

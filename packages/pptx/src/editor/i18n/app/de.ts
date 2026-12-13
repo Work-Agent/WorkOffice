@@ -314,4 +314,12 @@ export const de = {
   appStatusSummaryZoomInserted: 'Zusammenfassungszoom-Folie mit {count} Kacheln eingefügt',
   appSectionSummary: 'Zusammenfassungsabschnitt',
   appSectionN: 'Abschnitt {n}',
+  // app：符号对话框 / 图片工具（校正、重新着色）——文案取上游 apps/slides 同键
+  appGridDlgPerCm: '{n} Raster pro cm',
+  appGridDlgShow: 'Raster auf dem Bildschirm anzeigen',
+  appGridDlgShowGuides: 'Zeichnungslinien auf dem Bildschirm anzeigen',
+  appGridDlgShowSmart: 'Intelligente Führungslinien anzeigen, wenn Formen ausgerichtet sind',
+  appGridDlgSnap: 'Objekte am Raster ausrichten',
+  appGridDlgSpacing: 'Abstand:',
+  appGridDlgTitle: 'Rasteroptionen',
 } satisfies Record<keyof typeof zh, string>

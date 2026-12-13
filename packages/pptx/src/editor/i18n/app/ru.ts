@@ -305,4 +305,12 @@ export const ru = {
   appStatusSummaryZoomInserted: 'Вставлен слайд сводного масштабирования с {count} плитками',
   appSectionSummary: 'Сводный раздел',
   appSectionN: 'Раздел {n}',
+  // app：符号对话框 / 图片工具（校正、重新着色）——文案取上游 apps/slides 同键
+  appGridDlgPerCm: '{n} сеток на см',
+  appGridDlgShow: 'Показывать сетку на экране',
+  appGridDlgShowGuides: 'Показывать направляющие на экране',
+  appGridDlgShowSmart: 'Показывать смарт-направляющие при выравнивании фигур',
+  appGridDlgSnap: 'Привязать объекты к сетке',
+  appGridDlgSpacing: 'Шаг:',
+  appGridDlgTitle: 'Параметры сетки',
 } satisfies Record<keyof typeof zh, string>

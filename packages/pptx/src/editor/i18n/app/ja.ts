@@ -298,4 +298,12 @@ export const ja = {
   appStatusSummaryZoomInserted: 'サマリー ズーム スライドを挿入しました（タイル {count} 個）',
   appSectionSummary: 'サマリー セクション',
   appSectionN: 'セクション {n}',
+  // app：符号对话框 / 图片工具（校正、重新着色）——文案取上游 apps/slides 同键
+  appGridDlgPerCm: '{n} グリッド/cm',
+  appGridDlgShow: 'グリッドを画面に表示',
+  appGridDlgShowGuides: '描画ガイドを表示',
+  appGridDlgShowSmart: '図形の整列時にスマート ガイドを表示する',
+  appGridDlgSnap: 'オブジェクトをグリッドに合わせる',
+  appGridDlgSpacing: '間隔:',
+  appGridDlgTitle: 'グリッドのオプション',
 } satisfies Record<keyof typeof zh, string>

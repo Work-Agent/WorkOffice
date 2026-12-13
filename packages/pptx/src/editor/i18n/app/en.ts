@@ -296,4 +296,12 @@ export const en = {
   appStatusSummaryZoomInserted: 'Summary Zoom slide inserted with {count} tiles',
   appSectionSummary: 'Summary Section',
   appSectionN: 'Section {n}',
+  // app：符号对话框 / 图片工具（校正、重新着色）——文案取上游 apps/slides 同键
+  appGridDlgPerCm: '{n} grids per cm',
+  appGridDlgShow: 'Display grid on screen',
+  appGridDlgShowGuides: 'Display drawing guides on screen',
+  appGridDlgShowSmart: 'Display smart guides when shapes are aligned',
+  appGridDlgSnap: 'Snap objects to grid',
+  appGridDlgSpacing: 'Spacing:',
+  appGridDlgTitle: 'Grid and Guides',
 } satisfies Record<keyof typeof zh, string>

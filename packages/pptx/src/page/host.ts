@@ -9,6 +9,8 @@
 //
 // 这里不 import node 模块；文件 I/O 全部经 options 回调交给页面通道。
 
+import { PICTURE_ADJUST_OP } from '../shared/ops-picture-adjust'
+
 import '../editor/shims/buffer-global'
 
 import { Buffer } from 'buffer'
@@ -2292,6 +2294,19 @@ export function installWorkStudioSlidesHost(options: HostOptions): SlidesHost {
           },
           ...(op.start !== undefined ? { start: op.start } : {}),
           ...(op.end !== undefined ? { end: op.end } : {}),
+        },
+      ],
+      op.slideIndex,
+    )
+
+  api.setPictureAdjust = async (op: any) =>
+    runEdit(
+      [
+        {
+          // op 由 shared/ops-picture-adjust 注册（import 即注册）
+          op: PICTURE_ADJUST_OP,
+          target: { slide: op.slideIndex, el: op.sourceId },
+          adjust: op.reset ? { brightness: 0, contrast: 0, recolor: null } : op.adjust,
         },
       ],
       op.slideIndex,

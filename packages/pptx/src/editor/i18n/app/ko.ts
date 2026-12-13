@@ -293,4 +293,12 @@ export const ko = {
   appStatusSummaryZoomInserted: '타일 {count}개가 있는 요약 확대/축소 슬라이드 삽입됨',
   appSectionSummary: '요약 구역',
   appSectionN: '구역 {n}',
+  // app：符号对话框 / 图片工具（校正、重新着色）——文案取上游 apps/slides 同键
+  appGridDlgPerCm: 'cm당 눈금 {n}개',
+  appGridDlgShow: '화면에 눈금 표시',
+  appGridDlgShowGuides: '화면에 그리기 안내선 표시',
+  appGridDlgShowSmart: '도형 맞춤 시 스마트 가이드 표시',
+  appGridDlgSnap: '개체를 눈금에 맞춤',
+  appGridDlgSpacing: '간격:',
+  appGridDlgTitle: '눈금 옵션',
 } satisfies Record<keyof typeof zh, string>

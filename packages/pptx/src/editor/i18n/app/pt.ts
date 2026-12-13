@@ -308,4 +308,12 @@ export const pt = {
   appStatusSummaryZoomInserted: 'Slide de zoom de resumo inserido com {count} blocos',
   appSectionSummary: 'Seção de resumo',
   appSectionN: 'Seção {n}',
+  // app：符号对话框 / 图片工具（校正、重新着色）——文案取上游 apps/slides 同键
+  appGridDlgPerCm: '{n} grades por cm',
+  appGridDlgShow: 'Exibir grade na tela',
+  appGridDlgShowGuides: 'Exibir guias de desenho na tela',
+  appGridDlgShowSmart: 'Exibir guias inteligentes quando as formas estiverem alinhadas',
+  appGridDlgSnap: 'Ajustar objetos à grade',
+  appGridDlgSpacing: 'Espaçamento:',
+  appGridDlgTitle: 'Opções de Grade',
 } satisfies Record<keyof typeof zh, string>

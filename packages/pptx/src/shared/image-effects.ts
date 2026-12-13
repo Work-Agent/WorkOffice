@@ -52,26 +52,41 @@ export function blipEffectNodes(style: ImageStyle): string {
   return parts.join('')
 }
 
-/** Replace duotone/lum on a picture's `<a:blip>`; returns the input when it cannot apply. */
-export function applyBlipStyle(xml: string, style: ImageStyle): string {
-  const nodes = blipEffectNodes(style)
-  const stripped = xml
-    .replace(/<a:duotone\b[\s\S]*?<\/a:duotone>/g, '')
-    .replace(/<a:lum\b[^>]*\/>/g, '')
-  if (!nodes) return stripped
-  // Self-closing blip (no effects yet): open it and insert the nodes.
-  if (/<a:blip\b[^>]*\/>/.test(stripped))
-    return stripped.replace(/<a:blip\b([^>]*)\/>/, `<a:blip$1>${nodes}</a:blip>`)
-  const open = /<a:blip\b[^>]*>/.exec(stripped)
+/** 我们会管理的 `<a:blip>` 子效果：双色调 / 亮度对比 / 灰度 / 黑白阈值 */
+const MANAGED_BLIP_EFFECTS = [
+  /<a:duotone\b[\s\S]*?<\/a:duotone>/g,
+  /<a:lum\b[^>]*\/>/g,
+  /<a:grayscl\b[^>]*\/>/g,
+  /<a:biLevel\b[^>]*\/>/g,
+]
+
+/** 去掉图片上我们管理的效果节点（其余子节点原样保留）。 */
+export function removeBlipEffects(xml: string): string {
+  return MANAGED_BLIP_EFFECTS.reduce((text, pattern) => text.replace(pattern, ''), xml)
+}
+
+/**
+ * 把原始 `<a:blip>` 子节点插到图片上（`<a:extLst>` 保持最后）。
+ * 没有 blip 时原样返回；nodes 为空时等同 removeBlipEffects。
+ */
+export function insertBlipNodes(xml: string, nodes: string): string {
+  if (nodes === '') return xml
+  // Self-closing blip (no children yet): open it and insert the nodes.
+  if (/<a:blip\b[^>]*\/>/.test(xml))
+    return xml.replace(/<a:blip\b([^>]*)\/>/, `<a:blip$1>${nodes}</a:blip>`)
+  const open = /<a:blip\b[^>]*>/.exec(xml)
   if (!open) return xml
-  const close = stripped.indexOf('</a:blip>', open.index + open[0].length)
+  const close = xml.indexOf('</a:blip>', open.index + open[0].length)
   if (close < 0) return xml
-  const inner = stripped.slice(open.index + open[0].length, close)
+  const inner = xml.slice(open.index + open[0].length, close)
   // Keep extLst last; everything else can precede our effects.
   const ext = inner.indexOf('<a:extLst')
   const head = ext >= 0 ? inner.slice(0, ext) : inner
   const tail = ext >= 0 ? inner.slice(ext) : ''
-  return (
-    stripped.slice(0, open.index + open[0].length) + head + nodes + tail + stripped.slice(close)
-  )
+  return xml.slice(0, open.index + open[0].length) + head + nodes + tail + xml.slice(close)
+}
+
+/** Replace duotone/lum on a picture's `<a:blip>`; returns the input when it cannot apply. */
+export function applyBlipStyle(xml: string, style: ImageStyle): string {
+  return insertBlipNodes(removeBlipEffects(xml), blipEffectNodes(style))
 }

@@ -39,6 +39,13 @@ import {
   saveDefaultNewSlideSize,
 } from '../slide-size'
 import { TABLE_SHADING_COLORS } from './table-shading-colors'
+import {
+  CORRECTION_STEPS,
+  RECOLOR_PRESETS,
+  previewFilter,
+  recolorPresetKey,
+  signedPercent,
+} from '../../shared/picture-adjust'
 import { useI18n, type StringKey } from '../i18n/locale'
 import { RibbonDrawTab, type PenPanel } from './DrawTab'
 import {
@@ -105,6 +112,7 @@ import {
   IconReplacePicture,
   IconRotateLeft,
   IconRotateRight,
+  IconPalette,
   Icon3d,
 } from './icons'
 // brand-supplied Review AI icon art (44px = 22px @2x), color baked in
@@ -138,6 +146,7 @@ import { RibbonInsertTab } from './RibbonInsertTab'
 import { ShapeGalleryContent } from './ShapeGalleryPopover'
 import { autoContextTabForElement, contextTabForElement, type ContextTab } from './context-tabs'
 import { MODEL3D_VIEWS } from '../model3d/views'
+import { IconCorrect } from './picture-icons'
 import { NO_ROTATION } from '@genoffice/pptx-engine/model3d'
 
 const IS_MAC = navigator.platform.toLowerCase().includes('mac')
@@ -1067,6 +1076,48 @@ function ShapeFillMenu({
   )
 }
 
+/**
+ * 行高 / 列宽输入：以厘米显示（当前值 = 第一行/列），回车或失焦提交成 px。
+ * 页面坐标是 FIT_WIDTH 视口（96px = 1in），所以 cm → px = cm / 2.54 * 96。
+ */
+function TableSizeField({
+  label,
+  values,
+  onCommit,
+}: {
+  label: string
+  values: number[]
+  onCommit: (px: number) => void
+}) {
+  const pxOf = values[0] ?? 0
+  const asCm = Math.round((pxOf / 96) * 2.54 * 100) / 100
+  const [text, setText] = useState(String(asCm))
+  useEffect(() => setText(String(asCm)), [asCm])
+  const commit = () => {
+    const value = Number(text.replace(',', '.'))
+    if (Number.isFinite(value) && value > 0) onCommit(Math.round((value / 2.54) * 96))
+    else setText(String(asCm))
+  }
+  return (
+    <label className="rb-row">
+      <span className="rb-label">{label}</span>
+      <input
+        className="rb-input-sm"
+        value={text}
+        aria-label={label}
+        onChange={(e) => setText(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key !== 'Enter') return
+          e.preventDefault()
+          commit()
+        }}
+      />
+      <span className="rb-label">cm</span>
+    </label>
+  )
+}
+
 export function Ribbon({
   hasDoc,
   deckEmpty,
@@ -1174,6 +1225,7 @@ export function Ribbon({
   showRuler,
   onToggleRuler,
   showGrid,
+  onGridSettings,
   onToggleGrid,
   showGuides,
   onToggleGuides,
@@ -1195,7 +1247,9 @@ export function Ribbon({
   currentSlide,
   onOpenHeaderFooter,
   onOpenEquation,
+  onOpenSymbol,
   onInsertMedia,
+  onRecordAudio,
   onInsertModel3d,
   recording,
   onToggleScreenRecord,
@@ -1217,12 +1271,23 @@ export function Ribbon({
   onPictureCrop,
   cropActive,
   onPictureOpacity,
+  contextPictureEffects,
+  contextPictureUrl,
+  onPictureAdjust,
+  onPictureReset,
   onPictureCutout,
   onPictureReplace,
   onPictureRotate,
   onEditTableStyle,
   tableStyleFlags,
   tableActiveCell,
+  tableLayout,
+  onTableStructure,
+  onTableMerge,
+  onTableDistribute,
+  onTableRowHeight,
+  onTableColWidth,
+  onTableCellAnchor,
   onEditChart,
   onOpenChartDataDialog,
   onArrange,
@@ -1244,6 +1309,8 @@ export function Ribbon({
   const [slideSizeOpen, setSlideSizeOpen] = useState(false)
   const [deckSize, setDeckSize] = useState<{ cx: number; cy: number } | null>(null)
   const [transparencyOpen, setTransparencyOpen] = useState(false)
+  const [picCorrectionOpen, setPicCorrectionOpen] = useState(false)
+  const [picRecolorOpen, setPicRecolorOpen] = useState(false)
   const [pictureBorderOpen, setPictureBorderOpen] = useState(false)
   const [changeShapeOpen, setChangeShapeOpen] = useState(false)
   const [shapeStyleOpen, setShapeStyleOpen] = useState(false)
@@ -1322,6 +1389,8 @@ export function Ribbon({
     if (!keep.includes('layoutPick')) setLayoutPickOpen(false)
     if (!keep.includes('slideSize')) setSlideSizeOpen(false)
     if (!keep.includes('transparency')) setTransparencyOpen(false)
+    if (!keep.includes('picCorrection')) setPicCorrectionOpen(false)
+    if (!keep.includes('picRecolor')) setPicRecolorOpen(false)
     if (!keep.includes('pictureBorder')) setPictureBorderOpen(false)
     if (!keep.includes('changeShape')) setChangeShapeOpen(false)
     if (!keep.includes('shapeStyle')) setShapeStyleOpen(false)
@@ -1360,6 +1429,8 @@ export function Ribbon({
     layoutPickOpen ||
     slideSizeOpen ||
     transparencyOpen ||
+    picCorrectionOpen ||
+    picRecolorOpen ||
     lineSpacingOpen ||
     recordOpen ||
     penPanel != null ||
@@ -1634,6 +1705,7 @@ export function Ribbon({
     onInsertIcon,
     onInsertImage,
     onInsertMedia,
+    onRecordAudio,
     onInsertModel3d,
     onInsertSmartArt,
     onInsertTable,
@@ -1642,6 +1714,7 @@ export function Ribbon({
     hasSections,
     onNewComment,
     onOpenEquation,
+    onOpenSymbol,
     onOpenHeaderFooter,
     onOpenLink,
     onParagraphFormat,
@@ -2570,6 +2643,15 @@ export function Ribbon({
                   title={t('ribbonThumbnailPaneTip')}
                   onClick={onToggleThumbs}
                 />
+                {onGridSettings && (
+                  <button
+                    className="rb-small grid-settings-btn"
+                    onClick={() => onGridSettings()}
+                    data-tip={t('appGridDlgTitle')}
+                  >
+                    {t('appGridDlgTitle')}…
+                  </button>
+                )}
               </div>
             </Group>
             <div className="ribbon-sep" />
@@ -2726,6 +2808,158 @@ export function Ribbon({
                 />
               </div>
             </Group>
+            {tableLayout && (
+              <>
+                <div className="ribbon-sep" />
+                <Group label={t('ribbonGroupTable')}>
+                  <div className="rb-col">
+                    <button
+                      className="rb-small"
+                      disabled={!onTableStructure}
+                      onClick={() =>
+                        onTableStructure?.('insert-row', tableLayout.active?.row ?? tableLayout.rows - 1, true)
+                      }
+                    >
+                      {t('appCtxInsertRowAbove')}
+                    </button>
+                    <button
+                      className="rb-small"
+                      disabled={!onTableStructure}
+                      onClick={() =>
+                        onTableStructure?.('insert-row', tableLayout.active?.row ?? tableLayout.rows - 1)
+                      }
+                    >
+                      {t('appCtxInsertRowBelow')}
+                    </button>
+                  </div>
+                  <div className="rb-col">
+                    <button
+                      className="rb-small"
+                      disabled={!onTableStructure}
+                      onClick={() =>
+                        onTableStructure?.('insert-col', tableLayout.active?.col ?? tableLayout.cols - 1, true)
+                      }
+                    >
+                      {t('ribbonTblInsertColLeft')}
+                    </button>
+                    <button
+                      className="rb-small"
+                      disabled={!onTableStructure}
+                      onClick={() =>
+                        onTableStructure?.('insert-col', tableLayout.active?.col ?? tableLayout.cols - 1)
+                      }
+                    >
+                      {t('ribbonTblInsertColRight')}
+                    </button>
+                  </div>
+                  <div className="rb-col">
+                    <button
+                      className="rb-small"
+                      disabled={!onTableStructure}
+                      onClick={() =>
+                        onTableStructure?.('delete-row', tableLayout.active?.row ?? tableLayout.rows - 1)
+                      }
+                    >
+                      {t('appCtxDeleteRow')}
+                    </button>
+                    <button
+                      className="rb-small"
+                      disabled={!onTableStructure}
+                      onClick={() =>
+                        onTableStructure?.('delete-col', tableLayout.active?.col ?? tableLayout.cols - 1)
+                      }
+                    >
+                      {t('appCtxDeleteCol')}
+                    </button>
+                  </div>
+                </Group>
+                <div className="ribbon-sep" />
+                <Group label={t('ribbonGroupMerge')}>
+                  <div className="rb-col">
+                    <button
+                      className="rb-small"
+                      disabled={!onTableMerge || !tableLayout.active}
+                      onClick={() =>
+                        tableLayout.active &&
+                        onTableMerge?.('merge-right', tableLayout.active.row, tableLayout.active.col)
+                      }
+                    >
+                      {t('appCtxMergeRight')}
+                    </button>
+                    <button
+                      className="rb-small"
+                      disabled={!onTableMerge || !tableLayout.active}
+                      onClick={() =>
+                        tableLayout.active &&
+                        onTableMerge?.('merge-down', tableLayout.active.row, tableLayout.active.col)
+                      }
+                    >
+                      {t('appCtxMergeDown')}
+                    </button>
+                    <button
+                      className="rb-small"
+                      disabled={!onTableMerge || !tableLayout.active}
+                      onClick={() =>
+                        tableLayout.active &&
+                        onTableMerge?.('split', tableLayout.active.row, tableLayout.active.col)
+                      }
+                    >
+                      {t('appCtxSplitCell')}
+                    </button>
+                  </div>
+                </Group>
+                <div className="ribbon-sep" />
+                <Group label={t('ribbonGroupTblCellSize')}>
+                  <div className="rb-col">
+                    <button
+                      className="rb-small"
+                      disabled={!onTableDistribute}
+                      onClick={() => onTableDistribute?.('rows')}
+                    >
+                      {t('ribbonTblDistributeRows')}
+                    </button>
+                    <button
+                      className="rb-small"
+                      disabled={!onTableDistribute}
+                      onClick={() => onTableDistribute?.('cols')}
+                    >
+                      {t('ribbonTblDistributeCols')}
+                    </button>
+                  </div>
+                  <TableSizeField
+                    label={t('ribbonTblRowSize')}
+                    values={tableLayout.rowHeightsPx}
+                    onCommit={(px) => onTableRowHeight?.(px)}
+                  />
+                  <TableSizeField
+                    label={t('ribbonTblColSize')}
+                    values={tableLayout.colWidthsPx}
+                    onCommit={(px) => onTableColWidth?.(px)}
+                  />
+                </Group>
+                <div className="ribbon-sep" />
+                <Group label={t('ribbonCellTextLayout')}>
+                  <div className="rb-col">
+                    {(
+                      [
+                        ['top', 'ribbonCellVAlignTopCtr'],
+                        ['middle', 'ribbonCellVAlignMiddleCtr'],
+                        ['bottom', 'ribbonCellVAlignBottomCtr'],
+                      ] as const
+                    ).map(([anchor, label]) => (
+                      <button
+                        key={anchor}
+                        className="rb-small"
+                        disabled={!onTableCellAnchor}
+                        onClick={() => onTableCellAnchor?.(anchor)}
+                      >
+                        {t(label)}
+                      </button>
+                    ))}
+                  </div>
+                </Group>
+              </>
+            )}
           </>
         ) : tab === 'chartDesign' ? (
           <>
@@ -2992,6 +3226,140 @@ export function Ribbon({
                 </span>
                 <span>{t('ribbonReplacePicture')}</span>
               </button>
+              {/* 校正：PowerPoint 的 5×5 网格（对比度分行、亮度分列） */}
+              <div className="rb-drop-wrap">
+                <button
+                  className={`rb-big ${picCorrectionOpen ? 'active' : ''}`}
+                  disabled={!onPictureAdjust || contextElementType !== 'picture'}
+                  onMouseDown={(e) => {
+                    e.stopPropagation()
+                    closeSiblingPanels(e, closePanels, 'picCorrection')
+                  }}
+                  onClick={() => setPicCorrectionOpen((v) => !v)}
+                  data-tip={t('ribbonPicCorrections')}
+                >
+                  <span className="rb-big-icon">
+                    <IconCorrect size={BIG} />
+                    <RbCaret />
+                  </span>
+                  <span>{t('ribbonPicCorrections')}</span>
+                </button>
+                {picCorrectionOpen && (
+                  <div
+                    className="rb-drop rb-menu rb-pic-menu"
+                    onMouseDown={(e) => e.stopPropagation()}
+                  >
+                    <div className="rb-drop-title">{t('ribbonPicBrightnessContrast')}</div>
+                    <div className="rb-pic-grid">
+                      {CORRECTION_STEPS.map((contrast) =>
+                        CORRECTION_STEPS.map((bright) => {
+                          const step = (v: number) =>
+                            v === 0 ? t('ribbonPicNormalStep') : signedPercent(v)
+                          const tip = t('ribbonPicBrightnessContrastTip', {
+                            b: step(bright),
+                            c: step(contrast),
+                          })
+                          const on =
+                            (contextPictureEffects?.brightness ?? 0) === bright &&
+                            (contextPictureEffects?.contrast ?? 0) === contrast
+                          return (
+                            <button
+                              key={`${bright}/${contrast}`}
+                              className={`rb-pic-cell${on ? ' active' : ''}`}
+                              data-tip={tip}
+                              aria-label={tip}
+                              onClick={() => {
+                                setPicCorrectionOpen(false)
+                                onPictureAdjust?.({
+                                  brightness: bright,
+                                  contrast,
+                                  recolor: contextPictureEffects?.recolor ?? null,
+                                })
+                              }}
+                            >
+                              <span
+                                className="rb-pic-thumb"
+                                style={{
+                                  ...(contextPictureUrl
+                                    ? { backgroundImage: `url("${contextPictureUrl}")` }
+                                    : {}),
+                                  filter: `brightness(${1 + bright}) contrast(${1 + contrast})`,
+                                }}
+                              />
+                            </button>
+                          )
+                        }),
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+              {/* 重新着色：灰度 / 双色调 / 黑白阈值（写 `<a:grayscl>` `<a:duotone>` `<a:biLevel>`） */}
+              <div className="rb-drop-wrap">
+                <button
+                  className={`rb-big ${picRecolorOpen ? 'active' : ''}`}
+                  disabled={!onPictureAdjust || contextElementType !== 'picture'}
+                  onMouseDown={(e) => {
+                    e.stopPropagation()
+                    closeSiblingPanels(e, closePanels, 'picRecolor')
+                  }}
+                  onClick={() => setPicRecolorOpen((v) => !v)}
+                  data-tip={t('ribbonPicRecolor')}
+                >
+                  <span className="rb-big-icon">
+                    <IconPalette size={BIG} />
+                    <RbCaret />
+                  </span>
+                  <span>{t('ribbonPicColor')}</span>
+                </button>
+                {picRecolorOpen && (
+                  <div
+                    className="rb-drop rb-menu rb-pic-menu"
+                    onMouseDown={(e) => e.stopPropagation()}
+                  >
+                    <div className="rb-drop-title">{t('ribbonPicRecolor')}</div>
+                    <div className="rb-pic-recolor-grid">
+                      {RECOLOR_PRESETS.map((preset) => {
+                        const on =
+                          recolorPresetKey(contextPictureEffects?.recolor ?? null) === preset.key
+                        const label =
+                          preset.amount != null
+                            ? t(preset.label as StringKey, { n: preset.amount })
+                            : t(preset.label as StringKey)
+                        const recolor = preset.recolor
+                        const filter = previewFilter(recolor)
+                        return (
+                          <button
+                            key={preset.key}
+                            className={`rb-pic-cell rb-pic-recolor${on ? ' active' : ''}`}
+                            data-tip={label}
+                            aria-label={label}
+                            onClick={() => {
+                              setPicRecolorOpen(false)
+                              onPictureAdjust?.({
+                                brightness: contextPictureEffects?.brightness ?? 0,
+                                contrast: contextPictureEffects?.contrast ?? 0,
+                                recolor,
+                              })
+                            }}
+                          >
+                            <span
+                              className="rb-pic-thumb"
+                              style={{
+                                ...(contextPictureUrl
+                                  ? { backgroundImage: `url("${contextPictureUrl}")` }
+                                  : {}),
+                                filter,
+                              }}
+                            />
+                            <span className="rb-pic-cell-label">{label}</span>
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
               <div className="rb-drop-wrap">
                 <button
                   className={`rb-big ${transparencyOpen ? 'active' : ''}`}
@@ -3028,6 +3396,17 @@ export function Ribbon({
                   </div>
                 )}
               </div>
+              <button
+                className="rb-big"
+                disabled={!onPictureReset || contextElementType !== 'picture'}
+                onClick={onPictureReset}
+                data-tip={t('ribbonPicReset')}
+              >
+                <span className="rb-big-icon">
+                  <IconUndo size={BIG} />
+                </span>
+                <span>{t('ribbonPicReset')}</span>
+              </button>
             </Group>
             <div className="ribbon-sep" />
             <Group label={t('paneFormatOutline')}>

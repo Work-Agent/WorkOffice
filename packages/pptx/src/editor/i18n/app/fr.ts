@@ -310,4 +310,12 @@ export const fr = {
   appStatusSummaryZoomInserted: 'Diapositive de zoom de synthèse insérée avec {count} vignettes',
   appSectionSummary: 'Section de synthèse',
   appSectionN: 'Section {n}',
+  // app：符号对话框 / 图片工具（校正、重新着色）——文案取上游 apps/slides 同键
+  appGridDlgPerCm: '{n} grilles par cm',
+  appGridDlgShow: 'Afficher la grille à l’écran',
+  appGridDlgShowGuides: 'Afficher les repères de dessin à l’écran',
+  appGridDlgShowSmart: 'Afficher les repères actifs lorsque les formes sont alignées',
+  appGridDlgSnap: 'Aligner les objets sur la grille',
+  appGridDlgSpacing: 'Espacement :',
+  appGridDlgTitle: 'Options de la grille',
 } satisfies Record<keyof typeof zh, string>

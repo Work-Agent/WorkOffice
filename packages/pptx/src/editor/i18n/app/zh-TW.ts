@@ -283,4 +283,12 @@ export const zhTW = {
   appStatusSummaryZoomInserted: '已插入摘要縮放頁（{count} 個縮圖）',
   appSectionSummary: '摘要節',
   appSectionN: '第 {n} 節',
+  // app：符号对话框 / 图片工具（校正、重新着色）——文案取上游 apps/slides 同键
+  appGridDlgPerCm: '每公分 {n} 個格線',
+  appGridDlgShow: '在螢幕上顯示格線',
+  appGridDlgShowGuides: '在螢幕上顯示繪圖輔助線',
+  appGridDlgShowSmart: '圖案對齊時顯示智慧輔助線',
+  appGridDlgSnap: '物件貼齊格線',
+  appGridDlgSpacing: '間距：',
+  appGridDlgTitle: '格線選項',
 } satisfies Record<keyof typeof zh, string>

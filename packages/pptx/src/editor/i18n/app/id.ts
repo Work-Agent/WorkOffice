@@ -301,4 +301,12 @@ export const id = {
   appStatusSummaryZoomInserted: 'Slide Zoom Ringkasan disisipkan dengan {count} ubin',
   appSectionSummary: 'Bagian Ringkasan',
   appSectionN: 'Bagian {n}',
+  // app：符号对话框 / 图片工具（校正、重新着色）——文案取上游 apps/slides 同键
+  appGridDlgPerCm: '{n} kisi per cm',
+  appGridDlgShow: 'Tampilkan kisi di layar',
+  appGridDlgShowGuides: 'Tampilkan panduan gambar di layar',
+  appGridDlgShowSmart: 'Tampilkan panduan cerdas saat bentuk diratakan',
+  appGridDlgSnap: 'Paskan objek ke kisi',
+  appGridDlgSpacing: 'Jarak:',
+  appGridDlgTitle: 'Opsi Kisi',
 } satisfies Record<keyof typeof zh, string>

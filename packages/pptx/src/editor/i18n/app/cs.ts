@@ -298,4 +298,12 @@ export const cs = {
   appStatusSummaryZoomInserted: 'Vložen souhrnný snímek Zoom s {count} dlaždicemi',
   appSectionSummary: 'Souhrnný oddíl',
   appSectionN: 'Oddíl {n}',
+  // app：符号对话框 / 图片工具（校正、重新着色）——文案取上游 apps/slides 同键
+  appGridDlgPerCm: '{n} mřížek na cm',
+  appGridDlgShow: 'Zobrazit mřížku na obrazovce',
+  appGridDlgShowGuides: 'Zobrazit vodítka kreslení na obrazovce',
+  appGridDlgShowSmart: 'Zobrazit inteligentní vodítka při zarovnání obrazců',
+  appGridDlgSnap: 'Přichytit objekty k mřížce',
+  appGridDlgSpacing: 'Mezery:',
+  appGridDlgTitle: 'Možnosti mřížky',
 } satisfies Record<keyof typeof zh, string>

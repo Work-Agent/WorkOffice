@@ -307,4 +307,12 @@ export const pl = {
   appStatusSummaryZoomInserted: 'Wstawiono slajd powiększenia podsumowania z {count} kafelkami',
   appSectionSummary: 'Sekcja podsumowania',
   appSectionN: 'Sekcja {n}',
+  // app：符号对话框 / 图片工具（校正、重新着色）——文案取上游 apps/slides 同键
+  appGridDlgPerCm: '{n} siatek na cm',
+  appGridDlgShow: 'Wyświetl siatkę na ekranie',
+  appGridDlgShowGuides: 'Wyświetl prowadnice rysowania na ekranie',
+  appGridDlgShowSmart: 'Wyświetl inteligentne prowadnice, gdy kształty są wyrównane',
+  appGridDlgSnap: 'Przyciągaj obiekty do siatki',
+  appGridDlgSpacing: 'Odstępy:',
+  appGridDlgTitle: 'Opcje siatki',
 } satisfies Record<keyof typeof zh, string>

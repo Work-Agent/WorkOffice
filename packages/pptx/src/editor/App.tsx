@@ -10,6 +10,7 @@ import type {
   TableRenderNode,
 } from '@genoffice/pptx-render'
 import { animGalleryKind } from './animation-play'
+import { effectsOfNode, type PictureAdjust } from '../shared/picture-adjust'
 import { handleSlidesControl, type ControlRequest } from './control'
 import type {
   AnimEffectKind,
@@ -46,6 +47,7 @@ import { MasterView } from './MasterView'
 import {
   TextEditOverlay,
   firstFontFamily,
+  insertAtEditSelection,
   liveAlign,
   liveBulletChar,
   liveRtl,
@@ -86,6 +88,7 @@ import { CommentsPane } from './components/CommentsPane'
 import { AnimationPane } from './components/AnimationPane'
 import { AnimPreviewOverlay } from './components/AnimatedSlide'
 import { EquationDialog, HeaderFooterDialog, LinkDialog } from './components/InsertDialogs'
+import { SymbolDialog } from './components/SymbolDialog'
 import { RedactDialog } from './components/RedactDialog'
 import { ZoomDialog } from './components/ZoomDialog'
 import { CutoutDialog } from './components/CutoutDialog'
@@ -142,6 +145,10 @@ import * as pictureEditActions from './picture-edit-actions'
 import * as redactActions from './redact-actions'
 import * as arrangeActions from './arrange-actions'
 import * as tableActions from './table-actions'
+import * as tableLayoutActions from './table-layout-actions'
+import { loadGridPrefs, saveGridPrefs } from './grid-prefs'
+import { GridSettingsDialog } from './components/GridSettingsDialog'
+import { RecordAudioDialog } from './components/RecordAudioDialog'
 import * as styleActions from './style-actions'
 import { handleGlobalKeydown, slideRailHasFocus } from './keyboard-actions'
 import { clickSelection, currentAfterHistory, normalizeSelection } from '../shared/slide-selection'
@@ -404,6 +411,8 @@ export function App() {
   )
   const [editing, setEditing] = useState<EditingState | null>(null)
   const [editingCell, setEditingCell] = useState<EditingCellState | null>(null)
+  /** last cell clicked/right-clicked in the selected table (the layout group's target) */
+  const [tableClickedCell, setTableClickedCell] = useState<{ row: number; col: number } | null>(null)
 
   // WorkStudio agent 桥：只暴露选区 / 当前页，不暴露可写模型。
   useEffect(() => {
@@ -597,6 +606,11 @@ export function App() {
   const [pendingRecording, setPendingRecording] = useState<NarrationTake | null>(null)
   const [showRuler, setShowRuler] = useState(false)
   const [showGrid, setShowGrid] = useState(false)
+  /** 网格与参考线偏好（localStorage）：间距/对齐网格/智能参考线 */
+  const [gridPrefs, setGridPrefs] = useState(loadGridPrefs)
+  const [gridSettingsOpen, setGridSettingsOpen] = useState(false)
+  /** 插入 ▸ 媒体 ▸ 录制音频 */
+  const [recordAudioOpen, setRecordAudioOpen] = useState(false)
   const [showGuides, setShowGuides] = useState(false)
   const [formatSizeNonce, setFormatSizeNonce] = useState(0)
   // Draggable guides (pos = 0..1 relative to page width/height); persisted to localStorage by document path
@@ -653,6 +667,8 @@ export function App() {
   const [redactDialog, setRedactDialog] = useState<RedactDialogState | null>(null)
   const [hfDialog, setHfDialog] = useState<HfDialogState | null>(null)
   const [eqDialogOpen, setEqDialogOpen] = useState(false)
+  // 符号对话框：插入点沿用打开前的文本编辑选区（saveEditSelection）
+  const [symbolOpen, setSymbolOpen] = useState(false)
   const [zoomDialog, setZoomDialog] = useState<zoomActions.ZoomMode | null>(null)
   const recorderRef = useRef<{ rec: MediaRecorder; stream: MediaStream } | null>(null)
   const [recording, setRecording] = useState(false)
@@ -2886,6 +2902,98 @@ export function App() {
     }
   }, [selectedNode])
 
+  /** 表格布局组的数据：网格尺寸 + 活动单元格（编辑中的单元格，或右键/双击选中的） */
+  const tableLayout = useMemo(() => {
+    if (selectedNode?.type !== 'table') return null
+    const tbl = selectedNode as TableRenderNode
+    const rows = Math.max(0, tbl.gridY.length - 1)
+    const cols = Math.max(0, tbl.gridX.length - 1)
+    if (rows === 0 || cols === 0) return null
+    return {
+      rows,
+      cols,
+      rowHeightsPx: tbl.gridY.slice(1).map((y, i) => Math.max(0, y - tbl.gridY[i])),
+      colWidthsPx: tbl.gridX.slice(1).map((x, i) => Math.max(0, x - tbl.gridX[i])),
+      active: tableActiveCell ?? tableClickedCell,
+    }
+  }, [selectedNode, tableActiveCell, tableClickedCell])
+
+  const tableSourceId = selectedNode?.type === 'table' ? selectedNode.sourceId : null
+  /** 表格布局组：活动行/列（没点过单元格时落到最后一行/列） */
+  const tableActiveRow = tableLayout
+    ? (tableLayout.active?.row ?? tableLayout.rows - 1)
+    : 0
+  const tableActiveCol = tableLayout
+    ? (tableLayout.active?.col ?? tableLayout.cols - 1)
+    : 0
+
+  const onTableStructure = useCallback(
+    (kind: 'insert-row' | 'delete-row' | 'insert-col' | 'delete-col', index: number, before?: boolean) => {
+      if (!tableSourceId) return
+      void tableActions.tableStructureOp(ctxRef.current, tableSourceId, kind, index, before)
+    },
+    [tableSourceId],
+  )
+  const onTableMerge = useCallback(
+    (kind: 'merge-right' | 'merge-down' | 'split', row: number, col: number) => {
+      if (!tableSourceId) return
+      void tableActions.tableMergeOp(ctxRef.current, tableSourceId, kind, row, col)
+    },
+    [tableSourceId],
+  )
+  const onTableDistribute = useCallback(
+    (axis: 'rows' | 'cols') => {
+      if (!tableSourceId || !tableLayout) return
+      const total =
+        axis === 'rows'
+          ? tableLayout.rowHeightsPx.reduce((a, b) => a + b, 0)
+          : tableLayout.colWidthsPx.reduce((a, b) => a + b, 0)
+      if (axis === 'rows')
+        void tableLayoutActions.distributeTableRows(
+          ctxRef.current,
+          tableSourceId,
+          total,
+          tableLayout.rows,
+        )
+      else
+        void tableLayoutActions.distributeTableCols(
+          ctxRef.current,
+          tableSourceId,
+          total,
+          tableLayout.cols,
+        )
+    },
+    [tableSourceId, tableLayout],
+  )
+  const onTableRowHeight = useCallback(
+    (px: number) => {
+      if (!tableSourceId || !tableLayout) return
+      const rows = tableLayout.active ? [tableActiveRow] : [...Array(tableLayout.rows).keys()]
+      void tableLayoutActions.setTableRowsHeight(ctxRef.current, tableSourceId, rows, px)
+    },
+    [tableSourceId, tableLayout, tableActiveRow],
+  )
+  const onTableColWidth = useCallback(
+    (px: number) => {
+      if (!tableSourceId || !tableLayout) return
+      const cols = tableLayout.active ? [tableActiveCol] : [...Array(tableLayout.cols).keys()]
+      void tableLayoutActions.setTableColsWidth(ctxRef.current, tableSourceId, cols, px)
+    },
+    [tableSourceId, tableLayout, tableActiveCol],
+  )
+  const onTableCellAnchor = useCallback(
+    (anchor: 'top' | 'middle' | 'bottom') => {
+      if (!tableSourceId || !tableLayout) return
+      const cells = tableLayout.active
+        ? [tableLayout.active]
+        : [...Array(tableLayout.rows).keys()].flatMap((row) =>
+            [...Array(tableLayout.cols).keys()].map((col) => ({ row, col })),
+          )
+      void tableLayoutActions.setTableCellAnchor(ctxRef.current, tableSourceId, anchor, cells)
+    },
+    [tableSourceId, tableLayout],
+  )
+
   const onEditTableStyle = useCallback(
     (op: Omit<EditTableStyleOp, 'slideIndex' | 'sourceId'>) =>
       styleActions.onEditTableStyle(ctxRef.current, op),
@@ -3309,6 +3417,7 @@ export function App() {
         onToggleRuler={() => setShowRuler((v) => !v)}
         showGrid={showGrid}
         onToggleGrid={() => setShowGrid((v) => !v)}
+        onGridSettings={() => setGridSettingsOpen(true)}
         showGuides={showGuides}
         onToggleGuides={() => setShowGuides((v) => !v)}
         showNotes={showNotes}
@@ -3329,7 +3438,9 @@ export function App() {
         currentSlide={current}
         onOpenHeaderFooter={() => void openHeaderFooter()}
         onOpenEquation={() => setEqDialogOpen(true)}
+        onOpenSymbol={() => setSymbolOpen(true)}
         onInsertMedia={(kind) => void insertMediaFile(kind)}
+        onRecordAudio={() => setRecordAudioOpen(true)}
         onInsertModel3d={() => void insertModel3dFile()}
         recording={recording}
         onToggleScreenRecord={() => void toggleScreenRecord()}
@@ -3494,6 +3605,37 @@ export function App() {
           if (!selectedNode || selectedNode.type !== 'picture') return
           void window.slidesApi
             .editPictureOpacity({ slideIndex: current, sourceId: selectedNode.sourceId, opacity })
+            .then((r) => r && applySlide(current, r))
+        }}
+        contextPictureEffects={
+          selectedNode?.type === 'picture'
+            ? effectsOfNode(selectedNode as PictureRenderNode)
+            : null
+        }
+        contextPictureUrl={
+          selectedNode?.type === 'picture'
+            ? (selectedNode as PictureRenderNode).dataUrl
+            : undefined
+        }
+        onPictureAdjust={(adjust: PictureAdjust) => {
+          if (!selectedNode || selectedNode.type !== 'picture') return
+          void window.slidesApi
+            .setPictureAdjust({
+              slideIndex: current,
+              sourceId: selectedNode.sourceId,
+              adjust,
+            })
+            .then((r) => r && applySlide(current, r))
+        }}
+        onPictureReset={() => {
+          if (!selectedNode || selectedNode.type !== 'picture') return
+          void window.slidesApi
+            .setPictureAdjust({
+              slideIndex: current,
+              sourceId: selectedNode.sourceId,
+              adjust: { brightness: 0, contrast: 0, recolor: null },
+              reset: true,
+            })
             .then((r) => r && applySlide(current, r))
         }}
         onEditTableStyle={(op) => void onEditTableStyle(op)}
@@ -3924,6 +4066,7 @@ export function App() {
                               onEnterGroup={handleEnterGroup}
                               onEditConnectorEndpoints={onEditConnectorEndpoints}
                               drawMode={drawKind ? { kind: drawKind } : null}
+                              gridStep={gridPrefs.snap ? gridPrefs.spacingPx : null}
                               onDrawCommit={commitDraw}
                               onDrawCancel={() => {
                                 drawKindRef.current = null
@@ -3949,7 +4092,14 @@ export function App() {
                                     : null
                               }
                             />
-                            {showGrid && <div className="grid-overlay" />}
+                            {showGrid && (
+                              <div
+                                className="grid-overlay"
+                                style={{
+                                  backgroundSize: `${gridPrefs.spacingPx}px ${gridPrefs.spacingPx}px`,
+                                }}
+                              />
+                            )}
                             {showGuides &&
                               guides.map((g, gi) => (
                                 <div
@@ -4364,6 +4514,42 @@ export function App() {
         />
       )}
 
+      {recordAudioOpen && (
+        <RecordAudioDialog
+          onInsert={(name, base64) => {
+            const slideIndex = current
+            void window.slidesApi
+              .addMediaBytes({
+                slideIndex,
+                kind: 'audio',
+                ext: 'wav',
+                fitWidthPx: FIT_WIDTH,
+                name: `${name}.wav`,
+                base64,
+              })
+              .then((r) => {
+                if (!r) return
+                applySlide(slideIndex, r.slide)
+                setSelectedIds([r.sourceId])
+                setStatus(r.warning ?? t('appStatusAudioInserted'))
+              })
+          }}
+          onClose={() => setRecordAudioOpen(false)}
+        />
+      )}
+      {gridSettingsOpen && (
+        <GridSettingsDialog
+          initial={gridPrefs}
+          guides={showGuides}
+          onApply={(prefs) => {
+            setGridPrefs(prefs)
+            saveGridPrefs(prefs)
+            setShowGrid(prefs.show)
+          }}
+          onGuides={setShowGuides}
+          onClose={() => setGridSettingsOpen(false)}
+        />
+      )}
       {linkDialog && (
         <LinkDialog
           initial={linkDialog.initial}
@@ -4391,6 +4577,12 @@ export function App() {
         <EquationDialog
           onInsert={(text) => void insertEquation(text)}
           onClose={() => setEqDialogOpen(false)}
+        />
+      )}
+      {symbolOpen && (editing || editingCell) && (
+        <SymbolDialog
+          onInsert={(symbol) => void insertAtEditSelection(symbol)}
+          onClose={() => setSymbolOpen(false)}
         />
       )}
       {zoomDialog && (

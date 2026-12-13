@@ -29,6 +29,7 @@ import {
   IconScreenRec,
   IconShapes,
   IconSmartArt,
+  IconSymbol,
   IconTable,
   IconTextBox,
   IconVideo,
@@ -70,6 +71,7 @@ export function RibbonInsertTab({ rb }: { rb: RibbonTabCtx }) {
     onInsertIcon,
     onInsertImage,
     onInsertMedia,
+    onRecordAudio,
     onInsertModel3d,
     onInsertSmartArt,
     onInsertTable,
@@ -78,6 +80,7 @@ export function RibbonInsertTab({ rb }: { rb: RibbonTabCtx }) {
     hasSections,
     onNewComment,
     onOpenEquation,
+    onOpenSymbol,
     onOpenHeaderFooter,
     onOpenLink,
     onToggleScreenRecord,
@@ -498,6 +501,22 @@ export function RibbonInsertTab({ rb }: { rb: RibbonTabCtx }) {
           </span>
           <span>{t('ribbonEquation')}</span>
         </button>
+        <button
+          className="rb-big"
+          disabled={!hasDoc || !editing}
+          data-keep-edit=""
+          onMouseDown={(e) => {
+            // 光标留在正在编辑的文本里，符号插在它的位置
+            e.preventDefault()
+            saveEditSelection()
+          }}
+          onClick={onOpenSymbol}
+        >
+          <span className="rb-big-icon">
+            <IconSymbol size={BIG} />
+          </span>
+          <span>{t('ribbonSymbol')}</span>
+        </button>
       </Group>
       <div className="ribbon-sep" />
       <Group label={t('ribbonGroupMedia')}>
@@ -523,6 +542,19 @@ export function RibbonInsertTab({ rb }: { rb: RibbonTabCtx }) {
           </span>
           <span>{t('ribbonAudio')}</span>
         </button>
+        {onRecordAudio && (
+          <button
+            className="rb-big"
+            disabled={!hasDoc}
+            onClick={onRecordAudio}
+            data-tip={t('ribbonRecordAudio')}
+          >
+            <span className="rb-big-icon">
+              <IconAudio size={BIG} />
+            </span>
+            <span>{t('ribbonRecordAudio').replace(/[…\.]+$/, '')}</span>
+          </button>
+        )}
         <button
           className={`rb-big ${recording ? 'active rb-recording' : ''}`}
           disabled={!hasDoc}

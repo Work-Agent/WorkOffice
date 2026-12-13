@@ -297,4 +297,12 @@ export const vi = {
   appStatusSummaryZoomInserted: 'Đã chèn trang chiếu Thu phóng tóm tắt với {count} ô thu nhỏ',
   appSectionSummary: 'Phần tóm tắt',
   appSectionN: 'Phần {n}',
+  // app：符号对话框 / 图片工具（校正、重新着色）——文案取上游 apps/slides 同键
+  appGridDlgPerCm: '{n} lưới mỗi cm',
+  appGridDlgShow: 'Hiển thị lưới trên màn hình',
+  appGridDlgShowGuides: 'Hiển thị đường dẫn hướng vẽ trên màn hình',
+  appGridDlgShowSmart: 'Hiển thị đường dẫn hướng thông minh khi các hình được căn chỉnh',
+  appGridDlgSnap: 'Đính đối tượng vào lưới',
+  appGridDlgSpacing: 'Giãn cách:',
+  appGridDlgTitle: 'Tùy chọn lưới',
 } satisfies Record<keyof typeof zh, string>

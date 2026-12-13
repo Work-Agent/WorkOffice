@@ -309,4 +309,12 @@ export const es = {
   appStatusSummaryZoomInserted: 'Diapositiva de zoom de resumen insertada con {count} mosaicos',
   appSectionSummary: 'Sección de resumen',
   appSectionN: 'Sección {n}',
+  // app：符号对话框 / 图片工具（校正、重新着色）——文案取上游 apps/slides 同键
+  appGridDlgPerCm: '{n} cuadrículas por cm',
+  appGridDlgShow: 'Mostrar cuadrícula en la pantalla',
+  appGridDlgShowGuides: 'Mostrar guías de dibujo en la pantalla',
+  appGridDlgShowSmart: 'Mostrar guías inteligentes cuando las formas estén alineadas',
+  appGridDlgSnap: 'Ajustar objetos a la cuadrícula',
+  appGridDlgSpacing: 'Espaciado:',
+  appGridDlgTitle: 'Opciones de cuadrícula',
 } satisfies Record<keyof typeof zh, string>

@@ -34,6 +34,7 @@ import type {
   GroupRenderNode,
 } from '@genoffice/pptx-render'
 import { boxPivotProps, fillToKonva, isConnectorNode, isEditableText } from './konva-adapter'
+import { gridLines } from './grid-prefs'
 import { tableCellAtPoint, tableCellOverlayBox, tableLocalPointFromStage } from './table-hit'
 import { EDGE_GRIP_PX, isPromptPlaceholder, textHitAtPoint } from './text-hit-area'
 import type { EditCaret, EditPointsState } from './action-context'
@@ -430,6 +431,8 @@ interface Props {
   editingText?: { sourceId: string; cell?: { row: number; col: number } } | null
   /** Canvas CSS zoom (App's zoom): screen-distance semantics such as drag thresholds must be converted back to canvas coordinates */
   zoom?: number
+  /** 对齐网格时并入的网格间距（画布 px）；null = 不对齐网格 */
+  gridStep?: number | null
   /** Rubber-band selection (drag a rectangle on blank area): set of elements fully inside the rectangle */
   onMarqueeSelect?: (sourceIds: string[]) => void
   /** Ctrl+drag (Option+drag on mac) duplicate: originals snap back, copies are created at the drop offset (dx/dy in slide px) */
@@ -850,6 +853,7 @@ export function SlideCanvas({
   images,
   editingText,
   zoom = 1,
+  gridStep = null,
   onMarqueeSelect,
   onDuplicateTo,
   onTransformMulti,
@@ -1227,6 +1231,8 @@ export function SlideCanvas({
       { v: [slide.widthPx / 2], h: [slide.heightPx / 2] }, // Page center
       { v: [0, slide.widthPx], h: [0, slide.heightPx] }, // Page edges
     ]
+    // 网格对齐：网格线作为额外的吸附目标（PowerPoint 的「对象与网格对齐」）
+    if (gridStep) list.push(gridLines(gridStep, slide.widthPx, slide.heightPx))
     for (const n of slide.nodes) {
       if (excludeIds.includes(n.sourceId) || n.decoration || n.background) continue
       const b = n.box

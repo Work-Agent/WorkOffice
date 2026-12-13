@@ -11,6 +11,7 @@ import type { AiPanelPrefs } from '@genoffice/ui'
 import type { RenderSlide } from '@genoffice/pptx-render'
 import type { CustGeomPathCmd, SlideComment, SectionInfo } from '@genoffice/pptx-engine'
 import type { FontSizeStep } from '@genoffice/pptx-ops/font-size'
+import type { PictureAdjust } from './picture-adjust'
 // the font catalog's shape is the store's to declare, not a copy kept in step by hand
 import type { CatalogEntry as FontCatalogEntry } from '@genoffice/electron-utils/font-store'
 import type {
@@ -282,6 +283,15 @@ export interface EditPictureOpacityOp {
   slideIndex: number
   sourceId: string
   opacity: number
+}
+
+/** Picture format: 校正/重新着色（整体替换；reset 同时清掉裁剪）。 */
+export interface EditPictureAdjustOp {
+  slideIndex: number
+  sourceId: string
+  adjust: PictureAdjust
+  /** 重设图片：同一事务内清除裁剪 */
+  reset?: boolean
 }
 
 /** Slide size (EMU; 16:9=12192000×6858000, 4:3=9144000×6858000). */
@@ -1486,6 +1496,8 @@ export interface SlidesApi {
   editPictureSrcRect: (op: EditPictureSrcRectOp) => Promise<RenderSlide | null>
   /** Whole-picture opacity */
   editPictureOpacity: (op: EditPictureOpacityOp) => Promise<RenderSlide | null>
+  /** Picture format: 校正 + 重新着色（reset 同时清除裁剪） */
+  setPictureAdjust: (op: EditPictureAdjustOp) => Promise<RenderSlide | null>
   /** Shape picture fill (the main process shows the image picker dialog; cancel returns null) */
   editImageFill: (op: EditFillImageOp) => Promise<RenderSlide | null>
   /** Change a shape's preset geometry (keeps transform/fill/outline/text); returns the updated page.

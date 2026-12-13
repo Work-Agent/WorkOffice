@@ -290,4 +290,12 @@ export const th = {
   appStatusSummaryZoomInserted: 'แทรกสไลด์ซูมสรุปพร้อม {count} ช่อง',
   appSectionSummary: 'ส่วนสรุป',
   appSectionN: 'ส่วน {n}',
+  // app：符号对话框 / 图片工具（校正、重新着色）——文案取上游 apps/slides 同键
+  appGridDlgPerCm: '{n} เส้นตารางต่อซม.',
+  appGridDlgShow: 'แสดงเส้นตารางบนหน้าจอ',
+  appGridDlgShowGuides: 'แสดงเส้นบอกแนวการวาดบนหน้าจอ',
+  appGridDlgShowSmart: 'แสดงเส้นบอกแนวอัจฉริยะเมื่อจัดแนวรูปร่าง',
+  appGridDlgSnap: 'จัดวัตถุชิดเส้นตาราง',
+  appGridDlgSpacing: 'ระยะห่าง:',
+  appGridDlgTitle: 'ตัวเลือกเส้นตาราง',
 } satisfies Record<keyof typeof zh, string>

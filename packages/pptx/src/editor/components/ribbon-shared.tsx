@@ -25,6 +25,7 @@ import type { ChartStyleInfo } from '@genoffice/pptx-render'
 import { BUILTIN_FONT_FAMILIES } from '@genoffice/ui'
 import type { Model3dRotation } from '@genoffice/pptx-engine/model3d'
 import type { ContextElementType, ContextTabRequest } from './context-tabs'
+import type { PictureAdjust, PictureEffectsState } from '../../shared/picture-adjust'
 import { useI18n } from '../i18n/locale'
 import { layoutLabel } from '../layout-names'
 
@@ -200,6 +201,8 @@ export type RibbonPanelKey =
   | 'slideSize'
   | 'transparency'
   | 'pictureBorder'
+  | 'picCorrection'
+  | 'picRecolor'
   | 'changeShape'
   | 'shapeStyle'
   | 'shapeFill'
@@ -470,6 +473,8 @@ export interface Props {
   onToggleGrid: () => void
   showGuides: boolean
   onToggleGuides: () => void
+  /** 视图 ▸ 显示 ▸ 网格设置… */
+  onGridSettings?: () => void
   /** Notes pane (below the canvas, reads/writes pptx speaker notes) */
   showNotes: boolean
   onToggleNotes: () => void
@@ -504,8 +509,12 @@ export interface Props {
   onOpenHeaderFooter: () => void
   /** Open the equation dialog */
   onOpenEquation: () => void
+  /** Open the symbol dialog (types the picked character at the edit caret) */
+  onOpenSymbol: () => void
   /** Open a dialog to insert video/audio */
   onInsertMedia: (kind: 'video' | 'audio') => void
+  /** 插入 ▸ 媒体 ▸ 录制音频… */
+  onRecordAudio?: () => void
   /** Open a dialog to insert a 3D model (embedded glb + poster placeholder) */
   onInsertModel3d: () => void
   /** Screen recording state (true = recording, button shows stop) */
@@ -535,6 +544,14 @@ export interface Props {
   cropActive?: boolean
   /** Picture opacity (1 = opaque) */
   onPictureOpacity?: (opacity: number) => void
+  /** Selected picture's current 校正/重新着色（菜单里高亮用） */
+  contextPictureEffects?: PictureEffectsState | null
+  /** Selected picture's image (data URL): 校正/重新着色库的缩略图底图 */
+  contextPictureUrl?: string
+  /** Picture format: 校正（亮度/对比度）与重新着色（灰度/双色调/黑白） */
+  onPictureAdjust?: (adjust: PictureAdjust) => void
+  /** 重设图片：清除校正/重新着色与裁剪（同一 undo 步） */
+  onPictureReset?: () => void
   /** Picture: enter cutout (background removal) mode */
   onPictureCutout?: () => void
   /** Picture: pick a file and swap the image in place */
@@ -562,6 +579,29 @@ export interface Props {
   tableStyleFlags?: { firstRow: boolean; bandRow: boolean; rtl?: boolean } | null
   /** Cell being edited in the selected table; shading applies to just this cell */
   tableActiveCell?: { row: number; col: number } | null
+  /** 表格布局组：选中表格的网格尺寸 / 行列高宽与活动单元格 */
+  tableLayout?: {
+    rows: number
+    cols: number
+    rowHeightsPx: number[]
+    colWidthsPx: number[]
+    active: { row: number; col: number } | null
+  } | null
+  /** 插入/删除行或列（index = 目标行/列，before = 插在其前） */
+  onTableStructure?: (
+    kind: 'insert-row' | 'delete-row' | 'insert-col' | 'delete-col',
+    index: number,
+    before?: boolean,
+  ) => void
+  /** 合并向右 / 合并向下 / 拆分 */
+  onTableMerge?: (kind: 'merge-right' | 'merge-down' | 'split', row: number, col: number) => void
+  /** 平均分布各行 / 各列 */
+  onTableDistribute?: (axis: 'rows' | 'cols') => void
+  /** 行高 / 列宽（px；作用于活动行/列，没有活动单元格时作用于整表） */
+  onTableRowHeight?: (px: number) => void
+  onTableColWidth?: (px: number) => void
+  /** 单元格垂直对齐 */
+  onTableCellAnchor?: (anchor: 'top' | 'middle' | 'bottom') => void
   /** Execute a chart edit operation */
   onEditChart?: (op: Omit<EditChartOp, 'slideIndex' | 'sourceId'>) => void
   /** Open the chart data edit dialog */
@@ -628,6 +668,7 @@ export interface RibbonTabCtx extends Pick<
   | 'onInsertIcon'
   | 'onInsertImage'
   | 'onInsertMedia'
+  | 'onRecordAudio'
   | 'onInsertModel3d'
   | 'onInsertSmartArt'
   | 'onInsertTable'
@@ -636,6 +677,7 @@ export interface RibbonTabCtx extends Pick<
   | 'hasSections'
   | 'onNewComment'
   | 'onOpenEquation'
+  | 'onOpenSymbol'
   | 'onOpenHeaderFooter'
   | 'onOpenLink'
   | 'onParagraphFormat'

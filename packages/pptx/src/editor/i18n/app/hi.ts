@@ -305,4 +305,12 @@ export const hi = {
   appStatusSummaryZoomInserted: '{count} टाइलों के साथ सारांश ज़ूम स्लाइड डाली गई',
   appSectionSummary: 'सारांश अनुभाग',
   appSectionN: 'अनुभाग {n}',
+  // app：符号对话框 / 图片工具（校正、重新着色）——文案取上游 apps/slides 同键
+  appGridDlgPerCm: '{n} ग्रिड प्रति सेमी',
+  appGridDlgShow: 'स्क्रीन पर ग्रिड प्रदर्शित करें',
+  appGridDlgShowGuides: 'स्क्रीन पर ड्रॉइंग मार्गदर्शिकाएँ प्रदर्शित करें',
+  appGridDlgShowSmart: 'आकृतियाँ संरेखित होने पर स्मार्ट मार्गदर्शिकाएँ प्रदर्शित करें',
+  appGridDlgSnap: 'ऑब्जेक्ट को ग्रिड पर स्नैप करें',
+  appGridDlgSpacing: 'रिक्ति:',
+  appGridDlgTitle: 'ग्रिड विकल्प',
 } satisfies Record<keyof typeof zh, string>

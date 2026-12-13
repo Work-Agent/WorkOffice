@@ -282,4 +282,12 @@ export const zh = {
   appStatusSummaryZoomInserted: '已插入摘要缩放页（{count} 个缩略图）',
   appSectionSummary: '摘要节',
   appSectionN: '第 {n} 节',
+  // app：符号对话框 / 图片工具（校正、重新着色）——文案取上游 apps/slides 同键
+  appGridDlgPerCm: '每厘米 {n} 个网格',
+  appGridDlgShow: '屏幕上显示网格',
+  appGridDlgShowGuides: '屏幕上显示绘图参考线',
+  appGridDlgShowSmart: '形状对齐时显示智能参考线',
+  appGridDlgSnap: '对象与网格对齐',
+  appGridDlgSpacing: '间距：',
+  appGridDlgTitle: '网格选项',
 }

@@ -289,4 +289,12 @@ export const he = {
   appStatusSummaryZoomInserted: 'הוזנה שקופית זום סיכום עם {count} אריחים',
   appSectionSummary: 'מקטע סיכום',
   appSectionN: 'מקטע {n}',
+  // app：符号对话框 / 图片工具（校正、重新着色）——文案取上游 apps/slides 同键
+  appGridDlgPerCm: '{n} רשתות לס״מ',
+  appGridDlgShow: 'הצג רשת על המסך',
+  appGridDlgShowGuides: 'הצג קווי יישור לציור על המסך',
+  appGridDlgShowSmart: 'הצג קווים מנחים חכמים כאשר צורות מיושרות',
+  appGridDlgSnap: 'הצמד אובייקטים לרשת',
+  appGridDlgSpacing: 'מרווח:',
+  appGridDlgTitle: 'אפשרויות רשת',
 } satisfies Record<keyof typeof zh, string>

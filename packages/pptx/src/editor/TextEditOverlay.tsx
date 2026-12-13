@@ -1284,6 +1284,14 @@ export function restoreEditSelection(): boolean {
   return true
 }
 
+/** Types `text` at the saved selection and saves the caret after it, for the next insert. */
+export function insertAtEditSelection(text: string): boolean {
+  if (!restoreEditSelection()) return false
+  document.execCommand('insertText', false, text)
+  saveEditSelection()
+  return true
+}
+
 /** Nearest <a href> wrapping a node (bounded by the contentEditable root). */
 function linkAround(node: Node | null): HTMLAnchorElement | null {
   const el = node instanceof HTMLElement ? node : node?.parentElement

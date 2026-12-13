@@ -305,4 +305,12 @@ export const ms = {
   appStatusSummaryZoomInserted: 'Slaid Zum Ringkasan disisipkan dengan {count} jubin',
   appSectionSummary: 'Seksyen Ringkasan',
   appSectionN: 'Seksyen {n}',
+  // app：符号对话框 / 图片工具（校正、重新着色）——文案取上游 apps/slides 同键
+  appGridDlgPerCm: '{n} grid per cm',
+  appGridDlgShow: 'Paparkan grid pada skrin',
+  appGridDlgShowGuides: 'Paparkan panduan lukisan pada skrin',
+  appGridDlgShowSmart: 'Paparkan panduan pintar apabila bentuk dijajarkan',
+  appGridDlgSnap: 'Petik objek ke grid',
+  appGridDlgSpacing: 'Jarak:',
+  appGridDlgTitle: 'Opsyen Grid',
 } satisfies Record<keyof typeof zh, string>
