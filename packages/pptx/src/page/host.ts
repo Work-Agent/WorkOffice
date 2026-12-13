@@ -2837,6 +2837,379 @@ export function installWorkStudioSlidesHost(options: HostOptions): SlidesHost {
         )
       : null
 
+  // ─── pin f444c55a 的 slidesApi 面（见 docs/genoffice-optimization-plan.md §4.3.1）───
+  // 上游 HEAD 的 renderer 会调用这些成员。分三类：有 op 的真实现 / 只读投影返回空 /
+  // 需要宿主能力或本插件不做的抛带原因的拒绝。这一步是惰性的（旧页面还不调用）。
+  /** 幻灯片/元素级 op：与其它编辑共享 runEdit 的事务与 undo */
+  const opCall = (opName: string) => async (params: any) => {
+    const { slideIndex, sourceId, ...rest } = params ?? {}
+    const op: any = { op: opName, ...rest }
+    if (slideIndex !== undefined) {
+      op.target = { slide: slideIndex, ...(sourceId !== undefined ? { el: sourceId } : {}) }
+    }
+    return slideIndex !== undefined ? runEdit([op], slideIndex) : runDeckEdit([op])
+  }
+
+  /** 整份 deck 级 op（主题/页面设置/查找替换…）：不挂 target */
+  const deckOp = (opName: string) => async (params: any) => runDeckEdit([{ op: opName, ...(params ?? {}) }])
+
+  api.activateLinkedDeck = async () => {
+    throw new Error('activateLinkedDeck：连接放映需要宿主打开第二个文件（见 docs/genoffice-optimization-plan.md §4.3.1）')
+  }
+  api.addComment = opCall('addComment')
+  api.addInkToSlides = opCall('addInk')
+  api.aiGskLogin = async () => {
+    throw new Error('aiGskLogin：本插件不做 AI 入口（见 docs/genoffice-optimization-plan.md §4.3.1）')
+  }
+  api.aiGskStatus = async () => {
+    throw new Error('aiGskStatus：本插件不做 AI 入口（见 docs/genoffice-optimization-plan.md §4.3.1）')
+  }
+  api.aiSnapshotRestore = async () => {
+    throw new Error('aiSnapshotRestore：本插件不做 AI 入口（见 docs/genoffice-optimization-plan.md §4.3.1）')
+  }
+  api.aiStream = async () => {
+    throw new Error('aiStream：本插件不做 AI 入口（见 docs/genoffice-optimization-plan.md §4.3.1）')
+  }
+  api.aiStreamCancel = async () => {
+    throw new Error('aiStreamCancel：本插件不做 AI 入口（见 docs/genoffice-optimization-plan.md §4.3.1）')
+  }
+  api.analyzeMedia = async () => {
+    throw new Error('analyzeMedia：本插件不做 AI 入口（见 docs/genoffice-optimization-plan.md §4.3.1）')
+  }
+  api.applyEditScript = deckOp('applyEditScript')
+  api.applyPageHeaderFooter = deckOp('applyPageHeaderFooter')
+  api.applyTransitionToAll = async (params: any) => {
+    const slides = opened?.deck.slides ?? []
+    if (slides.length === 0) return null
+    return runDeckEdit(
+      slides.map((_, index) => ({
+        op: 'setTransition',
+        target: { slide: index },
+        ...(params ?? {}),
+      })),
+    )
+  }
+  api.beginHistoryBatch = async () => {
+    throw new Error('beginHistoryBatch：批量历史还没接（等 undo/redo 代理）（见 docs/genoffice-optimization-plan.md §4.3.1）')
+  }
+  api.clipboardContents = async () => null // 只读投影：页面桥暂未提供，返回空
+  api.closeLinkedDeck = async () => {
+    throw new Error('closeLinkedDeck：连接放映需要宿主打开第二个文件（见 docs/genoffice-optimization-plan.md §4.3.1）')
+  }
+  api.compressPictures = deckOp('compressPictures')
+  api.consumeHeadlessExport = async () => {
+    throw new Error('consumeHeadlessExport：页面桥暂未实现（见 docs/genoffice-optimization-plan.md §4.3.1）')
+  }
+  api.consumePendingOpen = async () => {
+    throw new Error('consumePendingOpen：页面桥暂未实现（见 docs/genoffice-optimization-plan.md §4.3.1）')
+  }
+  api.convertToSmartArt = opCall('convertToSmartArt')
+  api.copySlides = async () => {
+    throw new Error('copySlides：跨文件复制需要宿主剪贴板通道（见 docs/genoffice-optimization-plan.md §4.3.1）')
+  }
+  api.deleteComment = opCall('deleteComment')
+  api.deleteInk = async () => {
+    throw new Error('deleteInk：页面桥暂未实现（见 docs/genoffice-optimization-plan.md §4.3.1）')
+  }
+  api.distributeTable = opCall('tableStructure')
+  api.editGroupMember = async () => {
+    throw new Error('editGroupMember：页面桥暂未实现（见 docs/genoffice-optimization-plan.md §4.3.1）')
+  }
+  api.editPictureOpacity = opCall('setPictureOpacity')
+  api.editPictureSrcRects = opCall('setPictureSrcRect')
+  api.endHistoryBatch = async () => {
+    throw new Error('endHistoryBatch：批量历史还没接（等 undo/redo 代理）（见 docs/genoffice-optimization-plan.md §4.3.1）')
+  }
+  api.equationLatex = opCall('insertEquation')
+  api.exportImages = async () => {
+    throw new Error('exportImages：页面桥暂未实现（见 docs/genoffice-optimization-plan.md §4.3.1）')
+  }
+  api.fontCatalog = async () => {
+    throw new Error('fontCatalog：页面桥暂未实现（见 docs/genoffice-optimization-plan.md §4.3.1）')
+  }
+  api.fontDownload = async () => {
+    throw new Error('fontDownload：页面桥暂未实现（见 docs/genoffice-optimization-plan.md §4.3.1）')
+  }
+  api.fontInstallLocal = async () => {
+    throw new Error('fontInstallLocal：页面桥暂未实现（见 docs/genoffice-optimization-plan.md §4.3.1）')
+  }
+  api.formatPicture = opCall('formatPicture')
+  api.generateImage = async () => {
+    throw new Error('generateImage：本插件不做 AI 入口（见 docs/genoffice-optimization-plan.md §4.3.1）')
+  }
+  api.getActionSoundUrl = async () => null // 只读投影：页面桥暂未提供，返回空
+  api.getActions = async () => null // 只读投影：页面桥暂未提供，返回空
+  api.getAiSettings = async () => {
+    throw new Error('getAiSettings：本插件不做 AI 入口')
+  }
+  api.getAltText = async () => null // 只读投影：页面桥暂未提供，返回空
+  api.getChartColorSchemes = async () => null // 只读投影：页面桥暂未提供，返回空
+  api.getChartData = async () => null // 只读投影：页面桥暂未提供，返回空
+  api.getComments = async () => [] // 只读投影：页面桥暂未提供，返回空
+  api.getCustomShows = async () => [] // 只读投影：页面桥暂未提供，返回空
+  api.getHeaderFooter = async () => null // 只读投影：页面桥暂未提供，返回空
+  api.getLanguage = async () => null // 只读投影：页面桥暂未提供，返回空
+  api.getLayouts = async () => [] // 只读投影：页面桥暂未提供，返回空
+  api.getLink = async () => null // 只读投影：页面桥暂未提供，返回空
+  api.getLinkedDeckSlides = async () => {
+    throw new Error('getLinkedDeckSlides：连接放映需要宿主打开第二个文件（见 docs/genoffice-optimization-plan.md §4.3.1）')
+  }
+  api.getNotes = async () => null // 只读投影：页面桥暂未提供，返回空
+  api.getNotesEquations = async () => [] // 只读投影：页面桥暂未提供，返回空
+  api.getPageHeaderFooter = async () => null // 只读投影：页面桥暂未提供，返回空
+  api.getProperties = async () => null // 只读投影：页面桥暂未提供，返回空
+  api.getReadOnly = async () => false // 只读投影：页面桥暂未提供，返回空
+  api.getRecentFiles = async () => {
+    throw new Error('getRecentFiles：页面桥暂未实现（见 docs/genoffice-optimization-plan.md §4.3.1）')
+  }
+  api.getRenderSlides = async () =>
+    (window as any).__pptxProUi?.getRenderSlides?.() ?? null // 只读投影：渲染层给就返回
+  api.getRunLinks = async () => [] // 只读投影：页面桥暂未提供，返回空
+  api.getShowSetup = async () => null // 只读投影：页面桥暂未提供，返回空
+  api.getShowTiming = async () => null // 只读投影：页面桥暂未提供，返回空
+  api.getSlideActions = async () => [] // 只读投影：页面桥暂未提供，返回空
+  api.getSlideLinks = async () => [] // 只读投影：页面桥暂未提供，返回空
+  api.getSlideSize = async () => (opened ? deckSummary(opened).size : null)
+  api.getTheme = async () => null // 只读投影：页面桥暂未提供，返回空
+  api.getThemeColors = async () => null // 只读投影：页面桥暂未提供，返回空
+  api.getThemePalette = async () => null // 只读投影：页面桥暂未提供，返回空
+  api.getTransition = async () => null // 只读投影：页面桥暂未提供，返回空
+  api.getTransitionInfo = async () => null // 只读投影：页面桥暂未提供，返回空
+  api.getTransitionSoundUrl = async () => null // 只读投影：页面桥暂未提供，返回空
+  api.handoutPageTexts = async () => [] // 只读投影：页面桥暂未提供，返回空
+  api.handoutSetup = async () => null // 只读投影：页面桥暂未提供，返回空
+  api.hasSlideClipboard = async () => false // 只读投影：页面桥暂未提供，返回空
+  api.headlessExportDone = async () => {
+    throw new Error('headlessExportDone：页面桥暂未实现（见 docs/genoffice-optimization-plan.md §4.3.1）')
+  }
+  api.imageSearch = async () => {
+    throw new Error('imageSearch：本插件不做 AI 入口（见 docs/genoffice-optimization-plan.md §4.3.1）')
+  }
+  api.imageThumbs = async () => [] // 只读投影：页面桥暂未提供，返回空
+  api.importOutline = async () => {
+    throw new Error('importOutline：页面桥暂未实现（见 docs/genoffice-optimization-plan.md §4.3.1）')
+  }
+  api.insertEquation = opCall('insertEquation')
+  api.insertImageUrl = opCall('addPicture')
+  api.insertObject = opCall('addOleObject')
+  api.isDirty = async () => false // 只读投影：页面桥暂未提供，返回空
+  api.keepLinkedDeckInk = async () => {
+    throw new Error('keepLinkedDeckInk：连接放映需要宿主打开第二个文件（见 docs/genoffice-optimization-plan.md §4.3.1）')
+  }
+  api.listObjects = async () => [] // 只读投影：页面桥暂未提供，返回空
+  api.listReplaceableFonts = async () => [] // 只读投影：页面桥暂未提供，返回空
+  api.listStyleTemplates = async () => [] // 只读投影：页面桥暂未提供，返回空
+  api.loadStyleSidecar = async () => null // 只读投影：页面桥暂未提供，返回空
+  api.loadStyleTemplate = async () => null // 只读投影：页面桥暂未提供，返回空
+  api.localPageDraft = async () => {
+    throw new Error('localPageDraft：本插件不做 AI 入口（见 docs/genoffice-optimization-plan.md §4.3.1）')
+  }
+  api.masterGuides = async () => [] // 只读投影：页面桥暂未提供，返回空
+  api.masterSetGuides = async () => {
+    throw new Error('masterSetGuides：主版参考线写入还没接（见 docs/genoffice-optimization-plan.md §4.3.1）')
+  }
+  api.masterSetHandoutSetup = async () => {
+    throw new Error('masterSetHandoutSetup：讲义主版设置还没接（见 docs/genoffice-optimization-plan.md §4.3.1）')
+  }
+  api.masterSetPlaceholder = async () => {
+    throw new Error('masterSetPlaceholder：占位符设置还没接（见 docs/genoffice-optimization-plan.md §4.3.1）')
+  }
+  api.mergeShapes = opCall('mergeShapes')
+  api.moveFile = async () => {
+    throw new Error('moveFile：页面桥暂未实现（见 docs/genoffice-optimization-plan.md §4.3.1）')
+  }
+  api.moveObject = opCall('setTransform')
+  api.newBlank = async () => {
+    throw new Error('newBlank：新建空白稿由插件的 create 命令负责，页面桥不做（见 docs/genoffice-optimization-plan.md §4.3.1）')
+  }
+  api.newFromTemplate = deckOp('newFromTemplate')
+  api.notesPageFrames = async () => null // 只读投影：页面桥暂未提供，返回空
+  api.notesPageTexts = async () => [] // 只读投影：页面桥暂未提供，返回空
+  api.onAiPanelPrefsChanged = async () => {
+    throw new Error('onAiPanelPrefsChanged：本插件不做 AI 入口（见 docs/genoffice-optimization-plan.md §4.3.1）')
+  }
+  api.onAiSettingsChanged = async () => {
+    throw new Error('onAiSettingsChanged：本插件不做 AI 入口（见 docs/genoffice-optimization-plan.md §4.3.1）')
+  }
+  api.onAiStream = async () => {
+    throw new Error('onAiStream：本插件不做 AI 入口（见 docs/genoffice-optimization-plan.md §4.3.1）')
+  }
+  api.onCloseSaveRequest = async () => {
+    throw new Error('onCloseSaveRequest：页面桥暂未实现（见 docs/genoffice-optimization-plan.md §4.3.1）')
+  }
+  api.onDeckChanged = async () => {
+    throw new Error('onDeckChanged：页面桥暂未实现（见 docs/genoffice-optimization-plan.md §4.3.1）')
+  }
+  api.onFontsChanged = async () => {
+    throw new Error('onFontsChanged：页面桥暂未实现（见 docs/genoffice-optimization-plan.md §4.3.1）')
+  }
+  api.onGskLoginLanded = async () => {
+    throw new Error('onGskLoginLanded：本插件不做 AI 入口（见 docs/genoffice-optimization-plan.md §4.3.1）')
+  }
+  api.onHistoryChanged = async () => {
+    throw new Error('onHistoryChanged：页面桥暂未实现（见 docs/genoffice-optimization-plan.md §4.3.1）')
+  }
+  api.onLanguageChanged = async () => {
+    throw new Error('onLanguageChanged：页面桥暂未实现（见 docs/genoffice-optimization-plan.md §4.3.1）')
+  }
+  api.onMenuCommand = async () => {
+    throw new Error('onMenuCommand：页面桥暂未实现（见 docs/genoffice-optimization-plan.md §4.3.1）')
+  }
+  api.onOpened = async () => {
+    throw new Error('onOpened：页面桥暂未实现（见 docs/genoffice-optimization-plan.md §4.3.1）')
+  }
+  api.onReadOnly = async () => {
+    throw new Error('onReadOnly：页面桥暂未实现（见 docs/genoffice-optimization-plan.md §4.3.1）')
+  }
+  api.onReadOnlyBlocked = async () => {
+    throw new Error('onReadOnlyBlocked：页面桥暂未实现（见 docs/genoffice-optimization-plan.md §4.3.1）')
+  }
+  api.onRenamed = async () => {
+    throw new Error('onRenamed：页面桥暂未实现（见 docs/genoffice-optimization-plan.md §4.3.1）')
+  }
+  api.onThemeChanged = async () => {
+    throw new Error('onThemeChanged：页面桥暂未实现（见 docs/genoffice-optimization-plan.md §4.3.1）')
+  }
+  api.openActionFile = async () => {
+    throw new Error('openActionFile：页面桥暂未实现（见 docs/genoffice-optimization-plan.md §4.3.1）')
+  }
+  api.openAiModelSettings = async () => {
+    throw new Error('openAiModelSettings：页面桥暂未实现（见 docs/genoffice-optimization-plan.md §4.3.1）')
+  }
+  api.openLinkedDeck = async () => {
+    throw new Error('openLinkedDeck：页面桥暂未实现（见 docs/genoffice-optimization-plan.md §4.3.1）')
+  }
+  api.openObject = async () => {
+    throw new Error('openObject：页面桥暂未实现（见 docs/genoffice-optimization-plan.md §4.3.1）')
+  }
+  api.openPptx = async () => {
+    throw new Error('openPptx：页面桥暂未实现（见 docs/genoffice-optimization-plan.md §4.3.1）')
+  }
+  api.openPptxPath = async () => {
+    throw new Error('openPptxPath：页面桥暂未实现（见 docs/genoffice-optimization-plan.md §4.3.1）')
+  }
+  api.openSkillsSettings = async () => {
+    throw new Error('openSkillsSettings：页面桥暂未实现（见 docs/genoffice-optimization-plan.md §4.3.1）')
+  }
+  api.pasteSlide = opCall('pasteSlide')
+  api.pickActionFile = async () => {
+    throw new Error('pickActionFile：页面桥暂未实现（见 docs/genoffice-optimization-plan.md §4.3.1）')
+  }
+  api.pickExportDir = async () => {
+    throw new Error('pickExportDir：页面桥暂未实现（见 docs/genoffice-optimization-plan.md §4.3.1）')
+  }
+  api.pickObjectFile = async () => {
+    throw new Error('pickObjectFile：页面桥暂未实现（见 docs/genoffice-optimization-plan.md §4.3.1）')
+  }
+  api.pickSoundFile = async () => {
+    throw new Error('pickSoundFile：页面桥暂未实现（见 docs/genoffice-optimization-plan.md §4.3.1）')
+  }
+  api.pictureEffectSource = async () => null // 只读投影：页面桥暂未提供，返回空
+  api.privateFontData = async () => {
+    throw new Error('privateFontData：页面桥暂未实现（见 docs/genoffice-optimization-plan.md §4.3.1）')
+  }
+  api.privateFontFaces = async () => {
+    throw new Error('privateFontFaces：页面桥暂未实现（见 docs/genoffice-optimization-plan.md §4.3.1）')
+  }
+  api.redo = async () => {
+    throw new Error('redo：撤销栈由渲染层持有，页面桥暂未暴露 redo（见 docs/genoffice-optimization-plan.md §4.3.1）')
+  }
+  api.renameFile = async () => {
+    throw new Error('renameFile：页面桥暂未实现（见 docs/genoffice-optimization-plan.md §4.3.1）')
+  }
+  api.renameObject = opCall('setElementName')
+  api.repasteSlide = async () => {
+    throw new Error('repasteSlide：页面桥暂未实现（见 docs/genoffice-optimization-plan.md §4.3.1）')
+  }
+  api.replaceFont = deckOp('replaceFont')
+  api.replaceInk = async () => {
+    throw new Error('replaceInk：页面桥暂未实现（见 docs/genoffice-optimization-plan.md §4.3.1）')
+  }
+  api.replacePictureUrl = opCall('replacePicture')
+  api.reportCloseSaveResult = async () => {
+    throw new Error('reportCloseSaveResult：页面桥暂未实现（见 docs/genoffice-optimization-plan.md §4.3.1）')
+  }
+  api.reportCommandState = async () => {
+    throw new Error('reportCommandState：页面桥暂未实现（见 docs/genoffice-optimization-plan.md §4.3.1）')
+  }
+  api.rerouteConnectors = opCall('rerouteConnectors')
+  api.reuseClose = async () => {
+    throw new Error('reuseClose：重用幻灯片需要宿主文件选择器（见 docs/genoffice-optimization-plan.md §4.3.1）')
+  }
+  api.reuseInsert = async () => {
+    throw new Error('reuseInsert：重用幻灯片需要宿主文件选择器（见 docs/genoffice-optimization-plan.md §4.3.1）')
+  }
+  api.reusePick = async () => {
+    throw new Error('reusePick：重用幻灯片需要宿主文件选择器（见 docs/genoffice-optimization-plan.md §4.3.1）')
+  }
+  api.save = async () => {
+    throw new Error('save：页面桥暂未实现（见 docs/genoffice-optimization-plan.md §4.3.1）')
+  }
+  api.saveAs = async () => {
+    throw new Error('saveAs：页面桥暂未实现（见 docs/genoffice-optimization-plan.md §4.3.1）')
+  }
+  api.saveAsTemplate = async () => {
+    throw new Error('saveAsTemplate：页面桥暂未实现（见 docs/genoffice-optimization-plan.md §4.3.1）')
+  }
+  api.savePicture = async () => {
+    throw new Error('savePicture：页面桥暂未实现（见 docs/genoffice-optimization-plan.md §4.3.1）')
+  }
+  api.saveStyleSidecar = async () => false // 只读投影：页面桥暂未提供，返回空
+  api.saveStyleTemplate = async () => false // 只读投影：页面桥暂未提供，返回空
+  api.setActions = async () => {
+    throw new Error('setActions：页面桥暂未实现（见 docs/genoffice-optimization-plan.md §4.3.1）')
+  }
+  api.setAiPanelPrefs = async () => {
+    throw new Error('setAiPanelPrefs：本插件不做 AI 入口')
+  }
+  api.setAiSettings = async () => {
+    throw new Error('setAiSettings：本插件不做 AI 入口')
+  }
+  api.setAltText = opCall('setElementAltText')
+  api.setAutoSavePref = async () => {
+    throw new Error('setAutoSavePref：页面桥暂未实现（见 docs/genoffice-optimization-plan.md §4.3.1）')
+  }
+  api.setCustomShows = deckOp('setCustomShows')
+  api.setNotes = opCall('setNotes')
+  api.setObjectOrder = opCall('reorderElement')
+  api.setObjectsHidden = opCall('setElementHidden')
+  api.setObjectsLocked = opCall('setElementLocked')
+  api.setProperties = deckOp('setProperties')
+  api.setReadOnly = async () => {
+    throw new Error('setReadOnly：页面桥暂未实现（见 docs/genoffice-optimization-plan.md §4.3.1）')
+  }
+  api.setReadOnlyRecommended = deckOp('setReadOnlyRecommended')
+  api.setShowFullScreen = async () => {
+    throw new Error('setShowFullScreen：全屏切换是宿主窗口能力（工单 H5）（见 docs/genoffice-optimization-plan.md §4.3.1）')
+  }
+  api.setShowSetup = deckOp('setShowSetup')
+  api.setSpellLanguages = async () => {
+    throw new Error('setSpellLanguages：页面桥暂未实现（见 docs/genoffice-optimization-plan.md §4.3.1）')
+  }
+  api.setTableCellMargins = opCall('setTableCellMargins')
+  api.setTableCellVert = opCall('setTableCellTextDirection')
+  api.setTextEffects = opCall('setEffects')
+  api.setThemeColors = deckOp('setThemeColors')
+  api.setTransitionOptions = opCall('setTransitionOptions')
+  api.setTransitionSound = opCall('setTransitionSound')
+  api.setViewSettings = deckOp('setViewSettings')
+  api.showCharacterViewer = async () => {
+    throw new Error('showCharacterViewer：字符查看器是宿主窗口能力（见 docs/genoffice-optimization-plan.md §4.3.1）')
+  }
+  api.skillText = async () => {
+    throw new Error('skillText：本插件不做 AI 入口（见 docs/genoffice-optimization-plan.md §4.3.1）')
+  }
+  api.skillsList = async () => {
+    throw new Error('skillsList：本插件不做 AI 入口（见 docs/genoffice-optimization-plan.md §4.3.1）')
+  }
+  api.smartArtEdit = opCall('editSmartArtNode')
+  api.undo = async () => {
+    throw new Error('undo：撤销栈由渲染层持有，页面桥暂未暴露 undo（见 docs/genoffice-optimization-plan.md §4.3.1）')
+  }
+  api.webSearch = async () => {
+    throw new Error('webSearch：本插件不做 AI 入口（见 docs/genoffice-optimization-plan.md §4.3.1）')
+  }
+
   const context = () => {
     if (!openedReady) return { version, docRev: String(docRev), ready: false }
     const ui = (window as any).__pptxProUi as
