@@ -11,6 +11,9 @@ import { unzipSync, strFromU8 } from 'fflate'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const vendor = resolve(here, '../../../vendor/genoffice')
+// 插件侧源码用绝对路径进 esbuild（resolveDir 是 vendor，相对路径会解到 vendor 里去）；
+// 一律 toPosix：Windows 的反斜杠在 import 字符串里会被当转义序列。
+const srcOf = (...parts) => join(here, '..', 'src', ...parts).replace(/\\/g, '/')
 
 export async function loadEngine() {
   const mod = await import(`../dist/engine.js?v=${Date.now()}`)
@@ -142,9 +145,9 @@ export async function vendorOps() {
         "export { openPptx, savePptx, listMasterParts, parseMasterPart } from '@genoffice/pptx-engine'",
         "export { runTxn } from '@genoffice/pptx-ops'",
         // 插件侧的纯函数（图片格式：校正 / 重新着色）也打进来，测试与页面同源
-        "export { normalizePictureAdjust, adjustBlipNodes, applyPictureAdjust, recolorPresetKey, previewFilter, effectsOfNode } from 'D:/DevProgram/WorkOffice/packages/pptx/src/shared/picture-adjust'",
-        "export { setPictureAdjust, registerPictureAdjustOp } from 'D:/DevProgram/WorkOffice/packages/pptx/src/shared/ops-picture-adjust'",
-        "export { PICTURE_ADJUST_OP } from 'D:/DevProgram/WorkOffice/packages/pptx/src/shared/ops-picture-adjust'",
+        `export { normalizePictureAdjust, adjustBlipNodes, applyPictureAdjust, recolorPresetKey, previewFilter, effectsOfNode } from '${srcOf('shared/picture-adjust')}'`,
+        `export { setPictureAdjust, registerPictureAdjustOp } from '${srcOf('shared/ops-picture-adjust')}'`,
+        `export { PICTURE_ADJUST_OP } from '${srcOf('shared/ops-picture-adjust')}'`,
       ].join('\n'),
       resolveDir: vendor,
       loader: 'ts',

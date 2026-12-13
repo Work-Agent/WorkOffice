@@ -30,13 +30,21 @@ const argOf = (name, fallback = null) => {
   return at >= 0 ? (args[at + 1] ?? fallback) : fallback
 }
 
-const upstreamRoot = resolve(argOf('upstream', 'D:/DevProgram/genoffice'))
+// 默认上游 = 仓库里的 vendor/genoffice（CI 里也有）；别用某个人的本地工作副本，
+// 否则换台机器 / CI 上找不到上游就静默跳过全部 shard，--check 变成永真。
+const upstreamRoot = resolve(argOf('upstream', join(repo, 'vendor/genoffice')))
 const base = argOf('base', 'HEAD')
 const check = args.includes('--check')
 
 const SHARDS = ['app', 'panes', 'ribbon']
 const forkDir = join(root, 'src/editor/i18n')
 const upDir = join(upstreamRoot, 'apps/slides/src/renderer/i18n')
+
+if (!existsSync(upDir)) {
+  console.error(`✘ 找不到上游 i18n 目录：${upDir}`)
+  console.error('  先 node scripts/setup-genoffice.mjs 拉好 vendor/genoffice，或用 --upstream <dir> 指定工作副本')
+  process.exit(1)
+}
 
 const keysOf = (text) =>
   [...text.matchAll(/^ {2}([A-Za-z][A-Za-z0-9_]*):/gm)].map((match) => match[1])
@@ -67,7 +75,10 @@ let written = 0
 let drifted = 0
 for (const shard of SHARDS) {
   const upShard = join(upDir, shard)
-  if (!existsSync(upShard)) continue
+  if (!existsSync(upShard)) {
+    console.error(`✘ 上游缺少 shard：${upShard}`)
+    process.exit(1)
+  }
   const upstreamZh = readFileSync(join(upShard, 'zh.ts'), 'utf8')
   const ourZh = baseFile(`packages/pptx/src/editor/i18n/${shard}/zh.ts`)
   if (ourZh === null) {
