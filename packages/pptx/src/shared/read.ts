@@ -10,6 +10,7 @@ import {
   getSlideAdvanceTime,
   getSlideAnimations,
   getSlideComments,
+  getSlideHidden,
   getSlideLinks,
   getSlideNotes,
   getSlideTransition,
@@ -71,7 +72,7 @@ export function contextOf(
     ...summary.slides.slice(0, MAX_SLIDES).map((slide) => {
       const found = opened.deck.slides[slide.index]!
       const notes = getSlideNotes(opened.archive, found.path)
-      return `[${slide.index}] ${slide.id} ${JSON.stringify(slide.title || '（无标题）')} elements=${slide.elementCount}${notes ? ` notes=${JSON.stringify(clip(notes, 120))}` : ''}`
+      return `[${slide.index}] ${slide.id} ${JSON.stringify(slide.title || '（无标题）')} elements=${slide.elementCount}${slide.hidden ? ' hidden=true' : ''}${notes ? ` notes=${JSON.stringify(clip(notes, 120))}` : ''}`
     }),
     ...(summary.slideCount > MAX_SLIDES ? [`…（还有 ${summary.slideCount - MAX_SLIDES} 页）`] : []),
   ]
@@ -81,10 +82,10 @@ export function contextOf(
 export function readSlides(opened: OpenedPptx): string {
   return deckSummary(opened)
     .slides.slice(0, MAX_SLIDES)
-    .map((slide) => {
-      const found = opened.deck.slides[slide.index]!
-      return `[${slide.index}] ${slide.id} ${JSON.stringify(slide.title || '')} elements=${slide.elementCount} hidden=${Boolean((found as unknown as { hidden?: boolean }).hidden)}`
-    })
+    .map(
+      (slide) =>
+        `[${slide.index}] ${slide.id} ${JSON.stringify(slide.title || '')} elements=${slide.elementCount} hidden=${slide.hidden}`,
+    )
     .join('\n')
 }
 
@@ -96,7 +97,7 @@ export function readSlide(opened: OpenedPptx, indexOrId: unknown): string {
   const links = getSlideLinks(opened, index)
   const animations = getSlideAnimations(slide)
   const lines = [
-    `slide ${index} ${slideDurableId(slide)} path=${slide.path}`,
+    `slide ${index} ${slideDurableId(slide)} path=${slide.path} hidden=${getSlideHidden(slide)}`,
     `size=${opened.deck.size.cx}x${opened.deck.size.cy}EMU`,
     `transition=${getSlideTransition(slide)} advance=${getSlideAdvanceTime(slide) ?? '-'}ms`,
     `notes=${JSON.stringify(clip(notes, 500))}`,

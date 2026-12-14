@@ -4,6 +4,7 @@
 
 import {
   elementDurableId,
+  getSlideHidden,
   slideDurableId,
   type OpenedPptx,
   type Slide,
@@ -16,7 +17,8 @@ export interface SlideSummary {
   path: string
   title: string
   elementCount: number
-  hidden?: boolean
+  /** <p:sld show="0">: the page is skipped in the show (read from the XML, not a model field) */
+  hidden: boolean
 }
 
 export interface ElementSummary {
@@ -144,6 +146,7 @@ export function summarizeSlide(slide: Slide, index: number): SlideSummary {
     path: slide.path,
     title: titleOfSlide(slide),
     elementCount: slide.elements.length,
+    hidden: getSlideHidden(slide),
   }
 }
 

@@ -133,6 +133,66 @@ test('read/check 不需要页面', async () => {
   }
 })
 
+test('隐藏页：保存后重读 hidden=true，取消隐藏后回到 false', async () => {
+  const harness = harnessWithSeed()
+  const ref = 'file:///work/hidden.pptx'
+  try {
+    await harness.run('create', {
+      ref,
+      slides: JSON.stringify([{ title: '第一页' }, { title: '第二页' }]),
+    })
+    const attached = await harness.run('attach', { ref, pageId: 'p1' })
+    const hide = await harness.startApply({
+      ref,
+      commands: [{ op: 'setHidden', target: { slide: 1 }, hidden: true }],
+    })
+    const request = await harness.pending(hide.id)
+    const edited = await applyOnPageBytes(harness.files.get(ref), request.commands)
+    assert.equal(edited.ok, true, edited.error)
+    const receipt = await harness.run('save', {
+      ref,
+      pageId: 'p1',
+      baseHash: attached.hash,
+      bytes: edited.bytes,
+    })
+    await harness.ack(hide.id, true, { receipt })
+    await hide.promise
+    await harness.run('detach', { ref, pageId: 'p1' })
+
+    // 重开文件（磁盘投影）：<p:sld show="0"> 必须被投影出来，而不是默认 false
+    const slides = String(await harness.run('read', { ref, what: 'slides' }))
+    assert.match(slides, /^\[0\] s_\d+ "第一页" elements=\d+ hidden=false$/m)
+    assert.match(slides, /^\[1\] s_\d+ "第二页" elements=\d+ hidden=true$/m)
+    const one = String(await harness.run('read', { ref, what: 'slide', slide: 1 }))
+    assert.match(one, /hidden=true/)
+    const context = String(await harness.run('read', { ref, what: 'context' }))
+    assert.match(context, /^\[1\] .* hidden=true/m)
+
+    // 取消隐藏：同样落盘后重读必须回到 false
+    const again = await harness.run('attach', { ref, pageId: 'p2' })
+    const show = await harness.startApply({
+      ref,
+      commands: [{ op: 'setHidden', target: { slide: 1 }, hidden: false }],
+    })
+    const showReq = await harness.pending(show.id)
+    const shown = await applyOnPageBytes(harness.files.get(ref), showReq.commands)
+    assert.equal(shown.ok, true, shown.error)
+    const showReceipt = await harness.run('save', {
+      ref,
+      pageId: 'p2',
+      baseHash: again.hash,
+      bytes: shown.bytes,
+    })
+    await harness.ack(show.id, true, { receipt: showReceipt })
+    await show.promise
+    await harness.run('detach', { ref, pageId: 'p2' })
+    const after = String(await harness.run('read', { ref, what: 'slides' }))
+    assert.match(after, /^\[1\] s_\d+ "第二页" elements=\d+ hidden=false$/m)
+  } finally {
+    harness.stop()
+  }
+})
+
 test('无页面 apply 直接拒绝', async () => {
   const harness = harnessWithSeed()
   try {
