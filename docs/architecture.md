@@ -326,17 +326,17 @@ PDF bytes
   → pdf.load：头部校验 + trailer 探测 + pdf-lib 元数据增强
   → page：pdf.chunk 分块拼装 → PDF.js getDocument
   → canvas + textLayer + linkLayer
-  → 打印 / 另存副本（只读，无保存）
+  → 编辑覆盖层 → 打印 / 另存副本（写副本；助手写回走 pdf.apply）
 ```
 
-PDF 是只读文档，不复用 GenOffice 引擎，也不使用页面租约：
+PDF 页面不写原文件，不复用 GenOffice 引擎，也不使用页面租约：
 
 | 部件 | 来源 | 我们怎么用 |
 | --- | --- | --- |
 | 渲染 / 文本层 / 大纲 / 搜索 | `pdfjs-dist`（legacy build） | 页面内直接用；worker 由 Vite 打包 |
-| 元数据 / 文档副本 | `pdf-lib` | engine 的 `pdf.load` 与 `resources.read` |
+| 元数据 / 文档副本 / 编辑落盘 | `pdf-lib` | engine 的 `pdf.load`、`resources.read`；页面保存与 `pdf.apply` 的页操作 / 标注 / 表单 / 属性 |
 | 页面命令 | 本插件 | `pdf.load` / `pdf.chunk` / `pdf.saveCopy` |
-| 助手读 | 本插件 | `resources.pdf` + `pdf.read`（文本抽取走 worker_threads） |
+| 助手读 / 写 | 本插件 | `resources.pdf` + `pdf.read`（文本抽取走 worker_threads）；`pdf.apply` 写回页操作 / 表单 / 属性 |
 
 没有 `codec / presenter / sidecar`，没有 `saveBytes`，也没有页内模型权威；
 写操作只有“另存副本”，且不改变原 `ref`。
@@ -577,7 +577,7 @@ AI 不是用 CSS 隐藏，而是从页面层删掉：
 | DOCX（`docx`） | 打开、编辑、分页、Ribbon、审阅、保存 + 11 个命令 / 54 条 op + 无页面块命令 | 上游同步与部分 WorkStudio 系统命令仍待补；无页面无选区；仅 `write_document` / `generate_mindmap` 两个 AI-only 动作未接线 |
 | XLSX | Ribbon、网格、公式、选择、格式、查找、筛选、透视、图表、保存 | 大文件/公式流式仍按页面内加载策略处理 |
 | PPTX | Ribbon、画布、原位文本、变换、幻灯片/节、表格/图表、图片/媒体、动画、录音、母版、脱敏、放映、PDF、保存 | 观众窗口是 Document PiP；自动第二屏全屏/交换显示器受浏览器权限限制 |
-| PDF | 真字节渲染、大纲、缩略图、搜索、链接、打印、复制全文 / 导出 TXT·Markdown、另存副本；查看器与 `pdf.read` 均支持离线 OCR，助手可通过命中位置打开原页；`pdf.read` 的 context / text / blocks / tables / find 带版面与覆盖量；`resources.read {fullText:true}` 逐页投影 | 只读；查看器 OCR 结果随文档关闭清除；打印是栅格；加密 PDF 的助手文本读取可带 password 重试 |
+| PDF | 真字节渲染、大纲、缩略图、搜索、链接、打印、复制全文 / 导出 TXT·Markdown、另存副本；页面编辑（标注 / 表单 / 页操作 / 属性 / Bates / 脱敏）与助手 `pdf.apply`；查看器与 `pdf.read` 均支持离线 OCR；`resources.read {fullText:true}` 逐页投影 | 页面只写副本；证书签名 / 内容流真删不做；查看器 OCR 结果随文档关闭清除；打印是栅格；加密 PDF 文本读取可带 password |
 
 观众窗口说明：
 

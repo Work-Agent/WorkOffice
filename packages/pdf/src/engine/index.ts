@@ -15,6 +15,13 @@ import {
 } from '@work-studio/sdk'
 import type { PdfDoc, PdfPageMeta } from '../shared/pdf-types'
 import { MAX_SCAN_PAGES, type ExtractResult } from '../shared/text-types'
+import { applyPdfEdits } from '../shared/edit/edit-apply'
+import { readFormFields } from '../shared/edit/form-detect'
+import type { FormValue } from '../shared/edit/edit-state'
+import type { PageOp } from '../shared/edit/page-ops'
+import { DEFAULT_BATES, type BatesOptions } from '../shared/edit/bates'
+import type { DocMetadata } from '../shared/edit/metadata'
+import { extname } from 'node:path'
 import { bytesCache } from './cache'
 import { loadDoc } from './load'
 import { summaryOf } from './meta'
@@ -29,6 +36,7 @@ import {
   clampInt,
   fail,
   messageOf,
+  pathOf,
   refOf,
   sha256Hex,
   textOf as strOf,
@@ -338,8 +346,161 @@ async function readPdf(input: Record<string, unknown>, ctx: PluginContext): Prom
       return result
     }
 
+    case 'forms': {
+      const bytes = await ctx.fs.read(ref)
+      const fields = await safely(() => readFormFields(bytes))
+      if (fields.length === 0) return '(no form fields)'
+      return [
+        `fields=${fields.length}`,
+        ...fields.map((field) => {
+          const value = Array.isArray(field.value)
+            ? field.value.join(' | ')
+            : field.value === null
+              ? ''
+              : String(field.value)
+          const widgets = field.widgets
+            .map((widget) => `p.${widget.page}`)
+            .join(',')
+          return `${field.name}\t${field.type}\t${value}${widgets ? `\t[${widgets}]` : ''}`
+        }),
+      ].join('\n')
+    }
+
     default:
       fail('command.invalid', `未知 what：${what}`)
+  }
+}
+
+// ─── 编辑命令（助手） ────────────────────────────────────────────────
+
+function jsonArg(input: Record<string, unknown>, key: string): unknown {
+  const raw = strOf(input[key]).trim()
+  if (!raw) return undefined
+  try {
+    return JSON.parse(raw)
+  } catch (error) {
+    fail(
+      'command.invalid',
+      `${key} 不是合法 JSON：${messageOf(error)}`,
+    )
+  }
+}
+
+function formValuesOf(raw: unknown): Record<string, FormValue> {
+  if (raw === undefined) return {}
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    fail('command.invalid', 'form 必须是 JSON 对象：{"字段": 值} 或 {"字段": {"type", "value"}}')
+  }
+  const out: Record<string, FormValue> = {}
+  for (const [field, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (value && typeof value === 'object' && !Array.isArray(value)) {
+      const spec = value as { type?: unknown; value?: unknown }
+      const type = spec.type === 'checkbox' || spec.type === 'radio' || spec.type === 'choice'
+        ? spec.type
+        : 'text'
+      const rawValue = spec.value
+      out[field] = {
+        field,
+        type,
+        value: typeof rawValue === 'boolean' ? rawValue : Array.isArray(rawValue)
+          ? rawValue.join('\n')
+          : String(rawValue ?? ''),
+      }
+    } else if (typeof value === 'boolean') {
+      out[field] = { field, type: 'checkbox', value }
+    } else {
+      out[field] = { field, type: 'text', value: String(value ?? '') }
+    }
+  }
+  return out
+}
+
+function applyTargetOf(ref: string, input: Record<string, unknown>): string {
+  const target = strOf(input['target']).trim() || ref
+  pathOf(target)
+  if (extname(target).toLowerCase() !== '.pdf') {
+    fail('command.invalid', `target 必须是 .pdf：${target}`)
+  }
+  return target
+}
+
+/**
+ * 修改 PDF：页操作 / 表单 / Bates / 属性。默认写回 ref；给 target 则另存。
+ *
+ * 复杂参数用 JSON 字符串（SDK 的 args 只声明基础类型）：
+ *   ops: '[{"op":"rotate","pages":[2],"degrees":90}]'
+ *   form: '{"name":"Ada"}'
+ */
+async function applyPdf(input: Record<string, unknown>, ctx: PluginContext): Promise<unknown> {
+  const ref = refOf(input)
+  const file = await assertPdfFile(ref)
+  const bytes = await ctx.fs.read(ref)
+  const baseHash = strOf(input['baseHash']).trim()
+  const hash = sha256Hex(bytes)
+  if (baseHash && baseHash !== hash) {
+    fail('command.stale', 'PDF 已被外部修改，请重新读取后再 apply')
+  }
+
+  const ops = jsonArg(input, 'ops') as PageOp[] | undefined
+  if (ops !== undefined && !Array.isArray(ops)) {
+    fail('command.invalid', 'ops 必须是 JSON 数组')
+  }
+  const mergeRefs = jsonArg(input, 'merge') as string[] | undefined
+  if (mergeRefs !== undefined && (!Array.isArray(mergeRefs) || mergeRefs.some((item) => typeof item !== 'string'))) {
+    fail('command.invalid', 'merge 必须是 file:// ref 的 JSON 数组')
+  }
+  const extras: Uint8Array[] = []
+  for (const extra of mergeRefs ?? []) {
+    refOf({ ref: extra })
+    await assertPdfFile(extra)
+    extras.push(await ctx.fs.read(extra))
+  }
+  const metadata = jsonArg(input, 'metadata') as DocMetadata | undefined
+  if (metadata !== undefined && (!metadata || typeof metadata !== 'object' || Array.isArray(metadata))) {
+    fail('command.invalid', 'metadata 必须是 JSON 对象')
+  }
+  const batesRaw = jsonArg(input, 'bates') as Partial<BatesOptions> | undefined
+  if (batesRaw !== undefined && (!batesRaw || typeof batesRaw !== 'object' || Array.isArray(batesRaw))) {
+    fail('command.invalid', 'bates 必须是 JSON 对象')
+  }
+  const bates: BatesOptions | undefined = batesRaw
+    ? { ...DEFAULT_BATES, ...batesRaw }
+    : undefined
+  const form = formValuesOf(jsonArg(input, 'form'))
+  const flattenForms = input['flattenForms'] === true
+  const dryRun = input['dryRun'] === true
+
+  const result = await safely(() =>
+    applyPdfEdits(bytes, {
+      ...(ops ? { pageOps: ops } : {}),
+      ...(extras.length > 0 ? { extras } : {}),
+      ...(Object.keys(form).length > 0 ? { form } : {}),
+      ...(metadata ? { metadata } : {}),
+      ...(bates ? { bates } : {}),
+      flattenForms,
+      now: new Date(),
+    }),
+  )
+  const target = applyTargetOf(ref, input)
+  const output = result.bytes
+  if (output.byteLength > MAX_SAVE_BYTES) {
+    fail('command.too-large', `结果超过 ${MAX_SAVE_BYTES / 1024 / 1024} MB 上限`)
+  }
+  if (!dryRun) {
+    await ctx.fs.write(target, output)
+    ctx.changed(target, target === ref ? 'content' : 'structure')
+  }
+  return {
+    ref,
+    target,
+    dryRun,
+    size: output.byteLength,
+    hash: sha256Hex(output),
+    pages: result.report.pages,
+    drawn: result.report.drawn,
+    forms: result.report.forms,
+    bates: result.report.bates,
+    warnings: result.report.warnings,
   }
 }
 
@@ -348,14 +509,14 @@ async function readPdf(input: Record<string, unknown>, ctx: PluginContext): Prom
 const commands: Record<string, PluginCommand> = {
   'pdf.read': {
     summary:
-      '读 PDF：context（元数据+textLayer）/ outline / pages / text / blocks / tables / find。' +
+      '读 PDF：context（元数据+textLayer）/ outline / pages / text / blocks / tables / forms / find。' +
       'blocks/tables 默认 JSON（可 format:"md"）；find 返回命中与扫描覆盖；只读，不写盘。' +
       '扫描件可用 ocr:true 进行离线 OCR，find 须指定 page 或 fromPage。' +
       '找设备编号用 mode:field，query 填栏名，返回识别状态和可交给 open 的高亮位置。',
     args: {
       ref: { type: 'string', required: true },
       what: {
-        enum: ['context', 'outline', 'pages', 'text', 'blocks', 'tables', 'find'],
+        enum: ['context', 'outline', 'pages', 'text', 'blocks', 'tables', 'find', 'forms'],
       },
       page: { type: 'number' },
       fromPage: { type: 'number' },
@@ -472,6 +633,30 @@ const commands: Record<string, PluginCommand> = {
       await writeFile(target, bytes)
       return { ok: true, size: bytes.byteLength }
     },
+  },
+
+  'pdf.apply': {
+    summary:
+      '修改 PDF（页操作 / 表单 / Bates / 文档属性），默认写回 ref，给 target 则另存。' +
+      'ops / merge / form / metadata / bates 均为 JSON 字符串；' +
+      'ops 例：[{"op":"rotate","pages":[2],"degrees":90},{"op":"delete","pages":[5]},' +
+      '{"op":"move","from":3,"to":1},{"op":"insertBlank","at":2},{"op":"extract","pages":[1,2]}]；' +
+      'merge 例：["file:///…/a.pdf"]；form 例：{"name":"Ada","agree":true}。' +
+      'baseHash 不一致会拒写；dryRun 只返回报告。',
+    args: {
+      ref: { type: 'string', required: true },
+      target: { type: 'string' },
+      baseHash: { type: 'string' },
+      ops: { type: 'string' },
+      merge: { type: 'string' },
+      form: { type: 'string' },
+      metadata: { type: 'string' },
+      bates: { type: 'string' },
+      flattenForms: { type: 'boolean' },
+      dryRun: { type: 'boolean' },
+    },
+    expose: { agent: true },
+    run: (input, ctx) => applyPdf(input as Record<string, unknown>, ctx),
   },
 }
 

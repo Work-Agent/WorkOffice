@@ -1,13 +1,13 @@
 ---
 name: pdf
-description: 读取工作区里的 PDF（只读）。pdf.read 读文本、表格并对扫描页做离线 OCR。使用查找结果中的 locator 打开 PDF 并高亮原文。
+description: 读取或修改工作区里的 PDF。pdf.read 读文本、表格、表单并对扫描页做离线 OCR；pdf.apply 做旋转 / 删页 / 重排 / 抽取 / 合并 / 填表 / Bates / 属性。使用 locator 打开并高亮原文。
 ---
 
-# PDF 文档（只读）
+# PDF 文档（读取 + 编辑）
 
-PDF 插件只读：没有编辑命令，也不要尝试 `write` / `edit` 改 `.pdf`。
 查看器提供渲染、翻页、缩放、搜索、大纲、缩略图、链接、打印、复制全文、
-导出 TXT / Markdown 和另存副本。
+导出 TXT / Markdown、另存副本，以及页面侧编辑（标注 / 表单 / 页操作 / 属性 / Bates）。
+助手改 PDF 只走命令 `pdf.apply`，不要尝试用文件写入工具直接改 `.pdf` 字节。
 
 ## 三个读取入口
 
@@ -15,7 +15,7 @@ PDF 插件只读：没有编辑命令，也不要尝试 `write` / `edit` 改 `.p
 | --- | --- |
 | `read <ref>` | 元数据：name / size / pageCount / title / author / hash |
 | `grep <ref> <query>` | 页文本检索，返回 `pdf:page:N`、片段与扫描覆盖提示 |
-| `ws pdf/pdf read <ref> [--what ...]` | `context` / `outline` / `pages` / `text` / `blocks` / `tables` / `find` |
+| `ws pdf/pdf read <ref> [--what ...]` | `context` / `outline` / `pages` / `text` / `blocks` / `tables` / `forms` / `find` |
 
 ## `pdf.read` 的 what
 
@@ -27,6 +27,7 @@ PDF 插件只读：没有编辑命令，也不要尝试 `write` / `edit` 改 `.p
 | `text` | `page`（1-based）、`limit?` | 该页文本（字符数上限） |
 | `blocks` | `page` 或 `fromPage`、`limit?`（页数，默认 10）、`format?` | 版面块 JSON；`format:"md"` 给 Markdown |
 | `tables` | 同 `blocks` | 只保留识别出的表格块 |
+| `forms` | — | AcroForm 字段：名称 / 类型 / 当前值 / 所在页 |
 | `find` | `query`、`mode?`、`caseSensitive?`、`wholeWord?`、`limit?` | `{hits, scanned, total, complete}`；命中带 bbox / 片段 |
 
 - `blocks` 的块类型：`heading` / `para` / `list` / `table` / `figure` /
@@ -41,6 +42,32 @@ PDF 插件只读：没有编辑命令，也不要尝试 `write` / `edit` 改 `.p
 ```bash
 ws pdf/pdf read <ref> --what blocks --page 3 --format md
 ```
+
+## 修改 PDF（`pdf.apply`）
+
+`pdf.apply` 默认写回 `ref`；给 `target` 则另存。写前先 `pdf.read context` 拿 `hash`，再把它作为 `baseHash` 传入，文件被外部改过会回 `command.stale`。复杂参数是 **JSON 字符串**：
+
+```bash
+# 旋转第 2 页 90°、删除第 5 页、把第 3 页移到第 1 位
+ws pdf/pdf apply <ref> --ops '[{"op":"rotate","pages":[2],"degrees":90},{"op":"delete","pages":[5]},{"op":"move","from":3,"to":1}]' --baseHash <hash>
+
+# 填表单（文本 / 复选 / 单选 / 下拉）
+ws pdf/pdf apply <ref> --form '{"name":"Ada","agree":true,"kind":{"type":"radio","value":"A"}}'
+
+# 另存 + Bates 编号 + 属性；dryRun 只返回报告不写盘
+ws pdf/pdf apply <ref> --target file:///…/out.pdf \
+  --bates '{"prefix":"WS-","start":1,"digits":6,"position":"bottom-right"}' \
+  --metadata '{"title":"归档副本"}' --dryRun true
+```
+
+页操作：`rotate`（`degrees` 90 的倍数）、`delete`、`move`（`from`/`to` 是当前顺序的 1-based 位置）、`insertBlank`（`at`，可给 `width`/`height`）、`extract`（保留哪些页，可重复）、`append`（配合 `merge` 的 1-based 来源序号）。`merge` 是额外 PDF 的 `file://` ref 数组。
+
+注意：
+
+- `flattenForms:true` 会把表单字段变成普通内容（之后不能填）；
+- 标注 / 页面侧编辑只能通过查看器保存副本，`pdf.apply` 不接收标注 JSON；
+- 写回后同一 ref 的查看器会收到 `changed`，提示用户重载；
+- 页操作保留页对象与书签指向；合并 / 抽取不复制来源文档的书签树。
 
 ## 扫描件与加密
 
@@ -74,4 +101,5 @@ ws pdf/pdf read <ref> --what find --ocr true --fromPage 1 --mode field --query '
 - 只支持 `file://` 的单个 `.pdf`，上限 128 MB；
 - 大文件元数据可能缺页数 / 标题：以查看器加载后的页数为准；
 - `resources.read` 默认只返回一条元数据；`{fullText:true}` 才逐页投影正文；
-- 不写回 PDF：复制 / 导出文本和另存副本都不会修改原文件。
+- 页面侧编辑只写入副本；助手写回必须走 `pdf.apply`（带 `baseHash` 更安全）；
+- 证书签名 / 加密 / 权限保护 / 内容流真删不做。

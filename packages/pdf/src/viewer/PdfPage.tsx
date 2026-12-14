@@ -1,7 +1,7 @@
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { AnnotationMode, TextLayer } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import { memo, useEffect, useRef, useState } from 'react'
-import type { CSSProperties } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import type { PageGeom } from '../shared/pdf-types'
 import { geomDispSize, geomOfPage, pdfRectToCss } from './geometry'
 import { scheduleAfterPaint } from './idle'
@@ -30,6 +30,7 @@ export const PdfPage = memo(function PdfPage({
   visible,
   highlights,
   ocr,
+  overlay,
   onGeom,
   registerEl,
   onGoToDest,
@@ -43,6 +44,7 @@ export const PdfPage = memo(function PdfPage({
   visible: boolean
   highlights?: [number, number, number, number][]
   ocr?: OcrPage | undefined
+  overlay?: ReactNode
   onGeom: (pageNo: number, geom: PageGeom) => void
   registerEl: (pageNo: number, el: HTMLElement | null) => void
   onGoToDest: (dest: unknown) => void
@@ -188,6 +190,7 @@ export const PdfPage = memo(function PdfPage({
           onGoToDest={onGoToDest}
         />
       )}
+      {overlay}
       {highlights?.map((rect, index) => (
         <div
           key={index}

@@ -1,7 +1,7 @@
 /**
  * pdf 插件设置：默认值、归一化与设置页字段表。
  *
- * PDF 是只读查看器：插件永远不会写回原文件，所以这里的「自动保存」
+ * 页面的编辑只写入「另存副本」，不会改原文件；这里的「自动保存」
  * 指阅读状态（缩放 / 适应方式 / 侧栏 / 旋转 / 页码）按文件记忆。
  * 落盘由宿主负责（`plugins/pdf/settings.json`），本模块不做 I/O。
  */
@@ -196,6 +196,6 @@ export const SETTINGS_FIELDS: readonly SettingsField[] = [
     key: 'view.remember',
     group: 'save',
     label: '自动保存阅读状态',
-    hint: '记住每份文档的缩放、适配方式、侧栏、旋转与页码。PDF 文件本身是只读的，插件不会写回原文件。',
+    hint: '记住每份文档的缩放、适配方式、侧栏、旋转与页码。页面的编辑只写入副本；助手 pdf.apply 可显式写回（带 baseHash 校验）。',
   },
 ]

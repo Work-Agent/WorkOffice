@@ -1,5 +1,5 @@
 import type { PDFDocumentLoadingTask, PDFDocumentProxy } from 'pdfjs-dist'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import type { PageGeom } from '../shared/pdf-types'
 import { searchTarget } from '../shared/locator'
 import type { Rect } from '../shared/text-types'
@@ -13,6 +13,24 @@ import type { PrintRequest } from './components/PrintDialog'
 import { SearchBar } from './components/SearchBar'
 import { Sidebar } from './components/Sidebar'
 import { Toolbar } from './components/Toolbar'
+import { CommentsPanel } from './edit/CommentsPanel'
+import {
+  BatesDialog,
+  FormFieldsDialog,
+  ImageInsertDialog,
+  MeasureScaleDialog,
+  PropertiesDialog,
+  RedactDialog,
+  SignatureDialog,
+  StampDialog,
+} from './edit/EditDialogs'
+import type { SignatureDraft } from './edit/EditDialogs'
+import { EditLayer } from './edit/EditLayer'
+import type { PendingPlacement } from './edit/EditLayer'
+import { EditToolbar } from './edit/EditToolbar'
+import { PageOpsDialog } from './edit/PageOpsDialog'
+import type { MergeSource } from './edit/PageOpsDialog'
+import { rasterizeText } from './edit/rasterize'
 import {
   geomDispSize,
   geomOfPage,
@@ -57,6 +75,29 @@ import {
 import { patchOf, readPath } from '../shared/settings'
 import type { PrintSetup } from '../shared/print'
 import type { PdfSettings } from '../shared/settings'
+import {
+  DEFAULT_STYLE,
+  TOOL_SPECS,
+  commentEdits,
+  exportComments,
+  type EditStyle,
+  type PdfEdit,
+  type ToolId,
+} from '../shared/edit/annotations'
+import {
+  canRedo,
+  canUndo,
+  createEditState,
+  editReducer,
+  initialFormState,
+  isDirty,
+  type FormValue,
+} from '../shared/edit/edit-state'
+import type { FormFieldInfo } from '../shared/edit/form-detect'
+import { DEFAULT_BATES, type BatesOptions } from '../shared/edit/bates'
+import { DEFAULT_MEASURE_SCALE, type MeasureScale } from '../shared/edit/measure'
+import { metadataFormOf, metadataOf, type MetadataFormState } from '../shared/edit/metadata'
+import type { PageOp } from '../shared/edit/page-ops'
 
 const SAVE_COPY_LIMIT = 64 * 1024 * 1024
 const TOAST_MS = 6000
@@ -338,6 +379,33 @@ export function App() {
   const [outlineGenerated, setOutlineGenerated] = useState(false)
   const [viewportSize, setViewportSize] = useState({ width: 0, height: 0 })
 
+  // ── 编辑层 ────────────────────────────────────────────────────────
+  const [editing, setEditing] = useState(false)
+  const [tool, setTool] = useState<ToolId>('select')
+  const [editStyle, setEditStyle] = useState<EditStyle>(DEFAULT_STYLE)
+  const [editState, dispatch] = useReducer(editReducer, undefined, () =>
+    createEditState('WorkStudio'),
+  )
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [pendingPlacement, setPendingPlacement] = useState<PendingPlacement | null>(null)
+  const [measureScale, setMeasureScale] = useState<MeasureScale>(DEFAULT_MEASURE_SCALE)
+  const [formFields, setFormFields] = useState<FormFieldInfo[]>([])
+  const [flattenForms, setFlattenForms] = useState(false)
+  const [metaForm, setMetaForm] = useState<MetadataFormState>(() => metadataFormOf(boot.data))
+  const [metaDirty, setMetaDirty] = useState(false)
+  const [batesOptions, setBatesOptions] = useState<BatesOptions | null>(null)
+  const [commentsOpen, setCommentsOpen] = useState(false)
+  const [formOpen, setFormOpen] = useState(false)
+  const [redactOpen, setRedactOpen] = useState(false)
+  const [pageOpsOpen, setPageOpsOpen] = useState(false)
+  const [propsOpen, setPropsOpen] = useState(false)
+  const [batesOpen, setBatesOpen] = useState(false)
+  const [measureOpen, setMeasureOpen] = useState(false)
+  const [stampOpen, setStampOpen] = useState(false)
+  const [signatureOpen, setSignatureOpen] = useState(false)
+  const [imageOpen, setImageOpen] = useState(false)
+  const [editBusy, setEditBusy] = useState(false)
+
   const taskRef = useRef<PDFDocumentLoadingTask | null>(null)
   const passwordUpdateRef = useRef<((password: string) => void) | null>(null)
   const passwordCancelledRef = useRef(false)
@@ -359,6 +427,10 @@ export function App() {
   const fitRef = useRef<FitMode>(initial.fit)
   const viewRotationRef = useRef(initial.rotation)
   const spreadRef = useRef<Spread>(initial.spread)
+  /** 编辑后的工作字节：页操作会更新它；另存副本从这里出发。 */
+  const workingBytesRef = useRef<Uint8Array>(boot.bytes)
+  const [workingVersion, setWorkingVersion] = useState(0)
+  const [dirtyBytes, setDirtyBytes] = useState(false)
 
   currentRef.current = current
   fitRef.current = fit
@@ -399,6 +471,26 @@ export function App() {
 
   const showToast = useCallback((message: string) => setToast(message), [])
 
+  // 表单字段：文档 / 页操作变化后重新读；只补默认值，不覆盖用户已改的字段。
+  useEffect(() => {
+    let cancelled = false
+    if (!doc) return
+    void import('../shared/edit/form-detect')
+      .then(({ readFormFields }) => readFormFields(workingBytesRef.current))
+      .then((fields) => {
+        if (cancelled) return
+        setFormFields(fields)
+        dispatch({ type: 'formInit', form: initialFormState(fields) })
+        dispatch({ type: 'formPrune', fields: fields.map((field) => field.name) })
+      })
+      .catch(() => {
+        if (!cancelled) setFormFields([])
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [doc, workingVersion, editing])
+
   // 设置页改了夜间 / 手型偏好时跟随；编辑器内的开关也会写回设置。
   useEffect(
     () =>
@@ -411,7 +503,7 @@ export function App() {
 
   const darkUi = useUiThemeIsDark()
   const nightMode = resolveNightMode(nightChoice, darkUi)
-  useHandPan(containerRef, handPan)
+  useHandPan(containerRef, handPan && !editing)
 
   /** 嵌套键必须带整份 view：宿主 settings/set 是浅合并。 */
   const saveViewPref = useCallback((patch: Partial<PdfSettings['view']>) => {
@@ -625,6 +717,14 @@ export function App() {
       boot.data = fresh.data
       boot.version = fresh.version
       setExternalVersion(null)
+      workingBytesRef.current = fresh.bytes
+      setDirtyBytes(false)
+      setWorkingVersion((value) => value + 1)
+      dispatch({ type: 'reset' })
+      setSelectedId(null)
+      setMetaForm(metadataFormOf(fresh.data))
+      setMetaDirty(false)
+      setBatesOptions(null)
       await openDocument(fresh.bytes)
     } catch (cause) {
       showToast(t('openFailed', { message: cause instanceof Error ? cause.message : String(cause) }))
@@ -974,21 +1074,154 @@ export function App() {
   )
 
   const doSaveCopy = useCallback(async () => {
-    if (!doc || busy) return
+    if (!doc || busy || editBusy) return
     if (boot.data.size > SAVE_COPY_LIMIT) {
       showToast(t('saveCopyLarge'))
       return
     }
+    const needsApply =
+      isDirty(editState) || metaDirty || batesOptions !== null || dirtyBytes
     setBusy(true)
+    setEditBusy(true)
     try {
-      const bytes = await boot.refetch()
-      await boot.saveCopy(bytes)
+      if (!needsApply) {
+        const bytes = await boot.refetch()
+        await boot.saveCopy(bytes)
+        return
+      }
+      const { applyPdfEdits } = await import('../shared/edit/edit-apply')
+      const result = await applyPdfEdits(workingBytesRef.current, {
+        edits: editState.edits,
+        form: editState.form,
+        flattenForms,
+        ...(metaDirty ? { metadata: metadataOf(metaForm) } : {}),
+        ...(batesOptions ? { bates: batesOptions } : {}),
+        rasterizeText,
+        now: new Date(),
+      })
+      if (result.report.warnings.length > 0) {
+        console.warn('[pdf] edit warnings', result.report.warnings)
+      }
+      const saved = await boot.saveCopy(result.bytes)
+      if (!saved) return
+      workingBytesRef.current = result.bytes
+      setDirtyBytes(false)
+      setWorkingVersion((value) => value + 1)
+      setMetaDirty(false)
+      setBatesOptions(null)
+      setSelectedId(null)
+      dispatch({ type: 'reset' })
+      await openDocument(result.bytes)
+      showToast(t('editSaved'))
     } catch (cause) {
       showToast(t('saveCopyFailed', { message: cause instanceof Error ? cause.message : String(cause) }))
     } finally {
       setBusy(false)
+      setEditBusy(false)
     }
-  }, [boot, busy, doc, showToast, t])
+  }, [
+    batesOptions,
+    boot,
+    busy,
+    dirtyBytes,
+    doc,
+    editBusy,
+    editState,
+    flattenForms,
+    metaDirty,
+    metaForm,
+    openDocument,
+    showToast,
+    t,
+  ])
+
+  /** 页操作：重建工作字节 → 重映射标注 → 重载查看器。 */
+  const runPageOps = useCallback(
+    async (ops: PageOp[], extras: MergeSource[]) => {
+      if (!doc || editBusy) return
+      setEditBusy(true)
+      try {
+        const { applyPdfEdits } = await import('../shared/edit/edit-apply')
+        const result = await applyPdfEdits(workingBytesRef.current, {
+          pageOps: ops,
+          extras: extras.map((item) => item.bytes),
+        })
+        workingBytesRef.current = result.bytes
+        setDirtyBytes(true)
+        setWorkingVersion((value) => value + 1)
+        dispatch({ type: 'remap', mapping: result.report.pageMap })
+        setSelectedId(null)
+        setPageOpsOpen(false)
+        await openDocument(result.bytes)
+        if (result.report.warnings.length > 0) {
+          console.warn('[pdf] page ops warnings', result.report.warnings)
+        }
+      } catch (cause) {
+        showToast(
+          t('editPagesFailed', {
+            message: cause instanceof Error ? cause.message : String(cause),
+          }),
+        )
+      } finally {
+        setEditBusy(false)
+      }
+    },
+    [doc, editBusy, openDocument, showToast, t],
+  )
+
+  /** 导出所选页：只另存副本，不改工作字节。 */
+  const extractPages = useCallback(
+    async (pages: number[]) => {
+      if (!doc || editBusy || pages.length === 0) return
+      setEditBusy(true)
+      try {
+        const { applyPdfEdits } = await import('../shared/edit/edit-apply')
+        const result = await applyPdfEdits(workingBytesRef.current, {
+          pageOps: [{ op: 'extract', pages }],
+          edits: editState.edits,
+          rasterizeText,
+        })
+        const saved = await boot.saveCopy(result.bytes)
+        if (saved) {
+          setPageOpsOpen(false)
+          showToast(t('editSaved'))
+        }
+      } catch (cause) {
+        showToast(
+          t('editPagesFailed', {
+            message: cause instanceof Error ? cause.message : String(cause),
+          }),
+        )
+      } finally {
+        setEditBusy(false)
+      }
+    },
+    [boot, doc, editBusy, editState.edits, showToast, t],
+  )
+
+  const removeSelected = useCallback(() => {
+    if (!selectedId) return
+    dispatch({ type: 'remove', id: selectedId })
+    setSelectedId(null)
+  }, [selectedId])
+
+  const chooseTool = useCallback((next: ToolId) => {
+    const spec = TOOL_SPECS.find((item) => item.id === next)
+    if (spec) {
+      setEditStyle((previous) => ({
+        ...previous,
+        ...(spec.defaultColor ? { color: spec.defaultColor } : {}),
+        ...(spec.defaultOpacity !== undefined ? { opacity: spec.defaultOpacity } : {}),
+        ...(spec.defaultWidth !== undefined ? { strokeWidth: spec.defaultWidth } : {}),
+        ...(spec.defaultFontSize !== undefined ? { fontSize: spec.defaultFontSize } : {}),
+      }))
+    }
+    setTool(next)
+    setSelectedId(null)
+    if (next !== 'stamp' && next !== 'signature' && next !== 'image') {
+      setPendingPlacement(null)
+    }
+  }, [])
 
   // ── 文本导出：复制全文 / .txt / .md（与 pdf.read 共用版面重建） ──
   const doCopyText = useCallback(async () => {
@@ -1058,11 +1291,80 @@ export function App() {
     [boot.data.name, busy, doc, ocrPages, showToast, t, withUnread],
   )
 
+  const commentCount = useMemo(() => commentEdits(editState.edits).length, [editState.edits])
+
+  const focusComment = useCallback(
+    (page: number, id: string) => {
+      goToPage(page)
+      setSelectedId(id)
+    },
+    [goToPage],
+  )
+
+  const updateComment = useCallback(
+    (id: string, text: string) => {
+      const edit = editState.edits.find((item) => item.id === id)
+      if (!edit) return
+      if (edit.kind === 'note') dispatch({ type: 'update', id, patch: { text } })
+      else dispatch({ type: 'update', id, patch: { note: text } })
+    },
+    [editState.edits],
+  )
+
+  const deleteComment = useCallback((id: string) => {
+    dispatch({ type: 'remove', id })
+    setSelectedId((current) => (current === id ? null : current))
+  }, [])
+
+  const exportCommentFile = useCallback(
+    (format: 'md' | 'txt') => {
+      const text = exportComments(editState.edits, format, t('editComments'))
+      downloadText(
+        boot.data.name,
+        text,
+        format,
+        format === 'md' ? 'text/markdown' : 'text/plain',
+        '.comments',
+      )
+    },
+    [boot.data.name, editState.edits, t],
+  )
+
+  const escapeEdit = useCallback(() => {
+    if (selectedId) {
+      setSelectedId(null)
+      return
+    }
+    setEditing(false)
+    setTool('select')
+    setPendingPlacement(null)
+  }, [selectedId])
+
   // 键盘快捷键：用 ref 拿最新回调，监听只装一次。
-  const handlersRef = useRef({ openPrint, zoomIn, zoomOut, stepPage, closeSearch })
-  handlersRef.current = { openPrint, zoomIn, zoomOut, stepPage, closeSearch }
-  const uiRef = useRef({ searchOpen, sidebar })
-  uiRef.current = { searchOpen, sidebar }
+  const handlersRef = useRef({
+    openPrint,
+    zoomIn,
+    zoomOut,
+    stepPage,
+    closeSearch,
+    undo: () => dispatch({ type: 'undo' }),
+    redo: () => dispatch({ type: 'redo' }),
+    removeSelected,
+    escapeEdit,
+  })
+  handlersRef.current = {
+    openPrint,
+    zoomIn,
+    zoomOut,
+    stepPage,
+    closeSearch,
+    undo: () => dispatch({ type: 'undo' }),
+    redo: () => dispatch({ type: 'redo' }),
+    removeSelected,
+    escapeEdit,
+  }
+  const uiRef = useRef({ searchOpen, sidebar, editing, selectedId })
+  uiRef.current = { searchOpen, sidebar, editing, selectedId }
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
@@ -1073,11 +1375,33 @@ export function App() {
         (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)
       if (event.key === 'Escape') {
         if (uiRef.current.searchOpen) handlersRef.current.closeSearch()
+        else if (uiRef.current.editing) handlersRef.current.escapeEdit()
         else if (uiRef.current.sidebar) setSidebar(null)
         return
       }
       if (typing) return
       const mod = event.ctrlKey || event.metaKey
+      if (uiRef.current.editing) {
+        if (mod && (event.key === 'z' || event.key === 'Z')) {
+          event.preventDefault()
+          if (event.shiftKey) handlersRef.current.redo()
+          else handlersRef.current.undo()
+          return
+        }
+        if (mod && (event.key === 'y' || event.key === 'Y')) {
+          event.preventDefault()
+          handlersRef.current.redo()
+          return
+        }
+        if (
+          (event.key === 'Delete' || event.key === 'Backspace') &&
+          uiRef.current.selectedId
+        ) {
+          event.preventDefault()
+          handlersRef.current.removeSelected()
+          return
+        }
+      }
       if (mod && (event.key === 'f' || event.key === 'F')) {
         event.preventDefault()
         setSearchOpen(true)
@@ -1205,6 +1529,7 @@ export function App() {
           searching={searchOpen}
           ocrRunning={ocrRunning}
           busy={busy}
+          editing={editing}
           t={t}
           onGoTo={goToPage}
           onStep={stepPage}
@@ -1222,11 +1547,169 @@ export function App() {
           onSearch={() => setSearchOpen((prev) => !prev)}
           onOcr={() => setOcrOpen(true)}
           onPrint={openPrint}
+          onToggleEdit={() => {
+            setEditing((value) => !value)
+            setTool('select')
+            setSelectedId(null)
+            setPendingPlacement(null)
+            setCommentsOpen(false)
+          }}
           onSaveCopy={() => void doSaveCopy()}
           canSaveCopy={boot.data.size <= SAVE_COPY_LIMIT}
           onCopyText={() => void doCopyText()}
           onExportText={() => void doExportText('txt')}
           onExportMarkdown={() => void doExportText('md')}
+        />
+      )}
+
+      {ready && doc && editing && (
+        <EditToolbar
+          tool={tool}
+          style={editStyle}
+          edits={editState.edits}
+          canUndo={canUndo(editState)}
+          canRedo={canRedo(editState)}
+          selected={selectedId !== null}
+          formCount={formFields.length}
+          flattenForms={flattenForms}
+          busy={editBusy || busy}
+          commentCount={commentCount}
+          t={t}
+          onTool={chooseTool}
+          onStyle={(patch) => setEditStyle((previous) => ({ ...previous, ...patch }))}
+          onUndo={() => dispatch({ type: 'undo' })}
+          onRedo={() => dispatch({ type: 'redo' })}
+          onDelete={removeSelected}
+          onStamp={() => setStampOpen(true)}
+          onSignature={() => setSignatureOpen(true)}
+          onImage={() => setImageOpen(true)}
+          onForms={() => {
+            setFormOpen(true)
+            setTool('form')
+          }}
+          onRedact={() => setRedactOpen(true)}
+          onPages={() => setPageOpsOpen(true)}
+          onProperties={() => setPropsOpen(true)}
+          onBates={() => setBatesOpen(true)}
+          onMeasureScale={() => setMeasureOpen(true)}
+          onComments={() => setCommentsOpen((value) => !value)}
+          onFlatten={setFlattenForms}
+          onSave={() => void doSaveCopy()}
+          onExit={() => {
+            setEditing(false)
+            setTool('select')
+            setSelectedId(null)
+            setPendingPlacement(null)
+            setCommentsOpen(false)
+            setFormOpen(false)
+          }}
+        />
+      )}
+
+      {stampOpen && (
+        <StampDialog
+          t={t}
+          onClose={() => setStampOpen(false)}
+          onPick={(preset) => {
+            chooseTool('stamp')
+            setPendingPlacement({ kind: 'stamp', preset })
+            setStampOpen(false)
+          }}
+        />
+      )}
+
+      {signatureOpen && (
+        <SignatureDialog
+          t={t}
+          onClose={() => setSignatureOpen(false)}
+          onApply={(draft: SignatureDraft) => {
+            chooseTool('signature')
+            setPendingPlacement({ kind: 'signature', ...draft })
+            setSignatureOpen(false)
+          }}
+        />
+      )}
+
+      {imageOpen && (
+        <ImageInsertDialog
+          t={t}
+          onClose={() => setImageOpen(false)}
+          onPick={(image) => {
+            chooseTool('image')
+            setPendingPlacement({ kind: 'image', dataUrl: image.dataUrl, name: 'image' })
+            setImageOpen(false)
+          }}
+        />
+      )}
+
+      {measureOpen && (
+        <MeasureScaleDialog
+          scale={measureScale}
+          t={t}
+          onApply={(next) => {
+            setMeasureScale(next)
+            setMeasureOpen(false)
+          }}
+          onClose={() => setMeasureOpen(false)}
+        />
+      )}
+
+      {batesOpen && (
+        <BatesDialog
+          initial={batesOptions ?? DEFAULT_BATES}
+          t={t}
+          onApply={(next) => {
+            setBatesOptions(next)
+            setBatesOpen(false)
+          }}
+          onClose={() => setBatesOpen(false)}
+        />
+      )}
+
+      {propsOpen && (
+        <PropertiesDialog
+          initial={metaForm}
+          t={t}
+          onApply={(next) => {
+            setMetaForm(next)
+            setMetaDirty(true)
+            setPropsOpen(false)
+          }}
+          onClose={() => setPropsOpen(false)}
+        />
+      )}
+
+      {formOpen && (
+        <FormFieldsDialog
+          fields={formFields}
+          values={editState.form}
+          t={t}
+          onValue={(value: FormValue) => dispatch({ type: 'form', value })}
+          onClose={() => setFormOpen(false)}
+        />
+      )}
+
+      {redactOpen && doc && (
+        <RedactDialog
+          doc={doc}
+          style={editStyle}
+          author={editState.author}
+          t={t}
+          onApply={(edits: PdfEdit[]) => {
+            dispatch({ type: 'addMany', edits })
+            setRedactOpen(false)
+          }}
+          onClose={() => setRedactOpen(false)}
+        />
+      )}
+
+      {pageOpsOpen && (
+        <PageOpsDialog
+          numPages={pages.length}
+          t={t}
+          onApply={(ops: PageOp[], extras: MergeSource[]) => void runPageOps(ops, extras)}
+          onExtract={(selected) => void extractPages(selected)}
+          onClose={() => setPageOpsOpen(false)}
         />
       )}
 
@@ -1361,7 +1844,7 @@ export function App() {
         )}
 
         <div
-          className={`pdf-scroll${nightMode ? ' pdf-night' : ''}${handPan ? ' pdf-hand' : ''}`}
+          className={`pdf-scroll${nightMode ? ' pdf-night' : ''}${handPan && !editing ? ' pdf-hand' : ''}`}
           ref={containerRef}
           onScroll={onScroll}
           tabIndex={0}
@@ -1398,6 +1881,41 @@ export function App() {
                           visible={visible.has(index)}
                           ocr={ocrPages.get(pageNo)}
                           {...(highlights ? { highlights } : {})}
+                          overlay={
+                            editing ? (
+                              <EditLayer
+                                page={pageNo}
+                                geom={displayGeom}
+                                scale={scale}
+                                width={Math.max(1, Math.round(geomDispSize(displayGeom).width * scale))}
+                                height={Math.max(1, Math.round(geomDispSize(displayGeom).height * scale))}
+                                tool={tool}
+                                style={editStyle}
+                                author={editState.author}
+                                edits={editState.edits}
+                                selectedId={selectedId}
+                                pending={pendingPlacement}
+                                measureScale={measureScale}
+                                formFields={formFields}
+                                formValues={editState.form}
+                                formActive={formOpen || tool === 'form'}
+                                onSelect={setSelectedId}
+                                onAdd={(edit) => dispatch({ type: 'add', edit })}
+                                onReplace={(edit) => dispatch({ type: 'replace', edit })}
+                                onUpdate={(id, patch) => dispatch({ type: 'update', id, patch })}
+                                onRemove={(id) => {
+                                  dispatch({ type: 'remove', id })
+                                  setSelectedId((current) => (current === id ? null : current))
+                                }}
+                                onForm={(value) => dispatch({ type: 'form', value })}
+                                onConsumePending={() => {
+                                  setPendingPlacement(null)
+                                  setTool('select')
+                                }}
+                                t={t}
+                              />
+                            ) : undefined
+                          }
                           onGeom={handleGeom}
                           registerEl={registerEl}
                           onGoToDest={(dest) => void onGoToDest(dest)}
@@ -1417,6 +1935,18 @@ export function App() {
             </div>
           )}
         </div>
+
+        {commentsOpen && (
+          <CommentsPanel
+            edits={editState.edits}
+            t={t}
+            onFocus={focusComment}
+            onUpdate={updateComment}
+            onDelete={deleteComment}
+            onExport={exportCommentFile}
+            onClose={() => setCommentsOpen(false)}
+          />
+        )}
       </div>
 
       {status === 'error' && (

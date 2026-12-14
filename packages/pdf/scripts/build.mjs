@@ -190,6 +190,20 @@ async function buildShared() {
     'page-entry': 'src/shared/layout/page-entry.ts',
     'rule-geom': 'src/shared/rule-geom.ts',
     'layout-tables': 'src/shared/layout/tables.ts',
+    annotations: 'src/shared/edit/annotations.ts',
+    'edit-state': 'src/shared/edit/edit-state.ts',
+    'color-presets': 'src/shared/edit/color-presets.ts',
+    stamps: 'src/shared/edit/stamps.ts',
+    'text-wrap': 'src/shared/edit/text-wrap.ts',
+    measure: 'src/shared/edit/measure.ts',
+    'redact-patterns': 'src/shared/edit/redact-patterns.ts',
+    'form-detect': 'src/shared/edit/form-detect.ts',
+    'static-form-fill': 'src/shared/edit/static-form-fill.ts',
+    'page-ops': 'src/shared/edit/page-ops.ts',
+    'edit-apply': 'src/shared/edit/edit-apply.ts',
+    'image-bake': 'src/shared/edit/image-bake.ts',
+    bates: 'src/shared/edit/bates.ts',
+    metadata: 'src/shared/edit/metadata.ts',
   }
   const outdir = join(pkgRoot, 'dist/shared')
   mkdirSync(outdir, { recursive: true })
@@ -202,6 +216,9 @@ async function buildShared() {
     format: 'esm',
     platform: 'neutral',
     target: 'es2022',
+    // 编辑层复用 pdf-lib（页面 / engine / 测试同一份实现）；测试从
+    // 仓库 node_modules 解析，不打进 dist/shared。
+    external: ['pdf-lib'],
     logLevel: 'warning',
     plugins: [genofficeSource()],
     entryNames: '[name]',

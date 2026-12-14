@@ -2,7 +2,7 @@
   "commands": [
     {
       "name": "pdf.read",
-      "summary": "读 PDF：context（元数据+textLayer）/ outline / pages / text / blocks / tables / find。blocks/tables 默认 JSON（可 format:\"md\"）；find 返回命中与扫描覆盖；只读，不写盘。扫描件可用 ocr:true 进行离线 OCR，find 须指定 page 或 fromPage。找设备编号用 mode:field，query 填栏名，返回识别状态和可交给 open 的高亮位置。",
+      "summary": "读 PDF：context（元数据+textLayer）/ outline / pages / text / blocks / tables / forms / find。blocks/tables 默认 JSON（可 format:\"md\"）；find 返回命中与扫描覆盖；只读，不写盘。扫描件可用 ocr:true 进行离线 OCR，find 须指定 page 或 fromPage。找设备编号用 mode:field，query 填栏名，返回识别状态和可交给 open 的高亮位置。",
       "args": {
         "ref": {
           "type": "string",
@@ -16,7 +16,8 @@
             "text",
             "blocks",
             "tables",
-            "find"
+            "find",
+            "forms"
           ]
         },
         "page": {
@@ -116,6 +117,43 @@
         "token": {
           "type": "string",
           "required": true
+        }
+      }
+    },
+    {
+      "name": "pdf.apply",
+      "summary": "修改 PDF（页操作 / 表单 / Bates / 文档属性），默认写回 ref，给 target 则另存。ops / merge / form / metadata / bates 均为 JSON 字符串；ops 例：[{\"op\":\"rotate\",\"pages\":[2],\"degrees\":90},{\"op\":\"delete\",\"pages\":[5]},{\"op\":\"move\",\"from\":3,\"to\":1},{\"op\":\"insertBlank\",\"at\":2},{\"op\":\"extract\",\"pages\":[1,2]}]；merge 例：[\"file:///…/a.pdf\"]；form 例：{\"name\":\"Ada\",\"agree\":true}。baseHash 不一致会拒写；dryRun 只返回报告。",
+      "args": {
+        "ref": {
+          "type": "string",
+          "required": true
+        },
+        "target": {
+          "type": "string"
+        },
+        "baseHash": {
+          "type": "string"
+        },
+        "ops": {
+          "type": "string"
+        },
+        "merge": {
+          "type": "string"
+        },
+        "form": {
+          "type": "string"
+        },
+        "metadata": {
+          "type": "string"
+        },
+        "bates": {
+          "type": "string"
+        },
+        "flattenForms": {
+          "type": "boolean"
+        },
+        "dryRun": {
+          "type": "boolean"
         }
       }
     }

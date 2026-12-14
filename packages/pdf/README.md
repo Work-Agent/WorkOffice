@@ -1,8 +1,9 @@
 # pdf（PDF · `.pdf`）
 
-`pdf` 只做一件事：**打开一个 PDF 看，并让助手读它的文本与版面**。
+`pdf` 做三件事：**打开 PDF 看、读它的文本与版面、在页面里编辑并另存副本**。
 
-- **只读**：没有编辑、注释写回、合并 / 拆分；唯一的写盘动作是「另存副本」（`pdf.saveCopy`）。
+- **查看 + 编辑**：标注（高亮 / 下划线 / 删除线 / 波浪线 / 墨迹 / 形状 / 便签 / 文本框 / 图章 / 签名 / 图片 / 测量 / 脱敏）、AcroForm 填写、页操作（旋转 / 删除 / 重排 / 插入空白页 / 抽取 / 合并）、文档属性与 Bates 编号。
+- **页面不写原文件**：页面上的编辑只落在内存与「另存副本」（`pdf.saveCopy`）；助手可用 `pdf.apply` 显式写回（带 `baseHash` 校验）。
 - **不做**目录与集合：`resources.pdf` 的 `ls` / `find` 恒为空。
 - **不做**整份抽出到资源层：`read` 只给元数据，抽全文必须走页面通道。
 
@@ -35,14 +36,15 @@
 - 安装方式见主 [`README.md`](../../README.md#开发)；zip 自包含，装完**重启 WorkStudio**。
 - OCR 的三级引擎里，`tesseract-wasm` 与语言模型随包分发；外部命令 / 系统 tesseract 需要本机自备。
 
-## 命令（4 条）
+## 命令（5 条）
 
 | 命令 | 通道 | 作用 |
 | --- | --- | --- |
-| `pdf.read` | 助手 | `context / outline / pages / text / blocks / tables / find`；`blocks/tables` 默认 JSON（`format:"md"` 换 Markdown）；扫描件 `ocr:true` 走离线 OCR；找编号用 `mode:"field"` |
+| `pdf.read` | 助手 | `context / outline / pages / text / blocks / tables / forms / find`；`blocks/tables` 默认 JSON（`format:"md"` 换 Markdown）；扫描件 `ocr:true` 走离线 OCR；找编号用 `mode:"field"` |
+| `pdf.apply` | 助手 | 改 PDF：页操作 / 表单 / Bates / 文档属性；`ops` `merge` `form` `metadata` `bates` 都是 JSON 字符串；`target` 另存、`baseHash` 防冲突、`dryRun` 只报告 |
 | `pdf.load` | 页面 | 元数据 + hash；≤16 MB 直接把字节一起给 |
 | `pdf.chunk` | 页面 | 大文件按范围读（4 MB/块、预取 3 块、一次性预分配拼装，避免 2× 峰值） |
-| `pdf.saveCopy` | 页面 | 另存副本：宿主 `saveFile` 签 token + 页面当前字节；**唯一的写** |
+| `pdf.saveCopy` | 页面 | 另存副本：宿主 `saveFile` 签 token + 页面当前字节 |
 
 资源层 `resources.pdf`：`ls / find` 恒为空（没有目录与集合）；`read` 只给这一个文件的元数据
 （页面打开时订阅 `workspace/<ref>`，snapshot 就是 `read`，所以不能在这里抽全文）；`grep` 走文本检索；
@@ -50,8 +52,9 @@
 
 ## 数据与安全
 
-- 只读保证：页面不调 `save`；`verify.mjs` 断言 `events !== true`（不需要页面队列）且 `claims` 只有 `pdf`。
-- 唯一的写是 `pdf.saveCopy`，且目标必须在工作区内，需要宿主签发的 `saveFile` token。
+- 页面侧保证：页面不写 `ref`；`verify.mjs` 断言 `events !== true`（不需要页面队列）且 `claims` 只有 `pdf`。
+- 页面唯一的写是 `pdf.saveCopy`，且目标必须在工作区内，需要宿主签发的 `saveFile` token。
+- 助手写入只走 `pdf.apply`：`ctx.fs.write` + `ctx.changed`，`baseHash` 不一致即拒写；页操作与标注在写盘前一次性应用。
 - 加密 PDF：`pdf.read` 可带 `password`；页面打开时由查看器收口令，**不落盘**。
 - 上限（源码常量）：
 
@@ -103,23 +106,44 @@ pnpm --filter @workstudio/plugin-pdf ocr:smoke   # 端到端冒烟：三级引�
 缩略图侧栏内有焦点时 ↑↓ 按页，Home / End 到首尾；Ctrl/Cmd+P 打开打印对话框。
 阅读位置按「行内比例」记忆，换窗口尺寸或缩放后仍回到原处。
 
+## 编辑（页面侧）
+
+工具栏的铅笔按钮进入编辑模式；编辑只改内存里的「工作字节」，保存时一次性
+`applyPdfEdits`（pdf-lib）再走「另存副本」，原文件不动。
+
+| 工具 | 说明 |
+| --- | --- |
+| 选择 / 移动 / 缩放 | 单击选中，拖角缩放；Delete 删除；Ctrl+Z / Ctrl+Shift+Z 撤销重做 |
+| 高亮 / 下划线 / 删除线 / 波浪线 | 拖框；高亮默认 40% 不透明 |
+| 手写 / 形状 / 箭头 / 白块 / 脱敏 | 拖拽绘制；脱敏框保存为不透明黑块 |
+| 便签 / 文本框 / 图章 / 签名 / 图片 / 测量 | 点按放置；双击文本继续编辑；测量支持单位与参照比例 |
+| 表单 | AcroForm 字段在页面原位输入；保存写回，或勾选「扁平化表单」 |
+| 页操作 | 旋转 / 删除 / 重排 / 插入空白页 / 抽取 / 合并；在内存重建并重映射标注 |
+| 属性 / Bates | 标题作者等元数据；页边连续编号（前缀 / 起始号 / 位数 / 位置） |
+| 自动脱敏 | 邮箱 / 手机 / 身份证 / 银行卡 / IP / Token 扫描，确认后加黑框 |
+
+标注保存时扁平化到页面内容流；CJK 文本按行渲染成位图嵌入（标准字体只覆盖
+拉丁字符）。评论侧栏可导出 `.comments.md` / `.comments.txt`。
+
 ## 目录与产物
 
 ```text
 src/
-├─ engine/index.ts      definePlugin：4 命令 + resources.pdf（只读）
+├─ engine/index.ts      definePlugin：5 命令 + resources.pdf
 ├─ engine/{load,meta,ref,resource,text,text-client,cache}.ts
 ├─ engine/ocr/          OCR 三级引擎与模型资产
 ├─ page/{main,channel}.ts      页面入口与命令通道
-├─ viewer/              PDF.js 查看器（渲染 / 大纲 / 搜索 / 打印对话框与预览 / 双页 / 夜间 / 手型 / 文本导出 / OCR）
+├─ viewer/              PDF.js 查看器（渲染 / 大纲 / 搜索 / 打印 / 双页 / 夜间 / 手型 / 文本导出 / OCR）
+│  └─ edit/             编辑层（工具条 / 页面覆盖层 / 表单 / 评论 / 页操作 / 对话框 / 行内文本编辑）
 └─ shared/              页面与引擎共用的纯逻辑（chunk / settings / pdf-types / …）
+   └─ edit/             标注模型 / 编辑状态 / 页操作计划 / 文本排版 / 脱敏规则 / 落盘（pdf-lib）
 scripts/{build,gen-commands,verify,ocr-assets,ocr-smoke,audit-upstream-coverage}.mjs
 tests/*.test.mjs        chunk / engine / layout / geometry / search / text / print / spread / heading-outline / rule-geom / unread-chars / ocr-text / …
 src/page/public/icon.svg  插件图标
 ```
 
 ```text
-dist/engine.js        definePlugin（没有页面队列，只读）
+dist/engine.js        definePlugin（没有页面队列）
 dist/page/**          ?ref= 页面 + 设置页 + pdfjs 静态资源
 commands.json / api.json / api.d.ts
 ```
@@ -136,14 +160,15 @@ pnpm --filter @workstudio/plugin-pdf audit:upstream  # 上游覆盖审计（写 
 
 ## 限制与已知缺口
 
-- 上游 `apps/pdf` 是完整 PDF 编辑器（pin `f6c2358c` 下 120 个 TS 文件，HEAD `f444c55a` 137 个），
-  本插件只接「查看 + 只读文本 + 离线 OCR」：pin 基线同名已接 22、未覆盖 98
-  （写盘导出 28 / 标注 17 / 签名 11 / 文本编辑 10 / AI 6 / 脱敏 6 / 表单 6 / 查看器 6 / 其它 8）。
-  逐组原因见 [`docs/genoffice-feature-gap.md`](../../docs/genoffice-feature-gap.md) §6。
-  剩余查看器侧可做项已清空；其余属编辑层 / 宿主能力（P4）。多语言 UI 仍只有 zh / en（其余按 en 回落）。
+- 上游 `apps/pdf` 是完整 PDF 编辑器（pin `f444c55a` 137 个 TS 文件）。本轮把**页面侧可做的编辑层**本地重写：标注 / 表单 / 页操作 / 属性 / Bates / 脱敏 / 图片 / 签名（证书签名不做）、合并与抽取。
+  逐组对照见 [`docs/genoffice-feature-gap.md`](../../docs/genoffice-feature-gap.md) §6；上游同名审计仍按文件名计（本地换名实现不计入已接）。
+  明确不做：证书/数字签名、真正的文本重排（无字体子集化；用白块 + 文本框覆盖）、可逆脱敏（黑框覆盖后不可还原）、上游 AI 面板。多语言 UI 仍只有 zh / en（其余按 en 回落）。
 - 打印是页面栅格（150–200 DPI）+ 每张纸一页的版式；书册 / 海报 / 多页合一与原文件向量打印
   需要宿主 `print-to-pdf`（工单 H7）。
-- 「页面规则」只用于导出时校正表格列边界，不在界面上画表格线；标注 / 表单 / 编辑层仍属范围外。
+- 「页面规则」只用于导出时校正表格列边界，不在界面上画表格线。
+- 编辑保存会**扁平化标注**（写进页面内容流），不生成可再编辑的注释字典；表单可保留可填或勾选「扁平化表单」。
+- 加密 PDF 可以阅读；保存编辑会提示先另存为未加密副本。
+- 页操作会保留页对象与书签指向；删除页会让指向它的书签失效。合并 / 抽取按页复制，不复制目标文档的书签树。
 - 文本抽取一期只保证「能取到文本」；版面重建（行 / 栏 / 表）以代码与测试为准。
 - 搜索需要页面拿到整份字节（PDF.js 的要求），所以大文件的打开成本主要是拼装，不是解析。
 - UI 只有 zh / en；上游是多语资源。

@@ -6,13 +6,13 @@
 > `pages.content` + `claims` + 命令 / 资源适配器 / 页面 bridge），保留现有
 > PDF.js 字节渲染与查看器交互，并补上 agent 可读面。
 >
-> 结论先说：**PDF 不需要页面租约。** 它是只读文档，字节永远来自磁盘，
-> 没有“页面模型才是权威”的问题。因此不照搬 PPTX 的
-> `attach / pending / ack / report / save` 五件套，只保留
-> `load / chunk / saveCopy` 三个页面命令和 `pdf.read` 一个助手命令。
+> 结论先说：**PDF 不需要页面租约。** 页面不是权威模型：查看、编辑预览与页操作
+> 都在页面内存里完成，写盘只发生在“另存副本”或显式的 `pdf.apply` 命令。
+> 因此不照搬 PPTX 的 `attach / pending / ack / report / save` 五件套。
 >
 > **实施状态**：P0（页面 / load / chunk / saveCopy）与 P1（resources / pdf.read /
-> 文本 worker / locator / 外部变更）已落地；P2 文档级操作未实施。
+> 文本 worker / locator / 外部变更）已落地；P2 文档级操作已落地（`pdf.apply` +
+> 页面侧编辑层：标注 / 表单 / 页操作 / 属性 / Bates / 脱敏）。
 
 ---
 
@@ -43,8 +43,9 @@
 三条不变量：
 
 1. **页面不碰路径**：只拿 `ref`，所有字节经 `pdf.load` / `pdf.chunk` 命令；
-2. **只读插件不写 `ref`**：默认没有 `ctx.fs.write` 调用；唯一写操作是
-   `pdf.saveCopy` 写宿主签发的 save token；
+2. **页面不写 `ref`**：页面上的编辑只落在内存与「另存副本」（`pdf.saveCopy`
+   写宿主签发的 save token）；助手写回只走 `pdf.apply`（`ctx.fs.write` +
+   `ctx.changed`，可带 `baseHash` CAS）；
 3. **不再有 codec / presenter / sidecar**：`decode` 的校验逻辑进
    `pdf.load` 与 `resources.read`，`presenter` 由 `claims + pages.content`
    取代，`sidecar` 由 `resources.read` 取代。
@@ -87,7 +88,7 @@ src/viewer/*
 | 注册面 | codec / presenter / sidecar | `definePlugin({ resources, commands })` |
 | 页面身份 | `?session=` + 页面会话 | `?ref=`（可选 `locator`） |
 | 读字节 | `ura.page.bytes(id, range)` | 自己的命令 `pdf.load` / `pdf.chunk` |
-| 写字节 | `ura.page.saveBytes` | 没有；只读插件不写 |
+| 写字节 | `ura.page.saveBytes` | 页面不写 ref；`pdf.saveCopy` / `pdf.apply` |
 | 变更 | `ura.onChange` | `subscribe('workspace', ref)` + `changed` 事件 |
 | 主题 | `appBridge.peek('/theme')` / bus | `subscribe('shell', 'appearance')` |
 | agent 读 | sidecar | `resources.read` / `resources.grep` + `pdf.read` |
@@ -196,14 +197,16 @@ packages/pdf/
 
 | 命令 | 调用方 | `expose.agent` | 作用 |
 | --- | --- | --- | --- |
-| `pdf.read` | 助手 / 页面 | ✅ | 读元数据、大纲、页尺寸、页文本、全文查找 |
+| `pdf.read` | 助手 / 页面 | ✅ | 读元数据、大纲、页尺寸、页文本、表单字段、全文查找 |
 | `pdf.load` | 页面 | ❌ | 元数据 + hash；≤ 16 MB 直接带字节 |
 | `pdf.chunk` | 页面 | ❌ | 大文件按范围取字节（4 MB/块） |
 | `pdf.saveCopy` | 页面 | ❌ | 用 `shell/native.saveFile` 的 token 写副本 |
+| `pdf.apply` | 助手 | ✅ | 页操作 / 表单 / Bates / 文档属性；默认写回 ref，可给 target |
 
-> 不设 `pdf.apply`：一期只读。若后续要支持旋转 / 删页 / 重排 / 抽取 / 合并，
-> 再加 `pdf.apply`（见 §9 P2），写路径是“读字节 → pdf-lib → `ctx.fs.write` →
-> `ctx.changed`”，仍然由命令完成，不做页面事务。
+> `pdf.apply` 的写路径是“读字节 → pdf-lib（页操作 / 标注 / 表单 / 属性）→
+> `ctx.fs.write` → `ctx.changed`”，仍然由命令完成，不做页面事务。
+> 复杂参数（`ops` / `merge` / `form` / `metadata` / `bates`）用 JSON 字符串，
+> 因为 SDK 的 `ArgSpec` 只声明基础类型；`baseHash` 做 CAS，`dryRun` 只返回报告。
 
 ### 4.2 `pdf.read`
 
@@ -324,6 +327,51 @@ packages/pdf/
 >
 > 页面侧保留 anchor 下载作为降级：拿不到 `shell/native.saveFile` 时仍可下载副本。
 
+### 4.4.1 编辑与 `pdf.apply`
+
+页面侧编辑（本地重写，不 import 上游 renderer）：
+
+| 层 | 模块 | 要点 |
+| --- | --- | --- |
+| 模型 | `shared/edit/annotations.ts` | 标注坐标一律 PDF user space；命中 / 移动 / 缩放 / 页号重映射都是纯函数 |
+| 状态 | `shared/edit/edit-state.ts` | 标注 + 表单值 + 撤销/重做（整份快照，单文档量级） |
+| 页操作 | `shared/edit/page-ops.ts` | 操作序列 → PagePlan（新顺序 + 来源页 + 额外旋转）→ pageMap |
+| 落盘 | `shared/edit/edit-apply.ts` | pdf-lib：原地摘/插页（保留页对象与书签指向）、标注矢量绘制、表单写回、Bates、属性；CJK 文本可交给页面传 `rasterizeText` |
+| 手势 / UI | `viewer/edit/**` | 覆盖层、工具条、表单输入、评论侧栏、页操作/属性/图章/签名/脱敏对话框 |
+
+写入时机：
+
+- **页面**：编辑只改内存里的“工作字节”（页操作会重建它并重映射标注）；
+  “保存副本”时一次性 `applyPdfEdits` → `pdf.saveCopy`，原文件不动。
+- **助手**：`pdf.apply` 直接写 `ref`（或 `target`），`baseHash` 不一致回
+  `command.stale`；写后失效字节 / 文本缓存并 `ctx.changed`。
+
+```text
+pdf.apply {
+  ref, target?, baseHash?, dryRun?,
+  ops?:   '[{"op":"rotate","pages":[2],"degrees":90},
+            {"op":"delete","pages":[5]},
+            {"op":"move","from":3,"to":1},
+            {"op":"insertBlank","at":2},
+            {"op":"extract","pages":[1,2]},
+            {"op":"append","doc":1}]',
+  merge?: '["file:///…/a.pdf"]',
+  form?:   '{"name":"Ada","agree":true}',
+  metadata?: '{"title":"…","author":"…"}',
+  bates?:  '{"prefix":"WS-","start":1,"digits":6,"position":"bottom-right"}',
+  flattenForms?: false
+}
+  → applyPdfEdits → ctx.fs.write(target) → bytesCache.delete + invalidateText + ctx.changed
+```
+
+边界：
+
+- 标注在保存时**扁平化**进页面内容流（跨阅读器一致），不生成可再编辑的注释字典；
+- 表单可保留 AcroForm 或 `flattenForms`；扫描件用 `formfill` 文本框盖写；
+- 文本重排需要字体子集化（上游 main `font-subset`），本地不做；用白块 + 文本框覆盖；
+- 证书签名 / 加密 / 权限保护 / 内容流真删不在本地做；
+- 页操作保留页对象（书签指向仍有效）；合并 / 抽取不复制来源文档的书签树。
+
 ### 4.5 资源适配器
 
 ```ts
@@ -393,7 +441,7 @@ let scope: PluginScope | null = null
 export const workstudio = definePlugin({
   resources,
   commands,
-  // 只读插件没有页面队列，不开 events 通道
+  // 没有页面队列，不开 events 通道
   lifecycle: {
     activate(value) {
       scope = value
@@ -605,7 +653,7 @@ export const ASSET_BASE = new URL('assets/pdfjs/', document.baseURI).href
 
 - agent 读 PDF 时页面通常没打开（资源面板扫描、批量问答），文本不能依赖页面；
 - `resources.grep` 在 engine 里执行，必须能直接读磁盘；
-- 页面已经用 PDF.js 渲染，但把文本再走一遍页面队列会给只读插件引入
+- 页面已经用 PDF.js 渲染，但把文本再走一遍页面队列会给查看器引入
   `attach / pending / ack` 一整套租约，收益不大。
 
 ### 7.2 实现
@@ -726,7 +774,7 @@ tests/ura.test.mjs
 | `scripts/verify-contract.mjs` | 从 URA 列表移除 `pdf`（PDF 不再有 `dist/ura.js`） |
 | `package.json` | `build:pdf` 保留；加 `verify:pdf`；`test:pdf` 改为 `node scripts/build.mjs --engine-only && node --test tests/*.test.mjs`，本地不依赖全量 build |
 | `docs/architecture.md` | 代际表加 `pdf`；§3 加 PDF 映射；§7 能力边界更新 |
-| `README.md` | 插件表加 `pdf` 行（只读查看器 + agent 读） |
+| `README.md` | 插件表加 `pdf` 行（查看器 + 编辑 + agent 读/写回） |
 
 ---
 
@@ -769,9 +817,10 @@ tests/ura.test.mjs
 - 外部改文件：页面出现横幅，点“重载”后页码 / 缩放保留；
 - 500 页 PDF 的 grep 在预算内返回（P1 可接受秒级；P2 再上 worker_threads）。
 
-### P2（可选）：文档级操作
+### P2（已交付）：文档级操作
 
-只读 → 可写的最小扩展，仍然“命令写、页面订阅”：
+实现比早期草案更宽：除页操作外还包括表单 / 属性 / Bates，页面侧另有完整编辑层
+（见 §4.4.1）。仍然是“命令写、页面订阅”：
 
 ```text
 pdf.apply { ref, ops, baseHash? }
@@ -790,11 +839,12 @@ pdf.apply { ref, ops, baseHash? }
 - 不引入页面事务 / undo：PDF 页面不是权威模型，撤销由用户重开或宿主文件历史负责。
 
 验收：旋转 / 删页 / 重排 / 抽取 / 合并没有损坏 xref；页面重载后页码正确；
-助手在页面关闭时也能完成操作。
+助手在页面关闭时也能完成操作。`tests/engine.test.mjs` 覆盖写回 / 另存 / dryRun /
+baseHash / 表单 / 页操作；`tests/edit-apply.test.mjs` 覆盖页重建与标注落盘。
 
 ### P3（远期，不在本期）
 
-- 表单填写 / 注释：PDF.js 只读渲染，保存注释需要额外的写入层；
+- 证书签名 / 加密 / 权限保护；文本重排需要字体子集化（上游 main），本地用白块 + 文本框覆盖；
 - OCR 写回 PDF、跨文件 OCR 索引；
 - 宿主 vector print（当前是栅格）；
 - 标签标题显示文件名（需要宿主 `ViewRecord.title` 支持）。
@@ -825,7 +875,7 @@ pdf.apply { ref, ops, baseHash? }
 
 - 不把 PDF 做成可编辑文本编辑器；不重写 PDF 解析 / 渲染；
 - 不引入第二套模型：页面与 agent 读的是同一份字节；
-- 不做页面租约（只读，没有页面权威模型）；
+- 不做页面租约（页面不是权威模型）；
 - 不在页面里读路径、不直接写文件；
 - 不 import AI / agent 包，不挂聊天面板；
 - 不为了“像 Office”而复制 `attach / pending / ack`。
@@ -871,17 +921,17 @@ pdf.apply { ref, ops, baseHash? }
 
 | 能力 | `docx` | `xlsx` | `pptx` | `pdf`（本方案） |
 | --- | --- | --- | --- | --- |
-| 页面租约 | 有 | 有 | 有 | 无（只读） |
+| 页面租约 | 有 | 有 | 有 | 无（页面不是权威模型） |
 | 页面队列 | `attach/pending/ack` | gateway / 页面事务 | `attach/pending/ack` | 无 |
-| 写形态 | `plan` / 页面事务 | 命令 | 命令 + 页面事务 | 无（P2 才加 `pdf.apply`） |
-| 助手命令 | 3 | 多个 | 5 | 1（`pdf.read`） |
+| 写形态 | `plan` / 页面事务 | 命令 | 命令 + 页面事务 | 命令（`pdf.saveCopy` / `pdf.apply`）+ 页面内存编辑 |
+| 助手命令 | 3 | 多个 | 5 | 2（`pdf.read` / `pdf.apply`） |
 | 资源读 | `read/grep/open` | `read/open` | `read/grep/open` | `read/grep/open` |
 | 页面字节 | `load` | wasm / chunks | `load` | `load` + `chunk` |
 | 主题 | `shell/appearance` | `shell/appearance` | `shell/appearance` | `shell/appearance` |
-| 变更 | `ctx.changed` | gateway publish | `ctx.changed` | `ctx.changed`（P2） |
+| 变更 | `ctx.changed` | gateway publish | `ctx.changed` | `ctx.changed` |
 
-差异只在“只读”这一条：没有租约、没有页面事务、没有保存命令。
-其余边界与三个 Office 插件一致。
+差异只在“没有页面租约与页面事务”：PDF 的编辑预览与页操作都在页面内存里完成，
+写盘是显式命令。其余边界与三个 Office 插件一致。
 
 ---
 
@@ -910,7 +960,7 @@ packages/pdf/src/viewer/text-export.ts    复制全文 / 导出 TXT / Markdown
   `shared/ipc`（Electron / AI 类型）整图拖进 typecheck。
 - `groupPageBlocks`（段落聚类）直接吃上游实现；行/栏/表/页眉页脚分类、
   `pdf.read` 契约与 `resources.read` 投影在本地。**没有复制上游文件。**
-- AI 面板、模型调用、表单/签名等写操作不进入索引；PDF 仍然是只读插件。
+- AI 面板、模型调用、证书签名等不进入索引；PDF 的编辑层只在进入编辑模式时加载。
 - `dist/build.json` 的 `vendorUsed: true` 是明确标注；`vendorCommit` 记录
   submodule 当前 commit。判定“应用里跑的是哪份代码”仍以
   `repoCommit + dirty + distHash` 为准（`pnpm doctor`）。

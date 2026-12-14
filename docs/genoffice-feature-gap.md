@@ -15,15 +15,16 @@
 | **xlsx** | 物化整树跟 pin + 新功能验收 | ✅ 已跟 pin（wasm 重锚 `bc3d5dd`，R3 审计完成） | **0** 项缺口 | `node packages/xlsx/scripts/audit-features.mjs` → ok 10 · 降级 2 · 缺 0；`docs/xlsx-feature-status.md`；51 tests |
 | **pptx** | 页面层跟 pin，AI 全不做 | ✅ 已跟 pin（`b0f3f26`），AI 已拆除（`f1bd04b`） | **0** 个缺的宿主成员 | `node packages/pptx/scripts/audit-host-surface.mjs` → 上游 281 / 我们 294 / 缺 0；`sync-upstream --check` 干净；`check-i18n`、`sync-i18n-shards --check` ok；112 tests |
 | **docx** | 按功能切片跟 pin（不整树 rebaseline） | 🚧 已交付 **15 个功能入口 + 8 个 pin 切片**（入口逐个核过：组件文件在，且 App/Ribbon 里有渲染点） | 上游 630 文件 / 本地 466：一致 **150** · **有差异 270**（多为老 fork）· **仅上游 210**（`ai` 15 + `zotero` 2 不做 → 实际 193） | `node packages/docx/scripts/audit-upstream.mjs`（加 `--list` 看清单）；183 tests · verify（12 命令） |
-| **pdf** | 只做 renderer 页面侧；编辑层/表单/签名明确不做 | ✅ P1 六项已交付（打印套件、双页、标题大纲、夜间+手形、表格线校正、缺字形提示） | 上游 137 文件 / 已接 28 / **未覆盖 109**（编辑层/表单/签名/脱敏属 P4） | `node packages/pdf/scripts/audit-upstream-coverage.mjs`；91 tests |
+| **pdf** | 查看器 + 页面侧编辑（本地重写）；证书签名 / AI 不做 | ✅ P1 六项 + 编辑层已交付（标注/表单/页操作/属性/Bates/脱敏/签名） | 上游 137 文件 / 同名已接 28 / **未覆盖 109**（同名口径；编辑层是本地换名实现，见 §6） | `node packages/pdf/scripts/audit-upstream-coverage.mjs`；128 tests |
 | **壳（宿主）** | 11 项工单，先提 H1/H2 | ⏸ 工单未提交（等本仓功能面收口） | 11 项全未提 | 本文 §7；优化方案 §9 |
 
 ### 门禁现状（全仓）
 
 ```text
 pnpm typecheck                          0 错误
-docx 183 · pptx 112 · xlsx 51 · pdf 91  全部通过（合计 437）
+docx 196 · pptx 112 · xlsx 51 · pdf 128  全部通过（合计 487）
 docx verify（12 命令）· pptx verify（19 命令 / 8 agent / 8 page）· build 全绿
+docx：sync-i18n-shards --check（i18n 分片 = 上游文案 + 插件自有键）
 pptx：check-i18n / sync-i18n-shards --check / sync-upstream --check 三闸门干净
 ```
 
@@ -31,15 +32,15 @@ pptx：check-i18n / sync-i18n-shards --check / sync-upstream --check 三闸门�
 
 | 范围 | 本地 | 上游 | 差 |
 | --- | ---: | ---: | --- |
-| docx Ribbon | 1310 | 1760 | 缺 450 |
-| docx app | 597 | 870 | 缺 273 |
+| docx Ribbon | 1796 | 1760 | 多 36（插件自有键）· 缺 0 |
+| docx app | 882 | 870 | 多 12（插件自有键）· 缺 0 |
 | pptx Ribbon | 1719 | 1621 | 多 98（插件自有键） |
 | pptx app | 443 | 437 | 多 6（插件自有键） |
 | pptx panes | 341 | 341 | 0 |
 
-docx 那 537 条缺口集中在**目录/索引/引文、比较文档、样式管理器、对象对齐**几簇，
-和 §3 表里仍标「确认缺」的入口一一对应；pptx 的「多」是 pin 跟随后的正常形态
-（分片 = 上游文案 + 插件自有键，由 `sync-i18n-shards --check` 校验）。
+docx 两行已由 `packages/docx/scripts/sync-i18n-shards.mjs` 整份重生成补齐（见 §1），
+之前的缺口（Ribbon 450 / app 273，图上更早的读数是 537/283）已归零；pptx 的「多」是 pin 跟随后的
+正常形态（分片 = 上游文案 + 插件自有键，由 `sync-i18n-shards --check` 校验）。
 
 ### 下一步（按性价比）
 
@@ -68,13 +69,15 @@ docx 那 537 条缺口集中在**目录/索引/引文、比较文档、样式管
 
 ```bash
 # 上游新增文件 / 各应用覆盖（文件级下界）
-node scripts/audit-genoffice-live.mjs --upstream D:/DevProgram/genoffice --write
+node scripts/audit-genoffice-live.mjs --write
 
-# 本地 vs 上游 UI 文案键（功能级）
+# 本地 vs 上游 UI 文案键（功能级；「缺」= 上游有本地没有）
 node -e "
-const fs=require('fs');const K=f=>new Set([...fs.readFileSync(f,'utf8').matchAll(/^\s{2}([A-Za-z0-9_]+):/gm)].map(m=>m[1]));
-const L=K('packages/docx/src/editor/i18n/ribbon/zh.ts'),U=K('D:/DevProgram/genoffice/apps/docs/src/renderer/i18n/ribbon/zh.ts');
-console.log('本地',L.size,'上游',U.size,'缺',[...U].filter(k=>!L.has(k)).length)
+const fs=require('fs');const K=f=>new Set([...fs.readFileSync(f,'utf8').replace(/\r\n/g,'\n').matchAll(/^ {2}([A-Za-z][A-Za-z0-9_]*):/gm)].map(m=>m[1]));
+for (const [shard,up] of [['ribbon','vendor/genoffice/apps/docs/src/renderer/i18n/ribbon/zh.ts'],['app','vendor/genoffice/apps/docs/src/renderer/i18n/app/zh.ts']]) {
+  const L=K('packages/docx/src/editor/i18n/'+shard+'/zh.ts'),U=K(up);
+  console.log(shard,'本地',L.size,'上游',U.size,'缺',[...U].filter(k=>!L.has(k)).length,'本地独有',[...L].filter(k=>!U.has(k)).length)
+}
 "
 ```
 
@@ -96,21 +99,34 @@ console.log('本地',L.size,'上游',U.size,'缺',[...U].filter(k=>!L.has(k)).le
 
 | 范围 | 本地文案键 | 上游文案键 | 差 |
 | --- | ---: | ---: | ---: |
-| docx — Ribbon | 1223 | 1760 | **缺 537** |
-| docx — 对话框/提示（app） | 587 | 870 | **缺 283** |
+| docx — Ribbon | 1796 | 1760 | **多 36**（插件自有键）· 缺 0 |
+| docx — 对话框/提示（app） | 882 | 870 | **多 12**（插件自有键）· 缺 0 |
 | pptx — Ribbon | 1719 | 1621 | **多 98**（插件自有键，见下） |
 | pptx — 对话框/提示（app） | 443 | 437 | **多 6**（插件自有键） |
 | pptx — panes | 341 | 341 | 0 |
 | pdf — 查看器 UI | 129 | 130 | **缺 1**（本地内联 zh/en 字典，不引 `@genoffice/i18n`） |
 | xlsx | 物化上游整棵树 | — | 缺口 = pin 后上游新增（§5） |
 
-pptx 的两处「多」是 pin 跟随后的正常状态：分片内容 = **上游文案 + 插件自有键**
-（Ribbon 98 条是打印顺序、录制音频、网格选项、表格布局等本插件自加入口），
-`sync-i18n-shards --check` 会校验这个等式。docx 这两行则如实反映 fork 深度：
-Ribbon 还缺 537 条上游文案（主要在目录/索引/引文、比较文档、样式管理器那几簇）。
+口径：只数 `i18n/<分片>/zh.ts` 里的**字面键行**（两边都不含 `...ribbonCommonZh` 那 73 个共用词；
+本地 ribbon 运行时是 1869 个键）。复跑：`node scripts/audit-genoffice-fork.mjs`（i18n 对账一节直接印「缺」）
+与 `node packages/docx/scripts/sync-i18n-shards.mjs --check`。
 
-这些键里 AI 相关已经清零：pptx 的 AI 面板文案随 AI 一起删除，docx 侧**保留** 68 条
-（`aiCmd*`/`aiSum*`，是 agent/MCP 命令的回执文案，不是聊天 UI）。
+四行的「多」都是正常状态：分片内容 = **上游文案 + 插件自有键**
+（pptx Ribbon 98 条是打印顺序、录制音频、网格选项、表格布局等自加入口；docx Ribbon 36 条是形状库、
+主题/配色、墨迹、水印、边框底纹、引文/索引那几簇）。docx 这两行在 2026-12-14 由
+`packages/docx/scripts/sync-i18n-shards.mjs` 整份重生成后补齐：**Ribbon +559 键、app +285 键**，
+23 个语言包一起跟到上游（此前非中英语言只有 1135/544 键，其余靠 en 回落），**缺 0**。
+
+（本表原来的 docx 读数 1223 / 587 是更早提交上的快照，跟上游 1760 / 870 不同基，别再引用。）
+
+> **「缺 0」只说明文案键集跟到上游，不等于 UI 入口齐**：本次补的 559 + 285 条在本地代码里
+> **0 引用**（按字面量 `t('key')` 比对；原先 zh 键集 = `StringKey` 类型，没键就编不过），
+> 要等对应功能切片把组件/对话框从上游物化后才会显示。真正会变的只有非中英语言：
+> 老 UI 用到的 110（ribbon）+ 20（app）条从「en 回落」变成了真译文。
+
+AI 文案：`i18n/ai` 分片不动（本地 68 / 上游 203——缺的 135 条是面板、起名、思维导图那批，按架构不做；
+留着的 `aiCmd*`/`aiSum*` 是 agent/MCP 命令回执，不是聊天 UI）。ribbon/app 分片整份跟上游，
+本次补的 559/285 条里没有 AI 面板键（`ribbonAi*` 9 条、`appAi*` 3 条本来就有）。
 
 ---
 
@@ -147,7 +163,7 @@ Ribbon 还缺 537 条上游文案（主要在目录/索引/引文、比较文档
 | **边框和底纹**（`BordersShadingDialog`、`ribbonBs*` 19 键、边框画笔） | 有 | **段落与单元格都已实现**：段落用 `components/BordersShadingDialog.tsx` + `borders-shading.ts`；单元格用 `components/CellBordersShadingDialog.tsx` + `cell-borders-shading.ts`（逐边开关、线型/线宽/颜色、底纹、预览；表格设计选项卡与开始▸边框都按选区自动选范围），另有 7 条回归测试；缺「应用于：表格」与画笔式逐边点选 | **已交付（单元格对话框）** |
 | **项目符号和编号**（`BulletsNumberingDialog`、13 键） | 有 | **已有等价实现**：3 个库下拉（项目符号/编号/多级）+ 5 个对话框（定义新项目符号/编号格式/多级列表、设置编号值、调整缩进）+ 继续/重新开始编号；只缺 Word 那种**统一对话框** | **已有（不是缺）** |
 | **比较文档**（`CompareDocumentsDialog`、24 键：浏览/字符级/合并） | 有 | 0 键 | 确认缺 |
-| **交叉引用**（`Crossref`、24 键） | 有 | 3 键（只有极简入口） | **部分** |
+| **交叉引用**（`Crossref`、24 键） | 有 | **已交付**：`CrossRefModal`（插入▸交叉引用）+ `editor/cross-reference.ts`；引用类型/引用到/插入为超链接 | 已交付 |
 | **文档属性**（`PropertiesDialog`、23 键：摘要/自定义） | 有 | **已交付**：`components/PropertiesDialog.tsx` + `doc-properties.ts`（摘要/自定义/统计三页；保存走引擎 `SaveOptions.properties`，缺 docProps 部件由引擎连 content-type/rels 一起补），9 条回归测试 | **已交付** |
 | **图标库**（`IconsDialog`、21 键、按类别分组） | 有 | **已交付**：物化上游 `icon-library/`（476 个 Fluent 图标，懒加载）+ `IconsDialog` + `insert-icons`（先栅格化再一次性插入），入口在插入▸插图；25 条文案取自上游 23 个语言包；4 条回归 | **已交付** |
 | **链接/域编辑**（`LinksDialog`、21 键：更新/断开/自动） | 有 | 0 键 | 确认缺 |
@@ -167,11 +183,11 @@ Ribbon 还缺 537 条上游文案（主要在目录/索引/引文、比较文档
 | **对象对齐/排列**（`Obj`、`Arrange*` 共 26 键：旋转/组合/对齐对象） | 有 | 0 键 | **确认缺（有明确卡点）**：上游 `object-align`/`object-group` 依赖本插件 `extensions.ts` 没有的导出（`setObjectDragFollower`/`setSharedDrawingDrag`/`imageDropPages`）与 `obstacle-plan.ts`，要先 rebaseline 扩展文件 → 优化方案 §3.5 |
 | **中文版式**（`AsianLayoutDialogs`、`ribbonAsian*`） | 有 | **部分交付**：段落级——`docParagraph` 加 `kinsoku`/`topLinePunct`/`textAlignment` 三个属性 + convert 三处往返，段落对话框新增「中文版式」页（禁则/允许西文断词/标点悬挂/行首标点压缩/中西文与数字间距/文字对齐），4 条回归。缺：文档级「排版选项…」（settings.xml `characterSpacingControl` + 自定义禁则表）、纵横混排/合并字符 | **部分（本轮交付段落级）** |
 | **选择窗格**（`SelectionPane`） | 有 | **已交付**：物化上游 `page-objects`/`object-multi-select`/`SelectionPane`，入口在开始▸样式组（本地上游组件放在 Arrange 组，我们那组还没有）；点一项即选中，4 条回归 | **已交付** |
-| **符号插入**（`SymbolDialog`） | 有 | 0 键 | 确认缺 |
+| **符号插入**（`SymbolDialog`） | 有 | **部分**：插入▸符号 有内置符号面板（`SYMBOLS` 常量 + 网格）；缺上游 `SymbolDialog` 的字体选择与「特殊字符」页 | 部分 |
 | **自动图文集**（`AutoTextDialog`） | 有 | **已交付（本机条目）**：`components/AutoTextDialog.tsx` + `auto-text.ts`（新建存选区、插入、删除；条目存 PM fragment JSON 到 localStorage，插入不丢格式），入口在插入▸文本组；5 条回归。缺文档内 glossary 部件（等 pin） | **部分（本轮交付）** |
 | **表单域/控件**（`Forms`、`Pull` 类） | 有 | 0 键 | 确认缺 |
 | **文字效果**（`TextEffectsDialog`、`Tfx` 40 键：发光/映像/阴影/3D） | 有 | **已交付（轮廓/发光/旧式效果）**：`components/TextEffectsDialog.tsx` + `editor/text-effects.ts` 的值换算（引擎已渲染并保存 `w14:textOutline`/`w14:glow`/`w:outline|emboss|imprint|shadow`），入口在开始▸字体组；5 条回归。缺映像与 3D 文字（引擎无模型） | **部分（本轮交付）** |
-| **写作视图 / 故事视图**（`StoryFontPicker`、写作视图在 `feat(docs): the story view becomes a writing view`） | 有 | 文件已搬（`story-view.ts` 未接线） | **部分**：代码在，入口没有 |
+| **写作视图 / 故事视图**（`StoryFontPicker`、写作视图在 `feat(docs): the story view becomes a writing view`） | 有 | **已交付（本轮接线）**：物化上游 `editor/story-view.ts`（262→639 行：Focus、打字机滚动、Esc）与 `story-font.ts`、`components/StoryFontPicker.tsx`；App 里接回底部写作条（粗体/斜体/链接/列表/写作字体/修订开关/Focus/字数/Leave Story）、`story-chrome` 与 `.story-bar`/`.story-font-*`/`.story-dim` 样式、Esc 退出并回到进入前的视图；13 条回归（`tests/story-view.test.mjs`） | **已交付** |
 | **垂直标尺**（`VerticalRuler`） | 有 | **已实现**（`components/VerticalRuler.tsx`：固定左侧条，跟随光标页，上下边距可拖拽/键盘调整；3 个新 app 键） | **已交付**（本轮） |
 | **拼写检查对话框**（`SpellingDialog`） | 有 | 0 键（有 Preferences 里的开关） | 确认缺 |
 | **自定义键盘/快捷键**（`CustomizeKeyboardDialog`） | 有 | 0 键 | 确认缺 |
@@ -271,25 +287,31 @@ xlsx 是「物化整棵上游树」，所以缺的就是 **pin 之后上游加�
 
 ---
 
-## 6. pdf：缺的功能
+## 6. pdf：功能与边界
 
-本地是只读查看器（本地 zh/en 各 129 个 UI 键）。缺的**用户功能**：
+本地是「查看器 + 页面侧编辑」（本地 zh/en 各 230+ 个 UI 键）。编辑层用本地重写实现，
+**不 import 上游 renderer**；上游同名审计仍按文件名计，所以「编辑层未覆盖」不会因为本轮而下降。
 
 | 功能 | 上游证据 | 判断 |
 | --- | --- | --- |
-| **打印套件**：书册/海报/多页合一/打印预览/页面设置/手动双面 | `PrintDialog` `PrintPreview` `PageSetupDialog` `ManualDuplexDialog` `print-imposition.ts`（`feat(pdf): a print dialog with booklet, poster, multiple, preview...` #3090） | **部分（本轮交付）**：打印对话框 + 预览 + 纸张/方向/缩放/逆序/灰度 + 奇偶页与手动双面；书册/海报/多页合一需 main 侧拼版（等 H7） |
-| **文本编辑（按框选/移动/缩放并保持原样）** | `text-edit-preview` `seed-looks` `shape-hit` `useFontFamilies`（#3124） | 确认缺（属"编辑"层） |
-| **AI 选区/区域选择** | `AiRegionLayer` `region.ts` `selection-scope.ts`（#3164） | 确认缺（AI 不做，但"选区"本身是通用能力） |
+| **打印套件**：书册/海报/多页合一/打印预览/页面设置/手动双面 | `PrintDialog` `PrintPreview` `PageSetupDialog` `ManualDuplexDialog` `print-imposition.ts`（#3090） | **部分**：打印对话框 + 预览 + 纸张/方向/缩放/逆序/灰度 + 奇偶页与手动双面；书册/海报/多页合一需 main 侧拼版（等 H7） |
+| **标注 / 评论 / 墨迹 / 印章 / 测量** | `annotations` `CommentsPanel` `DrawLayer` `StampDialog` `MeasureScaleDialog` | **已交付（本地重写）**：高亮/下划线/删除线/波浪线、墨迹、矩形/椭圆/箭头、白块、黑框脱敏、便签 + 评论侧栏（导出 md/txt）、图章、测量（含比例换算）；保存时扁平化到页面内容流 |
+| **表单填写** | `FormLayer` `form-detect` `static-form-fill` | **已交付**：AcroForm 字段读取 + 页面内输入 + 保存写回，可选扁平化；扫描件/扁平表单用文本框盖写 |
+| **签名 / 证书** | `SignatureDialog` `CertSignDialog` `SignaturesDialog` | **部分**：手写/键入签名（作为页面内容）已交付；证书签名 / 数字时间戳不做（宿主能力） |
+| **脱敏 / 保护** | `RedactionLayer` `redact-patterns` `ProtectionDialog` | **部分**：不透明黑框 + 邮箱/手机/身份证/银行卡/IP/Token 自动扫描已交付；加密 / 权限保护 / 内容流真删不做 |
+| **文本编辑（按框选/移动/缩放并保持原样）** | `text-edit-preview` `seed-looks` `shape-hit` `useFontFamilies`（#3124） | **部分**：白块 + 文本框覆盖（可再编辑、可搜索）；保持原字体的文本重排需字体子集化（main），不做 |
+| **页面操作**：旋转 / 删除 / 重排 / 插入空白页 / 抽取 / 合并 | `blank-pdf` `annot-delete`（main） | **已交付（页面侧）**：在内存里重建工作文档并重映射标注；抽取=另存所选页；合并=追加 PDF。页对象保留，书签指向仍有效 |
+| **文档属性 / Bates 编号** | `PropertiesDialog` `BatesDialog` `bates.ts` | **已交付**：标题/作者/主题/关键词/创建者；Bates 前缀/起始号/位数/位置/边距/页范围 |
+| **图片插入** | `ImageDialogs` `ImageEditLayer` `image-bake` | **已交付**：PNG/JPEG 插入（保持比例、可移动缩放）；替换已有图片对象不做 |
+| **附件 / 文档对比** | `AttachmentsPanel` `ComparePanel` `compare-text.ts` | 确认缺（附件需与宿主资源层对齐；对比属下一批） |
+| **AI 选区 / 区域选择** | `AiRegionLayer` `region.ts` `selection-scope.ts`（#3164） | 不做 GenOffice AI 面板；拖框选区已具备 |
 | **夜间模式 / 手形拖动偏好** | `night-mode-pref.ts` `hand-pan.ts` `draw-prefs.ts` | **已交付**（工具栏三态夜间 + 手型拖动；偏好进插件设置） |
 | **页面规则 / 未读字符提示**（缺字形） | `page-rules.ts` `shared/unread-chars.ts` | **已交付**：表格线提取校正导出列边界；复制/导出提示无法解码字符数 |
-| **标注/评论/墨迹/盖章/测量** | `annotations` `CommentsPanel` `NoteMargin` `DrawLayer` `StampDialog` `MeasureScaleDialog` | 确认缺（范围外，见迁移清单 §5） |
-| **表单填写/设计** | `FormLayer` `FormDesignLayer` `form-detect` | 确认缺 |
-| **签名/证书** | `CertSignDialog` `SignatureDialog` `SignaturesDialog` `SignDropOverlay` | 确认缺（宿主） |
-| **脱敏/保护** | `RedactionLayer` `redact-patterns` `ProtectionDialog` `protection-gate` | 确认缺（宿主） |
-| **附件 / Bates 编号 / 文档对比 / 属性** | `AttachmentsPanel` `BatesDialog` `ComparePanel` `PropertiesDialog` | 确认缺 |
 | **双页（spread）视图 / 标题式大纲** | `spread.ts` `heading-outline.ts` | **已交付**（双页按行翻页；无书签时用字号启发式生成大纲） |
 
 > 本轮另外对齐了查看器的三处基础体验：键位表复用上游 `keyNav.ts`（空格/PageUp/PageDown 整屏滚动、←→ 按页步进、缩略图内 ↑↓ 按页）；阅读位置按「行内比例」还原（`view-state` 语义，换窗口/缩放仍回到原处）；CJK 部首/笔画码位折叠（`radicals` 表，搜索与复制都按页面实际汉字）。手动双面从提示条改为翻面步骤对话框（`ManualDuplexDialog`）。
+>
+> 编辑落盘：页面侧只写「另存副本」（`pdf.saveCopy`）；助手新增 `pdf.apply`（`ctx.fs.write` + `changed`，`baseHash` 防冲突，`dryRun` 可预演）。标注全部扁平化；表单可保留可填或 flatten。
 
 ---
 
@@ -358,7 +380,7 @@ pptx-render `+3`、font-metrics `+1`。
 | slides | `node packages/pptx/scripts/sync-upstream.mjs --check` | 无漂移（`DEFERRED_DRIFT` 已清空） |
 | docs | `node packages/docx/scripts/audit-upstream.mjs` | 上游 630 / fork 432：一致 119 · 有差异 269 · **仅上游 242**（`ai` 15 + `zotero` 2 不做） |
 | sheets | `node packages/xlsx/scripts/audit-features.mjs` | ok 10 · degraded 2 · missing 0，见 `xlsx-feature-status.md` |
-| pdf | `node packages/pdf/scripts/audit-upstream-coverage.mjs` | 未覆盖 104（编辑层/表单/签名，P4 明确不做） |
+| pdf | `node packages/pdf/scripts/audit-upstream-coverage.mjs` | 同名未覆盖 109（编辑层已本地重写，按文件名不计；证书签名不做，其余见 §6） |
 
 历史读数（升 pin 之前，仅供对照）：docs 460 fork / 714 上游（take 132 · conflict 154 ·
 missing 243）；slides 247 / 360（125 · 69 · 109）；pdf 本地重写 64 / 138；xlsx 物化整树 + 97 fork。
@@ -394,7 +416,7 @@ pipelines 51、xlsx-gateway 28。`fix(docs)` 41 个、`fix(sheets)` 20 个、`fi
 | P1 | 就地补功能（docx / pptx / pdf） | ✅ docx：边框和底纹（段落+单元格）、文档属性、脚注/尾注选项、文字效果、排序、显示格式、断字、压缩图片、绘图网格、垂直标尺、**选择窗格**、**图标库**、**拼音指南**、**中文版式-段落级**、**AI 残留清理**；pptx：符号库、图片格式-校正/重新着色/重设、表格布局组、网格选项、录制音频；pdf 六项（打印对话框+预览+页面设置/手动双面、双页、标题式大纲、夜间+手形、表格线校正、缺字形提示） |
 | P2 | 分批升 pin（xlsx → pptx → docx） | ✅ **xlsx**（`bc3d5dd` wasm 重锚；R3 审计 ok 10 · degraded 2）· ✅ **pptx**（`b0f3f26` 页面层对齐 + `f1bd04b` AI 拆除）· **docx 改走功能切片**（§3.5：按依赖闭包物化会炸 680 条 tsc 错误；已交付 4 片） |
 | P3 | 宿主工单（11 项，优先 4） | 待提交 |
-| P4 | 明确不做（pdf 编辑层 / 三个新应用 / 转换包 / pptx 布尔与 OLE） | 已确认 |
+| P4 | 明确不做（证书签名 / 三个新应用 / 转换包 / pptx 布尔与 OLE / 附件与文档对比） | 已确认；pdf 页面侧编辑已改到 P1 交付 |
 
 分层原则不变：**能在当前 pin 上做的先做**（引擎已支持、只缺 UI），**必须升 pin 的单独成批**，
 **需要宿主的只提工单**。分层依据（pin 的引擎到底支不支持）见优化方案的 §0 与 §3.1/§4.1/§5/§6。

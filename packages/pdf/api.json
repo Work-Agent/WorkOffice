@@ -20,7 +20,8 @@
             "text",
             "blocks",
             "tables",
-            "find"
+            "find",
+            "forms"
           ]
         },
         "page": {
@@ -117,6 +118,42 @@
         "token": {
           "type": "string",
           "required": true
+        }
+      }
+    },
+    {
+      "name": "pdf.apply",
+      "args": {
+        "ref": {
+          "type": "string",
+          "required": true
+        },
+        "target": {
+          "type": "string"
+        },
+        "baseHash": {
+          "type": "string"
+        },
+        "ops": {
+          "type": "string"
+        },
+        "merge": {
+          "type": "string"
+        },
+        "form": {
+          "type": "string"
+        },
+        "metadata": {
+          "type": "string"
+        },
+        "bates": {
+          "type": "string"
+        },
+        "flattenForms": {
+          "type": "boolean"
+        },
+        "dryRun": {
+          "type": "boolean"
         }
       }
     }

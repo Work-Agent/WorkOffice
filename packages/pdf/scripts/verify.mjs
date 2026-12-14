@@ -87,19 +87,21 @@ else {
     if (!(name in dynamic)) fail(`静态命令没有实现：${name}`)
   }
 
-  const expected = ['pdf.read', 'pdf.load', 'pdf.chunk', 'pdf.saveCopy']
+  const expected = ['pdf.read', 'pdf.load', 'pdf.chunk', 'pdf.saveCopy', 'pdf.apply']
   for (const name of expected) {
     if (!(name in dynamic)) fail(`缺少命令 ${name}`)
   }
   if (Object.keys(dynamic).length !== expected.length) {
     fail(`命令数应为 ${expected.length}（当前 ${Object.keys(dynamic).length}）`)
   }
-  if (dynamic['pdf.read']?.expose?.agent !== true) fail('pdf.read 必须暴露给助手')
+  for (const name of ['pdf.read', 'pdf.apply']) {
+    if (dynamic[name]?.expose?.agent !== true) fail(`${name} 必须暴露给助手`)
+  }
   for (const name of ['pdf.load', 'pdf.chunk', 'pdf.saveCopy']) {
     if (dynamic[name]?.expose?.agent === true) fail(`${name} 不得暴露给助手`)
   }
   if (!contribution.resources?.pdf) fail('缺少 resources.pdf')
-  if (contribution.events === true) fail('只读 PDF 不需要 events 通道')
+  if (contribution.events === true) fail('PDF 不需要 events 通道（写回走命令 + changed）')
 }
 
 // ─── 旧面残留 ───────────────────────────────────────────────────────

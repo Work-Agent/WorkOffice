@@ -5,6 +5,7 @@ import {
   ChevronRight,
   CopyTextIcon,
   DownloadIcon,
+  EditIcon,
   EyeIcon,
   FitPageIcon,
   FitWidthIcon,
@@ -36,6 +37,7 @@ export interface ToolbarProps {
   searching: boolean
   ocrRunning: boolean
   busy: boolean
+  editing: boolean
   t: (key: string, vars?: Record<string, string | number>) => string
   onGoTo: (page: number) => void
   onStep: (delta: number) => void
@@ -50,6 +52,7 @@ export interface ToolbarProps {
   onSearch: () => void
   onOcr: () => void
   onPrint: () => void
+  onToggleEdit: () => void
   onSaveCopy: () => void
   canSaveCopy: boolean
   onCopyText: () => void
@@ -279,6 +282,16 @@ export function Toolbar(props: ToolbarProps) {
         <span className="pdf-tool-sep" aria-hidden="true" />
         <button
           type="button"
+          className={`pdf-btn${props.editing ? ' is-active' : ''}`}
+          onClick={props.onToggleEdit}
+          aria-label={props.editing ? t('editExit') : t('editMode')}
+          aria-pressed={props.editing}
+          title={props.editing ? t('editExit') : t('editMode')}
+        >
+          <EditIcon />
+        </button>
+        <button
+          type="button"
           className="pdf-btn"
           onClick={props.onSaveCopy}
           disabled={props.busy || !props.canSaveCopy}
@@ -287,9 +300,9 @@ export function Toolbar(props: ToolbarProps) {
         >
           <DownloadIcon />
         </button>
-        <span className="pdf-readonly" title={t('readOnly')}>
+        <span className="pdf-readonly" title={props.editing ? t('editMode') : t('readOnly')}>
           <EyeIcon />
-          {t('readOnly')}
+          {props.editing ? t('editMode') : t('readOnly')}
         </span>
       </div>
     </header>

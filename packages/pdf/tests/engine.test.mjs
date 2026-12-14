@@ -23,11 +23,11 @@ async function makePdf(dir) {
   return { path, ref: pathToFileURL(path).href, bytes }
 }
 
-function contextFor() {
+function contextFor(write) {
   return {
     fs: {
       read: async (ref) => new Uint8Array(await readFile(new URL(ref))),
-      write: async () => undefined,
+      write: write ?? (async () => undefined),
     },
     access: {},
     settings: { get: () => undefined, watch: () => () => undefined },
@@ -60,16 +60,21 @@ function activate(saveTarget) {
   engine.workstudio.lifecycle?.activate?.(scope)
 }
 
-test('engine exposes the read-only SDK contract', () => {
+test('engine exposes the read + apply SDK contract', () => {
   const commands = engine.workstudio.commands ?? {}
   assert.deepEqual(Object.keys(commands).sort(), [
+    'pdf.apply',
     'pdf.chunk',
     'pdf.load',
     'pdf.read',
     'pdf.saveCopy',
   ])
-  assert.equal(commands['pdf.read'].expose?.agent, true)
-  assert.notEqual(commands['pdf.load'].expose?.agent, true)
+  for (const name of ['pdf.read', 'pdf.apply']) {
+    assert.equal(commands[name].expose?.agent, true)
+  }
+  for (const name of ['pdf.load', 'pdf.chunk', 'pdf.saveCopy']) {
+    assert.notEqual(commands[name].expose?.agent, true)
+  }
   assert.ok(engine.workstudio.resources?.pdf)
   assert.notEqual(engine.workstudio.events, true)
 })
@@ -315,6 +320,89 @@ process.stdin.on('end', () => {
   } finally {
     if (previous === undefined) delete process.env.WORKSTUDIO_PDF_OCR_CMD
     else process.env.WORKSTUDIO_PDF_OCR_CMD = previous
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('pdf.apply updates forms / page ops / metadata and supports target + dryRun', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'pdf-apply-'))
+  try {
+    const { path, ref, bytes } = await makePdf(dir)
+    const withForm = await PDFDocument.load(bytes)
+    const field = withForm.getForm().createTextField('person.name')
+    field.setText('old')
+    field.addToPage(withForm.getPage(1), { x: 50, y: 50, width: 120, height: 20 })
+    await writeFile(path, await withForm.save())
+
+    const ctx = contextFor(async (target, data) => {
+      await writeFile(new URL(target), data)
+    })
+    const commands = engine.workstudio.commands
+
+    const forms = await commands['pdf.read'].run({ ref, what: 'forms' }, ctx)
+    assert.match(forms, /person\.name/)
+    assert.match(forms, /text/)
+    assert.match(forms, /old/)
+
+    const applied = await commands['pdf.apply'].run(
+      {
+        ref,
+        ops: JSON.stringify([
+          { op: 'rotate', pages: [2], degrees: 90 },
+          { op: 'delete', pages: [1] },
+        ]),
+        form: JSON.stringify({ 'person.name': 'Ada' }),
+        metadata: JSON.stringify({ title: 'Applied', author: 'Agent' }),
+      },
+      ctx,
+    )
+    assert.equal(applied.pages, 1)
+    assert.equal(applied.forms.filled, 1)
+    assert.equal(applied.warnings.length, 0)
+
+    const out = await PDFDocument.load(await readFile(path))
+    assert.equal(out.getPageCount(), 1)
+    assert.equal(out.getPage(0).getRotation().angle, 90)
+    assert.equal(out.getTitle(), 'Applied')
+    assert.equal(out.getAuthor(), 'Agent')
+    assert.equal(out.getForm().getTextField('person.name').getText(), 'Ada')
+
+    // dryRun 不写盘
+    const before = await readFile(path)
+    const dry = await commands['pdf.apply'].run(
+      { ref, dryRun: true, metadata: JSON.stringify({ title: 'Not written' }) },
+      ctx,
+    )
+    assert.equal(dry.dryRun, true)
+    assert.deepEqual(new Uint8Array(await readFile(path)), new Uint8Array(before))
+
+    // target = 另存到新文件
+    const targetPath = join(dir, 'copy.pdf')
+    const targetRef = pathToFileURL(targetPath).href
+    const copied = await commands['pdf.apply'].run(
+      { ref, target: targetRef, metadata: JSON.stringify({ title: 'Copy' }) },
+      ctx,
+    )
+    assert.equal(copied.target, targetRef)
+    assert.equal((await PDFDocument.load(await readFile(targetPath))).getTitle(), 'Copy')
+
+    // baseHash 不一致拒写
+    await assert.rejects(
+      () => commands['pdf.apply'].run({ ref, baseHash: 'deadbeef' }, ctx),
+      /command\.stale/,
+    )
+
+    // 非法 ops 报 invalid，而不是写坏文件
+    const snapshot = await readFile(path)
+    await assert.rejects(
+      () => commands['pdf.apply'].run(
+        { ref, ops: JSON.stringify([{ op: 'delete', pages: [1, 2, 3] }]) },
+        ctx,
+      ),
+      /页码|超出范围|不能删除/,
+    )
+    assert.deepEqual(new Uint8Array(await readFile(path)), new Uint8Array(snapshot))
+  } finally {
     await rm(dir, { recursive: true, force: true })
   }
 })
