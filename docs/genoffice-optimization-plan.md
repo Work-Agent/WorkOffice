@@ -149,6 +149,7 @@ P0 解阻断点 ────► P1 当前 pin 补功能 ────► P2 分�
 | 制表位 | `TabsDialog` + `components/tab-stops.ts`（位置/对齐/前导符/清除 + 文档默认制表位）；段落对话框底部「制表位…」 | ✅ 本轮（6 条回归；默认制表位 走 `SaveOptions.defaultTabStopTwips`） |
 | 字体替换 | `FontSubstitutionDialog`（上游 `BordersShadingDialog.tsx` 中的导出）+ `font-substitutes.ts` + `convert-fonts.ts` + `font-conversion-history.ts`；文件 ▸ 字体替换… | ✅ 本轮（6 条回归；编辑器内转换 + 存盘字节转换 + 撤销/重做） |
 | 突出显示修订 | `HighlightChangesDialog`（跟踪开关 / 跟踪移动 / 屏幕与打印标记）；审阅 ▸ 修订 ▸ 突出显示修订… | ✅ 本轮（6 条回归；打印时临时切显示模式，关掉还原） |
+| 表格 ↔ 文本 | `editor/table-convert.ts`（取上游）+ `TableConvertDialogs` 的两个对话框 + 本地 `FormDialog`；表格工具 ▸ 布局 ▸ 数据 | ✅ 本轮（7 条回归；行级修订记录顺带补了 `activeTracking`/`revisionDateNow`/`withRowRecord`） |
 | 写作视图 | `editor/story-view.ts`（639 行，上游写作视图）+ `story-font.ts` + `StoryFontPicker` + App 底部写作条 | ✅ 本轮（13 条回归；Focus/打字机/写作字体/Esc 退出） |
 | 比较文档 | `CompareDocumentsDialog` + `compare-request`（仅上游有）；本地段落级 diff 已交付（`compare.ts` + `ComparePanel`） | 部分：侧栏 diff 已有；并排/合并成修订文档待做 |
 | 校对语言 | `LanguageDialog` + `proofing-language` + `language-detect`；引擎 pin 已有 `Run.lang`/`noProof` | ✅ 本轮（9 条回归；schema + convert 双向补齐） |
@@ -486,6 +487,7 @@ PDF 是「本地重写的查看器 + 页面侧编辑」（pin 上 137 个上游 
 | **链接编辑** | **已交付**（Link annotation） | `viewer/edit/LinkDialog.tsx` + `edit-apply.ts` | S | P1-D |
 | **文档对比** | **已交付**（逐页文本 diff，只读） | `shared/edit/compare.ts`、`viewer/edit/ComparePanel.tsx`、`compare-source.ts` | M | P1-D |
 | **已有注释读取** | **已交付**（只读；删除/修改需 main） | `shared/edit/saved-annotations.ts`、CommentsPanel | S–M | P1-D |
+| **导出当前页图片** | **已交付**（PNG，2× 栅格） | `viewer/export-image.ts` + 主工具栏按钮 | S | P1-D |
 | **文档属性 / Bates / 自动脱敏** | **已交付** | `shared/edit/{metadata,bates,redact-patterns}.ts` + 各自对话框 | M | P1-D |
 | **助手写回** | **已交付** | `pdf.apply`（页操作 / 表单 / Bates / 属性；`baseHash`、`dryRun`、`target`）+ `pdf.read what:"forms"` | M | P1-D |
 
@@ -588,7 +590,7 @@ pnpm --filter @workstudio/plugin-pptx bench            # 涉及渲染时
 | pptx 镜像漂移 | `node packages/pptx/scripts/sync-upstream.mjs --check` | 干净（`DEFERRED_DRIFT` 已清空） | 保持 |
 | pptx i18n 分片 | `node packages/pptx/scripts/sync-i18n-shards.mjs --check` | 与上游一致（插件自有键 ribbon 98 / app 6 / panes 0） | 保持 |
 | docx 与 pin 的距离 | `node packages/docx/scripts/audit-upstream.mjs` | 上游 630 / fork 466：一致 **150** · 有差异 270 · 仅上游 **210**（`ai` 15 + `zotero` 2 不做） | 切片推进，先把「仅上游」压到 ≤150 |
-| docx 功能切片 | 本文 §3.5 | 已交付 **13 片**（选择窗格 / 图标库 / 拼音指南 / 中文版式-段落级 / 公式选项 / 样式管理器 / 目录索引引文 / AI 清理 / 写作视图 / 校对语言 + 边框画笔 / 制表位 / 字体替换 / 突出显示修订）；待做：图形对象、比较文档（合并版）、手动断字、内核批次 4 | 见 §8.2 |
+| docx 功能切片 | 本文 §3.5 | 已交付 **14 片**（选择窗格 / 图标库 / 拼音指南 / 中文版式-段落级 / 公式选项 / 样式管理器 / 目录索引引文 / AI 清理 / 写作视图 / 校对语言 + 边框画笔 / 制表位 / 字体替换 / 突出显示修订 / 表格↔文本）；待做：图形对象、比较文档（合并版）、手动断字（缺 `hyphen` 依赖）、内核批次 4 | 见 §8.2 |
 | docx i18n 键集 | `node scripts/audit-genoffice-fork.mjs` | `i18n/app/zh` 本地 882 / 上游 870（缺 0，本地独有 12）· `i18n/ribbon/zh` 本地 1796 / 上游 1833（缺 0，本地独有 36）· `i18n/ai` 不做 | 已对齐；新入口照 `sync-i18n-shards.mjs` 重生成 |
 | xlsx 功能缺口 | `node packages/xlsx/scripts/audit-features.mjs` | ok 10 · 降级 2 · 缺 0（2 项降级等宿主） | 保持缺 0 |
 | pdf 未覆盖 | `node packages/pdf/scripts/audit-upstream-coverage.mjs` | 上游 137 / 同名已接 44 / 未覆盖 **93**（3 个 `index.ts` 为假匹配；编辑层已本地重写；证书签名不做） | 同名口径保持；可做项清零 |
@@ -603,7 +605,7 @@ pnpm --filter @workstudio/plugin-pptx bench            # 涉及渲染时
 | xlsx | R0 重基线 → R1 升 pin → wasm 重锚 → R3 审计 | ✅ 完成 | `50577e6` · `bc3d5dd` · `e0cbeba`/`f3ff864` · `docs/xlsx-feature-status.md` |
 | pptx | 页面桥 → ipc → 物化模块 → Ribbon/App → i18n → 清 `DEFERRED_DRIFT` → AI 拆除 → 重复组去重 → 桩不遮蔽真实现 | ✅ 完成 | `b0f3f26` · `f1bd04b` · `7c13e11` · `09e665b` · 本文 §4.3 |
 | pdf | P1-A 查看器六项 → P1-D 编辑层（本地重写）→ 助手 `pdf.apply` | ✅ 完成 | 本文 §6.1 / §6.1.5 |
-| docx | 就地补功能（P1-B/C）→ 功能切片跟 pin | 🚧 进行中：**已交付 15 个功能入口**（§13 首表）+ **13 个 pin 切片**（选择窗格 / 图标库 / 拼音指南 / 中文版式-段落级 / 公式选项 / 样式管理器 / 目录索引引文 / AI 清理 / 写作视图 / 校对语言 + 边框画笔 / 制表位 / 字体替换 / 突出显示修订）；剩余：样式管理器「写回源文件」（等宿主）、图形对象（卡 `extensions.ts`）、比较文档合并版（L）、手动断字（M）、内核批次 4（XL，需语料） | 本文 §3.3 · §3.5 · §13 |
+| docx | 就地补功能（P1-B/C）→ 功能切片跟 pin | 🚧 进行中：**已交付 15 个功能入口**（§13 首表）+ **14 个 pin 切片**（选择窗格 / 图标库 / 拼音指南 / 中文版式-段落级 / 公式选项 / 样式管理器 / 目录索引引文 / AI 清理 / 写作视图 / 校对语言 + 边框画笔 / 制表位 / 字体替换 / 突出显示修订 / 表格↔文本）；剩余：样式管理器「写回源文件」（等宿主）、图形对象（卡 `extensions.ts`）、比较文档合并版（L，需宿主 openResultTab）、手动断字（M，缺 `hyphen` 依赖）、内核批次 4（XL，需语料） | 本文 §3.3 · §3.5 · §13 |
 | 壳 | 11 项宿主工单 | ⏸ 未提交 | 本文 §9 |
 
 看板约定：状态只有五种——未开始 / 进行中 / 待闸门（代码完成、闸门未全绿）/ 完成 / 不做（写明理由）。

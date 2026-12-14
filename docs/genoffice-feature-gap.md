@@ -194,6 +194,7 @@ AI 文案：`i18n/ai` 分片不动（本地 68 / 上游 203——缺的 135 条�
 | **页码对话框**（`PageNumbersDialog`） | 有 | 部分（页眉页脚区里有） | 部分 |
 | **语言/校对语言**（`LanguageDialog`、隐藏文字） | 有 | **已交付（本轮）**：取上游 `LanguageDialog` + `editor/proofing-language.ts` + `editor/language-detect.ts`；schema 的 `docTextStyle` 补 `lang`（JSON `{val,eastAsia,bidi}`）/`noProof` 两个属性，convert 双向读写 `Run.lang`/`w:noProof`（顺带修掉「只有语言/noProof 的 run 拿不到 docTextStyle mark、保存时语言静默丢失」）；`LanguageDetectExtension` 已注册（自动检测是偏好开关，默认关）；入口在审阅▸校对▸语言；9 条回归 | **已交付** |
 | **显示格式**（`RevealFormattingDialog`） | 有 | **已交付**：`components/RevealFormattingDialog.tsx`（读 `RibbonFormatState`，字体/段落两组），入口在开始▸样式组；5 条回归 | **已交付** |
+| **表格 ↔ 文本互转**（`ConvertTableToTextDialog` / `ConvertTextToTableDialog`） | 有 | **已交付（本轮）**：取上游 `editor/table-convert.ts`（文本按分隔符切格、超出栏数续行；表格按分隔符/段落标记转回文本）+ 两个对话框（取上游同文件，去掉同文件的 Formula 对话框）；入口在表格工具 ▸ 布局 ▸ 数据；7 条回归 | **已交付** |
 | **表格样式库**（`table-style-gallery`、Word 内置表格样式解析） | 有 | 3 键（`ribbonGroupTableStyles` / 套用 / 移除） | **部分**：能套用/移除，缺内置样式 gallery 与样式解析 |
 | **Zotero**（`ribbon-zotero-tab`、`ZoteroLibraryPane`、`ZoteroQuickCite`、`CitationsPane`） | 有 | 3 键（只有 Zotero 基础） | **部分**：缺快速引注/库面板/刷新 |
 

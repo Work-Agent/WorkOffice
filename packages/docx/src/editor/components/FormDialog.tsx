@@ -2,7 +2,11 @@ import type { ReactNode } from 'react'
 import { useI18n } from '../i18n/locale'
 import { useModalKeys } from './modal-keys'
 
-/** 上游 MenuDialogs 里那个通用表单对话框：标题 + 内容 + 取消/确定 */
+/**
+ * 菜单里那些「一个表单」的小对话框：标题 + 字段 + 取消 / 确定。
+ * 取上游 `components/MenuDialogs.tsx` 的同名导出（本地只带这一个，免得把整份
+ * MenuDialogs 搬进来；需要别的对话框时再逐个取）。
+ */
 export function FormDialog({
   title,
   name,

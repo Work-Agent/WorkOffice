@@ -11,7 +11,7 @@
  */
 import { Extension, type Editor } from '@tiptap/core'
 import { Fragment, type Mark as PmMark, type Node as PmNode } from '@tiptap/pm/model'
-import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state'
+import { Plugin, PluginKey, TextSelection, type EditorState } from '@tiptap/pm/state'
 import {
   AddMarkStep,
   canJoin,
@@ -650,6 +650,38 @@ export interface TrackChangesStorage {
   trackMoves: boolean
 }
 
+const recorderKey = new PluginKey('trackChangesRecorder')
+
+/** 录制器打开时的作者；没打开返回 null（供自己写修订的命令判断） */
+export function activeTracking(state: EditorState): { author: string } | null {
+  const storage = (recorderKey.get(state)?.spec as { storage?: TrackChangesStorage } | undefined)
+    ?.storage
+  return storage?.enabled ? { author: storage.author } : null
+}
+
+/** Word 写进 w:date 的时间戳（秒级、带 Z） */
+export const revisionDateNow = () => new Date().toISOString().replace(/\.\d{3}Z$/, 'Z')
+
+/**
+ * trPr 里塞一条行级 ins/del 记录（CT_TrPr 位置：基础属性之后、trPrChange 之前）。
+ * w:id 留空：保存时由全包的修订计数器发号，跟 run 级 ins/del 一样。
+ * 取上游 editor/revisions.ts 的 withRowRecord（表格↔文本互转要记行级修订）。
+ */
+export function withRowRecord(
+  raw: unknown,
+  kind: 'ins' | 'del',
+  author: string,
+  date: string,
+): string {
+  const record = `<w:${kind} w:id="" w:author="${xmlAttr(author)}" w:date="${date}"/>`
+  const base =
+    typeof raw === 'string' && /^<w:trPr(?:\s[^>]*)?>[\s\S]*<\/w:trPr>$/.test(raw)
+      ? raw.replace(/<w:(?:ins|del)\b[^>]*\/>|<w:(?:ins|del)\b[^>]*>[\s\S]*?<\/w:(?:ins|del)>/g, '')
+      : '<w:trPr></w:trPr>'
+  const at = base.search(/<w:trPrChange\b|<\/w:trPr>/)
+  return base.slice(0, at) + record + base.slice(at)
+}
+
 declare module '@tiptap/core' {
   interface Storage {
     trackChanges: TrackChangesStorage
@@ -768,7 +800,7 @@ export const TrackChangesExtension = Extension.create<object, TrackChangesStorag
     }
     return [
       new Plugin({
-        key: new PluginKey('trackChangesRecorder'),
+        key: recorderKey,
         props: {
           handleDOMEvents: {
             cut: arm('cut'),

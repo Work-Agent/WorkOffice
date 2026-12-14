@@ -237,6 +237,7 @@ import {
   IconTableDelete,
   IconRepeatHeader,
   IconSort,
+  IconTable,
   IconTableProperties,
   IconReplace,
   IconSearch,
@@ -436,6 +437,8 @@ interface RibbonProps {
   onFontSubstitution?: () => void
   /** 审阅 ▸ 修订 ▸ 突出显示修订… */
   onHighlightChanges?: () => void
+  /** 表格工具 ▸ 布局 ▸ 数据：表格转换成文本 / 文本转换成表格 */
+  onTableConvert?: (mode: 'tableToText' | 'textToTable') => void
   /** current document path (View → New Window opens it in another window) */
   filePath: string | null
   viewMode: ViewMode
@@ -786,6 +789,7 @@ function RibbonInner({
   onProofingLanguage,
   onFontSubstitution,
   onHighlightChanges,
+  onTableConvert,
   filePath,
   viewMode,
   onViewMode,
@@ -3095,6 +3099,45 @@ function RibbonInner({
                     <IconSort size={17} />
                     <span>{t('ribbonSort')}</span>
                   </button>
+                )}
+                {onTableConvert && (
+                  <div className="rb-split-wrap">
+                    <button
+                      className={`table-command-row table-command-row-caret${dropdown === 'tableConvert' ? ' active' : ''}`}
+                      disabled={!canEdit}
+                      aria-expanded={dropdown === 'tableConvert'}
+                      data-tip={t('ribbonConvertTableToTextTitle')}
+                      onClick={() =>
+                        setDropdown((current) =>
+                          current === 'tableConvert' ? null : 'tableConvert',
+                        )
+                      }
+                    >
+                      <IconTable size={17} />
+                      <span>{t('ribbonConvertTableToTextTitle')}</span>
+                      <IconCaret size={12} />
+                    </button>
+                    {dropdown === 'tableConvert' && (
+                      <div data-rb-panel="" className="layout-menu">
+                        <button
+                          onClick={() => {
+                            setDropdown(null)
+                            onTableConvert('tableToText')
+                          }}
+                        >
+                          <span>{t('ribbonConvertTableToTextTitle')}</span>
+                        </button>
+                        <button
+                          onClick={() => {
+                            setDropdown(null)
+                            onTableConvert('textToTable')
+                          }}
+                        >
+                          <span>{t('ribbonConvertTextToTableTitle')}</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
                 )}
               </div>
               <div className="ribbon-group-label">{t('ribbonGroupData')}</div>

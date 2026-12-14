@@ -508,6 +508,10 @@ import { ReviewingPane } from './components/ReviewingPane'
 import { TrackChangesOptionsDialog } from './components/TrackChangesOptionsDialog'
 import { HighlightChangesDialog, displayForPrint } from './components/HighlightChangesDialog'
 import {
+  ConvertTableToTextDialog,
+  ConvertTextToTableDialog,
+} from './components/TableConvertDialogs'
+import {
   loadTrackChangesOptions,
   saveTrackChangesOptions,
   trackChangesOptionsCss,
@@ -1227,6 +1231,8 @@ export function App() {
   const [showTcOptions, setShowTcOptions] = useState(false)
   /** 审阅 ▸ 突出显示修订…；`printHighlight` null = 打印时跟屏幕一致 */
   const [showHighlightChanges, setShowHighlightChanges] = useState(false)
+  /** 表格工具 ▸ 布局 ▸ 数据：表格 ↔ 文本互转 */
+  const [tableConvert, setTableConvert] = useState<'tableToText' | 'textToTable' | null>(null)
   const [printHighlight, setPrintHighlight] = useState<boolean | null>(null)
   const [revisions, setRevisions] = useState<RevisionRange[]>([])
   const [revisionDisplay, setRevisionDisplay] = useState<RevisionDisplayMode>('all')
@@ -7078,6 +7084,7 @@ export function App() {
     onProofingLanguage: () => setLanguageTarget(getActiveSubEditor() ?? editor ?? null),
     onFontSubstitution: () => setShowFontSub(true),
     onHighlightChanges: () => setShowHighlightChanges(true),
+    onTableConvert: (mode: 'tableToText' | 'textToTable') => setTableConvert(mode),
     onCompare: () => void compareWithFile(),
     onViewMode: setViewMode,
     onReadMode: setReadMode,
@@ -8899,6 +8906,26 @@ export function App() {
 
       {doc && showPrintDialog && <PrintDialog editor={editor} onClose={closePrintDialog} setStatus={setStatus} />}
 
+      {tableConvert && (getActiveSubEditor() ?? editor) && (
+        tableConvert === 'tableToText' ? (
+          <ConvertTableToTextDialog
+            editor={(getActiveSubEditor() ?? editor)!}
+            onClose={() => setTableConvert(null)}
+          />
+        ) : (
+          <ConvertTextToTableDialog
+            editor={(getActiveSubEditor() ?? editor)!}
+            sectionContentWidthPx={Math.max(
+              1,
+              ((section?.pageWidth ?? 12240) -
+                (section?.marginLeft ?? 1800) -
+                (section?.marginRight ?? 1800)) /
+                15,
+            )}
+            onClose={() => setTableConvert(null)}
+          />
+        )
+      )}
       {showHighlightChanges && (
         <HighlightChangesDialog
           trackChanges={trackChanges}
