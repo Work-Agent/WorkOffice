@@ -362,3 +362,11 @@ export const LinkIcon = (props: Props) => (
     <path d="M14 11a5 5 0 0 0-7.5-.5l-2 2a5 5 0 0 0 7 7l1.2-1.2" />
   </Svg>
 )
+
+export const CompareIcon = (props: Props) => (
+  <Svg {...props}>
+    <rect x="3" y="4" width="8" height="16" rx="1" />
+    <rect x="13" y="4" width="8" height="16" rx="1" />
+    <path d="M6 9h2M6 13h2M16 9h2M16 13h2M6 17h2M16 17h2" />
+  </Svg>
+)

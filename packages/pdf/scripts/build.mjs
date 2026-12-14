@@ -192,6 +192,7 @@ async function buildShared() {
     'layout-tables': 'src/shared/layout/tables.ts',
     annotations: 'src/shared/edit/annotations.ts',
     attachments: 'src/shared/edit/attachments.ts',
+    compare: 'src/shared/edit/compare.ts',
     'edit-state': 'src/shared/edit/edit-state.ts',
     'color-presets': 'src/shared/edit/color-presets.ts',
     stamps: 'src/shared/edit/stamps.ts',

@@ -15,6 +15,8 @@ import { Sidebar } from './components/Sidebar'
 import { Toolbar } from './components/Toolbar'
 import { CommentsPanel } from './edit/CommentsPanel'
 import { LinkDialog } from './edit/LinkDialog'
+import { ComparePanel } from './edit/ComparePanel'
+import { pageTextsOf } from './compare-source'
 import type { LinkTarget } from './edit/LinkDialog'
 import { AttachmentsPanel } from './edit/AttachmentsPanel'
 import type { AttachmentRow } from './edit/AttachmentsPanel'
@@ -103,6 +105,7 @@ import { DEFAULT_BATES, type BatesOptions } from '../shared/edit/bates'
 import { DEFAULT_MEASURE_SCALE, type MeasureScale } from '../shared/edit/measure'
 import { metadataFormOf, metadataOf, type MetadataFormState } from '../shared/edit/metadata'
 import type { PageOp } from '../shared/edit/page-ops'
+import { comparePageTexts, type CompareResult } from '../shared/edit/compare'
 import type { AttachmentAdd, AttachmentMeta } from '../shared/edit/attachments'
 
 const SAVE_COPY_LIMIT = 64 * 1024 * 1024
@@ -419,6 +422,11 @@ export function App() {
   }>({ add: [], remove: [] })
   const [attachmentsOpen, setAttachmentsOpen] = useState(false)
   const [linkDraft, setLinkDraft] = useState<{ page: number; rect: Rect } | null>(null)
+  const [compareOpen, setCompareOpen] = useState(false)
+  const [compareName, setCompareName] = useState<string | null>(null)
+  const [compareResult, setCompareResult] = useState<CompareResult | null>(null)
+  const [compareBusy, setCompareBusy] = useState(false)
+  const [compareSwapped, setCompareSwapped] = useState(false)
 
   const taskRef = useRef<PDFDocumentLoadingTask | null>(null)
   const passwordUpdateRef = useRef<((password: string) => void) | null>(null)
@@ -445,6 +453,8 @@ export function App() {
   const workingBytesRef = useRef<Uint8Array>(boot.bytes)
   const [workingVersion, setWorkingVersion] = useState(0)
   const [dirtyBytes, setDirtyBytes] = useState(false)
+  const compareTaskRef = useRef<PDFDocumentLoadingTask | null>(null)
+  const compareTextsRef = useRef<string[] | null>(null)
 
   currentRef.current = current
   fitRef.current = fit
@@ -1432,6 +1442,94 @@ export function App() {
     })
   }, [])
 
+  // ── 文档对比 ────────────────────────────────────────────────────
+
+  const destroyCompareDoc = useCallback(() => {
+    const task = compareTaskRef.current
+    compareTaskRef.current = null
+    compareTextsRef.current = null
+    if (task) void task.destroy().catch(() => undefined)
+  }, [])
+
+  const clearCompare = useCallback(() => {
+    destroyCompareDoc()
+    setCompareName(null)
+    setCompareResult(null)
+    setCompareSwapped(false)
+  }, [destroyCompareDoc])
+
+  const closeCompare = useCallback(() => {
+    clearCompare()
+    setCompareOpen(false)
+  }, [clearCompare])
+
+  const runCompare = useCallback(
+    async (swapped: boolean) => {
+      if (!doc || !compareTextsRef.current) return
+      setCompareBusy(true)
+      try {
+        const current = await pageTextsOf(doc)
+        const other = compareTextsRef.current
+        setCompareResult(
+          swapped ? comparePageTexts(other, current) : comparePageTexts(current, other),
+        )
+      } catch (cause) {
+        showToast(
+          t('compareFailed', {
+            message: cause instanceof Error ? cause.message : String(cause),
+          }),
+        )
+      } finally {
+        setCompareBusy(false)
+      }
+    },
+    [doc, showToast, t],
+  )
+
+  const pickCompareFile = useCallback(
+    async (file: File) => {
+      setCompareBusy(true)
+      try {
+        compareTaskRef.current?.destroy().catch(() => undefined)
+        const bytes = new Uint8Array(await file.arrayBuffer())
+        const task = loadPdf(bytes)
+        compareTaskRef.current = task
+        const next = await task.promise
+        const other = await pageTextsOf(next)
+        compareTextsRef.current = other
+        setCompareName(file.name)
+        setCompareSwapped(false)
+        const current = await pageTextsOf(doc!)
+        setCompareResult(comparePageTexts(current, other))
+      } catch (cause) {
+        destroyCompareDoc()
+        setCompareName(null)
+        setCompareResult(null)
+        showToast(
+          t('compareFailed', {
+            message: cause instanceof Error ? cause.message : String(cause),
+          }),
+        )
+      } finally {
+        setCompareBusy(false)
+      }
+    },
+    [destroyCompareDoc, doc, showToast, t],
+  )
+
+  const toggleCompareSwap = useCallback(() => {
+    const next = !compareSwapped
+    setCompareSwapped(next)
+    void runCompare(next)
+  }, [compareSwapped, runCompare])
+
+  useEffect(
+    () => () => {
+      destroyCompareDoc()
+    },
+    [destroyCompareDoc],
+  )
+
   const focusComment = useCallback(
     (page: number, id: string) => {
       goToPage(page)
@@ -1684,6 +1782,11 @@ export function App() {
           onToggleHand={toggleHand}
           onSidebar={toggleSidebar}
           onSearch={() => setSearchOpen((prev) => !prev)}
+          onCompare={() => {
+            setCompareOpen((value) => !value)
+            setCommentsOpen(false)
+            setAttachmentsOpen(false)
+          }}
           onOcr={() => setOcrOpen(true)}
           onPrint={openPrint}
           onToggleEdit={() => {
@@ -2110,6 +2213,21 @@ export function App() {
             </div>
           )}
         </div>
+
+        {compareOpen && (
+          <ComparePanel
+            result={compareResult}
+            otherName={compareName}
+            busy={compareBusy}
+            swapped={compareSwapped}
+            t={t}
+            onPick={(file) => void pickCompareFile(file)}
+            onSwap={toggleCompareSwap}
+            onClear={clearCompare}
+            onGoToPage={(pageIndex) => goToPage(pageIndex + 1)}
+            onClose={closeCompare}
+          />
+        )}
 
         {attachmentsOpen && (
           <AttachmentsPanel

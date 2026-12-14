@@ -1899,3 +1899,142 @@ button {
   text-overflow: ellipsis;
   pointer-events: none;
 }
+
+/* ── 文档对比侧栏 ───────────────────────────────────────────────── */
+
+.pdf-compare-panel {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  width: min(360px, 44vw);
+  background: var(--pdf-surface);
+  border-left: 1px solid var(--pdf-border);
+  box-shadow: -2px 0 12px rgb(0 0 0 / 8%);
+}
+
+.pdf-compare-panel header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--pdf-border);
+}
+
+.pdf-compare-panel h2 {
+  margin: 0;
+  font-size: 13px;
+}
+
+.pdf-compare-panel h2 small {
+  color: var(--pdf-muted);
+  font-weight: 400;
+}
+
+.pdf-compare-actions {
+  display: flex;
+  gap: 6px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--pdf-border);
+}
+
+.pdf-compare-pick {
+  position: relative;
+  overflow: hidden;
+}
+
+.pdf-compare-pick input[type='file'] {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.pdf-compare-other {
+  margin: 8px 10px 0;
+  overflow: hidden;
+  color: var(--pdf-muted);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pdf-compare-hint,
+.pdf-compare-equal {
+  margin: 8px 10px;
+  color: var(--pdf-muted);
+  font-size: 11px;
+}
+
+.pdf-compare-equal {
+  color: var(--pdf-text);
+}
+
+.pdf-compare-list {
+  flex: 1;
+  margin: 0;
+  padding: 4px 8px 20px;
+  overflow: auto;
+  list-style: none;
+}
+
+.pdf-compare-list li {
+  margin-bottom: 6px;
+  border: 1px solid var(--pdf-border);
+  border-radius: 6px;
+  background: var(--pdf-surface-2);
+}
+
+.pdf-compare-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pdf-compare-page {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pdf-compare-counts {
+  display: flex;
+  flex: none;
+  gap: 6px;
+  font-size: 11px;
+}
+
+.pdf-compare-counts .is-added,
+.pdf-compare-snippets .is-added {
+  color: #15803d;
+}
+
+.pdf-compare-counts .is-removed,
+.pdf-compare-snippets .is-removed {
+  color: #b91c1c;
+}
+
+.pdf-compare-snippets {
+  padding: 0 8px 6px;
+  color: var(--pdf-muted);
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.pdf-compare-snippets div {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

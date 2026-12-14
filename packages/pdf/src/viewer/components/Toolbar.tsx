@@ -3,6 +3,7 @@ import type { FitMode } from '../view-config'
 import {
   ChevronLeft,
   ChevronRight,
+  CompareIcon,
   CopyTextIcon,
   DownloadIcon,
   EditIcon,
@@ -50,6 +51,7 @@ export interface ToolbarProps {
   onToggleHand: () => void
   onSidebar: (mode: 'thumbs' | 'outline') => void
   onSearch: () => void
+  onCompare: () => void
   onOcr: () => void
   onPrint: () => void
   onToggleEdit: () => void
@@ -227,6 +229,15 @@ export function Toolbar(props: ToolbarProps) {
           title={t('search')}
         >
           <SearchIcon />
+        </button>
+        <button
+          type="button"
+          className="pdf-btn"
+          onClick={props.onCompare}
+          aria-label={t('compareTitle')}
+          title={t('compareTitle')}
+        >
+          <CompareIcon />
         </button>
         <button
           type="button"

@@ -277,6 +277,21 @@ const zh: Dict = {
   attachmentsHint: '附件在保存副本时写入；导出只下载，不改动 PDF。',
   attachmentsTooLarge: '附件超过 32 MB，已跳过：{name}',
   attachmentsFailed: '附件处理失败：{name}',
+  compareTitle: '文档对比',
+  comparePick: '选择对比文件',
+  compareChange: '更换对比文件',
+  compareSwap: '交换两侧',
+  compareClear: '清除对比',
+  compareHint: '选择另一份 PDF，按页对比文本。只读，不会修改任何文件。',
+  compareBusy: '正在对比…',
+  compareIdentical: '两份文档文本一致。',
+  compareDiffPages: '{count} 页有差异',
+  comparePage: '第 {page} 页',
+  compareAdded: '+{count}',
+  compareRemoved: '−{count}',
+  compareTruncated: '内容较多，已截断',
+  compareSwappedHint: '当前显示：对比文件为左、当前文档为右（差异方向已交换）。',
+  compareFailed: '对比失败：{message}',
 }
 
 const en: Dict = {
@@ -550,6 +565,21 @@ const en: Dict = {
   attachmentsHint: 'Attachments are written when you save a copy; exporting only downloads them.',
   attachmentsTooLarge: 'Attachment exceeds 32 MB and was skipped: {name}',
   attachmentsFailed: 'Attachment failed: {name}',
+  compareTitle: 'Compare documents',
+  comparePick: 'Pick a document',
+  compareChange: 'Change document',
+  compareSwap: 'Swap sides',
+  compareClear: 'Clear',
+  compareHint: 'Pick another PDF to compare text page by page. Read-only; no file is changed.',
+  compareBusy: 'Comparing…',
+  compareIdentical: 'Both documents have identical text.',
+  compareDiffPages: '{count} pages differ',
+  comparePage: 'Page {page}',
+  compareAdded: '+{count}',
+  compareRemoved: '−{count}',
+  compareTruncated: 'content truncated',
+  compareSwappedHint: 'Sides are swapped: the picked file is left, the current document is right.',
+  compareFailed: 'Compare failed: {message}',
 }
 
 export interface I18n {
