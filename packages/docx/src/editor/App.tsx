@@ -450,7 +450,12 @@ import { FontSubstitutionDialog } from './components/BordersShadingDialog'
 import { checkMissingFonts, collectDocFonts } from './font-check'
 import { fontSubstituteOf, setFontSubstitute } from './font-substitutes'
 import { convertFontsInEditor } from './editor/convert-fonts'
-import { withFontsConverted, type FontConversions } from './editor/font-conversion-history'
+import {
+  replayedFontConversions,
+  withFontsConverted,
+  withFontsReverted,
+  type FontConversions,
+} from './editor/font-conversion-history'
 import { noProofOf, proofingLanguageOf, setProofingLanguage } from './editor/proofing-language'
 import { t, useI18n } from './i18n/locale'
 import {
@@ -7304,6 +7309,30 @@ export function App() {
     if (multipage) mpFollowCaret()
   }, [multipage, mpFrames, mpFollowCaret])
 
+  /**
+   * 「永久替换」的撤销/重做：转换在历史里是一步（FontConversionStep），
+   * 步里有这次换过的字体表，所以撤销时要把待写入的转换也撤掉。
+   */
+  useEffect(() => {
+    if (!editor) return
+    const onTr = ({ transaction }: { transaction: Transaction }) => {
+      const steps = replayedFontConversions(transaction)
+      if (steps.length === 0) return
+      setFontConversions((prev) => {
+        let next = prev
+        for (const step of steps)
+          next = step.converting
+            ? withFontsConverted(next, step.fonts)
+            : withFontsReverted(next, step.fonts)
+        return next
+      })
+    }
+    editor.on('transaction', onTr)
+    return () => {
+      editor.off('transaction', onTr)
+    }
+  }, [editor])
+
   /** a click on a painted page moves the live editor there and lands the caret under the pointer */
   const mpPickRef = useRef<{ x: number; y: number } | null>(null)
   const onMpPick = useCallback((index: number, x: number, y: number) => {
@@ -8427,8 +8456,8 @@ export function App() {
           }}
           onConvert={(fonts) => {
             const active = getActiveSubEditor() ?? editor
+            // run 的改动由编辑器做；状态由下面的 transaction 监听器从历史步骤里取（撤销也一样）
             if (active) convertFontsInEditor(active, fonts)
-            setFontConversions((prev) => withFontsConverted(prev, fonts))
             setFontSubsEpoch((n) => n + 1)
           }}
           onClose={() => setShowFontSub(false)}

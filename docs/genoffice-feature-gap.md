@@ -22,7 +22,7 @@
 
 ```text
 pnpm typecheck                          0 错误
-docx 218 · pptx 112 · xlsx 52 · pdf 143  全部通过（合计 525）
+docx 224 · pptx 112 · xlsx 52 · pdf 143  全部通过（合计 531）
 docx verify（12 命令）· pptx verify（19 命令 / 8 agent / 8 page）· build 全绿
 docx：sync-i18n-shards --check（i18n 分片 = 上游文案 + 插件自有键）
 pptx：check-i18n / sync-i18n-shards --check / sync-upstream --check 三闸门干净
@@ -178,7 +178,7 @@ AI 文案：`i18n/ai` 分片不动（本地 68 / 上游 203——缺的 135 条�
 | **邮件合并规则**（`Rules`、15 键：询问/一次/填充） + 收件人对话框 | 有 | 0 键（面板也缺，见迁移清单 §2.2） | 确认缺 |
 | **引文目录 / 索引表**（`Toa`、`It` 共 53 键：标记索引项、引文类别） | 有 | **已交付**：`引用 › 目录` 新增「索引和目录…」——一个对话框四个页签（**目录 / 图表目录 / 索引 / 引文目录**），各自的格式选项（条目样式、制表符前导符、列数、类别、标题、排序）与生成/重建都在里面；「标记引文」（TA）与「标记索引项」（XE）的对话框也接上了，concordance 文件自动标记改用 `<input type=file>`（宿主没有 `pickDocx`）。此外「标记索引项」（本地内联输入框）与「插入索引」本来就有；本轮把 pin 的前置模块物化进来并跑绿（`toc-update` 重建基线 226→547 行、`index-tables`/`index-entry`/`table-formats`/`citations`）。**缺**：选项对话框（格式、列数、制表符前导符、样式）、图表目录（figures）、引文目录（TOA 标记）、concordance 自动标记。前置①②已就位（`toc-update` 重建基线；`reference-commands` + 8 个依赖物化，tsc 0）；**schema 卡点已解**：`docXeMark` 换成上游属性集（`switches`/`ta`/`taRuns`/`tc`/`linkBegin`/`linkEnd`/`locked`）+ `linkMarkPairing` 插件，convert 读写与 `.doc-ta-mark`/`.doc-tc-mark`/`.doc-link-mark` 的显示规则也补齐（顺带修好一处数据丢失：带开关的 XE、TA/TC 标记以前保存时会被丢掉）。UI 也接上了（本轮） | **已交付** |
 | **题注**（`InsertCaption`、`Caption` 共 16 键） | 有 | 7 键 | 部分 |
-| **字体替换**（`FontSub`、11 键：永久转换） | 有 | 5 键 | 部分 |
+| **字体替换**（`FontSub`、11 键：永久转换） | 有 | **已交付（本轮）**：文件 ▸ 字体替换…（取上游 `FontSubstitutionDialog` + `font-substitutes.ts`）——本文档缺的字体逐个选替身（本机记住，注册成缺字体名下的 FontFace）、「永久替换」把文档里的字体名换成替身；编辑器持有的 run 立即换，样式/页眉/脚注/编号/主题在保存时按字节换（引擎 `writeFontConversions`），撤销/重做跟着历史步骤走（`FontConversionStep`）；6 条回归 | **已交付** |
 | **断字**（`Hyph`、11 键：自动断字/区域） | 有 | **已交付**：`hyphenation.ts`（settings.xml 四项：`w:autoHyphenation`/`consecutiveHyphenLimit`/`hyphenationZone`/`doNotHyphenateCaps`，屏幕用 CSS 近似）+ `components/HyphenationDialog.tsx`，入口在布局▸页面设置▸断字；6 条回归 | **已交付** |
 | **对象对齐/排列**（`Obj`、`Arrange*` 共 26 键：旋转/组合/对齐对象） | 有 | 0 键 | **确认缺（有明确卡点）**：上游 `object-align`/`object-group` 依赖本插件 `extensions.ts` 没有的导出（`setObjectDragFollower`/`setSharedDrawingDrag`/`imageDropPages`）与 `obstacle-plan.ts`，要先 rebaseline 扩展文件 → 优化方案 §3.5 |
 | **中文版式**（`AsianLayoutDialogs`、`ribbonAsian*`） | 有 | **部分交付**：段落级——`docParagraph` 加 `kinsoku`/`topLinePunct`/`textAlignment` 三个属性 + convert 三处往返，段落对话框新增「中文版式」页（禁则/允许西文断词/标点悬挂/行首标点压缩/中西文与数字间距/文字对齐），4 条回归。缺：文档级「排版选项…」（settings.xml `characterSpacingControl` + 自定义禁则表）、纵横混排/合并字符 | **部分（本轮交付段落级）** |

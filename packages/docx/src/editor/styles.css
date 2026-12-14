@@ -15641,7 +15641,6 @@ tr > .page-gap-cut {
 }
 
 /* ---- 制表位（段落对话框 ▸ 制表位…，取上游 TabsDialog）---- */
-
 .tabs-dialog .tabs-dialog-list {
   display: flex;
   flex-direction: column;
@@ -15687,6 +15686,47 @@ tr > .page-gap-cut {
 }
 
 .tco-dialog.hlc-dialog.tabs-dialog {
+  width: min(520px, calc(100vw - 48px));
+}
+
+/* ---- 字体替换（文件 ▸ 字体替换…，取上游 FontSubstitutionDialog）---- */
+
+.font-substitution-none {
+  margin: 0 0 8px;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.recipients-table {
+  max-height: 320px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+
+.recipients-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.recipients-table th,
+.recipients-table td {
+  padding: 4px 8px;
+  text-align: start;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--border);
+}
+
+.recipients-table th {
+  position: sticky;
+  top: 0;
+  background: var(--surface);
+  color: var(--text-dim);
+  font-weight: 600;
+}
+
+.font-substitution-dialog {
   width: min(520px, calc(100vw - 48px));
 }
 
