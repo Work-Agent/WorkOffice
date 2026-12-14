@@ -35,6 +35,9 @@
 **功能缺口**（对照上游：哪些功能根本还没有入口，卡在哪，要不要等宿主）→
 [`docs/genoffice-feature-gap.md`](./docs/genoffice-feature-gap.md)（docx §3 / pptx §4 / xlsx §5 / pdf §6 / 宿主壳 §7）
 
+**SDK / 宿主阻塞清单**（哪些确实做不了、哪些可以用替代路径、哪些是文档口径过期）→
+[`docs/host-sdk-blockers.md`](./docs/host-sdk-blockers.md)
+
 **优化方案**（分插件缺口明细 + 优化流程 SOP + 批次排期 + 闸门 + 度量 + 工作单模板）→
 [`docs/genoffice-optimization-plan.md`](./docs/genoffice-optimization-plan.md)
 
@@ -44,7 +47,7 @@
 | --- | --- | --- | --- |
 | `@workstudio/plugin-docx` | `docx` | GenOffice Docs 编辑器 fork | 完整编辑器 + 块命令引擎：12 个命令（`guide` / `read` / `locate` / `create` / `apply` / `load` / `save` + 租约 `attach` / `pending` / `report` / `detach` / `ack`）、54 条 op（含批注 / 脚注 / 页眉页脚 / 页面设置 / 样式 / 水印）；有页面走编辑器事务，无页面走块级 XML 切片；打开旧版 `.doc/.dot` 时经 `doc2docx` 转为同名 `.docx` 副本，编辑只写副本 |
 | `@workstudio/plugin-xlsx` | `xlsx` | GenOffice Sheets 页面层 + `__xlsxPlus` 桥 | 单工作簿、命令 + 租约令牌；wasm 流式打开，保存/另存/自动保存/恢复副本，agent 读与写 |
-| `@workstudio/plugin-pptx` | `pptx` | GenOffice Slides 编辑器 fork | 19 个命令（11 助手 + 8 页面通道）、63 条 op（7 组，上游 75 条注册里暴露 62 条 + `editChart`）；打开一次 `load`（>8 MB 走分片）、保存一次 `save`，助手写经页面队列（无页面即拒，只 `create` 例外）；`assets → create → render → review` 构成"先看再修"状态机 |
+| `@workstudio/plugin-pptx` | `pptx` | GenOffice Slides 编辑器 fork | 20 个命令（11 助手 + 8 页面通道 + 1 广播）、63 条 op（7 组，上游 75 条注册里暴露 62 条 + `editChart`）；打开一次 `load`（>8 MB 走分片）、保存一次 `save`，助手写经页面队列（无页面即拒，只 `create` 例外）；`assets → create → render → review` 构成"先看再修"状态机 |
 | `@workstudio/plugin-pdf` | `pdf` | PDF.js 查看器 + GenOffice 版面重建 + 页面侧编辑 | `pdf.read`（context / outline / pages / text / blocks / tables / forms / find，可选 `ocr:true`）、`pdf.apply`（页操作 / 表单 / Bates / 属性）、`pdf.load` / `pdf.chunk` / `pdf.saveCopy`；标注 / 表单 / 页操作 / 属性 / 脱敏编辑并另存副本；渲染、大纲、搜索、打印、文本导出；查看器内置中英文离线 OCR |
 
 > 四个插件都用 `claims` 认领扩展名并设 `priority: 100`：`docx/docm/dotx/doc/dot`、`xlsx/xlsm/xltx`、

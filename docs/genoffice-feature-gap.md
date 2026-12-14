@@ -23,7 +23,7 @@
 ```text
 pnpm typecheck                          0 错误
 docx 230 · pptx 112 · xlsx 52 · pdf 175  全部通过（合计 569）
-docx verify（12 命令）· pptx verify（19 命令 / 8 agent / 8 page）· build 全绿
+docx verify（12 命令）· pptx verify（20 命令 / 8 agent / 8 page）· build 全绿
 docx：sync-i18n-shards --check（i18n 分片 = 上游文案 + 插件自有键）
 pptx：check-i18n / sync-i18n-shards --check / sync-upstream --check 三闸门干净
 ```
@@ -47,10 +47,10 @@ docx 两行已由 `packages/docx/scripts/sync-i18n-shards.mjs` 整份重生成�
 | 顺序 | 事项 | 依据 |
 | --- | --- | --- |
 | 1 | docx **图形对象**（对齐/组合/排列） | ✅ 已交付对齐/组合；剩多选拖拽跟随（注册点已在，拖拽管线未调） |
-| 2 | docx **样式管理器的「写回另一个文件」** | 需要宿主 `organizerOpen/organizerSave` → 并入壳工单（§7） |
+| 2 | docx **样式管理器的「写回另一个文件」** | ✅ 已交付：`writeDocxStyles` + File System Access / 下载兜底；不再等 `organizerOpen/organizerSave` |
 | 3 | docx **图形对象** 剩下的部分：多选拖拽跟随 | `setObjectDragFollower`/`setSharedDrawingDrag` 已在 `extensions.ts`，要把本地拖拽管线接上（`object-group.beginObjectDrag`） |
 | 4 | docx **比较文档** / **内核批次 4** | L / XL，需要 golden 语料与开关 |
-| 5 | 宿主工单 **H1（邮件合并数据源）/ H2（本机字体索引）** | 解锁 docx 两个组件与字高精度 |
+| 5 | **H1 邮件合并数据源** / 宿主工单 **H2（本机字体索引）** | H1 ✅ 已交付（CSV/TSV/XLSX + 邮件选项卡）；H2 仍等宿主 |
 
 ---
 
@@ -169,7 +169,7 @@ AI 文案：`i18n/ai` 分片不动（本地 68 / 上游 203——缺的 135 条�
 | **链接/域编辑**（`LinksDialog`、21 键：更新/断开/自动） | 有 | 0 键 | 确认缺 |
 | **公式选项**（`Eq`、20 键：断行/对齐/分数线） | 有 | **已交付**：`components/EquationOptionsDialog.tsx`（取上游，从 `MenuDialogs` 抽出）+ `editor/math-defaults.ts`；读 `doc.parsed.mathPr`，改过的值经 `SaveOptions.mathPr` 落 `settings.xml` 的 `m:mathPr`（引擎只写变了的字段）；`mathDefaultsCss()` 管显示式公式的对齐/边距/字体，`setMathLimits()` 管 n 元算子上下限；入口在插入▸公式下拉；6 条回归 | **已交付** |
 | **排序**（`Sort`、20 键：按段落/表格排序） | 有 | **已交付**：`editor/sort-paragraphs.ts`（按上游移植，去掉修订分支）+ `components/SortDialog.tsx`（最多 3 键、类型/方向、标题行、分隔符、区分大小写），入口在开始▸段落与表格布局▸数据；7 条回归 | **已交付** |
-| **样式管理器**（`StyleOrganizerDialog`；本地有 StylesPane/32 键） | 有 | **已交付（部分能力）**：样式窗格里新增「样式管理器…」——重命名（仅自定义样式）、删除（先把用它的文字退回默认样式，再摘掉定义）、从文件导入（`<input type=file>` 读另一个 .docx/.dotx，经引擎 `styleCopyUpserts` 拷进本文档，同名按 Word 语义先确认覆盖、父样式一起带过来）；写回本文档走 `pending` → 保存时 `upsertStyleXml`。**不做**「写回另一个文件」——上游走宿主 `window.desktop.organizerOpen/organizerSave`，本插件没有这两个 API（等壳工单）；5 条回归 | **部分（本轮交付核心）** |
+| **样式管理器**（`StyleOrganizerDialog`；本地有 StylesPane/32 键） | 有 | **已交付（部分能力）**：样式窗格里新增「样式管理器…」——重命名（仅自定义样式）、删除（先把用它的文字退回默认样式，再摘掉定义）、从文件导入（`<input type=file>` 读另一个 .docx/.dotx，经引擎 `styleCopyUpserts` 拷进本文档，同名按 Word 语义先确认覆盖、父样式一起带过来）；写回本文档走 `pending` → 保存时 `upsertStyleXml`。**写回另一个文件**已交付：`writeDocxStyles` 生成目标字节，用 File System Access 选保存位置（不可用时下载副本），不再依赖宿主 `organizerOpen/organizerSave`；5 条回归 | **已交付** |
 | **压缩图片**（`Reduce`、19 键） | 有 | **已实现**（`PictureDialogs.tsx` 的 `CompressDialog`：100/75/50/25% 重采样 + JPEG q0.85 / PNG 保透，入口在图片区「压缩图片」） | **已交付** |
 | **自动更正符号/引号**（`Sp`、18 键） | 有 | 0 键（改走 AutoCorrectDialog 一部分） | 部分 |
 | **脚注/尾注选项**（`FootnoteDialog`、17 键：位置/编号/应用于） | 有 | **已交付（文档级）**：`components/FootnoteOptionsDialog.tsx` + `note-props.ts`（位置/编号格式/起始编号/编号方式写入 `word/settings.xml` 的 `w:footnotePr`/`w:endnotePr`；应用后重排正文上标编号），入口在引用▸脚注组；8 条回归。缺「应用于：本节」与脚注↔尾注转换 | **部分（本轮交付）** |
@@ -248,9 +248,9 @@ pin 跟随后的实际状态（上游有 = 我们有）：
 
 | 项 | 原因 |
 | --- | --- |
-| 共享会话（`SlideUpdate` 广播端） | 宿主缺跨窗口广播 → 工单 H4（合并逻辑已在） |
+| ~~共享会话（`SlideUpdate` 广播端）~~ | ✅ 已交付：插件 `<pluginId>/events` + `pptx.broadcast` + 页面 `applyRemoteOps` |
 | 第二屏放映 / 自动全屏 / 交换显示器 | 宿主缺屏幕枚举 → H5（上游 `AudienceView` 因此删除） |
-| 视频流式写盘 | 宿主缺流式 IPC → H6 |
+| ~~视频流式写盘~~ | ✅ 已交付：pptx 页面优先 `showSaveFilePicker` 直接写盘；无 File System Access 时退回内存分片 |
 | 屏幕截图取源 | 宿主 `captureScreenSource` 返回 denied → H8 |
 | 打印驱动参数（份数/双面/选机） | 宿主打印参数 → H9 |
 
