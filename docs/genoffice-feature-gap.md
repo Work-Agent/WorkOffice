@@ -22,7 +22,7 @@
 
 ```text
 pnpm typecheck                          0 错误
-docx 224 · pptx 112 · xlsx 52 · pdf 148  全部通过（合计 536）
+docx 230 · pptx 112 · xlsx 52 · pdf 143  全部通过（合计 537）
 docx verify（12 命令）· pptx verify（19 命令 / 8 agent / 8 page）· build 全绿
 docx：sync-i18n-shards --check（i18n 分片 = 上游文案 + 插件自有键）
 pptx：check-i18n / sync-i18n-shards --check / sync-upstream --check 三闸门干净

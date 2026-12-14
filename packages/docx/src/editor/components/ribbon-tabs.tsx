@@ -69,6 +69,7 @@ import {
   IconRuler,
   IconSpellcheck,
   IconGlobe,
+  IconHighlight,
   IconSplit,
   IconSwitchWindows,
   IconRedo,
@@ -822,6 +823,8 @@ interface ReviewTabProps extends TabProps {
   onAcceptRevision: (all: boolean) => void
   onRejectRevision: (all: boolean) => void
   onTrackChangesOptions: () => void
+  /** 审阅 ▸ 修订 ▸ 突出显示修订…（Word 的 Tools ▸ Track Changes ▸ Highlight Changes） */
+  onHighlightChanges?: () => void
   onGotoRevision: (dir: 1 | -1) => void
   /** an editing restriction or write lock makes the body read-only */
   isProtected: boolean
@@ -864,6 +867,7 @@ export function ReviewTab({
   onAcceptRevision,
   onRejectRevision,
   onTrackChangesOptions,
+  onHighlightChanges,
   onGotoRevision,
   isProtected,
   commentsAllowed,
@@ -1027,6 +1031,17 @@ export function ReviewTab({
               <IconTrackChanges size={BIG} />
             </span>
             <span>{t('ribbonTcOptions')}</span>
+          </button>
+          <button
+            className="rb-big"
+            disabled={!hasDoc}
+            data-tip={t('ribbonHlcOptions')}
+            onClick={() => onHighlightChanges?.()}
+          >
+            <span className="rb-big-icon">
+              <IconHighlight size={BIG} />
+            </span>
+            <span>{t('ribbonHlcTitle')}</span>
           </button>
           <div className="rb-split-wrap">
             <button

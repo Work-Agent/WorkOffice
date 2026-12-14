@@ -506,6 +506,7 @@ import { StylesPane } from './components/StylesPane'
 import { SelectionPane } from './components/SelectionPane'
 import { ReviewingPane } from './components/ReviewingPane'
 import { TrackChangesOptionsDialog } from './components/TrackChangesOptionsDialog'
+import { HighlightChangesDialog, displayForPrint } from './components/HighlightChangesDialog'
 import {
   loadTrackChangesOptions,
   saveTrackChangesOptions,
@@ -1224,6 +1225,9 @@ export function App() {
   const [trackChanges, setTrackChanges] = useState(false)
   const [tcOptions, setTcOptions] = useState<TrackChangesOptions>(loadTrackChangesOptions)
   const [showTcOptions, setShowTcOptions] = useState(false)
+  /** 审阅 ▸ 突出显示修订…；`printHighlight` null = 打印时跟屏幕一致 */
+  const [showHighlightChanges, setShowHighlightChanges] = useState(false)
+  const [printHighlight, setPrintHighlight] = useState<boolean | null>(null)
   const [revisions, setRevisions] = useState<RevisionRange[]>([])
   const [revisionDisplay, setRevisionDisplay] = useState<RevisionDisplayMode>('all')
   /** the user picked a Markup view this session: opening another document keeps it */
@@ -2375,6 +2379,24 @@ export function App() {
   const [showPrintDialog, setShowPrintDialog] = useState(false)
   const showPrintDialogRef = useRef(false)
   showPrintDialogRef.current = showPrintDialog
+  /**
+   * 「在打印的文档中突出显示修订」：本地打印打的是预览页（打印对话框开着时取的快照），
+   * 所以打印对话框开着期间把显示模式换成打印要的那种，关掉就换回去。
+   */
+  const displayBeforePrintRef = useRef<RevisionDisplayMode | null>(null)
+  useEffect(() => {
+    if (printHighlight === null) return
+    if (showPrintDialog) {
+      if (displayBeforePrintRef.current !== null) return
+      displayBeforePrintRef.current = revisionDisplayRef.current
+      const next = displayForPrint(revisionDisplayRef.current, printHighlight)
+      if (next !== revisionDisplayRef.current) setRevisionDisplay(next)
+      return
+    }
+    if (displayBeforePrintRef.current === null) return
+    setRevisionDisplay(displayBeforePrintRef.current)
+    displayBeforePrintRef.current = null
+  }, [showPrintDialog, printHighlight])
   // Chromium is capturing the live .pv-page sheets: Escape / Close must not unmount them
   const [exportLocksPreview, setExportLocksPreview] = useState(false)
   // the dialog auto-opened the pagination preview: close it again with the dialog
@@ -7055,6 +7077,7 @@ export function App() {
     onProtectDoc: () => setShowProtectDialog(true),
     onProofingLanguage: () => setLanguageTarget(getActiveSubEditor() ?? editor ?? null),
     onFontSubstitution: () => setShowFontSub(true),
+    onHighlightChanges: () => setShowHighlightChanges(true),
     onCompare: () => void compareWithFile(),
     onViewMode: setViewMode,
     onReadMode: setReadMode,
@@ -8876,6 +8899,23 @@ export function App() {
 
       {doc && showPrintDialog && <PrintDialog editor={editor} onClose={closePrintDialog} setStatus={setStatus} />}
 
+      {showHighlightChanges && (
+        <HighlightChangesDialog
+          trackChanges={trackChanges}
+          trackLocked={isProtected || trackChangesForced}
+          display={revisionDisplay}
+          print={printHighlight}
+          trackMoves={tcOptions.trackMoves}
+          onApply={(next) => {
+            setTrackChanges(next.track)
+            setTcOptions((prev) => ({ ...prev, trackMoves: next.moves }))
+            if (next.display) setRevisionDisplay(next.display)
+            setPrintHighlight(next.print)
+          }}
+          onOptions={() => setShowTcOptions(true)}
+          onClose={() => setShowHighlightChanges(false)}
+        />
+      )}
       {showTcOptions && (
         <TrackChangesOptionsDialog
           options={tcOptions}

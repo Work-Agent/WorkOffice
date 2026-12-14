@@ -434,6 +434,8 @@ interface RibbonProps {
   onProofingLanguage?: () => void
   /** 文件 ▸ 字体替换…（本文档缺少的字体 + 替身） */
   onFontSubstitution?: () => void
+  /** 审阅 ▸ 修订 ▸ 突出显示修订… */
+  onHighlightChanges?: () => void
   /** current document path (View → New Window opens it in another window) */
   filePath: string | null
   viewMode: ViewMode
@@ -783,6 +785,7 @@ function RibbonInner({
   onCompare,
   onProofingLanguage,
   onFontSubstitution,
+  onHighlightChanges,
   filePath,
   viewMode,
   onViewMode,
@@ -4255,6 +4258,7 @@ function RibbonInner({
             onProtectDoc={onProtectDoc}
             onCompare={onCompare}
             onProofingLanguage={onProofingLanguage}
+            onHighlightChanges={onHighlightChanges}
           />
         ) : (
           <ViewTab
