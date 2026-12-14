@@ -366,6 +366,32 @@ function buildWorkbookFile(options: HostOptions, sha256: string): any {
   }
 }
 
+/** 合并工作簿的源快照：selectWorkbooksForMerge 读入的解析结果，按临时 session 存。 */
+const mergeSourceSheets = new Map<string, readonly SheetLike[]>()
+
+export function mergeSourceSheetsFor(sessionId: string): readonly SheetLike[] | undefined {
+  return mergeSourceSheets.get(sessionId)
+}
+
+/** 从解析好的工作表建一个 renderer 认识的 WorkbookFile（合并源只读用）。 */
+export function workbookFileOf(
+  sessionId: string,
+  name: string,
+  ref: string,
+  version: string,
+  sheets: SheetLike[],
+): any {
+  return buildWorkbookFile(
+    {
+      sessionId,
+      data: { name, ref, version, sheets },
+      onDirty: () => undefined,
+      onToast: () => undefined,
+    },
+    version,
+  )
+}
+
 function sheetOf(data: XlsxPageData, sheetId: string): SheetLike | null {
   return data.sheets.find((sheet) => sheet.id === sheetId) ?? null
 }
@@ -380,6 +406,32 @@ function csvNameOf(request: Record<string, any>): string {
   const targetPath = typeof request['targetPath'] === 'string' ? request['targetPath'] : ''
   const name = explicit || targetPath.split(/[\\/]/).pop() || 'Book1.csv'
   return /\.[^./\\]+$/.test(name) ? name : `${name}.csv`
+}
+
+/** 页面内的本地文件选择（插件页没有原生 openFile；导入只读副本）。 */
+function pickLocalFiles(accept: string, multiple: boolean): Promise<File[] | null> {
+  return new Promise((resolve) => {
+    const input = document.createElement('input')
+    input.type = 'file'
+    input.accept = accept
+    input.multiple = multiple
+    input.style.display = 'none'
+    document.body.append(input)
+    const done = (files: File[] | null): void => {
+      input.remove()
+      resolve(files)
+    }
+    input.addEventListener(
+      'change',
+      () => {
+        const files = [...(input.files ?? [])]
+        done(files.length > 0 ? files : null)
+      },
+      { once: true },
+    )
+    input.addEventListener('cancel', () => done(null), { once: true })
+    input.click()
+  })
 }
 
 async function digest(bytes: Uint8Array): Promise<string> {
@@ -704,8 +756,24 @@ export async function installWorkStudioHost(options: HostOptions): Promise<void>
       return null
     },
     selectWorkbooksForMerge: async () => {
-      toast('合并工作簿需要文件选择器，当前宿主未提供；可直接把源文件拖进窗口（待接入）')
-      return null
+      const files = await pickLocalFiles('.xlsx,.xlsm,.xltx', true)
+      if (!files || files.length === 0) return null
+      const sources: any[] = []
+      for (const file of files) {
+        try {
+          const bytes = new Uint8Array(await file.arrayBuffer())
+          const sheets = parseWorkbook(bytes)
+          const sessionId =
+            typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+              ? crypto.randomUUID()
+              : `merge-${Date.now()}-${Math.random().toString(36).slice(2)}`
+          mergeSourceSheets.set(sessionId, sheets)
+          sources.push(workbookFileOf(sessionId, file.name, file.name, await digest(bytes), sheets))
+        } catch {
+          /* 不可读的文件跳过；合并面板会按已读到的源继续 */
+        }
+      }
+      return sources.length > 0 ? sources : null
     },
     // 复制为 EMF 是 Windows 宿主 helper 的能力，页面侧明确不支持：
     // 返回 false 后 renderer 直接跳过 payload 构造（copy-emf.ts 也是 try/catch 兜底）。
@@ -1029,7 +1097,9 @@ export async function installWorkStudioHost(options: HostOptions): Promise<void>
     // CSV 会话的“保留 CSV 格式？”问题。claims 里还没有 csv（C2 才可达），
     // 这里先固定答“保持 CSV”；真要弹对话框得等 C2 的会话提示条。
     confirmCsvSave: async () => 'csv',
-    closeWorkbook: async () => {},
+    closeWorkbook: async (sessionId: string) => {
+      mergeSourceSheets.delete(sessionId)
+    },
     openExternal: async () => {},
     onMenuAction: () => () => {},
     onWorkbookRenamed: () => () => {},

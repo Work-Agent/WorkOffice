@@ -271,10 +271,19 @@ export function buildSaveRequest(view: WorkbookView, operations: readonly Workbo
     return sheetOf(view, sheetName).cells[address] ?? { value: null }
   }
 
+  // 样式也要能“读到刚写过的值”：一个批里两条排序叠在同一区域时，第二条读到的
+  // 必须是第一条搬过去的样式，而不是磁盘上的旧样式。
+  const styleOverlay = new Map<string, Record<string, unknown> | null>()
+  const styleKey = (sheetName: string, address: string): string =>
+    `${sheetName}\u0000${address}`
   const readStyle = (
     sheetName: string,
     address: string,
-  ): Record<string, unknown> | undefined => view.formats.get(sheetName)?.[address]
+  ): Record<string, unknown> | undefined => {
+    const overlaid = styleOverlay.get(styleKey(sheetName, address))
+    if (overlaid !== undefined) return overlaid ?? undefined
+    return view.formats.get(sheetName)?.[address]
+  }
 
   const writeCell = (
     sheetName: string,
@@ -282,14 +291,24 @@ export function buildSaveRequest(view: WorkbookView, operations: readonly Workbo
     cell: CellState,
     style?: Record<string, unknown>,
     writeValue = true,
+    styleReset = false,
   ): void => {
     if (writeValue) {
       const cells = overlay.get(sheetName) ?? new Map<string, CellState>()
       cells.set(address, cell)
       overlay.set(sheetName, cells)
     }
+    // styleReset 表示“整体替换”：没给 style 就是清空（排序把无格式的行搬到
+    // 有格式的目标行时必须清）。补丁式写入叠在旧样式上，与网关的合并语义一致。
+    if (styleReset) styleOverlay.set(styleKey(sheetName, address), style ?? null)
+    else if (style) {
+      styleOverlay.set(styleKey(sheetName, address), {
+        ...(readStyle(sheetName, address) ?? {}),
+        ...style,
+      })
+    }
     request.edits.push(
-      cellEdit(sheetName, address, cell, style, writeValue),
+      cellEdit(sheetName, address, cell, style, writeValue, styleReset),
     )
   }
 
@@ -522,11 +541,17 @@ export function buildSaveRequest(view: WorkbookView, operations: readonly Workbo
         checkRangeSize(bounds, 'sort_range')
         const column = columnIndex(operation.byColumn)
         const startRow = operation.hasHeader ? bounds.startRow + 1 : bounds.startRow
-        const rows: Array<{ row: number; cells: CellState[] }> = []
+        const rows: Array<{
+          row: number
+          cells: Array<{ cell: CellState; style: Record<string, unknown> | undefined }>
+        }> = []
         for (let row = startRow; row <= bounds.endRow; row += 1) {
-          const cells: CellState[] = []
+          const cells: Array<{ cell: CellState; style: Record<string, unknown> | undefined }> = []
           for (let col = bounds.startColumn; col <= bounds.endColumn; col += 1) {
-            cells.push(readCell(operation.sheetId, formatAddress(row, col)))
+            const address = formatAddress(row, col)
+            // 样式必须在动手写之前整块读出来：排序会覆盖源行地址，边写边读会
+            // 读到已经被别的行覆盖过的样式。
+            cells.push({ cell: readCell(operation.sheetId, address), style: readStyle(operation.sheetId, address) })
           }
           rows.push({ row, cells })
         }
@@ -534,8 +559,8 @@ export function buildSaveRequest(view: WorkbookView, operations: readonly Workbo
         if (keyIndex < 0 || keyIndex >= bounds.endColumn - bounds.startColumn + 1)
           invalid(`sort_range 的 byColumn ${operation.byColumn} 不在范围 ${operation.range} 内`)
         rows.sort((left, right) => {
-          const a = left.cells[keyIndex]?.value
-          const b = right.cells[keyIndex]?.value
+          const a = left.cells[keyIndex]?.cell.value
+          const b = right.cells[keyIndex]?.cell.value
           const an = typeof a === 'number' ? a : Number.NaN
           const bn = typeof b === 'number' ? b : Number.NaN
           const cmp = Number.isFinite(an) && Number.isFinite(bn)
@@ -544,9 +569,24 @@ export function buildSaveRequest(view: WorkbookView, operations: readonly Workbo
           return operation.order === 'desc' ? -cmp : cmp
         })
         rows.forEach((entry, offset) => {
-          entry.cells.forEach((cell, cellOffset) => {
-            const address = formatAddress(startRow + offset, bounds.startColumn + cellOffset)
-            writeCell(operation.sheetId, address, cell.formula ? { value: null, formula: cell.formula } : { value: cell.value })
+          const targetRow = startRow + offset
+          // 整行搬到新行号（Excel 语义）：公式里的相对引用跟着行走，否则
+          // =B2*C2 搬走后仍指着旧行，排序后小计一列全是错值；$ 锚定的行列不动。
+          // 样式也整行搬（styleReset = 目标行原有格式被源行替换），与页面侧
+          // Univer 原生排序（ReorderRangeCommand）的行为一致。
+          const rowDelta = targetRow - entry.row
+          entry.cells.forEach(({ cell, style }, cellOffset) => {
+            const address = formatAddress(targetRow, bounds.startColumn + cellOffset)
+            writeCell(
+              operation.sheetId,
+              address,
+              cell.formula
+                ? { value: null, formula: offsetFormulaRefs(cell.formula, rowDelta, 0) }
+                : { value: cell.value },
+              style,
+              true,
+              true,
+            )
             edited += 1
           })
         })

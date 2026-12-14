@@ -75,6 +75,12 @@ import {
   type UniverWorksheet,
 } from './univer-state'
 import { applyChangePlan, planFromOps, type OpExecutorContext } from './op-executor'
+import {
+  groupSortableOps,
+  isSortRangeOp,
+  runRangeSorts,
+  sortRangeLabel,
+} from './range-sort'
 import { installSheetsMcpBridge, type McpSheetHandlers } from './mcp-bridge'
 import { renameChartRefsForSheet } from './workbook-ops'
 import { structuralDeleteFormulaErrorSync } from './plan-operations'
@@ -205,6 +211,7 @@ import { moveOutlineEntries, shiftOutlineEntries } from './outline-model'
 import type { ApplyOutcome, ChangePlan } from '@genoffice/xlsx-gateway/domain/workbook.types'
 import type { ActiveSheetInfo } from './workbook-types'
 import { findWorkbookCells, selectWorkbookRange } from './workbook-search'
+import { mergeWorkbooksIntoCurrent } from './merge-workbooks'
 import type {
   ExternalLinkOps,
   ExternalLinkRow,
@@ -3646,6 +3653,14 @@ export function App({
       setMessage(t('appRecalculated'))
       return
     }
+    if (command === 'merge-workbooks') {
+      if (!runtime) {
+        setMessage(t('appMergeWorkbooksFailed'))
+        return
+      }
+      void mergeWorkbooksIntoCurrent({ runtime, lazyWorkbookRef, setMessage })
+      return
+    }
     handleRibbonCommandImpl(ribbonContext(), command)
   }
 
@@ -4469,26 +4484,45 @@ export function App({
       if (!runtime || !state || !workbook) {
         return { ok: false, reason: t('appNoWorkbookOpen') }
       }
+      // 排序不进 planFromOps：vendor 的 sort 展开把“区域里有公式”当致命错误整批
+      // 拒掉。这里把排序交给 Univer 原生排序（公式随行重锚定、样式随行、undo 由
+      // Univer 记账），见 range-sort.ts。
       if (dryRun) {
+        const planOps = ops.filter((op) => !isSortRangeOp(op))
+        const sortOps = ops.filter(isSortRangeOp)
         try {
-          const plan = planFromOps(ops, workbook, 'mcp')
+          const plan = planOps.length > 0 ? planFromOps(planOps, workbook, 'mcp') : null
           return {
             ok: true,
             dryRun: true,
-            structuralChanges: plan.structuralChanges.map((change) => change.label),
-            formatChanges: plan.formatChanges.map((change) => change.label),
-            cellChanges: plan.cellChanges
-              .slice(0, 100)
-              .map((change) => ({ address: change.address, after: change.after.value })),
-            cellChangeCount: plan.cellChanges.length,
-            sheetRenames: plan.sheetRenames.map((rename) => `${rename.before} -> ${rename.after}`),
+            structuralChanges: [
+              ...(plan?.structuralChanges.map((change) => change.label) ?? []),
+              ...sortOps.map((op) => sortRangeLabel(op)),
+            ],
+            formatChanges: plan?.formatChanges.map((change) => change.label) ?? [],
+            cellChanges:
+              plan?.cellChanges.slice(0, 100).map((change) => ({
+                address: change.address,
+                after: change.after.value,
+              })) ?? [],
+            cellChangeCount: plan?.cellChanges.length ?? 0,
+            sheetRenames:
+              plan?.sheetRenames.map((rename) => `${rename.before} -> ${rename.after}`) ?? [],
           }
         } catch (error: unknown) {
           return { ok: false, reason: error instanceof Error ? error.message : String(error) }
         }
       }
-      const outcome = await runUiOps(ops)
-      if (!outcome.ok) return outcome
+      // 排序与非排序混在一批时按原顺序分组执行（相邻同类合并）。
+      let outcome: ApplyOutcome = { ok: true }
+      let ranGroups = 0
+      for (const group of groupSortableOps(ops)) {
+        outcome = group.sort
+          ? await runRangeSorts(runtime, lazyWorkbookRef, workbook, group.ops, setMessage)
+          : await runUiOps(group.ops)
+        if (!outcome.ok) return ranGroups > 0 ? { ...outcome, partiallyApplied: true } : outcome
+        ranGroups += 1
+      }
       // A formula's text lands synchronously but its result is computed
       // asynchronously, so an immediate read of the cells this batch targeted
       // would show null and an agent could read that as a failed edit. Report
