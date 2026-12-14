@@ -126,7 +126,8 @@ pnpm --filter @workstudio/plugin-pdf ocr:smoke   # 端到端冒烟：三级引�
 | 自动脱敏 | 邮箱 / 手机 / 身份证 / 银行卡 / IP / Token 扫描，确认后加黑框 |
 
 标注保存时扁平化到页面内容流；CJK 文本按行渲染成位图嵌入（标准字体只覆盖
-拉丁字符）。评论侧栏可导出 `.comments.md` / `.comments.txt`。
+拉丁字符）。评论侧栏可导出 `.comments.md` / `.comments.txt`，并列出文件里已有的
+markup / note / text / stamp / ink 注释（只读，点击跳转）。
 
 ## 目录与产物
 

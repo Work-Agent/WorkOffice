@@ -13,9 +13,9 @@
 
 ## 0. 现状
 
-- 页面侧编辑层已交付：标注、表单填写、页操作、文档属性、Bates、自动脱敏、手写签名、图片插入、测量、评论侧栏、附件管理、链接编辑、文档对比。
+- 页面侧编辑层已交付：标注、表单填写、页操作、文档属性、Bates、自动脱敏、手写签名、图片插入、测量、评论侧栏、附件管理、链接编辑、文档对比、已有注释读取。
 - 助手命令：`pdf.read`（含 `what:"forms"`）、`pdf.apply`、`pdf.load` / `pdf.chunk` / `pdf.saveCopy`。
-- 回归：`pnpm --filter @workstudio/plugin-pdf test` → **143 tests**；`typecheck` / `build` / `verify` 全绿。
+- 回归：`pnpm --filter @workstudio/plugin-pdf test` → **148 tests**；`typecheck` / `build` / `verify` 全绿。
 - 页面只写副本；助手写回只走 `pdf.apply`。加密 PDF 可读，编辑需先另存未加密副本。
 
 ---
@@ -58,7 +58,9 @@
 | 依赖 | pdf-lib 低层写 Link annotation；URL / GoTo dest |
 | 验收 | 保存后 PDF.js 与原 Acrobat 均可点击；页内链接跳转正确；可删除 |
 
-### PDF-N4 已有注释的读取（S/M）
+### PDF-N4 已有注释的读取（✅ 已交付 2026-12-14）
+
+> 已落点：`shared/edit/saved-annotations.ts`（PDF.js annotations 规约）、CommentsPanel「文件中的注释」分组；删除/修改已有注释仍需 main。
 
 | 项 | 内容 |
 | --- | --- |
@@ -167,7 +169,7 @@
 ## 5. 建议排期
 
 1. **PDF-N10**：导出图片 / 空白 PDF / 压缩 —— 单点收益高
-2. **PDF-N4**：已有注释列表 —— 复用 PDF.js annotations
+2. **PDF-N5 / N6**：评论线程、OCR 写回
 3. **PDF-N5 / N6**：线程、OCR 写回 —— 评论与扫描件体验
 4. **PDF-N7 / N8**：图片编辑、表单设计 —— 大块功能
 5. **PDF-N9**：打印拼版 —— 部分等 H7

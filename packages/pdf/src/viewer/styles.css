@@ -2038,3 +2038,76 @@ button {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* ── 已有注释分组（评论侧栏底部） ────────────────────────────────── */
+
+.pdf-saved-annots {
+  flex: none;
+  max-height: 42%;
+  padding: 8px 10px 12px;
+  overflow: auto;
+  border-top: 1px solid var(--pdf-border);
+}
+
+.pdf-saved-annots h3 {
+  margin: 0 0 6px;
+  font-size: 12px;
+}
+
+.pdf-saved-annots h3 small {
+  color: var(--pdf-muted);
+  font-weight: 400;
+}
+
+.pdf-saved-annots-empty {
+  margin: 4px 0;
+  color: var(--pdf-muted);
+  font-size: 11px;
+}
+
+.pdf-saved-annots-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pdf-saved-annots-list li + li {
+  margin-top: 4px;
+}
+
+.pdf-saved-annot {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  padding: 5px 6px;
+  border: 1px solid var(--pdf-border);
+  border-radius: 5px;
+  background: var(--pdf-surface-2);
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pdf-saved-annot:hover {
+  border-color: var(--pdf-accent, #2563eb);
+}
+
+.pdf-saved-annot-head {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.pdf-saved-annot-kind {
+  color: var(--pdf-accent, #2563eb);
+  font-size: 10px;
+}
+
+.pdf-saved-annot-text {
+  overflow: hidden;
+  color: var(--pdf-muted);
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

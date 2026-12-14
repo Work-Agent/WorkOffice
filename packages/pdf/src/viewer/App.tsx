@@ -106,6 +106,7 @@ import { DEFAULT_MEASURE_SCALE, type MeasureScale } from '../shared/edit/measure
 import { metadataFormOf, metadataOf, type MetadataFormState } from '../shared/edit/metadata'
 import type { PageOp } from '../shared/edit/page-ops'
 import { comparePageTexts, type CompareResult } from '../shared/edit/compare'
+import { readSavedAnnotations, type SavedAnnotation } from '../shared/edit/saved-annotations'
 import type { AttachmentAdd, AttachmentMeta } from '../shared/edit/attachments'
 
 const SAVE_COPY_LIMIT = 64 * 1024 * 1024
@@ -427,6 +428,9 @@ export function App() {
   const [compareResult, setCompareResult] = useState<CompareResult | null>(null)
   const [compareBusy, setCompareBusy] = useState(false)
   const [compareSwapped, setCompareSwapped] = useState(false)
+  const [savedAnnotations, setSavedAnnotations] = useState<SavedAnnotation[]>([])
+  const [savedAnnotsBusy, setSavedAnnotsBusy] = useState(false)
+  const [savedAnnotsTruncated, setSavedAnnotsTruncated] = useState(false)
 
   const taskRef = useRef<PDFDocumentLoadingTask | null>(null)
   const passwordUpdateRef = useRef<((password: string) => void) | null>(null)
@@ -494,6 +498,31 @@ export function App() {
   }, [boot.version, scale, fit, sidebar, spread, viewRotation, current, captureFraction])
 
   const showToast = useCallback((message: string) => setToast(message), [])
+
+  // 评论侧栏打开时读取文件里已有的注释（只读）。
+  useEffect(() => {
+    let cancelled = false
+    if (!doc || !editing || !commentsOpen) return
+    setSavedAnnotsBusy(true)
+    void readSavedAnnotations(doc)
+      .then((result) => {
+        if (cancelled) return
+        setSavedAnnotations(result.items)
+        setSavedAnnotsTruncated(result.truncated)
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setSavedAnnotations([])
+          setSavedAnnotsTruncated(false)
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setSavedAnnotsBusy(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [doc, workingVersion, editing, commentsOpen])
 
   // 表单字段：进入编辑 / 页操作变化后重新读；只补默认值，不覆盖用户已改的字段。
   // 延迟到编辑模式再读：普通阅读不必为 AcroForm 解析加载 pdf-lib。
@@ -2243,8 +2272,12 @@ export function App() {
         {commentsOpen && (
           <CommentsPanel
             edits={editState.edits}
+            saved={savedAnnotations}
+            savedBusy={savedAnnotsBusy}
+            savedTruncated={savedAnnotsTruncated}
             t={t}
             onFocus={focusComment}
+            onFocusSavedPage={(page) => goToPage(page)}
             onUpdate={updateComment}
             onDelete={deleteComment}
             onExport={exportCommentFile}

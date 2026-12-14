@@ -483,6 +483,7 @@ PDF 是「本地重写的查看器 + 页面侧编辑」（pin 上 137 个上游 
 | **页操作**：旋转 / 删除 / 重排 / 插入空白页 / 抽取 / 合并 | **已交付**（内存重建 + 标注页号重映射；保存副本时落盘） | `shared/edit/page-ops.ts`（PagePlan）、`applyPdfEdits`（原地摘/插页，保留页对象） | L | P1-D |
 | **链接编辑** | **已交付**（Link annotation） | `viewer/edit/LinkDialog.tsx` + `edit-apply.ts` | S | P1-D |
 | **文档对比** | **已交付**（逐页文本 diff，只读） | `shared/edit/compare.ts`、`viewer/edit/ComparePanel.tsx`、`compare-source.ts` | M | P1-D |
+| **已有注释读取** | **已交付**（只读；删除/修改需 main） | `shared/edit/saved-annotations.ts`、CommentsPanel | S–M | P1-D |
 | **文档属性 / Bates / 自动脱敏** | **已交付** | `shared/edit/{metadata,bates,redact-patterns}.ts` + 各自对话框 | M | P1-D |
 | **助手写回** | **已交付** | `pdf.apply`（页操作 / 表单 / Bates / 属性；`baseHash`、`dryRun`、`target`）+ `pdf.read what:"forms"` | M | P1-D |
 
@@ -526,6 +527,7 @@ PDF 是「本地重写的查看器 + 页面侧编辑」（pin 上 137 个上游 
 | 附件 | `shared/edit/attachments.ts`、`viewer/edit/AttachmentsPanel.tsx` | `tests/attachments.test.mjs`（列表 / 提取 / 删除 / 添加 / 同名替换 / 页操作保留） |
 | 链接 | `viewer/edit/LinkDialog.tsx`、`edit-apply.ts`（Link annotation） | `tests/links.test.mjs`（URL / 页内目标 / 归一化 / 缺目标告警） |
 | 对比 | `shared/edit/compare.ts`、`viewer/edit/ComparePanel.tsx`、`compare-source.ts` | `tests/compare.test.mjs`（相同 / 增删 / 页数差 / 空白归一 / 行移动 / 截断） |
+| 已有注释 | `shared/edit/saved-annotations.ts`、`CommentsPanel` | `tests/saved-annotations.test.mjs`（markup / note / text / stamp / ink / Link 过滤 / 截断） |
 | 助手写回 | `pdf.apply` + `pdf.read what:"forms"`（ops/merge/form/metadata/bates 用 JSON 字符串） | `tests/engine.test.mjs`（写回/另存/dryRun/baseHash/表单/页操作） |
 
 编辑层全部在页面侧与 `shared/edit/*` 纯函数里完成，不 import 上游 renderer；`pdf-lib` 只在进入编辑 / 保存 / 合并时动态加载（主包不增加解析成本）。
@@ -586,7 +588,7 @@ pnpm --filter @workstudio/plugin-pptx bench            # 涉及渲染时
 | docx i18n 键集 | `node scripts/audit-genoffice-fork.mjs` | `i18n/app/zh` 本地 882 / 上游 870（缺 0，本地独有 12）· `i18n/ribbon/zh` 本地 1796 / 上游 1833（缺 0，本地独有 36）· `i18n/ai` 不做 | 已对齐；新入口照 `sync-i18n-shards.mjs` 重生成 |
 | xlsx 功能缺口 | `node packages/xlsx/scripts/audit-features.mjs` | ok 10 · 降级 2 · 缺 0（2 项降级等宿主） | 保持缺 0 |
 | pdf 未覆盖 | `node packages/pdf/scripts/audit-upstream-coverage.mjs` | 上游 137 / 同名已接 44 / 未覆盖 **93**（3 个 `index.ts` 为假匹配；编辑层已本地重写；证书签名不做） | 同名口径保持；可做项清零 |
-| 回归条数 | `node --test packages/<p>/tests/*.test.mjs` | docx **212** · pptx **112** · xlsx **52** · pdf **143**（合计 519） | 每个新入口 ≥1 条，保持全绿 |
+| 回归条数 | `node --test packages/<p>/tests/*.test.mjs` | docx **212** · pptx **112** · xlsx **52** · pdf **148**（合计 524） | 每个新入口 ≥1 条，保持全绿 |
 | 闸门 | `pnpm typecheck` + 各包 `verify` | tsc 0 · docx verify 12 命令 · pptx verify 19/8/8 · build 全绿 | 每批合并前全绿 |
 | 宿主工单 | 本文 §9 | 11 项，**已提交 0 项**（P3） | 先提 H1/H2 |
 

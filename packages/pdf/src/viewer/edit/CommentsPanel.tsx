@@ -2,21 +2,30 @@
 
 import { useState } from 'react'
 import { commentEdits, type PdfEdit } from '../../shared/edit/annotations'
+import { savedAnnotationLabelKey, type SavedAnnotation } from '../../shared/edit/saved-annotations'
 
 type Translate = (key: string, vars?: Record<string, string | number>) => string
 
 export function CommentsPanel({
   edits,
+  saved,
+  savedBusy,
+  savedTruncated,
   t,
   onFocus,
+  onFocusSavedPage,
   onUpdate,
   onDelete,
   onExport,
   onClose,
 }: {
   edits: readonly PdfEdit[]
+  saved: readonly SavedAnnotation[]
+  savedBusy: boolean
+  savedTruncated: boolean
   t: Translate
   onFocus: (page: number, id: string) => void
+  onFocusSavedPage: (page: number) => void
   onUpdate: (id: string, text: string) => void
   onDelete: (id: string) => void
   onExport: (format: 'md' | 'txt') => void
@@ -114,6 +123,41 @@ export function CommentsPanel({
           ))}
         </ul>
       )}
+
+      <section className="pdf-saved-annots">
+        <h3>
+          {t('savedAnnotTitle')} <small>{saved.length}</small>
+        </h3>
+        {savedBusy ? (
+          <p className="pdf-saved-annots-empty">{t('savedAnnotBusy')}</p>
+        ) : saved.length === 0 ? (
+          <p className="pdf-saved-annots-empty">{t('savedAnnotEmpty')}</p>
+        ) : (
+          <ul className="pdf-saved-annots-list">
+            {saved.map((item) => (
+              <li key={item.id}>
+                <button
+                  type="button"
+                  className="pdf-saved-annot"
+                  onClick={() => onFocusSavedPage(item.page)}
+                >
+                  <span className="pdf-saved-annot-head">
+                    <span className="pdf-comment-page">p.{item.page}</span>
+                    <span className="pdf-saved-annot-kind">
+                      {t(savedAnnotationLabelKey(item.kind))}
+                    </span>
+                    {item.author && <span className="pdf-comment-meta">{item.author}</span>}
+                  </span>
+                  <span className="pdf-saved-annot-text">
+                    {item.text || t('savedAnnotNoText')}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {savedTruncated && <p className="pdf-saved-annots-empty">{t('savedAnnotTruncated')}</p>}
+      </section>
     </aside>
   )
 }
