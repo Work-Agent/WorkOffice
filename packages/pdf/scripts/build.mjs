@@ -15,13 +15,13 @@
 //   --shared-only  只构建 dist/shared（测试用）
 
 import { execFileSync } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { build } from 'esbuild'
 import { writeBuildInfo as writeBuildInfoFile } from '../../../scripts/build-info.mjs'
-import { ocrAssets, ocrNotices, pdfiumAssets } from './ocr-assets.mjs'
+import { ocrAssets, ocrNotices, pdfiumAssets, textEditAssets } from './ocr-assets.mjs'
 
 const pkgRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const repoRoot = resolve(pkgRoot, '../..')
@@ -42,10 +42,18 @@ function genofficeSource() {
     setup(build) {
       build.onResolve({ filter: /^@pdf\// }, (args) => {
         const base = join(vendor, 'apps/pdf/src', args.path.slice('@pdf/'.length))
-        for (const candidate of [base, `${base}.ts`, `${base}.tsx`, join(base, 'index.ts')]) {
-          if (existsSync(candidate)) return { path: candidate }
+        for (const candidate of [`${base}.ts`, `${base}.tsx`, join(base, 'index.ts'), join(base, 'index.tsx'), base]) {
+          try {
+            if (statSync(candidate).isFile()) return { path: candidate }
+          } catch {
+            /* try next */
+          }
         }
         return null
+      })
+      build.onResolve({ filter: /\/wasm-path$/ }, (args) => {
+        if (!args.importer.includes('/apps/pdf/src/main/')) return null
+        return { path: join(pkgRoot, 'src/engine/wasm-path.ts') }
       })
       build.onResolve({ filter: /^@genoffice\// }, (args) => {
         const rest = args.path.slice('@genoffice/'.length)
@@ -54,12 +62,17 @@ function genofficeSource() {
         const sub = slash < 0 ? '' : rest.slice(slash + 1)
         const base = join(vendor, 'packages', pkg, 'src', sub)
         for (const candidate of [
-          base,
           `${base}.ts`,
           `${base}.tsx`,
           join(base, 'index.ts'),
+          join(base, 'index.tsx'),
+          base,
         ]) {
-          if (existsSync(candidate)) return { path: candidate }
+          try {
+            if (statSync(candidate).isFile()) return { path: candidate }
+          } catch {
+            /* try next */
+          }
         }
         return null
       })
@@ -129,6 +142,16 @@ function copyPdfiumAssets() {
   const out = join(pkgRoot, 'dist/ocr')
   mkdirSync(out, { recursive: true })
   for (const [input, output] of pdfiumAssets) cpSync(join(root, input), join(out, output))
+  // 文字编辑的字体子集化（CJK / 新字形）用 hb-subset.wasm；随引擎产物分发。
+  try {
+    const hbRoot = dirname(require.resolve('harfbuzzjs/package.json'))
+    for (const [pkgName, input, output] of textEditAssets) {
+      if (pkgName !== 'harfbuzzjs') continue
+      cpSync(join(hbRoot, input), join(out, output))
+    }
+  } catch {
+    console.warn('pdf: harfbuzzjs 未安装，CJK 文本编辑将只能复用原字体已有字形')
+  }
 }
 
 function copyPdfjsWorker() {

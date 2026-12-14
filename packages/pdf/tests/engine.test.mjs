@@ -60,11 +60,39 @@ function activate(saveTarget) {
   engine.workstudio.lifecycle?.activate?.(scope)
 }
 
+
+test('engine rewrites text content streams through pdfium', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'pdf-editText-'))
+  try {
+    const { bytes } = await makePdf(dir)
+    const commands = engine.workstudio.commands
+    const result = await commands['pdf.editText'].run({
+      base64: Buffer.from(bytes).toString('base64'),
+      edits: JSON.stringify([
+        {
+          pageIndex: 0,
+          rect: [55, 740, 350, 785],
+          oldText: 'Hello WorkStudio PDF text',
+          newText: 'Hello edited PDF text',
+          fontSize: 18,
+        },
+      ]),
+    })
+    assert.deepEqual(result.skipped, [])
+    const out = Buffer.from(result.bytes, 'base64')
+    assert.ok(out.byteLength > 0)
+    assert.notEqual(out.toString('base64'), Buffer.from(bytes).toString('base64'))
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
 test('engine exposes the read + apply SDK contract', () => {
   const commands = engine.workstudio.commands ?? {}
   assert.deepEqual(Object.keys(commands).sort(), [
     'pdf.apply',
     'pdf.chunk',
+    'pdf.editText',
     'pdf.load',
     'pdf.read',
     'pdf.saveCopy',
@@ -72,7 +100,7 @@ test('engine exposes the read + apply SDK contract', () => {
   for (const name of ['pdf.read', 'pdf.apply']) {
     assert.equal(commands[name].expose?.agent, true)
   }
-  for (const name of ['pdf.load', 'pdf.chunk', 'pdf.saveCopy']) {
+  for (const name of ['pdf.load', 'pdf.chunk', 'pdf.saveCopy', 'pdf.editText']) {
     assert.notEqual(commands[name].expose?.agent, true)
   }
   assert.ok(engine.workstudio.resources?.pdf)

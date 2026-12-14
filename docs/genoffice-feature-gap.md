@@ -15,14 +15,14 @@
 | **xlsx** | 物化整树跟 pin + 新功能验收 | ✅ 已跟 pin（wasm 重锚 `bc3d5dd`，R3 审计完成） | **0** 项缺口 | `node packages/xlsx/scripts/audit-features.mjs` → ok 10 · 降级 2 · 缺 0；`docs/xlsx-feature-status.md`；51 tests |
 | **pptx** | 页面层跟 pin，AI 全不做 | ✅ 已跟 pin（`b0f3f26`），AI 已拆除（`f1bd04b`） | **0** 个缺的宿主成员 | `node packages/pptx/scripts/audit-host-surface.mjs` → 上游 281 / 我们 294 / 缺 0；`sync-upstream --check` 干净；`check-i18n`、`sync-i18n-shards --check` ok；112 tests |
 | **docx** | 按功能切片跟 pin（不整树 rebaseline） | 🚧 已交付 **15 个功能入口 + 8 个 pin 切片**（入口逐个核过：组件文件在，且 App/Ribbon 里有渲染点） | 上游 630 文件 / 本地 466：一致 **150** · **有差异 270**（多为老 fork）· **仅上游 210**（`ai` 15 + `zotero` 2 不做 → 实际 193） | `node packages/docx/scripts/audit-upstream.mjs`（加 `--list` 看清单）；183 tests · verify（12 命令） |
-| **pdf** | 查看器 + GenOffice renderer fork + 页面侧编辑；证书签名 / AI 不做 | ✅ P1 六项 + 编辑层 + renderer fork Phase 0/1（标注/便签回复/表单/页操作/对比/附件/基础打印/OCR） | 上游 137 文件 / 同名已接 **46** / **未覆盖 91**（同名口径；3 个 `index.ts` 为假匹配；`src/editor/App.tsx`、`ocr-layer.tsx` 已 fork，见 §6） | `node packages/pdf/scripts/audit-upstream-coverage.mjs`；174 tests |
+| **pdf** | 查看器 + GenOffice renderer fork + 页面侧编辑；证书签名 / AI 不做 | ✅ P1 六项 + 编辑层 + renderer fork Phase 0/1（标注/便签回复/表单/页操作/对比/附件/基础打印/OCR） | 上游 137 文件 / 同名已接 **47** / **未覆盖 90**（同名口径；3 个 `index.ts` 为假匹配；`src/editor/App.tsx`、`ocr-layer.tsx` 与引擎 wasm-path shim 已 fork，见 §6） | `node packages/pdf/scripts/audit-upstream-coverage.mjs`；175 tests |
 | **壳（宿主）** | 11 项工单，先提 H1/H2 | ⏸ 工单未提交（等本仓功能面收口） | 11 项全未提 | 本文 §7；优化方案 §9 |
 
 ### 门禁现状（全仓）
 
 ```text
 pnpm typecheck                          0 错误
-docx 230 · pptx 112 · xlsx 52 · pdf 174  全部通过（合计 568）
+docx 230 · pptx 112 · xlsx 52 · pdf 175  全部通过（合计 569）
 docx verify（12 命令）· pptx verify（19 命令 / 8 agent / 8 page）· build 全绿
 docx：sync-i18n-shards --check（i18n 分片 = 上游文案 + 插件自有键）
 pptx：check-i18n / sync-i18n-shards --check / sync-upstream --check 三闸门干净
@@ -300,7 +300,7 @@ xlsx 是「物化整棵上游树」，所以缺的就是 **pin 之后上游加�
 | **表单设计** | `FormDesignLayer` `form-catalog` `form-mark-target`（上游） + `shared/edit/form-design.ts` | **已交付（基础字段）**：文本 / 复选 / 下拉 / 单选；拖框放置，保存副本时创建 AcroForm 字段；日期/签名域/校验规则仍缺 |
 | **签名 / 证书** | `SignatureDialog` `CertSignDialog` `SignaturesDialog` | **部分**：手写/键入签名（作为页面内容）已交付；证书签名 / 数字时间戳不做（宿主能力） |
 | **脱敏 / 保护** | `RedactionLayer` `redact-patterns` `ProtectionDialog` | **部分**：不透明黑框 + 邮箱/手机/身份证/银行卡/IP/Token 自动扫描已交付；加密 / 权限保护 / 内容流真删不做 |
-| **文本编辑（按框选/移动/缩放并保持原样）** | `text-edit-preview` `seed-looks` `shape-hit` `useFontFamilies`（#3124） | **部分**：白块 + 文本框覆盖（可再编辑、可搜索）；保持原字体的文本重排需字体子集化（main），不做 |
+| **文本编辑（按框选/移动/缩放并保持原样）** | `text-edit-preview` `seed-looks` `shape-hit` `useFontFamilies`（#3124） | **部分（已接引擎）**：`pdf.editText` → vendor `main/text-edit` + pdfium 真内容流；拉丁 / 已覆盖字形可用，CJK 新字形仍需 `hb-subset` 字体子集 |
 | **页面操作**：旋转 / 删除 / 重排 / 插入空白页 / 抽取 / 合并 | `blank-pdf` `annot-delete`（main） | **已交付（页面侧）**：在内存里重建工作文档并重映射标注；抽取=另存所选页；合并=追加 PDF。页对象保留，书签指向仍有效 |
 | **文档属性 / Bates 编号** | `PropertiesDialog` `BatesDialog` `bates.ts` | **已交付**：标题/作者/主题/关键词/创建者；Bates 前缀/起始号/位数/位置/边距/页范围 |
 | **图片插入** | `ImageDialogs` `ImageEditLayer` `image-bake` | **已交付**：PNG/JPEG 插入（保持比例、可移动缩放）；替换已有图片对象不做 |
@@ -390,7 +390,7 @@ pptx-render `+3`、font-metrics `+1`。
 | slides | `node packages/pptx/scripts/sync-upstream.mjs --check` | 无漂移（`DEFERRED_DRIFT` 已清空） |
 | docs | `node packages/docx/scripts/audit-upstream.mjs` | 上游 630 / fork 432：一致 119 · 有差异 269 · **仅上游 242**（`ai` 15 + `zotero` 2 不做） |
 | sheets | `node packages/xlsx/scripts/audit-features.mjs` | ok 10 · degraded 2 · missing 0，见 `xlsx-feature-status.md` |
-| pdf | `node packages/pdf/scripts/audit-upstream-coverage.mjs` | 同名未覆盖 **91**（同名命中 46，其中 3 个 `index.ts` 为假匹配；`src/editor` 已 fork App/ocr-layer；证书签名不做，其余见 §6） |
+| pdf | `node packages/pdf/scripts/audit-upstream-coverage.mjs` | 同名未覆盖 **90**（同名命中 47，其中 3 个 `index.ts` 为假匹配；`src/editor` 已 fork App/ocr-layer；证书签名不做，其余见 §6） |
 
 历史读数（升 pin 之前，仅供对照）：docs 460 fork / 714 上游（take 132 · conflict 154 ·
 missing 243）；slides 247 / 360（125 · 69 · 109）；pdf 本地重写 64 / 138；xlsx 物化整树 + 97 fork。

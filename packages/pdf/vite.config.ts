@@ -13,7 +13,13 @@ function genofficeSource(): Plugin {
     resolveId(source) {
       if (source.startsWith('@pdf/')) {
         const base = join(vendor, 'apps/pdf/src', source.slice('@pdf/'.length))
-        for (const candidate of [base, `${base}.ts`, `${base}.tsx`, join(base, 'index.ts')]) {
+        for (const candidate of [
+          `${base}.ts`,
+          `${base}.tsx`,
+          join(base, 'index.ts'),
+          join(base, 'index.tsx'),
+          base,
+        ]) {
           if (existsSync(candidate) && statSync(candidate).isFile()) return candidate
         }
         return null
@@ -25,10 +31,11 @@ function genofficeSource(): Plugin {
       const sub = slash < 0 ? '' : rest.slice(slash + 1)
       const base = join(vendor, 'packages', pkg, 'src', sub)
       for (const candidate of [
-        base,
         `${base}.ts`,
         `${base}.tsx`,
         join(base, 'index.ts'),
+        join(base, 'index.tsx'),
+        base,
       ]) {
         if (existsSync(candidate) && statSync(candidate).isFile()) return candidate
       }

@@ -471,7 +471,7 @@ R0/R1 之后它的缺口**不再来自 pin 落后**（上游新文件已随物�
 
 ## 6. PDF 明细
 
-PDF 是「GenOffice renderer fork + 本地查看器/编辑层」（pin 上 137 个上游 TS 文件里同名已接 46，未覆盖 91；其中 3 个 `index.ts` 为同名假匹配；`src/editor/App.tsx`、`ocr-layer.tsx` 已 fork）。
+PDF 是「GenOffice renderer fork + 本地查看器/编辑层」（pin 上 137 个上游 TS 文件里同名已接 47，未覆盖 90；其中 3 个 `index.ts` 为同名假匹配；`src/editor/App.tsx`、`ocr-layer.tsx` 与引擎 wasm-path shim 已 fork）。
 
 | 功能 | 判定 | 路径 | 量 | 优先级 |
 | --- | --- | --- | --- | --- |
@@ -547,7 +547,7 @@ PDF 是「GenOffice renderer fork + 本地查看器/编辑层」（pin 上 137 �
 ### 6.2 优化流程（pdf 特有）
 
 ```text
-① node packages/pdf/scripts/audit-upstream-coverage.mjs   # 同名未覆盖 91 的分布（renderer fork 已计入）
+① node packages/pdf/scripts/audit-upstream-coverage.mjs   # 同名未覆盖 90 的分布（renderer fork 已计入）
 ② 只挑「renderer/ 页面侧」项 → 不碰 main/ 与 preload/
 ③ 实现（本地重写风格：纯函数 + 组件，不引上游 400 行文件）
 ④ pnpm --filter @workstudio/plugin-pdf typecheck / test / verify
@@ -599,8 +599,8 @@ pnpm --filter @workstudio/plugin-pptx bench            # 涉及渲染时
 | docx 功能切片 | 本文 §3.5 | 已交付 **15 片**（选择窗格 / 图标库 / 拼音指南 / 中文版式-段落级 / 公式选项 / 样式管理器 / 目录索引引文 / AI 清理 / 写作视图 / 校对语言 + 边框画笔 / 制表位 / 字体替换 / 突出显示修订 / 表格↔文本 / 图形对象对齐·组合）；待做：比较文档（合并版）、手动断字（缺 `hyphen` 依赖）、多选拖拽跟随、内核批次 4 | 见 §8.2 |
 | docx i18n 键集 | `node scripts/audit-genoffice-fork.mjs` | `i18n/app/zh` 本地 882 / 上游 870（缺 0，本地独有 12）· `i18n/ribbon/zh` 本地 1796 / 上游 1833（缺 0，本地独有 36）· `i18n/ai` 不做 | 已对齐；新入口照 `sync-i18n-shards.mjs` 重生成 |
 | xlsx 功能缺口 | `node packages/xlsx/scripts/audit-features.mjs` | ok 10 · 降级 2 · 缺 0（2 项降级等宿主） | 保持缺 0 |
-| pdf 未覆盖 | `node packages/pdf/scripts/audit-upstream-coverage.mjs` | 上游 137 / 同名已接 46 / 未覆盖 **91**（3 个 `index.ts` 为假匹配；renderer fork 已计入；证书签名不做） | 同名口径保持；可做项清零 |
-| 回归条数 | `node --test packages/<p>/tests/*.test.mjs` | docx **212** · pptx **112** · xlsx **52** · pdf **174**（合计 550） | 每个新入口 ≥1 条，保持全绿 |
+| pdf 未覆盖 | `node packages/pdf/scripts/audit-upstream-coverage.mjs` | 上游 137 / 同名已接 47 / 未覆盖 **90**（3 个 `index.ts` 为假匹配；renderer fork 已计入；证书签名不做） | 同名口径保持；可做项清零 |
+| 回归条数 | `node --test packages/<p>/tests/*.test.mjs` | docx **212** · pptx **112** · xlsx **52** · pdf **175**（合计 551） | 每个新入口 ≥1 条，保持全绿 |
 | 闸门 | `pnpm typecheck` + 各包 `verify` | tsc 0 · docx verify 12 命令 · pptx verify 19/8/8 · build 全绿 | 每批合并前全绿 |
 | 宿主工单 | 本文 §9 | 11 项，**已提交 0 项**（P3） | 先提 H1/H2 |
 

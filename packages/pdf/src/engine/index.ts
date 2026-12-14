@@ -16,6 +16,7 @@ import {
 import type { PdfDoc, PdfPageMeta } from '../shared/pdf-types'
 import { MAX_SCAN_PAGES, type ExtractResult } from '../shared/text-types'
 import { applyPdfEdits } from '../shared/edit/edit-apply'
+import { applyTextEdits } from '@pdf/main/text-edit'
 import { readFormFields } from '../shared/edit/form-detect'
 import type { FormValue } from '../shared/edit/edit-state'
 import type { PageOp } from '../shared/edit/page-ops'
@@ -635,6 +636,34 @@ const commands: Record<string, PluginCommand> = {
     },
   },
 
+
+  'pdf.editText': {
+    summary: '页面文字编辑：按 rect + oldText 重写 pdfium 内容流；只返回新字节，不写盘。',
+    args: {
+      base64: { type: 'string', required: true },
+      edits: { type: 'string', required: true },
+    },
+    expose: { agent: false },
+    run: async (input) => {
+      const bytes = Buffer.from(strOf(input['base64']), 'base64')
+      if (bytes.byteLength === 0) fail('command.invalid', '缺少 PDF 字节')
+      if (bytes.byteLength > MAX_SAVE_BYTES) {
+        fail('command.too-large', `输入超过 ${MAX_SAVE_BYTES / 1024 / 1024} MB 上限`)
+      }
+      let edits: unknown[]
+      try {
+        const parsed = JSON.parse(strOf(input['edits']))
+        edits = Array.isArray(parsed) ? parsed : []
+      } catch {
+        fail('command.invalid', 'edits 必须是 JSON 数组')
+      }
+      const result = await applyTextEdits(new Uint8Array(bytes), edits)
+      return {
+        bytes: Buffer.from(result.bytes).toString('base64'),
+        skipped: result.skipped,
+      }
+    },
+  },
   'pdf.apply': {
     summary:
       '修改 PDF（页操作 / 表单 / Bates / 文档属性），默认写回 ref，给 target 则另存。' +
@@ -669,7 +698,7 @@ export const workstudio = definePlugin({
   lifecycle: {
     activate(value: PluginScope): void {
       scope = value
-      value.log.info('pdf: read-only, 4 commands')
+      value.log.info('pdf: read-only, 5 commands')
     },
     deactivate(): void {
       scope = null

@@ -38,6 +38,8 @@ export interface SaveMapping {
   pageOps?: PageOp[]
   formWidgetEdits?: FormWidgetEditSpec[]
   ocrTexts?: OcrBakeLine[]
+  /** True content-stream text edits; sent to the Node engine (pdf.editText). */
+  textEdits?: unknown[]
   unsupported: string[]
 }
 
@@ -331,40 +333,7 @@ export function mapSaveRequest(request: AnyRecord, now = Date.now()): SaveMappin
     })
   }
 
-  for (const raw of Array.isArray(request['textEdits']) ? request['textEdits'] : []) {
-    if (!isRecord(raw)) continue
-    const page = Number(raw['pageIndex'])
-    const rect = rectOfQuad(raw['rect'])
-    const text = typeof raw['newText'] === 'string' ? raw['newText'] : ''
-    if (!Number.isInteger(page) || !rect || !text) continue
-    const size = Number(raw['newFontSize']) || Number(raw['fontSize']) || 12
-    const color = Array.isArray(raw['newColor'])
-      ? (raw['newColor'].slice(0, 3).map((item) => Number(item) / 255) as Rgb)
-      : ([0.1, 0.1, 0.1] as Rgb)
-    const at = nextTime()
-    edits.push({
-      id: `genoffice-text-cover-${order++}`,
-      kind: 'shape',
-      page: page + 1,
-      author,
-      createdAt: at,
-      style: styleOf([1, 1, 1], 1, 1),
-      shape: 'whiteout',
-      rect,
-      fill: true,
-    })
-    edits.push({
-      id: `genoffice-text-${order++}`,
-      kind: 'text',
-      page: page + 1,
-      author,
-      createdAt: at + 0.0001,
-      style: { color, opacity: 1, strokeWidth: 1, fontSize: size },
-      rect,
-      text,
-      align: 'left',
-    })
-  }
+  const rawTextEdits = Array.isArray(request['textEdits']) ? request['textEdits'] : []
 
   for (const raw of Array.isArray(request['textInserts']) ? request['textInserts'] : []) {
     if (!isRecord(raw)) continue
@@ -595,6 +564,7 @@ export function mapSaveRequest(request: AnyRecord, now = Date.now()): SaveMappin
     ...(pageOps.length > 0 ? { pageOps } : {}),
     ...(formWidgetEdits.length > 0 ? { formWidgetEdits } : {}),
     ...(ocrTexts.length > 0 ? { ocrTexts } : {}),
+    ...(rawTextEdits.length > 0 ? { textEdits: rawTextEdits } : {}),
     unsupported: [...new Set(unsupported)],
   }
 }

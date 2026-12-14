@@ -21,6 +21,21 @@ type Theme = 'light' | 'dark'
 
 const VIRTUAL_PATH = 'workstudio://pdf'
 
+function bytesToBase64(bytes: Uint8Array): string {
+  let binary = ''
+  for (let index = 0; index < bytes.length; index += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(index, index + 0x8000))
+  }
+  return btoa(binary)
+}
+
+function base64ToBytes(base64: string): Uint8Array {
+  const binary = atob(base64)
+  const bytes = new Uint8Array(binary.length)
+  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index)
+  return bytes
+}
+
 function readFileInput(accept: string): Promise<File | null> {
   return new Promise((resolve) => {
     const input = document.createElement('input')
@@ -142,6 +157,30 @@ export function createPdfHost(boot: PdfBoot): AnyApi {
         }
       }
       try {
+        let workingBytes = currentBytes
+        if (mapped.textEdits && mapped.textEdits.length > 0) {
+          const response = await window.workStudio.command<{
+            bytes: string
+            skipped?: unknown[]
+          }>('pdf', 'pdf', 'editText', {
+            base64: bytesToBase64(workingBytes),
+            edits: JSON.stringify(mapped.textEdits),
+          })
+          if (response.ok !== true) {
+            return {
+              ok: false as const,
+              error: response.error?.message ?? '文字编辑失败',
+            }
+          }
+          if (response.data.skipped && response.data.skipped.length > 0) {
+            return {
+              ok: false as const,
+              error: `文字编辑有 ${response.data.skipped.length} 处无法匹配，未写入`,
+            }
+          }
+          workingBytes = base64ToBytes(response.data.bytes)
+        }
+
         if (
           mapped.edits.length > 0 ||
           mapped.form ||
@@ -154,7 +193,7 @@ export function createPdfHost(boot: PdfBoot): AnyApi {
           mapped.ocrTexts
         ) {
           const { applyPdfEdits } = await import('../../shared/edit/edit-apply')
-          const result = await applyPdfEdits(currentBytes, {
+          const result = await applyPdfEdits(workingBytes, {
             edits: mapped.edits,
             ...(mapped.form ? { form: mapped.form } : {}),
             ...(mapped.deletes.length > 0 ? { annotDeletes: mapped.deletes } : {}),
@@ -172,10 +211,11 @@ export function createPdfHost(boot: PdfBoot): AnyApi {
           if (result.report.warnings.length > 0) {
             console.warn('[pdf] genoffice save warnings', result.report.warnings)
           }
-          currentBytes = result.bytes
+          workingBytes = result.bytes
         }
-        const saved = await boot.saveCopy(currentBytes)
+        const saved = await boot.saveCopy(workingBytes)
         if (!saved) return { ok: false as const, error: '已取消保存' }
+        currentBytes = workingBytes
         return { ok: true as const }
       } catch (error) {
         return {

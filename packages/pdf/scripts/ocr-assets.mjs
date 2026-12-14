@@ -19,3 +19,9 @@ export const pdfiumAssets = [
   ['LICENSE', 'embedpdf-LICENSE.txt'],
   ['LICENSE.pdfium', 'pdfium-LICENSE.txt'],
 ]
+
+// Text-edit font subsetting (CJK / new glyphs) runs in the engine.
+export const textEditAssets = [
+  ['harfbuzzjs', 'hb-subset.wasm', 'hb-subset.wasm'],
+  ['harfbuzzjs', 'LICENSE', 'harfbuzz-LICENSE.txt'],
+]

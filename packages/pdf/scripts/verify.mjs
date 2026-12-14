@@ -5,7 +5,7 @@ import { existsSync } from 'node:fs'
 import { readFile, readdir, stat } from 'node:fs/promises'
 import { dirname, join, resolve, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { ocrAssets, ocrNotices, pdfiumAssets } from './ocr-assets.mjs'
+import { ocrAssets, ocrNotices, pdfiumAssets, textEditAssets } from './ocr-assets.mjs'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const ocrFiles = [...[
@@ -13,7 +13,8 @@ const ocrFiles = [...[
   ...ocrNotices.map(([, name]) => name),
   'package.json',
 ].map((name) => join('dist/page/assets/ocr', name)),
-...pdfiumAssets.map(([, name]) => join('dist/ocr', name))]
+...pdfiumAssets.map(([, name]) => join('dist/ocr', name)),
+  ...textEditAssets.map(([, , name]) => join('dist/ocr', name))]
 const approvedOcrAssets = new Set(ocrFiles.map((file) => join(root, file)))
 const problems = []
 const warnings = []
@@ -87,7 +88,7 @@ else {
     if (!(name in dynamic)) fail(`静态命令没有实现：${name}`)
   }
 
-  const expected = ['pdf.read', 'pdf.load', 'pdf.chunk', 'pdf.saveCopy', 'pdf.apply']
+  const expected = ['pdf.read', 'pdf.load', 'pdf.chunk', 'pdf.saveCopy', 'pdf.editText', 'pdf.apply']
   for (const name of expected) {
     if (!(name in dynamic)) fail(`缺少命令 ${name}`)
   }
@@ -97,7 +98,7 @@ else {
   for (const name of ['pdf.read', 'pdf.apply']) {
     if (dynamic[name]?.expose?.agent !== true) fail(`${name} 必须暴露给助手`)
   }
-  for (const name of ['pdf.load', 'pdf.chunk', 'pdf.saveCopy']) {
+  for (const name of ['pdf.load', 'pdf.chunk', 'pdf.saveCopy', 'pdf.editText']) {
     if (dynamic[name]?.expose?.agent === true) fail(`${name} 不得暴露给助手`)
   }
   if (!contribution.resources?.pdf) fail('缺少 resources.pdf')

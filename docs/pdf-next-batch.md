@@ -1,10 +1,10 @@
 # PDF 下一批工单清单（2026-12-14）
 
 > 依据：`node packages/pdf/scripts/audit-upstream-coverage.mjs`
-> 当前口径：上游 137 个 TS/TSX · 同名命中 46 · 同名未覆盖 91。
-> 注意：46 个命中里 `main/index.ts`、`preload/index.ts`、`renderer/edit-ops/index.ts`
+> 当前口径：上游 137 个 TS/TSX · 同名命中 47 · 同名未覆盖 90。
+> 注意：47 个命中里 `main/index.ts`、`preload/index.ts`、`renderer/edit-ops/index.ts`
 > 都按 `index.ts` 命中同一个本地 `shared/layout/index.ts`，属于脚本口径噪音；
-> `src/editor/App.tsx`、`ocr-layer.tsx` 是显式 fork；其余本地换名实现使“未覆盖 91”不等于 91 项待办。
+> `src/editor/App.tsx`、`ocr-layer.tsx` 是显式 fork；其余本地换名实现使“未覆盖 90”不等于 90 项待办。
 >
 > 本清单只列**用户可感知的功能**；逐文件覆盖见审计输出。
 > 已交付的标注 / 表单填写 / 页操作 / 属性 / Bates / 脱敏 / 签名（扁平化）不再重复。
@@ -14,8 +14,8 @@
 ## 0. 现状
 
 - 页面侧编辑层已交付：标注、表单填写、页操作、文档属性、Bates、自动脱敏、手写签名、图片插入、测量、评论侧栏、附件管理、链接编辑、文档对比、已有注释读取。
-- 助手命令：`pdf.read`（含 `what:"forms"`）、`pdf.apply`、`pdf.load` / `pdf.chunk` / `pdf.saveCopy`。
-- 回归：`pnpm --filter @workstudio/plugin-pdf test` → **174 tests**；`typecheck` / `build` / `verify` 全绿。
+- 助手命令：`pdf.read`（含 `what:"forms"`）、`pdf.apply`、`pdf.load` / `pdf.chunk` / `pdf.saveCopy`；页面文字编辑新增内部 `pdf.editText`（pdfium 真内容流）。
+- 回归：`pnpm --filter @workstudio/plugin-pdf test` → **175 tests**；`typecheck` / `build` / `verify` 全绿。
 - GenOffice renderer fork Phase 0/1：`?viewer=genoffice` 并行入口已能打开 / 渲染 / 标注 / 真实便签回复 / 表单字段 / 对比 / 附件 / 基础打印 / 另存副本；`src/editor` + `build/pdf/src` 物化链路已接，默认入口仍是旧 viewer。
 - 页面只写副本；助手写回只走 `pdf.apply`。加密 PDF 可读，编辑需先另存未加密副本。
 
@@ -149,7 +149,7 @@
 | 证书签名 / 验签 / 签名域 | `CertSignDialog`、`SignaturesDialog`、`SignDropOverlay`、`signature-field`、`main/pdf-sign*`、`system-certificates`、`forge-native` | 证书、系统密钥链、主进程签名 |
 | 加密 / 权限保护 | `ProtectionDialog`、`protection-gate`、`main/pdf-crypt` | pdf-lib 不支持加密写回 |
 | 真正的脱敏删除 | `main/redaction` | 需重写内容流，确保文字真正移除；当前黑框只是视觉覆盖 |
-| 保持原字体的文本编辑 | `text-edit-preview`、`text-block`、`text-line`、`doc-font`、`main/font-*`、`main/text-edit` | 字体定位 / 子集化 / 内容流重写 |
+| 保持原字体的文本编辑 | `text-edit-preview`、`text-block`、`text-line`、`doc-font`、`main/font-*`、`main/text-edit` | 已接 `pdf.editText` → vendor `main/text-edit` + pdfium；拉丁 / 已覆盖字形可写，CJK 新字形仍缺 `hb-subset` |
 | 向量打印 / 系统打印任务 | `main/print-imposition`、`usePrintJob`、`PageSetupDialog` | 宿主打印能力（H7） |
 | 图片对象真替换 | `main/image-edit` | 需定位并移除内容流里的旧图片对象 |
 
@@ -196,4 +196,4 @@ pnpm --filter @workstudio/plugin-pdf test
 pnpm --filter @workstudio/plugin-pdf verify
 ```
 
-> 文档旧读数 `28 / 109` 已更新为 `46 / 91`；其中 3 个 `index.ts` 为脚本同名假匹配。
+> 文档旧读数 `28 / 109` 已更新为 `47 / 90`；其中 3 个 `index.ts` 为脚本同名假匹配。

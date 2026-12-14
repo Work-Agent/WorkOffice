@@ -36,7 +36,7 @@
 - 安装方式见主 [`README.md`](../../README.md#开发)；zip 自包含，装完**重启 WorkStudio**。
 - OCR 的三级引擎里，`tesseract-wasm` 与语言模型随包分发；外部命令 / 系统 tesseract 需要本机自备。
 
-## 命令（5 条）
+## 命令（6 条）
 
 | 命令 | 通道 | 作用 |
 | --- | --- | --- |
@@ -45,6 +45,7 @@
 | `pdf.load` | 页面 | 元数据 + hash；≤16 MB 直接把字节一起给 |
 | `pdf.chunk` | 页面 | 大文件按范围读（4 MB/块、预取 3 块、一次性预分配拼装，避免 2× 峰值） |
 | `pdf.saveCopy` | 页面 | 另存副本：宿主 `saveFile` 签 token + 页面当前字节 |
+| `pdf.editText` | 页面 | 文字编辑：`bytes + edits` 交给引擎 pdfium 重写内容流，返回新字节（不落盘） |
 
 资源层 `resources.pdf`：`ls / find` 恒为空（没有目录与集合）；`read` 只给这一个文件的元数据
 （页面打开时订阅 `workspace/<ref>`，snapshot 就是 `read`，所以不能在这里抽全文）；`grep` 走文本检索；
@@ -176,9 +177,9 @@ PDF 原先走「本地重写 UI」；从本阶段起按 docx / pptx / xlsx 的�
 
 Phase 0 已跑通：打开、PDF.js 渲染、翻页 / 缩放 / 缩略图 / 大纲、另存副本。
 Phase 1 已接：markups、drawings、便签 / `/IRT` 回复、已有注释改删、stamps、formValues、
-表单字段设计 / 已有字段移动删除、文本覆盖编辑、可见文本插入、拉丁 OCR 不可见文本、
+表单字段设计 / 已有字段移动删除、文本内容流编辑（`pdf.editText` / pdfium；旧 viewer 仍为白块覆盖）、可见文本插入、拉丁 OCR 不可见文本、
 旋转 / 删除 / 重排 / 空白页、附件、元数据、图片插入、文本对比、基础系统打印。
-仍未接：真内容流文本重排、图片 transform / replace、静态表单填充记录、书签保存、
+仍未接：CJK / 新字体子集化的文本重排、图片 transform / replace、静态表单填充记录、书签保存、
 证书 / 加密 / 权限、拼版 / 书册打印、空白 PDF 创建、压缩与 Office 转换；这些会明确报错或继续由旧查看器承担。
 
 ## 构建 / 测试
@@ -193,7 +194,7 @@ pnpm --filter @workstudio/plugin-pdf audit:upstream  # 上游覆盖审计（写 
 
 ## 限制与已知缺口
 
-- 上游 `apps/pdf` 是完整 PDF 编辑器（pin `f444c55a` 137 个 TS 文件）。GenOffice renderer fork 已接标注 / 便签回复 / 表单 / 页操作 / 对比 / 附件 / 基础打印 / OCR；旧查看器仍保留，作为默认入口和未接能力的回退。证书签名、内容流文本重排、图片 transform/replace、拼版打印、空白 PDF/压缩/Office 转换仍缺。
+- 上游 `apps/pdf` 是完整 PDF 编辑器（pin `f444c55a` 137 个 TS 文件）。GenOffice renderer fork 已接标注 / 便签回复 / 表单 / 页操作 / 对比 / 附件 / 基础打印 / OCR；旧查看器仍保留，作为默认入口和未接能力的回退。文字编辑已走引擎 pdfium 真内容流（拉丁 / 已覆盖字形）；CJK 新字形仍需字体子集化。证书签名、图片 transform/replace、拼版打印、空白 PDF/压缩/Office 转换仍缺。
   逐组对照见 [`docs/genoffice-feature-gap.md`](../../docs/genoffice-feature-gap.md) §6；上游同名审计按文件名计（`src/editor/App.tsx`、`ocr-layer.tsx` fork 已计入；本地换名实现仍不计）。
   明确不做：证书/数字签名、真正的文本重排（无字体子集化；用白块 + 文本框覆盖）、可逆脱敏（黑框覆盖后不可还原）、上游 AI 面板。多语言 UI 仍只有 zh / en（其余按 en 回落）。
 - 打印是页面栅格（150–200 DPI），支持 2 / 4 页合一；书册 / 海报与原文件向量打印

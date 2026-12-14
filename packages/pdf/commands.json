@@ -121,6 +121,20 @@
       }
     },
     {
+      "name": "pdf.editText",
+      "summary": "页面文字编辑：按 rect + oldText 重写 pdfium 内容流；只返回新字节，不写盘。",
+      "args": {
+        "base64": {
+          "type": "string",
+          "required": true
+        },
+        "edits": {
+          "type": "string",
+          "required": true
+        }
+      }
+    },
+    {
       "name": "pdf.apply",
       "summary": "修改 PDF（页操作 / 表单 / Bates / 文档属性），默认写回 ref，给 target 则另存。ops / merge / form / metadata / bates 均为 JSON 字符串；ops 例：[{\"op\":\"rotate\",\"pages\":[2],\"degrees\":90},{\"op\":\"delete\",\"pages\":[5]},{\"op\":\"move\",\"from\":3,\"to\":1},{\"op\":\"insertBlank\",\"at\":2},{\"op\":\"extract\",\"pages\":[1,2]}]；merge 例：[\"file:///…/a.pdf\"]；form 例：{\"name\":\"Ada\",\"agree\":true}。baseHash 不一致会拒写；dryRun 只返回报告。",
       "args": {

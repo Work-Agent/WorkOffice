@@ -122,6 +122,19 @@
       }
     },
     {
+      "name": "pdf.editText",
+      "args": {
+        "base64": {
+          "type": "string",
+          "required": true
+        },
+        "edits": {
+          "type": "string",
+          "required": true
+        }
+      }
+    },
+    {
       "name": "pdf.apply",
       "args": {
         "ref": {

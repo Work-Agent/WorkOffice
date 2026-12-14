@@ -201,6 +201,7 @@ packages/pdf/
 | `pdf.load` | 页面 | ❌ | 元数据 + hash；≤ 16 MB 直接带字节 |
 | `pdf.chunk` | 页面 | ❌ | 大文件按范围取字节（4 MB/块） |
 | `pdf.saveCopy` | 页面 | ❌ | 用 `shell/native.saveFile` 的 token 写副本 |
+| `pdf.editText` | 页面 | ❌ | `bytes + edits` → 引擎 pdfium 重写内容流，返回新字节（不落盘） |
 | `pdf.apply` | 助手 | ✅ | 页操作 / 表单 / Bates / 文档属性；默认写回 ref，可给 target |
 
 > `pdf.apply` 的写路径是“读字节 → pdf-lib（页操作 / 标注 / 表单 / 属性）→
@@ -390,7 +391,7 @@ PDF 页面层从本阶段起与 docx / pptx / xlsx 共用「renderer fork + host
 当前 fork 覆盖 `App.tsx` 与 `ocr-layer.tsx`（后者去掉 sparse vendor 里缺失的
 `pdf2docx` 相对 import）。页边批注、表单设计、对比、打印都已随上游 UI 接入；
 保存时便签 / 回复写成真实 `/Text` + `/IRT`，已有注释的改 / 删按 rect + contents 匹配。
-仍未接的硬缺口：真内容流文本重排、图片 transform/replace、静态表单填充、书签保存、
+仍未接的硬缺口：CJK / 新字体子集化的文本重排、图片 transform/replace、静态表单填充、书签保存、
 证书/加密、拼版打印、空白 PDF/压缩/Office 转换。
 
 ### 4.5 资源适配器
