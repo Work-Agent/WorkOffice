@@ -109,6 +109,7 @@ import { metadataFormOf, metadataOf, type MetadataFormState } from '../shared/ed
 import type { PageOp } from '../shared/edit/page-ops'
 import { comparePageTexts, type CompareResult } from '../shared/edit/compare'
 import { readSavedAnnotations, type SavedAnnotation } from '../shared/edit/saved-annotations'
+import { ocrBakeLines, type OcrBakeLine } from '../shared/edit/ocr-bake'
 import type { AttachmentAdd, AttachmentMeta } from '../shared/edit/attachments'
 
 const SAVE_COPY_LIMIT = 64 * 1024 * 1024
@@ -381,6 +382,7 @@ export function App() {
   const [ocrOpen, setOcrOpen] = useState(false)
   const [ocrProgress, setOcrProgress] = useState<OcrProgress | null>(null)
   const [ocrPages, setOcrPages] = useState(new Map<number, OcrPage>())
+  const [ocrBakes, setOcrBakes] = useState<OcrBakeLine[]>([])
   const [toast, setToast] = useState<string | null>(null)
   const [printProgress, setPrintProgress] = useState<{ done: number; total: number } | null>(null)
   const [printOpen, setPrintOpen] = useState(false)
@@ -601,6 +603,7 @@ export function App() {
     setOcrOpen(false)
     const controller = new AbortController()
     ocrJobRef.current = controller
+    setOcrBakes([])
     const remaining = pagesToRecognize.filter((page) => !ocrPages.has(page))
     const reused = pagesToRecognize.length - remaining.length
     let progress: OcrProgress = {
@@ -648,6 +651,7 @@ export function App() {
       setOcrOpen(false)
       setOcrProgress(null)
       setOcrPages(new Map())
+      setOcrBakes([])
       searchTokenRef.current++
       searchIndexRef.current = null
       setIndexing(false)
@@ -1160,7 +1164,8 @@ export function App() {
       batesOptions !== null ||
       dirtyBytes ||
       attachmentOps.add.length > 0 ||
-      attachmentOps.remove.length > 0
+      attachmentOps.remove.length > 0 ||
+      ocrBakes.length > 0
     setBusy(true)
     setEditBusy(true)
     try {
@@ -1177,6 +1182,7 @@ export function App() {
         ...(metaDirty ? { metadata: metadataOf(metaForm) } : {}),
         ...(batesOptions ? { bates: batesOptions } : {}),
         attachments: attachmentOps,
+        ...(ocrBakes.length > 0 ? { ocrTexts: ocrBakes } : {}),
         rasterizeText,
         now: new Date(),
       })
@@ -1191,6 +1197,7 @@ export function App() {
       setMetaDirty(false)
       setBatesOptions(null)
       setAttachmentOps({ add: [], remove: [] })
+      setOcrBakes([])
       setSelectedId(null)
       dispatch({ type: 'reset' })
       await openDocument(result.bytes)
@@ -1204,6 +1211,7 @@ export function App() {
   }, [
     attachmentOps,
     batesOptions,
+    ocrBakes,
     boot,
     busy,
     dirtyBytes,
@@ -1597,6 +1605,30 @@ export function App() {
     [editState.edits],
   )
 
+  const replyToComment = useCallback(
+    (parentId: string, text: string) => {
+      const parent = editState.edits.find((item) => item.id === parentId)
+      if (!parent) return
+      const box = 'rect' in parent ? parent.rect : [40, 40, 200, 120]
+      dispatch({
+        type: 'add',
+        edit: {
+          id: newEditId('note'),
+          kind: 'note',
+          page: parent.page,
+          author: editState.author,
+          createdAt: Date.now(),
+          style: { ...DEFAULT_STYLE, color: [1, 0.92, 0.55], opacity: 1, fontSize: 10 },
+          rect: [box[0] + 16, box[1] - 16, box[0] + 176, box[1] + 64],
+          text,
+          replyTo: parentId,
+        },
+      })
+      setCommentsOpen(true)
+    },
+    [editState.author, editState.edits],
+  )
+
   const deleteComment = useCallback((id: string) => {
     dispatch({ type: 'remove', id })
     setSelectedId((current) => (current === id ? null : current))
@@ -1936,9 +1968,9 @@ export function App() {
         <ImageInsertDialog
           t={t}
           onClose={() => setImageOpen(false)}
-          onPick={(image) => {
+          onPick={(image, cover) => {
             chooseTool('image')
-            setPendingPlacement({ kind: 'image', dataUrl: image.dataUrl, name: 'image' })
+            setPendingPlacement({ kind: 'image', dataUrl: image.dataUrl, name: 'image', cover })
             setImageOpen(false)
           }}
         />
@@ -2087,7 +2119,22 @@ export function App() {
           {ocrRunning ? (
             <button className="pdf-btn pdf-btn-text" type="button" onClick={() => ocrJobRef.current?.abort()}>{t('ocrCancel')}</button>
           ) : (
-            <button className="pdf-banner-close" type="button" aria-label={t('dismiss')} onClick={() => setOcrProgress(null)}>×</button>
+            <>
+              {ocrProgress.recognized > 0 && (
+                <button
+                  type="button"
+                  className="pdf-btn pdf-btn-text"
+                  onClick={() => {
+                    const lines = ocrBakeLines(ocrPages)
+                    setOcrBakes(lines)
+                    showToast(t('ocrBakeQueued', { count: lines.length }))
+                  }}
+                >
+                  {t('ocrBake')}
+                </button>
+              )}
+              <button className="pdf-banner-close" type="button" aria-label={t('dismiss')} onClick={() => setOcrProgress(null)}>×</button>
+            </>
           )}
         </div>
       )}
@@ -2314,6 +2361,7 @@ export function App() {
             onFocusSavedPage={(page) => goToPage(page)}
             onUpdate={updateComment}
             onDelete={deleteComment}
+            onReply={replyToComment}
             onExport={exportCommentFile}
             onClose={() => setCommentsOpen(false)}
           />

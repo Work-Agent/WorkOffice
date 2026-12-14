@@ -1,8 +1,12 @@
-// ─── 评论侧栏：便签 / 标注附注的列表、跳转、编辑、导出 ──────────────
+// ─── 评论侧栏：便签 / 标注附注的列表、线程、跳转、编辑、导出 ──────────
 
 import { useState } from 'react'
-import { commentEdits, type PdfEdit } from '../../shared/edit/annotations'
-import { savedAnnotationLabelKey, type SavedAnnotation } from '../../shared/edit/saved-annotations'
+import { flattenCommentThreads, type PdfEdit } from '../../shared/edit/annotations'
+import {
+  flattenSavedAnnotationThreads,
+  savedAnnotationLabelKey,
+  type SavedAnnotation,
+} from '../../shared/edit/saved-annotations'
 
 type Translate = (key: string, vars?: Record<string, string | number>) => string
 
@@ -16,6 +20,7 @@ export function CommentsPanel({
   onFocusSavedPage,
   onUpdate,
   onDelete,
+  onReply,
   onExport,
   onClose,
 }: {
@@ -28,12 +33,23 @@ export function CommentsPanel({
   onFocusSavedPage: (page: number) => void
   onUpdate: (id: string, text: string) => void
   onDelete: (id: string) => void
+  onReply: (parentId: string, text: string) => void
   onExport: (format: 'md' | 'txt') => void
   onClose: () => void
 }) {
-  const comments = commentEdits(edits)
+  const comments = flattenCommentThreads(edits)
+  const savedEntries = flattenSavedAnnotationThreads(saved)
   const [editing, setEditing] = useState<string | null>(null)
   const [draft, setDraft] = useState('')
+  const [replyingTo, setReplyingTo] = useState<string | null>(null)
+  const [replyDraft, setReplyDraft] = useState('')
+
+  const submitReply = (parentId: string): void => {
+    const text = replyDraft.trim()
+    if (text) onReply(parentId, text)
+    setReplyingTo(null)
+    setReplyDraft('')
+  }
 
   return (
     <aside className="pdf-comments-panel" aria-label={t('editComments')}>
@@ -57,8 +73,8 @@ export function CommentsPanel({
         <p className="pdf-comments-empty">{t('editCommentsEmpty')}</p>
       ) : (
         <ul className="pdf-comments-list">
-          {comments.map((comment) => (
-            <li key={comment.id}>
+          {comments.map(({ comment, depth }) => (
+            <li key={comment.id} style={{ marginLeft: depth * 12 }}>
               <button
                 type="button"
                 className="pdf-comment-jump"
@@ -100,7 +116,36 @@ export function CommentsPanel({
                   {comment.text}
                 </p>
               )}
+              {replyingTo === comment.id && (
+                <textarea
+                  className="pdf-comment-editor"
+                  value={replyDraft}
+                  autoFocus
+                  placeholder={t('commentReplyPlaceholder')}
+                  onChange={(event) => setReplyDraft(event.target.value)}
+                  onBlur={() => submitReply(comment.id)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Escape') {
+                      setReplyingTo(null)
+                      setReplyDraft('')
+                    } else if (event.key === 'Enter' && !event.shiftKey) {
+                      event.preventDefault()
+                      submitReply(comment.id)
+                    }
+                  }}
+                />
+              )}
               <div className="pdf-comment-actions">
+                <button
+                  type="button"
+                  className="pdf-btn pdf-btn-text"
+                  onClick={() => {
+                    setReplyingTo(comment.id)
+                    setReplyDraft('')
+                  }}
+                >
+                  {t('commentReply')}
+                </button>
                 <button
                   type="button"
                   className="pdf-btn pdf-btn-text"
@@ -134,8 +179,8 @@ export function CommentsPanel({
           <p className="pdf-saved-annots-empty">{t('savedAnnotEmpty')}</p>
         ) : (
           <ul className="pdf-saved-annots-list">
-            {saved.map((item) => (
-              <li key={item.id}>
+            {savedEntries.map(({ item, depth }) => (
+              <li key={item.id} style={{ marginLeft: depth * 12 }}>
                 <button
                   type="button"
                   className="pdf-saved-annot"

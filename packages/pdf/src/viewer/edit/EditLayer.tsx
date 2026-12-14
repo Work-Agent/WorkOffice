@@ -41,7 +41,7 @@ import { FormLayer } from './FormLayer'
 export type PendingPlacement =
   | { kind: 'stamp'; preset: StampPreset }
   | { kind: 'signature'; strokes: Point[][]; text?: string }
-  | { kind: 'image'; dataUrl: string; name: string }
+  | { kind: 'image'; dataUrl: string; name: string; cover?: boolean }
   | { kind: 'formfield'; spec: FormFieldSpec }
 
 type Translate = (key: string, vars?: Record<string, string | number>) => string
@@ -346,6 +346,19 @@ export function EditLayer(props: EditLayerProps) {
       return
     }
     if (tool === 'image' && pending?.kind === 'image') {
+      if (pending.cover) {
+        onAdd({
+          id: newEditId('whiteout'),
+          kind: 'shape',
+          shape: 'whiteout',
+          page,
+          author,
+          createdAt: now,
+          style: sameStyle({ ...style, color: [1, 1, 1], opacity: 1 }),
+          rect,
+          fill: true,
+        })
+      }
       addPlaced({
         id: newEditId('img'),
         kind: 'image',

@@ -254,3 +254,32 @@ test('deleting the page that owns the only widget removes the field', async () =
   assert.equal(out.getPageCount(), 2)
   assert.equal(out.getForm().getFields().length, 0)
 })
+
+test('bakes Latin OCR lines as invisible searchable text', async () => {
+  const base = await basePdf()
+  const { bytes, report } = await applyPdfEdits(base, {
+    ocrTexts: [
+      { page: 1, text: 'OCR HELLO', rect: [20, 150, 180, 170], fontSize: 12 },
+      { page: 1, text: '中文跳过', rect: [20, 120, 180, 140], fontSize: 12 },
+    ],
+  })
+  assert.equal(report.ocrText, 1)
+  assert.ok(report.warnings.some((warning) => warning.includes('non-Latin')))
+  const dir = await mkdtemp(join(tmpdir(), 'pdf-ocr-bake-'))
+  try {
+    const path = join(dir, 'ocr.pdf')
+    await writeFile(path, bytes)
+    const extracted = await text.handleTask({
+      kind: 'text',
+      path,
+      pages: 'all',
+      maxPages: 10,
+      maxChars: 50_000,
+      perPageChars: 50_000,
+    })
+    assert.match(extracted.pages[0].text, /OCR HELLO/)
+    assert.doesNotMatch(extracted.pages[0].text, /中文跳过/)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})

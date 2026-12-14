@@ -194,6 +194,7 @@ async function buildShared() {
     attachments: 'src/shared/edit/attachments.ts',
     compare: 'src/shared/edit/compare.ts',
     'saved-annotations': 'src/shared/edit/saved-annotations.ts',
+    'ocr-bake': 'src/shared/edit/ocr-bake.ts',
     'edit-state': 'src/shared/edit/edit-state.ts',
     'color-presets': 'src/shared/edit/color-presets.ts',
     stamps: 'src/shared/edit/stamps.ts',

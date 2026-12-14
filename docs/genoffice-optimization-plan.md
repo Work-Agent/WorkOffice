@@ -488,6 +488,9 @@ PDF 是「本地重写的查看器 + 页面侧编辑」（pin 上 137 个上游 
 | **链接编辑** | **已交付**（Link annotation） | `viewer/edit/LinkDialog.tsx` + `edit-apply.ts` | S | P1-D |
 | **文档对比** | **已交付**（逐页文本 diff，只读） | `shared/edit/compare.ts`、`viewer/edit/ComparePanel.tsx`、`compare-source.ts` | M | P1-D |
 | **已有注释读取** | **已交付**（只读；删除/修改需 main） | `shared/edit/saved-annotations.ts`、CommentsPanel | S–M | P1-D |
+| **评论线程 / 页边批注** | **部分**（本地回复 + 已有 `/IRT` 缩进；页边卡片/写回缺） | CommentsPanel、`flattenCommentThreads` | M | P1-D |
+| **OCR 写回** | **部分**（拉丁不可见文本；CJK 跳过） | `shared/edit/ocr-bake.ts` + `applyPdfEdits` | M | P1-D |
+| **图片编辑** | **部分**（插入 + 覆盖式替换；裁剪/抠图缺） | `ImageInsertDialog` + EditLayer | M–L | P1-D |
 | **导出当前页图片** | **已交付**（PNG，2× 栅格） | `viewer/export-image.ts` + 主工具栏按钮 | S | P1-D |
 | **文档属性 / Bates / 自动脱敏** | **已交付** | `shared/edit/{metadata,bates,redact-patterns}.ts` + 各自对话框 | M | P1-D |
 | **助手写回** | **已交付** | `pdf.apply`（页操作 / 表单 / Bates / 属性；`baseHash`、`dryRun`、`target`）+ `pdf.read what:"forms"` | M | P1-D |
@@ -535,6 +538,7 @@ PDF 是「本地重写的查看器 + 页面侧编辑」（pin 上 137 个上游 
 | 已有注释 | `shared/edit/saved-annotations.ts`、`CommentsPanel` | `tests/saved-annotations.test.mjs`（markup / note / text / stamp / ink / Link 过滤 / 截断） |
 | 表单设计 | `shared/edit/form-design.ts`、`FormDesignDialog` | `tests/form-design.test.mjs`（四种字段 / 重名 / 空名 / 页操作） |
 | 多页合一 | `shared/print.ts`（planSheets nup） + PrintDialog | `tests/print.test.mjs`（2/4 页、单元格边界、reverse） |
+| 线程 / OCR | CommentsPanel、`ocr-bake.ts` | `tests/annotations.test.mjs`（线程缩进）、`tests/ocr-bake.test.mjs`、`tests/edit-apply.test.mjs`（OCR 文本） |
 | 导出图片 | `viewer/export-image.ts` + 主工具栏 | 手测：当前页 PNG 尺寸与标注外观 |
 | 助手写回 | `pdf.apply` + `pdf.read what:"forms"`（ops/merge/form/metadata/bates 用 JSON 字符串） | `tests/engine.test.mjs`（写回/另存/dryRun/baseHash/表单/页操作） |
 
@@ -596,7 +600,7 @@ pnpm --filter @workstudio/plugin-pptx bench            # 涉及渲染时
 | docx i18n 键集 | `node scripts/audit-genoffice-fork.mjs` | `i18n/app/zh` 本地 882 / 上游 870（缺 0，本地独有 12）· `i18n/ribbon/zh` 本地 1796 / 上游 1833（缺 0，本地独有 36）· `i18n/ai` 不做 | 已对齐；新入口照 `sync-i18n-shards.mjs` 重生成 |
 | xlsx 功能缺口 | `node packages/xlsx/scripts/audit-features.mjs` | ok 10 · 降级 2 · 缺 0（2 项降级等宿主） | 保持缺 0 |
 | pdf 未覆盖 | `node packages/pdf/scripts/audit-upstream-coverage.mjs` | 上游 137 / 同名已接 44 / 未覆盖 **93**（3 个 `index.ts` 为假匹配；编辑层已本地重写；证书签名不做） | 同名口径保持；可做项清零 |
-| 回归条数 | `node --test packages/<p>/tests/*.test.mjs` | docx **212** · pptx **112** · xlsx **52** · pdf **153**（合计 529） | 每个新入口 ≥1 条，保持全绿 |
+| 回归条数 | `node --test packages/<p>/tests/*.test.mjs` | docx **212** · pptx **112** · xlsx **52** · pdf **157**（合计 533） | 每个新入口 ≥1 条，保持全绿 |
 | 闸门 | `pnpm typecheck` + 各包 `verify` | tsc 0 · docx verify 12 命令 · pptx verify 19/8/8 · build 全绿 | 每批合并前全绿 |
 | 宿主工单 | 本文 §9 | 11 项，**已提交 0 项**（P3） | 先提 H1/H2 |
 

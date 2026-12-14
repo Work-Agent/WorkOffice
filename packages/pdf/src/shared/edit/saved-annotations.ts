@@ -25,6 +25,7 @@ export interface SavedAnnotation {
   text: string
   author?: string
   modifiedAt?: number
+  replyTo?: string
   rects: Rect[]
   color?: Rgb
 }
@@ -65,6 +66,7 @@ interface RawAnnotation {
   title?: unknown
   modificationDate?: unknown
   color?: unknown
+  inReplyTo?: unknown
 }
 
 function textOf(value: unknown): string {
@@ -138,6 +140,7 @@ export function savedAnnotationOf(raw: unknown, page: number, fallbackId = ''): 
   const author = textOf(annotation.titleObj?.str) || textOf(annotation.title) || undefined
   const modifiedAt = dateOf(annotation.modificationDate)
   const color = colorOf(annotation.color)
+  const replyTo = textOf(annotation.inReplyTo) || undefined
   return {
     id: textOf(annotation.id) || fallbackId || `${page}-${kind}`,
     page,
@@ -145,6 +148,7 @@ export function savedAnnotationOf(raw: unknown, page: number, fallbackId = ''): 
     text: contents,
     ...(author ? { author } : {}),
     ...(modifiedAt !== undefined ? { modifiedAt } : {}),
+    ...(replyTo ? { replyTo } : {}),
     rects,
     ...(color ? { color } : {}),
   }
@@ -186,6 +190,36 @@ export async function readSavedAnnotations(
     }
   }
   return { items, truncated }
+}
+
+/** 把已有注释按 /IRT 展开成扁平列表（只做一层/多层缩进展示）。 */
+export function flattenSavedAnnotationThreads(
+  items: readonly SavedAnnotation[],
+): Array<{ item: SavedAnnotation; depth: number }> {
+  const byId = new Map(items.map((item) => [item.id, item]))
+  const children = new Map<string, SavedAnnotation[]>()
+  const roots: SavedAnnotation[] = []
+  for (const item of items) {
+    const parent = item.replyTo && byId.get(item.replyTo)
+    if (!parent || parent.id === item.id) {
+      roots.push(item)
+      continue
+    }
+    const list = children.get(parent.id) ?? []
+    list.push(item)
+    children.set(parent.id, list)
+  }
+  const out: Array<{ item: SavedAnnotation; depth: number }> = []
+  const seen = new Set<string>()
+  const visit = (item: SavedAnnotation, depth: number): void => {
+    if (seen.has(item.id)) return
+    seen.add(item.id)
+    out.push({ item, depth })
+    for (const child of children.get(item.id) ?? []) visit(child, depth + 1)
+  }
+  for (const root of roots) visit(root, 0)
+  for (const item of items) if (!seen.has(item.id)) visit(item, 0)
+  return out
 }
 
 export function savedAnnotationLabelKey(kind: SavedAnnotationKind): string {

@@ -55,6 +55,8 @@ interface EditBase {
   style: EditStyle
   /** 任意标附带的评论（不改变标注外观）。 */
   note?: string
+  /** 回复某条便签/注释（本地线程；保存时仍是独立内容）。 */
+  replyTo?: string
 }
 
 export interface MarkupEdit extends EditBase {
@@ -517,6 +519,7 @@ export interface EditComment {
   createdAt: number
   text: string
   kind: EditKind
+  replyTo?: string
 }
 
 /** 评论 = 便签 + 任意标注上的附注。 */
@@ -532,6 +535,7 @@ export function commentEdits(edits: readonly PdfEdit[]): EditComment[] {
       createdAt: edit.createdAt,
       text,
       kind: edit.kind,
+      ...(edit.replyTo ? { replyTo: edit.replyTo } : {}),
     })
   }
   return out.sort((a, b) => a.page - b.page || a.createdAt - b.createdAt)
@@ -541,6 +545,35 @@ function stampDate(value: number): string {
   const date = new Date(value)
   const pad = (n: number): string => String(n).padStart(2, '0')
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`
+}
+
+export function flattenCommentThreads(edits: readonly PdfEdit[]): Array<{ comment: EditComment; depth: number }> {
+  const comments = commentEdits(edits)
+  const byId = new Map(comments.map((comment) => [comment.id, comment]))
+  const children = new Map<string, EditComment[]>()
+  const roots: EditComment[] = []
+  for (const comment of comments) {
+    const parent = comment.replyTo && byId.get(comment.replyTo)
+    if (!parent || parent.id === comment.id) {
+      roots.push(comment)
+      continue
+    }
+    const list = children.get(parent.id) ?? []
+    list.push(comment)
+    children.set(parent.id, list)
+  }
+  const out: Array<{ comment: EditComment; depth: number }> = []
+  const seen = new Set<string>()
+  const visit = (comment: EditComment, depth: number): void => {
+    if (seen.has(comment.id)) return
+    seen.add(comment.id)
+    out.push({ comment, depth })
+    for (const child of children.get(comment.id) ?? []) visit(child, depth + 1)
+  }
+  for (const root of roots) visit(root, 0)
+  // /IRT 成环的异常数据：把未访问到的节点按根处理，别让评论消失。
+  for (const comment of comments) if (!seen.has(comment.id)) visit(comment, 0)
+  return out
 }
 
 export function exportComments(

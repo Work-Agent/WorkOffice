@@ -348,8 +348,9 @@ export function ImageInsertDialog({
   t,
   onPick,
   onClose,
-}: DialogBaseProps & { onPick: (image: DecodedImage) => void }) {
+}: DialogBaseProps & { onPick: (image: DecodedImage, cover: boolean) => void }) {
   const [image, setImage] = useState<DecodedImage | null>(null)
+  const [cover, setCover] = useState(true)
   const [error, setError] = useState('')
   return (
     <Modal
@@ -366,7 +367,7 @@ export function ImageInsertDialog({
             type="button"
             className="pdf-btn pdf-btn-primary"
             disabled={!image}
-            onClick={() => image && onPick(image)}
+            onClick={() => image && onPick(image, cover)}
           >
             {t('editPlace')}
           </button>
@@ -388,6 +389,10 @@ export function ImageInsertDialog({
         }}
       />
       {image && <img className="pdf-edit-image-preview" src={image.dataUrl} alt="" />}
+      <label className="pdf-edit-inline">
+        <input type="checkbox" checked={cover} onChange={(event) => setCover(event.target.checked)} />
+        {t('editImageCover')}
+      </label>
       {error && <p className="pdf-edit-error">{error}</p>}
     </Modal>
   )

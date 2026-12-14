@@ -6,6 +6,7 @@ import {
   dragEdit,
   editBounds,
   exportComments,
+  flattenCommentThreads,
   hitEdit,
   remapEditPages,
   resizeEdit,
@@ -131,6 +132,16 @@ test('comments = notes + attached notes, exported as md/txt', () => {
   assert.match(md, /p\.2 · Alice/)
   const txt = exportComments([note, extra], 'txt', '备注')
   assert.match(txt, /\[p\.1\]/)
+})
+
+test('comment threads nest replies and keep orphan/cyclic entries', () => {
+  const root = { ...markup({ id: 'root', note: 'root' }) }
+  const reply = { ...markup({ id: 'reply', note: 'reply', replyTo: 'root' }) }
+  const nested = { ...markup({ id: 'nested', note: 'nested', replyTo: 'reply' }) }
+  const orphan = { ...markup({ id: 'orphan', note: 'orphan', replyTo: 'missing' }) }
+  const flat = flattenCommentThreads([nested, orphan, reply, root])
+  const depths = Object.fromEntries(flat.map((entry) => [entry.comment.id, entry.depth]))
+  assert.deepEqual(depths, { root: 0, reply: 1, nested: 2, orphan: 0 })
 })
 
 test('page remap drops deleted pages and keeps edit identity', () => {
