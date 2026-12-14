@@ -432,6 +432,8 @@ interface RibbonProps {
   onCompare: () => void
   /** 审阅 ▸ 语言：设置选区的校对语言 */
   onProofingLanguage?: () => void
+  /** 文件 ▸ 字体替换…（本文档缺少的字体 + 替身） */
+  onFontSubstitution?: () => void
   /** current document path (View → New Window opens it in another window) */
   filePath: string | null
   viewMode: ViewMode
@@ -780,6 +782,7 @@ function RibbonInner({
   onProtectDoc,
   onCompare,
   onProofingLanguage,
+  onFontSubstitution,
   filePath,
   viewMode,
   onViewMode,
@@ -2035,6 +2038,17 @@ function RibbonInner({
                     }}
                   >
                     {t('ribbonPropertiesTitle')}
+                  </button>
+                )}
+                {onFontSubstitution && (
+                  <button
+                    disabled={!hasDoc}
+                    onClick={() => {
+                      setDropdown(null)
+                      onFontSubstitution()
+                    }}
+                  >
+                    {t('ribbonFontSubTitle')}
                   </button>
                 )}
               </div>

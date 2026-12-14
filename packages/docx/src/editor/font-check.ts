@@ -101,18 +101,31 @@ export interface FontSubstitution {
   name: string
   /** first available family in the fallback chain, null = only bundled fallback left */
   substitute: string | null
+  /** 替身是用户在「字体替换…」里选的，不是程序自己选的 */
+  chosen?: true
 }
 
 /**
  * Declared fonts that don't resolve on this system, with the family that
  * actually renders instead (substitution used to be silent).
+ *
+ * `chosen` 回答「用户给这个缺字体选过错身吗」：选过的字体名自己就是替身（FontFace 注册在
+ * 原名字下），下面的 canvas 探针会把它当成“已安装”，所以要先问。
  */
-export function checkMissingFonts(names: string[]): FontSubstitution[] {
+export function checkMissingFonts(
+  names: string[],
+  chosen: (name: string) => string | null = () => null,
+): FontSubstitution[] {
   if (typeof document === 'undefined') return []
   const cx = ctx2d()
   if (!cx) return []
   const out: FontSubstitution[] = []
   for (const name of names) {
+    const pick = chosen(name)
+    if (pick) {
+      out.push({ name, substitute: pick, chosen: true })
+      continue
+    }
     // a declared bundled face resolves in canvas yet still renders the subset fallback — report it
     if (!isBundledFont(name) && fontAvailableIn(cx, name)) continue
     const chain = cssFontFamily(name)

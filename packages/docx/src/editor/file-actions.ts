@@ -60,6 +60,8 @@ import { hfSaveOptions } from './hf-sections'
 import { applyDrawingGrid, readDrawingGrid, readSettingsXml, type DrawingGrid } from './drawing-grid'
 import { applyNoteProps, notePropsOf, notePropsValue, type NotePropsValues } from './note-props'
 import { applyHyphenation, parseHyphenation, type Hyphenation } from './hyphenation'
+import { writeFontConversions } from '@genoffice/docx-engine'
+import type { FontConversions } from './editor/font-conversion-history'
 import { fetchDocBytes } from './doc-bytes'
 import { parseDocxOffThread } from './parse-off-thread'
 import { PHASED_APPEND } from './editor/streaming-tail-guard'
@@ -194,6 +196,9 @@ export interface FileActionContext {
   /** 制表位对话框改过的文档默认制表位（twips）；null = 没动，保存时交给 SaveOptions.defaultTabStopTwips */
   defaultTabStopEdit: number | null
   setDefaultTabStopEdit: (twips: number | null) => void
+  /** 字体替换的「永久替换」：编辑器改了的 run + 存盘时要换的部件（见 buildDocBytes） */
+  fontConversions: FontConversions | null
+  setFontConversions: (fonts: FontConversions | null) => void
   setHyphenation: (value: Hyphenation | null) => void
   setHyphenationDirty: (dirty: boolean) => void
   header: HeaderFooter | null
@@ -682,6 +687,8 @@ export async function loadFile(
     ctx.setRemovePersonalInfoDirty(false)
     ctx.onWriteProtectionLoaded(parsed.writeProtection)
     ctx.setCompareResult(null)
+    // 换过文档：上一次的「永久替换」记录不再适用
+    ctx.setFontConversions(null)
     // Recovery content still only exists in the autosave copy. Keep it dirty
     // until an explicit/automatic save lands it on the original path.
     ctx.dirtyRef.current = openedFileStartsDirty(result)
@@ -814,6 +821,7 @@ export async function newFile(ctx: FileActionContext): Promise<boolean | undefin
     ctx.setRemovePersonalInfoDirty(false)
     ctx.onWriteProtectionLoaded(null)
     ctx.setCompareResult(null)
+    ctx.setFontConversions(null)
     ctx.dirtyRef.current = false
     ctx.setStatus(t('appNewDocCreated'))
     return true
@@ -1011,7 +1019,21 @@ export async function buildDocBytes(
     themeFonts: ctx.themeFontsDirty && ctx.themeFonts ? ctx.themeFonts : undefined,
     themeColors: ctx.themeColorsDirty && ctx.themeColors ? ctx.themeColors : undefined,
   })
-  return bytes
+  // 字体替换的「永久替换」：编辑器没持有的部件（样式/页眉/脚注/编号/主题）在字节层换字，
+  // 已写过的记在 written 里，下一次存盘继续维持（写进去的只记一次）
+  if (!ctx.fontConversions) return bytes
+  const converted = await writeFontConversions(
+    bytes,
+    ctx.fontConversions.pending,
+    ctx.fontConversions.written,
+  )
+  if (converted.written.length > 0) {
+    ctx.setFontConversions({
+      pending: {},
+      written: [...ctx.fontConversions.written, ...converted.written],
+    })
+  }
+  return converted.bytes
 }
 
 /**

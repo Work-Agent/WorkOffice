@@ -1,5 +1,8 @@
-import { useState, type ReactElement } from 'react'
+import { useEffect, useState, type ReactElement } from 'react'
 import { useI18n, type StringKey } from '../i18n/locale'
+import type { FontSubstitution } from '../font-check'
+import { fontFamiliesFor, systemFamiliesBesidesCandidates } from '../font-list'
+import { useSystemFontFamilies } from '../system-fonts'
 import { useModalKeys } from './modal-keys'
 import {
   LINE_WIDTHS,
@@ -246,6 +249,125 @@ export function BordersShadingDialog({
           </button>
         </div>
       </form>
+    </div>
+  )
+}
+
+/**
+ * Word 的「字体替换…」（文件菜单）：本文档声明了、但这台电脑没有的字体，
+ * 以及顶上去的字体。选过的替身记在本机（font-substitutes），
+ * 「永久替换」把文档里这些字体名换成替身（存盘时连样式/页眉/脚注一起换）。
+ *
+ * 组件取上游 `components/BordersShadingDialog.tsx` 的同名导出；本地只改了两处：
+ * `useEffect`/`FontSubstitution` 等 import 合到文件头，文案键沿用上游。
+ */
+export function FontSubstitutionDialog({
+  fonts,
+  onSubstitute,
+  onConvert,
+  onClose,
+}: {
+  fonts: FontSubstitution[]
+  /** resolves false when the picked font cannot stand in; null hands the choice back to the app */
+  onSubstitute: (name: string, substitute: string | null) => Promise<boolean>
+  /** Convert Permanently: missing font -> the font the document names from now on */
+  onConvert: (fonts: Record<string, string>) => void
+  onClose: () => void
+}) {
+  const { t, lang } = useI18n()
+  const keys = useModalKeys(onClose)
+  const { families: systemFamilies, load: loadSystemFonts } = useSystemFontFamilies()
+  useEffect(() => loadSystemFonts(), [loadSystemFonts])
+  const candidates = fontFamiliesFor(lang)
+  const families = [...candidates, ...systemFamiliesBesidesCandidates(candidates, systemFamilies)]
+  // the picks made here, over what the dialog opened with: '' is the app's own choice
+  const [picks, setPicks] = useState<Record<string, string>>({})
+  const pickOf = (font: FontSubstitution) =>
+    picks[font.name] ?? (font.chosen ? (font.substitute ?? '') : '')
+  const standIn = (font: FontSubstitution) => pickOf(font) || (font.chosen ? null : font.substitute)
+  const convertible = Object.fromEntries(
+    fonts.flatMap((font) => {
+      const to = standIn(font)
+      return to ? [[font.name, to]] : []
+    }),
+  )
+  return (
+    <div
+      className="modal-backdrop"
+      ref={keys.ref}
+      onKeyDown={keys.onKeyDown}
+      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
+    >
+      <div className="modal gs-form tco-dialog doc-dialog font-substitution-dialog">
+        <h2>{t('ribbonFontSubTitle')}</h2>
+        {fonts.length === 0 ? (
+          <p className="font-substitution-none">{t('ribbonFontSubNone')}</p>
+        ) : (
+          <div className="recipients-table">
+            <table>
+              <thead>
+                <tr>
+                  <th>{t('ribbonFontSubMissing')}</th>
+                  <th>{t('ribbonFontSubSubstitute')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {fonts.map((font) => {
+                  const pick = pickOf(font)
+                  const auto = font.chosen ? null : font.substitute
+                  return (
+                    <tr key={font.name} data-font={font.name}>
+                      <td>{font.name}</td>
+                      <td>
+                        <select
+                          value={pick}
+                          aria-label={`${t('ribbonFontSubSubstitute')}: ${font.name}`}
+                          onChange={(e) => {
+                            const value = e.target.value
+                            void onSubstitute(font.name, value || null).then((ok) => {
+                              if (ok) setPicks((now) => ({ ...now, [font.name]: value }))
+                            })
+                          }}
+                        >
+                          <option value="">
+                            {auto
+                              ? `${t('ribbonFontSubDefault')} (${auto})`
+                              : t('ribbonFontSubDefault')}
+                          </option>
+                          {pick && !families.includes(pick) && <option value={pick}>{pick}</option>}
+                          {families.map((family) => (
+                            <option key={family} value={family}>
+                              {family}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <div className="modal-actions">
+          <button
+            type="button"
+            name="convert"
+            disabled={Object.keys(convertible).length === 0}
+            onClick={() => {
+              onClose()
+              onConvert(convertible)
+            }}
+          >
+            {t('ribbonFontSubConvert')}
+          </button>
+          <div className="tco-actions-right">
+            <button type="button" className="primary" onClick={onClose}>
+              {t('ribbonClose')}
+            </button>
+          </div>
+        </div>
+      </div>
     </div>
   )
 }

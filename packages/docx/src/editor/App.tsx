@@ -446,6 +446,11 @@ import { stepHangingIndent, stepParagraphIndent } from './editor/indent'
 import { PasswordDialog } from './components/PasswordDialog'
 import { ProtectDialog, type ProtectDialogResult } from './components/ProtectDialog'
 import { LanguageDialog } from './components/LanguageDialog'
+import { FontSubstitutionDialog } from './components/BordersShadingDialog'
+import { checkMissingFonts, collectDocFonts } from './font-check'
+import { fontSubstituteOf, setFontSubstitute } from './font-substitutes'
+import { convertFontsInEditor } from './editor/convert-fonts'
+import { withFontsConverted, type FontConversions } from './editor/font-conversion-history'
 import { noProofOf, proofingLanguageOf, setProofingLanguage } from './editor/proofing-language'
 import { t, useI18n } from './i18n/locale'
 import {
@@ -926,6 +931,12 @@ export function App() {
   const [showProtectDialog, setShowProtectDialog] = useState(false)
   /** 审阅 ▸ 语言：被设校对语言的那个编辑器（正文或页眉页脚） */
   const [languageTarget, setLanguageTarget] = useState<Editor | null>(null)
+  /** 文件 ▸ 字体替换…：缺字体列表 + 本机替身选择 */
+  const [showFontSub, setShowFontSub] = useState(false)
+  // 替身换过之后要重新算一次缺字体表（canvas 探针结果会变）
+  const [fontSubsEpoch, setFontSubsEpoch] = useState(0)
+  /** 「永久替换」：编辑器改了 run，存盘时换样式/页眉/脚注/编号/主题里的字 */
+  const [fontConversions, setFontConversions] = useState<FontConversions | null>(null)
   /** prompt for a document with a password to modify (w:writeProtection): enter it or open read-only */
   const [modifyPwdPrompt, setModifyPwdPrompt] = useState<{
     value: string
@@ -2420,6 +2431,8 @@ export function App() {
     mathPr: mathPrEdit,
     defaultTabStopEdit,
     setDefaultTabStopEdit,
+    fontConversions,
+    setFontConversions,
     setHyphenation,
     setHyphenationDirty,
     header,
@@ -7036,6 +7049,7 @@ export function App() {
     },
     onProtectDoc: () => setShowProtectDialog(true),
     onProofingLanguage: () => setLanguageTarget(getActiveSubEditor() ?? editor ?? null),
+    onFontSubstitution: () => setShowFontSub(true),
     onCompare: () => void compareWithFile(),
     onViewMode: setViewMode,
     onReadMode: setReadMode,
@@ -7528,6 +7542,13 @@ export function App() {
   ]
     .filter(Boolean)
     .join(' ')
+
+  // 文件 ▸ 字体替换：本文档声明了、这台电脑没有的字体（选过替身的也要列）
+  const missingFonts = useMemo(
+    () => (doc ? checkMissingFonts(collectDocFonts(doc.parsed), fontSubstituteOf) : []),
+    // fontSubsEpoch: 换过替身后重新算一次
+    [doc, fontSubsEpoch],
+  )
 
   // 选定的写作字体骑在视图自己的字体栈前面：缺字体就往下掉，跟默认栈一样
   const storyFaceStyle = viewMode === 'story' ? storyFaceRule(storyFace) : ''
@@ -8394,6 +8415,23 @@ export function App() {
             saveAutoText(next)
           }}
           onClose={() => setAutoTextDialog(null)}
+        />
+      )}
+      {showFontSub && (
+        <FontSubstitutionDialog
+          fonts={missingFonts}
+          onSubstitute={async (name, substitute) => {
+            const ok = await setFontSubstitute(name, substitute)
+            if (ok) setFontSubsEpoch((n) => n + 1)
+            return ok
+          }}
+          onConvert={(fonts) => {
+            const active = getActiveSubEditor() ?? editor
+            if (active) convertFontsInEditor(active, fonts)
+            setFontConversions((prev) => withFontsConverted(prev, fonts))
+            setFontSubsEpoch((n) => n + 1)
+          }}
+          onClose={() => setShowFontSub(false)}
         />
       )}
       {languageTarget && (
