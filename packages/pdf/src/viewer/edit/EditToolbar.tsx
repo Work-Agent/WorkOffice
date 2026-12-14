@@ -7,6 +7,7 @@ import type { PdfEdit } from '../../shared/edit/annotations'
 import { HIGHLIGHT_COLORS, rgbToCss } from '../../shared/edit/color-presets'
 import {
   ArrowIcon,
+  AttachIcon,
   BatesIcon,
   CommentsIcon,
   EllipseIcon,
@@ -90,6 +91,7 @@ export interface EditToolbarProps {
   flattenForms: boolean
   busy: boolean
   commentCount: number
+  attachmentCount: number
   t: Translate
   onTool: (tool: ToolId) => void
   onStyle: (patch: Partial<EditStyle>) => void
@@ -106,6 +108,7 @@ export interface EditToolbarProps {
   onBates: () => void
   onMeasureScale: () => void
   onComments: () => void
+  onAttachments: () => void
   onFlatten: (value: boolean) => void
   onSave: () => void
   onExit: () => void
@@ -231,6 +234,10 @@ export function EditToolbar(props: EditToolbarProps) {
         <button type="button" className="pdf-btn" onClick={props.onComments} title={t('editComments')} aria-label={t('editComments')}>
           <CommentsIcon />
           {props.commentCount > 0 && <span className="pdf-edit-badge">{props.commentCount}</span>}
+        </button>
+        <button type="button" className="pdf-btn" onClick={props.onAttachments} title={t('attachmentsTitle')} aria-label={t('attachmentsTitle')}>
+          <AttachIcon />
+          {props.attachmentCount > 0 && <span className="pdf-edit-badge">{props.attachmentCount}</span>}
         </button>
         <button type="button" className="pdf-btn" onClick={props.onRedact} title={t('editRedactTitle')} aria-label={t('editRedactTitle')}>
           <RedactIcon />

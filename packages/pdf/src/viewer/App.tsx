@@ -14,6 +14,8 @@ import { SearchBar } from './components/SearchBar'
 import { Sidebar } from './components/Sidebar'
 import { Toolbar } from './components/Toolbar'
 import { CommentsPanel } from './edit/CommentsPanel'
+import { AttachmentsPanel } from './edit/AttachmentsPanel'
+import type { AttachmentRow } from './edit/AttachmentsPanel'
 import {
   BatesDialog,
   FormFieldsDialog,
@@ -55,7 +57,7 @@ import { useVisibleSet } from './useVisibleSet'
 import { clearPageCache } from './page-cache'
 import { loadPdf } from './pdf-document'
 import { printPdf } from './print'
-import { copyText, downloadText, extractDocument } from './text-export'
+import { copyText, downloadBytes, downloadText, extractDocument } from './text-export'
 import { buildSearchIndex, MAX_MATCHES, searchInIndex } from './search'
 import type { SearchIndex, SearchMatch } from './search'
 import {
@@ -98,8 +100,10 @@ import { DEFAULT_BATES, type BatesOptions } from '../shared/edit/bates'
 import { DEFAULT_MEASURE_SCALE, type MeasureScale } from '../shared/edit/measure'
 import { metadataFormOf, metadataOf, type MetadataFormState } from '../shared/edit/metadata'
 import type { PageOp } from '../shared/edit/page-ops'
+import type { AttachmentAdd, AttachmentMeta } from '../shared/edit/attachments'
 
 const SAVE_COPY_LIMIT = 64 * 1024 * 1024
+const ATTACHMENT_LIMIT = 32 * 1024 * 1024
 const TOAST_MS = 6000
 /** ready 之前只探前几页几何；其余页在后台补（每页一次 worker 往返）。 */
 const INITIAL_PROBE_PAGES = 4
@@ -405,6 +409,12 @@ export function App() {
   const [signatureOpen, setSignatureOpen] = useState(false)
   const [imageOpen, setImageOpen] = useState(false)
   const [editBusy, setEditBusy] = useState(false)
+  const [attachments, setAttachments] = useState<AttachmentMeta[]>([])
+  const [attachmentOps, setAttachmentOps] = useState<{
+    add: AttachmentAdd[]
+    remove: string[]
+  }>({ add: [], remove: [] })
+  const [attachmentsOpen, setAttachmentsOpen] = useState(false)
 
   const taskRef = useRef<PDFDocumentLoadingTask | null>(null)
   const passwordUpdateRef = useRef<((password: string) => void) | null>(null)
@@ -471,10 +481,11 @@ export function App() {
 
   const showToast = useCallback((message: string) => setToast(message), [])
 
-  // 表单字段：文档 / 页操作变化后重新读；只补默认值，不覆盖用户已改的字段。
+  // 表单字段：进入编辑 / 页操作变化后重新读；只补默认值，不覆盖用户已改的字段。
+  // 延迟到编辑模式再读：普通阅读不必为 AcroForm 解析加载 pdf-lib。
   useEffect(() => {
     let cancelled = false
-    if (!doc) return
+    if (!doc || !editing) return
     void import('../shared/edit/form-detect')
       .then(({ readFormFields }) => readFormFields(workingBytesRef.current))
       .then((fields) => {
@@ -485,6 +496,23 @@ export function App() {
       })
       .catch(() => {
         if (!cancelled) setFormFields([])
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [doc, workingVersion, editing])
+
+  // 附件：进入编辑 / 页操作 / 保存后重读；pdf-lib 仍按需加载。
+  useEffect(() => {
+    let cancelled = false
+    if (!doc || !editing) return
+    void import('../shared/edit/attachments')
+      .then(({ readAttachments }) => readAttachments(workingBytesRef.current))
+      .then((list) => {
+        if (!cancelled) setAttachments(list)
+      })
+      .catch(() => {
+        if (!cancelled) setAttachments([])
       })
     return () => {
       cancelled = true
@@ -725,6 +753,7 @@ export function App() {
       setMetaForm(metadataFormOf(fresh.data))
       setMetaDirty(false)
       setBatesOptions(null)
+      setAttachmentOps({ add: [], remove: [] })
       await openDocument(fresh.bytes)
     } catch (cause) {
       showToast(t('openFailed', { message: cause instanceof Error ? cause.message : String(cause) }))
@@ -1080,7 +1109,12 @@ export function App() {
       return
     }
     const needsApply =
-      isDirty(editState) || metaDirty || batesOptions !== null || dirtyBytes
+      isDirty(editState) ||
+      metaDirty ||
+      batesOptions !== null ||
+      dirtyBytes ||
+      attachmentOps.add.length > 0 ||
+      attachmentOps.remove.length > 0
     setBusy(true)
     setEditBusy(true)
     try {
@@ -1096,6 +1130,7 @@ export function App() {
         flattenForms,
         ...(metaDirty ? { metadata: metadataOf(metaForm) } : {}),
         ...(batesOptions ? { bates: batesOptions } : {}),
+        attachments: attachmentOps,
         rasterizeText,
         now: new Date(),
       })
@@ -1109,6 +1144,7 @@ export function App() {
       setWorkingVersion((value) => value + 1)
       setMetaDirty(false)
       setBatesOptions(null)
+      setAttachmentOps({ add: [], remove: [] })
       setSelectedId(null)
       dispatch({ type: 'reset' })
       await openDocument(result.bytes)
@@ -1120,6 +1156,7 @@ export function App() {
       setEditBusy(false)
     }
   }, [
+    attachmentOps,
     batesOptions,
     boot,
     busy,
@@ -1179,6 +1216,7 @@ export function App() {
         const result = await applyPdfEdits(workingBytesRef.current, {
           pageOps: [{ op: 'extract', pages }],
           edits: editState.edits,
+          attachments: attachmentOps,
           rasterizeText,
         })
         const saved = await boot.saveCopy(result.bytes)
@@ -1196,7 +1234,7 @@ export function App() {
         setEditBusy(false)
       }
     },
-    [boot, doc, editBusy, editState.edits, showToast, t],
+    [attachmentOps, boot, doc, editBusy, editState.edits, showToast, t],
   )
 
   const removeSelected = useCallback(() => {
@@ -1292,6 +1330,103 @@ export function App() {
   )
 
   const commentCount = useMemo(() => commentEdits(editState.edits).length, [editState.edits])
+
+  const attachmentRows = useMemo<AttachmentRow[]>(() => {
+    const added = new Map(attachmentOps.add.map((item) => [item.name, item]))
+    const removed = new Set(attachmentOps.remove)
+    const rows: AttachmentRow[] = []
+    for (const item of attachments) {
+      if (added.has(item.name)) continue
+      rows.push({
+        ...item,
+        saved: true,
+        ...(removed.has(item.name) ? { pendingRemove: true } : {}),
+      })
+    }
+    for (const add of attachmentOps.add) {
+      rows.push({
+        name: add.name,
+        size: add.bytes.byteLength,
+        saved: false,
+        pendingAdd: true,
+        ...(add.description ? { description: add.description } : {}),
+        ...(add.mimeType ? { mimeType: add.mimeType } : {}),
+      })
+    }
+    return rows
+  }, [attachments, attachmentOps])
+
+  const addAttachments = useCallback(
+    async (files: FileList) => {
+      const adds: AttachmentAdd[] = []
+      for (const file of Array.from(files)) {
+        if (file.size > ATTACHMENT_LIMIT) {
+          showToast(t('attachmentsTooLarge', { name: file.name }))
+          continue
+        }
+        if (file.size === 0) {
+          showToast(t('attachmentsFailed', { name: file.name }))
+          continue
+        }
+        try {
+          const bytes = new Uint8Array(await file.arrayBuffer())
+          adds.push({
+            name: file.name || 'attachment.bin',
+            bytes,
+            ...(file.type ? { mimeType: file.type } : {}),
+          })
+        } catch {
+          showToast(t('attachmentsFailed', { name: file.name }))
+        }
+      }
+      if (adds.length === 0) return
+      setAttachmentOps((previous) => {
+        const names = new Set(adds.map((item) => item.name))
+        return {
+          add: [...previous.add.filter((item) => !names.has(item.name)), ...adds],
+          // 同名文件视为替换：先删旧附件，再写新附件。
+          remove: [...new Set([...previous.remove, ...adds.map((item) => item.name)])],
+        }
+      })
+    },
+    [showToast, t],
+  )
+
+  const exportAttachment = useCallback(
+    async (row: AttachmentRow) => {
+      const added = attachmentOps.add.find((item) => item.name === row.name)
+      let bytes: Uint8Array | null = added?.bytes ?? null
+      if (!bytes) {
+        try {
+          const { extractAttachment } = await import('../shared/edit/attachments')
+          bytes = await extractAttachment(workingBytesRef.current, row.name)
+        } catch {
+          bytes = null
+        }
+      }
+      if (!bytes) {
+        showToast(t('attachmentsFailed', { name: row.name }))
+        return
+      }
+      downloadBytes(row.name, bytes, row.mimeType ?? 'application/octet-stream')
+    },
+    [attachmentOps.add, showToast, t],
+  )
+
+  const toggleAttachmentRemove = useCallback((row: AttachmentRow) => {
+    setAttachmentOps((previous) => {
+      if (!row.saved) {
+        return {
+          add: previous.add.filter((item) => item.name !== row.name),
+          remove: previous.remove.filter((name) => name !== row.name),
+        }
+      }
+      const removed = new Set(previous.remove)
+      if (removed.has(row.name)) removed.delete(row.name)
+      else removed.add(row.name)
+      return { ...previous, remove: [...removed] }
+    })
+  }, [])
 
   const focusComment = useCallback(
     (page: number, id: string) => {
@@ -1574,6 +1709,7 @@ export function App() {
           flattenForms={flattenForms}
           busy={editBusy || busy}
           commentCount={commentCount}
+          attachmentCount={attachmentRows.length}
           t={t}
           onTool={chooseTool}
           onStyle={(patch) => setEditStyle((previous) => ({ ...previous, ...patch }))}
@@ -1592,7 +1728,14 @@ export function App() {
           onProperties={() => setPropsOpen(true)}
           onBates={() => setBatesOpen(true)}
           onMeasureScale={() => setMeasureOpen(true)}
-          onComments={() => setCommentsOpen((value) => !value)}
+          onComments={() => {
+            setCommentsOpen((value) => !value)
+            setAttachmentsOpen(false)
+          }}
+          onAttachments={() => {
+            setAttachmentsOpen((value) => !value)
+            setCommentsOpen(false)
+          }}
           onFlatten={setFlattenForms}
           onSave={() => void doSaveCopy()}
           onExit={() => {
@@ -1602,6 +1745,7 @@ export function App() {
             setPendingPlacement(null)
             setCommentsOpen(false)
             setFormOpen(false)
+            setAttachmentsOpen(false)
           }}
         />
       )}
@@ -1935,6 +2079,17 @@ export function App() {
             </div>
           )}
         </div>
+
+        {attachmentsOpen && (
+          <AttachmentsPanel
+            rows={attachmentRows}
+            t={t}
+            onAdd={(files) => void addAttachments(files)}
+            onExport={(row) => void exportAttachment(row)}
+            onToggleRemove={toggleAttachmentRemove}
+            onClose={() => setAttachmentsOpen(false)}
+          />
+        )}
 
         {commentsOpen && (
           <CommentsPanel

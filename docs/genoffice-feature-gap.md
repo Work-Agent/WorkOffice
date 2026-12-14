@@ -15,14 +15,14 @@
 | **xlsx** | 物化整树跟 pin + 新功能验收 | ✅ 已跟 pin（wasm 重锚 `bc3d5dd`，R3 审计完成） | **0** 项缺口 | `node packages/xlsx/scripts/audit-features.mjs` → ok 10 · 降级 2 · 缺 0；`docs/xlsx-feature-status.md`；51 tests |
 | **pptx** | 页面层跟 pin，AI 全不做 | ✅ 已跟 pin（`b0f3f26`），AI 已拆除（`f1bd04b`） | **0** 个缺的宿主成员 | `node packages/pptx/scripts/audit-host-surface.mjs` → 上游 281 / 我们 294 / 缺 0；`sync-upstream --check` 干净；`check-i18n`、`sync-i18n-shards --check` ok；112 tests |
 | **docx** | 按功能切片跟 pin（不整树 rebaseline） | 🚧 已交付 **15 个功能入口 + 8 个 pin 切片**（入口逐个核过：组件文件在，且 App/Ribbon 里有渲染点） | 上游 630 文件 / 本地 466：一致 **150** · **有差异 270**（多为老 fork）· **仅上游 210**（`ai` 15 + `zotero` 2 不做 → 实际 193） | `node packages/docx/scripts/audit-upstream.mjs`（加 `--list` 看清单）；183 tests · verify（12 命令） |
-| **pdf** | 查看器 + 页面侧编辑（本地重写）；证书签名 / AI 不做 | ✅ P1 六项 + 编辑层已交付（标注/表单/页操作/属性/Bates/脱敏/签名） | 上游 137 文件 / 同名已接 **41** / **未覆盖 96**（同名口径；3 个 `index.ts` 为假匹配；编辑层是本地换名实现，见 §6） | `node packages/pdf/scripts/audit-upstream-coverage.mjs`；128 tests |
+| **pdf** | 查看器 + 页面侧编辑（本地重写）；证书签名 / AI 不做 | ✅ P1 六项 + 编辑层已交付（标注/表单/页操作/属性/Bates/脱敏/签名） | 上游 137 文件 / 同名已接 **42** / **未覆盖 95**（同名口径；3 个 `index.ts` 为假匹配；编辑层是本地换名实现，见 §6） | `node packages/pdf/scripts/audit-upstream-coverage.mjs`；134 tests |
 | **壳（宿主）** | 11 项工单，先提 H1/H2 | ⏸ 工单未提交（等本仓功能面收口） | 11 项全未提 | 本文 §7；优化方案 §9 |
 
 ### 门禁现状（全仓）
 
 ```text
 pnpm typecheck                          0 错误
-docx 196 · pptx 112 · xlsx 51 · pdf 128  全部通过（合计 487）
+docx 196 · pptx 112 · xlsx 51 · pdf 134  全部通过（合计 493）
 docx verify（12 命令）· pptx verify（19 命令 / 8 agent / 8 page）· build 全绿
 docx：sync-i18n-shards --check（i18n 分片 = 上游文案 + 插件自有键）
 pptx：check-i18n / sync-i18n-shards --check / sync-upstream --check 三闸门干净
@@ -303,7 +303,8 @@ xlsx 是「物化整棵上游树」，所以缺的就是 **pin 之后上游加�
 | **页面操作**：旋转 / 删除 / 重排 / 插入空白页 / 抽取 / 合并 | `blank-pdf` `annot-delete`（main） | **已交付（页面侧）**：在内存里重建工作文档并重映射标注；抽取=另存所选页；合并=追加 PDF。页对象保留，书签指向仍有效 |
 | **文档属性 / Bates 编号** | `PropertiesDialog` `BatesDialog` `bates.ts` | **已交付**：标题/作者/主题/关键词/创建者；Bates 前缀/起始号/位数/位置/边距/页范围 |
 | **图片插入** | `ImageDialogs` `ImageEditLayer` `image-bake` | **已交付**：PNG/JPEG 插入（保持比例、可移动缩放）；替换已有图片对象不做 |
-| **附件 / 文档对比** | `AttachmentsPanel` `ComparePanel` `compare-text.ts` | 确认缺（附件需与宿主资源层对齐；对比属下一批） |
+| **附件** | `AttachmentsPanel`（上游同名） + `shared/edit/attachments.ts` | **已交付（本地重写）**：列出 / 添加 / 导出 / 删除；保存副本时写入；同名添加视为替换 |
+| **文档对比** | `ComparePanel` `compare-text.ts` | 确认缺（下一批 P1） |
 | **AI 选区 / 区域选择** | `AiRegionLayer` `region.ts` `selection-scope.ts`（#3164） | 不做 GenOffice AI 面板；拖框选区已具备 |
 | **夜间模式 / 手形拖动偏好** | `night-mode-pref.ts` `hand-pan.ts` `draw-prefs.ts` | **已交付**（工具栏三态夜间 + 手型拖动；偏好进插件设置） |
 | **页面规则 / 未读字符提示**（缺字形） | `page-rules.ts` `shared/unread-chars.ts` | **已交付**：表格线提取校正导出列边界；复制/导出提示无法解码字符数 |
@@ -382,7 +383,7 @@ pptx-render `+3`、font-metrics `+1`。
 | slides | `node packages/pptx/scripts/sync-upstream.mjs --check` | 无漂移（`DEFERRED_DRIFT` 已清空） |
 | docs | `node packages/docx/scripts/audit-upstream.mjs` | 上游 630 / fork 432：一致 119 · 有差异 269 · **仅上游 242**（`ai` 15 + `zotero` 2 不做） |
 | sheets | `node packages/xlsx/scripts/audit-features.mjs` | ok 10 · degraded 2 · missing 0，见 `xlsx-feature-status.md` |
-| pdf | `node packages/pdf/scripts/audit-upstream-coverage.mjs` | 同名未覆盖 **96**（同名命中 41，其中 3 个 `index.ts` 为假匹配；编辑层已本地重写，按文件名不计；证书签名不做，其余见 §6） |
+| pdf | `node packages/pdf/scripts/audit-upstream-coverage.mjs` | 同名未覆盖 **95**（同名命中 42，其中 3 个 `index.ts` 为假匹配；编辑层已本地重写，按文件名不计；证书签名不做，其余见 §6） |
 
 历史读数（升 pin 之前，仅供对照）：docs 460 fork / 714 上游（take 132 · conflict 154 ·
 missing 243）；slides 247 / 360（125 · 69 · 109）；pdf 本地重写 64 / 138；xlsx 物化整树 + 97 fork。
@@ -418,7 +419,7 @@ pipelines 51、xlsx-gateway 28。`fix(docs)` 41 个、`fix(sheets)` 20 个、`fi
 | P1 | 就地补功能（docx / pptx / pdf） | ✅ docx：边框和底纹（段落+单元格）、文档属性、脚注/尾注选项、文字效果、排序、显示格式、断字、压缩图片、绘图网格、垂直标尺、**选择窗格**、**图标库**、**拼音指南**、**中文版式-段落级**、**AI 残留清理**；pptx：符号库、图片格式-校正/重新着色/重设、表格布局组、网格选项、录制音频；pdf 六项（打印对话框+预览+页面设置/手动双面、双页、标题式大纲、夜间+手形、表格线校正、缺字形提示） |
 | P2 | 分批升 pin（xlsx → pptx → docx） | ✅ **xlsx**（`bc3d5dd` wasm 重锚；R3 审计 ok 10 · degraded 2）· ✅ **pptx**（`b0f3f26` 页面层对齐 + `f1bd04b` AI 拆除）· **docx 改走功能切片**（§3.5：按依赖闭包物化会炸 680 条 tsc 错误；已交付 4 片） |
 | P3 | 宿主工单（11 项，优先 4） | 待提交 |
-| P4 | 明确不做（证书签名 / 三个新应用 / 转换包 / pptx 布尔与 OLE / 附件与文档对比） | 已确认；pdf 页面侧编辑已改到 P1 交付 |
+| P4 | 明确不做（证书签名 / 三个新应用 / 转换包 / pptx 布尔与 OLE / 文档对比） | 已确认；pdf 页面侧编辑与附件已改到 P1 交付 |
 
 分层原则不变：**能在当前 pin 上做的先做**（引擎已支持、只缺 UI），**必须升 pin 的单独成批**，
 **需要宿主的只提工单**。分层依据（pin 的引擎到底支不支持）见优化方案的 §0 与 §3.1/§4.1/§5/§6。

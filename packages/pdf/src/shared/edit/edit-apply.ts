@@ -35,6 +35,7 @@ import { decodeImageDataUrl, fitImageRect } from './image-bake'
 import { fillFormOf, type FillReport } from './form-detect'
 import type { PDFDocument as PdfDoc } from 'pdf-lib'
 import type { FormValue } from './edit-state'
+import { applyAttachmentOps, type AttachmentOps, type AttachmentReport } from './attachments'
 import { formatLength } from './measure'
 import type { DocMetadata } from './metadata'
 import {
@@ -71,6 +72,7 @@ export interface ApplyOptions {
   extras?: readonly Uint8Array[]
   metadata?: DocMetadata
   bates?: BatesOptions
+  attachments?: AttachmentOps
   rasterizeText?: RasterizeText
   now?: Date
 }
@@ -81,6 +83,7 @@ export interface ApplyReport {
   drawn: number
   forms: FillReport
   bates: number
+  attachments: AttachmentReport
   metadata: boolean
   pageMap: Record<number, number | null>
   warnings: string[]
@@ -710,6 +713,7 @@ export async function applyPdfEdits(
     drawn: 0,
     forms: { filled: 0, skipped: 0, warnings: [] },
     bates: 0,
+    attachments: { added: 0, removed: 0, warnings: [] },
     metadata: false,
     pageMap: {},
     warnings: [],
@@ -797,6 +801,18 @@ export async function applyPdfEdits(
     } catch (error) {
       report.warnings.push(
         `bates: ${error instanceof Error ? error.message : String(error)}`,
+      )
+    }
+  }
+
+  if (options.attachments) {
+    try {
+      const added = await applyAttachmentOps(doc, options.attachments)
+      report.attachments = added
+      report.warnings.push(...added.warnings)
+    } catch (error) {
+      report.warnings.push(
+        `attachments: ${error instanceof Error ? error.message : String(error)}`,
       )
     }
   }

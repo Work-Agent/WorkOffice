@@ -261,6 +261,16 @@ const zh: Dict = {
   editCommentsExportTxt: '导出文本',
   editCommentsEmpty: '还没有评论。用便签或给标注加附注即可。',
   editNoFields: '没有检测到可填写的表单字段。',
+  attachmentsTitle: '附件',
+  attachmentsAdd: '添加附件',
+  attachmentsEmpty: '这份 PDF 还没有附件。',
+  attachmentsPendingAdd: '待写入',
+  attachmentsPendingRemove: '待删除',
+  attachmentsRestore: '恢复',
+  attachmentsExport: '导出附件',
+  attachmentsHint: '附件在保存副本时写入；导出只下载，不改动 PDF。',
+  attachmentsTooLarge: '附件超过 32 MB，已跳过：{name}',
+  attachmentsFailed: '附件处理失败：{name}',
 }
 
 const en: Dict = {
@@ -518,6 +528,16 @@ const en: Dict = {
   editCommentsExportTxt: 'Export text',
   editCommentsEmpty: 'No comments yet. Add a sticky note or attach a note to an annotation.',
   editNoFields: 'No fillable form fields were detected.',
+  attachmentsTitle: 'Attachments',
+  attachmentsAdd: 'Add attachment',
+  attachmentsEmpty: 'This PDF has no attachments yet.',
+  attachmentsPendingAdd: 'Pending',
+  attachmentsPendingRemove: 'Pending removal',
+  attachmentsRestore: 'Restore',
+  attachmentsExport: 'Export attachment',
+  attachmentsHint: 'Attachments are written when you save a copy; exporting only downloads them.',
+  attachmentsTooLarge: 'Attachment exceeds 32 MB and was skipped: {name}',
+  attachmentsFailed: 'Attachment failed: {name}',
 }
 
 export interface I18n {

@@ -191,6 +191,7 @@ async function buildShared() {
     'rule-geom': 'src/shared/rule-geom.ts',
     'layout-tables': 'src/shared/layout/tables.ts',
     annotations: 'src/shared/edit/annotations.ts',
+    attachments: 'src/shared/edit/attachments.ts',
     'edit-state': 'src/shared/edit/edit-state.ts',
     'color-presets': 'src/shared/edit/color-presets.ts',
     stamps: 'src/shared/edit/stamps.ts',

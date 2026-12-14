@@ -1751,3 +1751,136 @@ button {
   color: var(--pdf-muted);
   font-size: 11px;
 }
+
+/* ── 附件侧栏 ───────────────────────────────────────────────────── */
+
+.pdf-attachments-panel {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  width: min(340px, 42vw);
+  background: var(--pdf-surface);
+  border-left: 1px solid var(--pdf-border);
+  box-shadow: -2px 0 12px rgb(0 0 0 / 8%);
+}
+
+.pdf-attachments-panel header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--pdf-border);
+}
+
+.pdf-attachments-panel h2 {
+  margin: 0;
+  font-size: 13px;
+}
+
+.pdf-attachments-panel h2 small {
+  color: var(--pdf-muted);
+  font-weight: 400;
+}
+
+.pdf-attachments-actions {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--pdf-border);
+}
+
+.pdf-attachments-add {
+  position: relative;
+  display: inline-flex;
+  justify-content: center;
+  width: 100%;
+  overflow: hidden;
+}
+
+.pdf-attachments-add input[type='file'] {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.pdf-attachments-empty,
+.pdf-attachments-hint {
+  padding: 14px 12px;
+  color: var(--pdf-muted);
+  font-size: 11px;
+}
+
+.pdf-attachments-hint {
+  margin-top: auto;
+  border-top: 1px solid var(--pdf-border);
+}
+
+.pdf-attachments-list {
+  flex: 1;
+  margin: 0;
+  padding: 6px 8px 20px;
+  overflow: auto;
+  list-style: none;
+}
+
+.pdf-attachment {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-bottom: 6px;
+  padding: 7px 8px;
+  border: 1px solid var(--pdf-border);
+  border-radius: 6px;
+  background: var(--pdf-surface-2);
+}
+
+.pdf-attachment.is-removing {
+  opacity: 0.6;
+  border-style: dashed;
+}
+
+.pdf-attachment-main {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.pdf-attachment-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.pdf-attachment-meta,
+.pdf-attachment-desc {
+  color: var(--pdf-muted);
+  font-size: 10px;
+}
+
+.pdf-attachment-tag {
+  align-self: flex-start;
+  margin-top: 2px;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: rgb(37 99 235 / 12%);
+  color: var(--pdf-accent, #2563eb);
+  font-size: 9px;
+}
+
+.pdf-attachment-tag.is-remove {
+  background: rgb(185 28 28 / 12%);
+  color: #b91c1c;
+}
+
+.pdf-attachment-actions {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 2px;
+}

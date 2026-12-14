@@ -160,3 +160,16 @@ export function downloadText(
   anchor.click()
   window.setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
+
+/** 下载任意二进制（附件导出用）；不经过宿主 save token。 */
+export function downloadBytes(name: string, bytes: Uint8Array, mime = 'application/octet-stream'): void {
+  const buffer = new ArrayBuffer(bytes.byteLength)
+  new Uint8Array(buffer).set(bytes)
+  const blob = new Blob([buffer], { type: mime })
+  const url = URL.createObjectURL(blob)
+  const anchor = document.createElement('a')
+  anchor.href = url
+  anchor.download = name || 'attachment.bin'
+  anchor.click()
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
