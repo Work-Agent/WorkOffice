@@ -13,7 +13,6 @@ import { BLANK_BULLET_NUM_ID, BLANK_ORDERED_NUM_ID } from '@genoffice/docx-engin
 import type { FileActionContext } from '../editor/file-actions'
 import { executeTool } from '../editor/ai/tools'
 import { executeOps } from '../editor/ai/ops'
-import { TRACK_IGNORE } from '../editor/editor/revisions'
 import { findNumId, type NumIds } from '../editor/ai/protocol'
 import { groupOf } from '../tools/catalog'
 import {
@@ -89,7 +88,6 @@ export async function applyCommandBatch(
     return group
   })
 
-  const snapshot = editor.getJSON()
   const numIds = numIdsFor(ctx)
   // 页面 accessor 同时供 editor op（applyStyle）和 actions 使用。
   const access = window.__docx?.agentAccess?.()
@@ -115,8 +113,7 @@ export async function applyCommandBatch(
     mutated = true
   }
 
-  try {
-    for (const [index, command] of commands.entries()) {
+  for (const [index, command] of commands.entries()) {
       const group = groups[index]
 
       if (group === 'editor') {
@@ -161,21 +158,12 @@ export async function applyCommandBatch(
         continue
       }
 
-      const planned = planBlockCommand(editor, command, index)
-      planned.run()
-      applied += 1
-      mutated = true
-    }
-    flushOps()
-  } catch (error) {
-    // 整批回滚（快照是执行前的 PM JSON）。
-    try {
-      editor.chain().setMeta(TRACK_IGNORE, true).setContent(snapshot).run()
-    } catch {
-      /* 回滚失败就让错误原样上抛，页面会在下次保存时写入当前模型 */
-    }
-    throw error
+    const planned = planBlockCommand(editor, command, index)
+    planned.run()
+    applied += 1
+    mutated = true
   }
+  flushOps()
 
   return { applied, mutated, appStateMutated, summary: `applied=${applied}` }
 }

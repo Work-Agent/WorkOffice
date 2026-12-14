@@ -11,6 +11,7 @@ import type { FileActionContext } from '../editor/file-actions'
 import { buildDocBytes, save } from '../editor/file-actions'
 import { findDocxBlocks, readMany } from '../engine/read'
 import { TRACK_IGNORE } from '../editor/editor/revisions'
+import { markDocSeen } from '../editor/ai/tools'
 import { isPhasedContentPending } from '../editor/phased-content'
 import { applyCommandBatch } from './command-batch'
 import type { DocxHost } from './host'
@@ -67,19 +68,35 @@ export function installPageQueue(options: QueueOptions) {
   let closed = false
   let initialLocator = options.locator?.startsWith('docx:block:') ? options.locator : null
 
+  const sendReport = () =>
+    bridge()
+      .command('docx', 'docx', 'report', {
+        ref,
+        pageId,
+        docRev,
+        hash: host.getHash(),
+      })
+      .catch(() => undefined)
+
   const report = (): void => {
     if (reportTimer) return
     reportTimer = setTimeout(() => {
       reportTimer = null
-      void bridge()
-        .command('docx', 'docx', 'report', {
-          ref,
-          pageId,
-          docRev,
-          hash: host.getHash(),
-        })
-        .catch(() => undefined)
+      void sendReport()
     }, 200)
+  }
+
+  /**
+   * 立即把租约同步给引擎（跳过 200ms 防抖）。
+   * 页面请求（read / apply）结束后必须落地：否则引擎手上的 docRev / hash 比页面旧，
+   * 紧跟着的下一条 docx.apply 会拿到 “页面基线已变（docRev 19 → 17）” 这种倒退读数。
+   */
+  const flushReport = async (): Promise<void> => {
+    if (reportTimer) {
+      clearTimeout(reportTimer)
+      reportTimer = null
+    }
+    await sendReport()
   }
 
   const locate = (editor: Editor, locator: string, query?: string): void => {
@@ -140,12 +157,10 @@ export function installPageQueue(options: QueueOptions) {
     if (revision !== docRev) throw new Error('command.stale-index: 读取期间页面已修改，请重读')
     if (!bytes) throw new Error('command.page-unavailable: 无法序列化当前文档')
     // 先同步租约，避免 Agent 刚 read 完的 docRev 在 apply 时被判 stale-index。
-    await bridge().command('docx', 'docx', 'report', {
-      ref,
-      pageId,
-      docRev,
-      hash: host.getHash(),
-    }).catch(() => undefined)
+    await flushReport()
+    // 引擎侧的「读到了当前文档」：工具层的新鲜度基线（docBaseline）跟着刷新，
+    // 不然接下来的动作型命令（accept_changes / add_comment / …）会被错判成“用户改过文档”。
+    markDocSeen(editor)
     if (request.what === 'find') {
       return { data: {
         source: 'page',
@@ -178,10 +193,17 @@ export function installPageQueue(options: QueueOptions) {
     if (request.baseHash && request.baseHash !== host.getHash()) {
       throw new Error('command.stale: 文件基线已变化，请重新读取')
     }
+    const beforeDoc = editor.state.doc
     const snapshot = editor.getJSON()
     const revisions = editor.storage.trackChanges
     const previousTracking = revisions.enabled
-    const restore = () => editor.chain().setMeta(TRACK_IGNORE, true).setContent(snapshot).run()
+    // 整批回滚只在这里做一次（快照是执行前的 PM JSON）：以前 command-batch 里先回滚一次、
+    // 这里再回滚一次，一次失败就多发一个文档事务（docRev 跳两格、doc 对象换两次）。
+    // 什么都没改（校验阶段就失败）时不回写，连这一次 setContent 也省掉。
+    const restore = () => {
+      if (editor.state.doc === beforeDoc) return
+      editor.chain().setMeta(TRACK_IGNORE, true).setContent(snapshot).run()
+    }
     let applied = 0
     try {
       if (request.trackChanges && !request.dryRun) revisions.enabled = true
@@ -191,6 +213,7 @@ export function installPageQueue(options: QueueOptions) {
       applied = outcome.applied
       if (request.dryRun) {
         restore()
+        await flushReport()
         return { data: { applied, dryRun: true } }
       }
       if (!outcome.mutated && !outcome.appStateMutated)
@@ -204,6 +227,9 @@ export function installPageQueue(options: QueueOptions) {
       const ok = await save(liveCtx, false, true)
       if (!ok) throw new Error(`command.invalid: ${host.lastError() ?? '保存失败'}`)
       // save receipt 的 applied 只表示“一次 agent 保存”；这里回真实命令数。
+      // 本次 apply 不是“用户改文档”：刷新工具层基线，并把新 docRev 立刻同步给引擎（不等 200ms 防抖）。
+      markDocSeen(editor)
+      await flushReport()
       return { receipt: { ...(host.lastReceipt() ?? {}), applied } as Receipt }
     } catch (error) {
       try {
@@ -211,6 +237,9 @@ export function installPageQueue(options: QueueOptions) {
       } catch {
         /* 回滚失败则保留页面当前状态 */
       }
+      // 回滚也会改 doc：同样刷新基线 / 同步租约，不然引擎拿到的 docRev 比页面旧
+      markDocSeen(editor)
+      await flushReport().catch(() => undefined)
       throw error
     } finally {
       revisions.enabled = previousTracking

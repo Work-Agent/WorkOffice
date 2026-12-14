@@ -824,7 +824,7 @@ const INDEX_WRITE_SUMMARIES: Record<string, () => string> = {
   add_comment: () => t('aiSumAddComment'),
 }
 
-/** set_page_setup only addresses the document by index through blockIndex; section / all-sections stay valid */
+/** set_page_setup 只在带 blockIndex 时按位置写；accept/reject 只在位置型选择器下才怕变 */
 function staleSummaryOf(call: AgentToolCall): (() => string) | undefined {
   if (call.name === 'set_page_setup') {
     const { blockIndex } = call.input
@@ -832,12 +832,25 @@ function staleSummaryOf(call: AgentToolCall): (() => string) | undefined {
       ? undefined
       : () => t('aiSumSetPageSetup')
   }
+  if (call.name === 'accept_changes' || call.name === 'reject_changes') {
+    // 修订 id 是「文档顺序里的第几个」（r1 = 第一个待处理修订），所以带 ids / blockIndex /
+    // blockRange 的选择器确实需要「重读后再试」；而 all / author / type / before 与位置无关，
+    // 文档改过它们依旧成立——以前这里把它们一并拒掉，于是“接受全部修订”在查过一次之后
+    // 就永远返回「文档已被用户改过」，而用户根本没动文档。
+    const { ids, blockIndex, blockRange } = call.input
+    const positional =
+      ids !== undefined ||
+      (blockIndex !== undefined && blockIndex !== null) ||
+      blockRange !== undefined
+    return positional ? INDEX_WRITE_SUMMARIES[call.name] : undefined
+  }
   return INDEX_WRITE_SUMMARIES[call.name]
 }
 
 const STALE_DOC_ERROR =
-  'The document was edited by the user since it was last read; block indexes may be stale. ' +
-  'Call get_document_context (or read_blocks) to get the current state, then retry.'
+  'The document was edited since it was last read; block indexes (and revision ids, which are positional) may be stale. ' +
+  'Re-read the document to get the current state, then retry — get_document_context / read_blocks in the editor, ' +
+  'docx.read on the agent command surface.'
 
 function rangeError(editor: Editor): string {
   return `block index invalid or out of range (the document has ${editor.state.doc.childCount} blocks); call get_document_context for fresh indexes`
