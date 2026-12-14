@@ -208,6 +208,7 @@ async function buildShared() {
     'image-bake': 'src/shared/edit/image-bake.ts',
     bates: 'src/shared/edit/bates.ts',
     metadata: 'src/shared/edit/metadata.ts',
+    'save-map': 'src/viewer/genoffice/save-map.ts',
   }
   const outdir = join(pkgRoot, 'dist/shared')
   mkdirSync(outdir, { recursive: true })

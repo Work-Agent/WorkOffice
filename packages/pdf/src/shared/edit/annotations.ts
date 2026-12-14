@@ -83,6 +83,15 @@ export interface NoteEdit extends EditBase {
   kind: 'note'
   rect: Rect
   text: string
+  /** 写真实 /Text 注释（保留线程 / 回复），而不是把便签扁平化进内容流。 */
+  annotation?: boolean
+  /** 回复文件中已有注释；按对象号 + rect + contents 重新定位，避免对象重编号后误挂。 */
+  replyToSaved?: {
+    objNum: number
+    rect: Rect
+    contents: string
+    subtype?: string
+  }
 }
 
 export interface TextEdit extends EditBase {

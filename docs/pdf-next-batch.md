@@ -15,8 +15,8 @@
 
 - 页面侧编辑层已交付：标注、表单填写、页操作、文档属性、Bates、自动脱敏、手写签名、图片插入、测量、评论侧栏、附件管理、链接编辑、文档对比、已有注释读取。
 - 助手命令：`pdf.read`（含 `what:"forms"`）、`pdf.apply`、`pdf.load` / `pdf.chunk` / `pdf.saveCopy`。
-- 回归：`pnpm --filter @workstudio/plugin-pdf test` → **160 tests**；`typecheck` / `build` / `verify` 全绿。
-- GenOffice renderer fork Phase 0：`?viewer=genoffice` 并行入口已能打开 / 渲染 / 无编辑另存副本；`src/editor` + `build/pdf/src` 物化链路已接，默认入口仍是旧 viewer。
+- 回归：`pnpm --filter @workstudio/plugin-pdf test` → **166 tests**；`typecheck` / `build` / `verify` 全绿。
+- GenOffice renderer fork Phase 0/1：`?viewer=genoffice` 并行入口已能打开 / 渲染 / 标注 / 真实便签回复 / 另存副本；`src/editor` + `build/pdf/src` 物化链路已接，默认入口仍是旧 viewer。
 - 页面只写副本；助手写回只走 `pdf.apply`。加密 PDF 可读，编辑需先另存未加密副本。
 
 ---
@@ -73,14 +73,14 @@
 
 ### PDF-N5 评论线程 / 页边批注（部分交付）
 
-> 已落点：本次评论可回复（`replyTo` 线程）、已有注释按 `/IRT` 缩进；页边卡片与真正的 PDF 回复写入仍缺。
+> GenOffice renderer fork 已带 `NoteMargin` / `note-threads` 页边卡片；保存时便签与回复写成真实 `/Text` 注释（`/IRT` 保留线程），已有注释的编辑 / 删除按 rect + old contents 匹配。旧 viewer 仍是独立的本地实现。
 
 | 项 | 内容 |
 | --- | --- |
 | 上游参照 | `renderer/note-threads.ts`、`note-margin-layout.ts`、`NoteMargin.tsx` |
 | 目标 | 便签回复、线程折叠、页边卡片与引线；与已有 / 本次注释共用 |
 | 落点 | `shared/edit/threads.ts`、`viewer/edit/NoteMargin.tsx`、`CommentsPanel` 分组 |
-| 依赖 | PDF annot `/IRT`（回复）解析；保存时扁平化或保留注释字典二选一 |
+| 依赖 | PDF annot `/IRT`（回复）解析；便签保留注释字典，普通标注仍扁平化 |
 | 验收 | 一条便签可回复多条；页边卡片位置随页面/缩放；导出保留线程顺序 |
 
 ### PDF-N6 OCR 结果写回（部分交付）

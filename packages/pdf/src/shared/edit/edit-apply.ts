@@ -12,8 +12,13 @@
 
 import {
   LineCapStyle,
+  PDFArray,
+  PDFDict,
   PDFDocument,
+  PDFHexString,
   PDFName,
+  PDFNumber,
+  PDFRef,
   PDFString,
   StandardFonts,
   degrees,
@@ -65,8 +70,29 @@ export interface RasterTextInput {
 /** 页面侧把一段文字画成 PNG（支持 CJK）；返回 null 表示放弃。 */
 export type RasterizeText = (input: RasterTextInput) => Promise<Uint8Array | null>
 
+export interface AnnotDeleteSpec {
+  /** 1-based 当前工作文档页号。 */
+  page: number
+  subtype: string
+  rect: Rect
+  /** note 必须靠 contents 区分同一位置的多条线程。 */
+  contents?: string
+}
+
+export interface NoteUpdateSpec {
+  page: number
+  rect: Rect
+  oldContents: string
+  contents: string
+  subtype?: string
+}
+
 export interface ApplyOptions {
   edits?: readonly PdfEdit[]
+  /** 删除文件里已有注释（保存前先执行）。 */
+  annotDeletes?: readonly AnnotDeleteSpec[]
+  /** 原地改已有注释 /Contents（保存后执行，回复仍按旧 contents 匹配）。 */
+  noteUpdates?: readonly NoteUpdateSpec[]
   /** 字段名 → 值（只提交改动过的字段即可）。 */
   form?: Record<string, FormValue>
   flattenForms?: boolean
@@ -113,6 +139,7 @@ interface DrawContext {
   bold: PDFFont
   rasterize?: RasterizeText
   report: ApplyReport
+  noteRefs: Map<string, PDFRef>
 }
 
 const EPS = 1e-6
@@ -452,7 +479,170 @@ function drawShape(ctx: DrawContext, edit: Extract<PdfEdit, { kind: 'shape' }>):
   }
 }
 
+function pdfDate(ms: number): string {
+  const d = new Date(ms)
+  const p = (n: number): string => String(n).padStart(2, '0')
+  return `D:${d.getUTCFullYear()}${p(d.getUTCMonth() + 1)}${p(d.getUTCDate())}${p(d.getUTCHours())}${p(d.getUTCMinutes())}${p(d.getUTCSeconds())}Z`
+}
+
+function annotationText(value: unknown): string {
+  return value instanceof PDFString || value instanceof PDFHexString ? value.decodeText() : ''
+}
+
+function annotationRect(dict: PDFDict): Rect | null {
+  const raw = dict.lookup(PDFName.of('Rect'))
+  if (!(raw instanceof PDFArray)) return null
+  const values = raw.asArray().map((item) =>
+    item instanceof PDFNumber ? item.asNumber() : Number.NaN,
+  )
+  if (values.length !== 4 || values.some((value) => !Number.isFinite(value))) return null
+  return [values[0]!, values[1]!, values[2]!, values[3]!]
+}
+
+function sameRect(a: Rect, b: Rect): boolean {
+  return a.every((value, index) => Math.abs(value - b[index]!) < 0.75)
+}
+
+function findSavedNoteRef(
+  ctx: DrawContext,
+  spec: NonNullable<Extract<PdfEdit, { kind: 'note' }>['replyToSaved']>,
+): PDFRef | null {
+  const annots = ctx.page.node.Annots()
+  if (!annots) return null
+  for (const entry of annots.asArray()) {
+    if (!(entry instanceof PDFRef)) continue
+    const dict = ctx.doc.context.lookup(entry)
+    if (!(dict instanceof PDFDict)) continue
+    const subtype = dict.lookup(PDFName.of('Subtype'))
+    const name = subtype instanceof PDFName ? subtype.asString().replace(/^\//, '') : ''
+    if (name !== 'Text') continue
+    const rect = annotationRect(dict)
+    if (!rect || !sameRect(rect, spec.rect)) continue
+    if (annotationText(dict.lookup(PDFName.of('Contents'))) !== spec.contents) continue
+    return entry
+  }
+  return null
+}
+
+function appendAnnotation(ctx: DrawContext, annot: PDFDict): PDFRef {
+  const ref = ctx.doc.context.register(annot)
+  const annots = ctx.page.node.Annots()
+  if (annots) annots.push(ref)
+  else ctx.page.node.set(PDFName.of('Annots'), ctx.doc.context.obj([ref]))
+  return ref
+}
+
+function drawNoteAnnotation(ctx: DrawContext, edit: Extract<PdfEdit, { kind: 'note' }>): void {
+  const [x1, y1, x2, y2] = edit.rect
+  const annot = ctx.doc.context.obj({
+    Type: 'Annot',
+    Subtype: 'Text',
+    Rect: [Math.min(x1, x2), Math.min(y1, y2), Math.max(x1, x2), Math.max(y1, y2)],
+    Contents: PDFString.of(edit.text),
+    T: PDFString.of(edit.author || 'WorkStudio'),
+    Name: 'Comment',
+    F: 4,
+    Open: false,
+    C: edit.style.color,
+    CreationDate: PDFString.of(pdfDate(edit.createdAt)),
+    M: PDFString.of(pdfDate(edit.createdAt)),
+  })
+  const parent = edit.replyTo
+    ? ctx.noteRefs.get(edit.replyTo)
+    : edit.replyToSaved
+      ? findSavedNoteRef(ctx, edit.replyToSaved)
+      : null
+  if (parent) annot.set(PDFName.of('IRT'), parent)
+  else if (edit.replyTo || edit.replyToSaved) {
+    ctx.report.warnings.push(`note ${edit.id}: reply target not found; saved as a root comment`)
+  }
+  ctx.noteRefs.set(edit.id, appendAnnotation(ctx, annot))
+}
+
+function annotationSubtype(dict: PDFDict): string {
+  const value = dict.lookup(PDFName.of('Subtype'))
+  return value instanceof PDFName ? value.asString().replace(/^\//, '') : ''
+}
+
+function expectedSubtype(raw: string): string {
+  const key = raw.toLowerCase()
+  return {
+    note: 'Text',
+    text: 'Text',
+    highlight: 'Highlight',
+    underline: 'Underline',
+    strikeout: 'StrikeOut',
+    squiggly: 'Squiggly',
+    ink: 'Ink',
+    square: 'Square',
+    circle: 'Circle',
+    line: 'Line',
+    polygon: 'Polygon',
+    caret: 'Caret',
+  }[key] ?? raw
+}
+
+function matchesAnnotation(
+  dict: PDFDict,
+  subtype: string,
+  rect: Rect,
+  contents?: string,
+): boolean {
+  if (annotationSubtype(dict) !== expectedSubtype(subtype)) return false
+  const current = annotationRect(dict)
+  if (!current || !sameRect(current, rect)) return false
+  return contents === undefined || annotationText(dict.lookup(PDFName.of('Contents'))) === contents
+}
+
+function removeAnnotations(
+  doc: PDFDocument,
+  specs: readonly AnnotDeleteSpec[],
+  report: ApplyReport,
+): void {
+  for (const spec of specs) {
+    if (spec.page < 1 || spec.page > doc.getPageCount()) continue
+    const annots = doc.getPage(spec.page - 1).node.Annots()
+    if (!annots) continue
+    for (let index = annots.size() - 1; index >= 0; index -= 1) {
+      const entry = annots.get(index)
+      const dict = entry instanceof PDFRef ? doc.context.lookup(entry) : entry
+      if (!(dict instanceof PDFDict)) continue
+      if (!matchesAnnotation(dict, spec.subtype, spec.rect, spec.contents)) continue
+      annots.remove(index)
+      report.warnings.push(`deleted saved annotation ${spec.subtype} on page ${spec.page}`)
+    }
+  }
+}
+
+function updateNoteContents(
+  doc: PDFDocument,
+  specs: readonly NoteUpdateSpec[],
+  now: Date,
+  report: ApplyReport,
+): void {
+  for (const spec of specs) {
+    if (spec.page < 1 || spec.page > doc.getPageCount()) continue
+    const annots = doc.getPage(spec.page - 1).node.Annots()
+    if (!annots) continue
+    let found = false
+    for (const entry of annots.asArray()) {
+      const dict = entry instanceof PDFRef ? doc.context.lookup(entry) : entry
+      if (!(dict instanceof PDFDict)) continue
+      if (!matchesAnnotation(dict, spec.subtype ?? 'note', spec.rect, spec.oldContents)) continue
+      dict.set(PDFName.of('Contents'), PDFString.of(spec.contents))
+      dict.set(PDFName.of('M'), PDFString.of(pdfDate(now.getTime())))
+      found = true
+      break
+    }
+    if (!found) report.warnings.push(`note update target not found on page ${spec.page}`)
+  }
+}
+
 async function drawNote(ctx: DrawContext, edit: Extract<PdfEdit, { kind: 'note' }>): Promise<void> {
+  if (edit.annotation) {
+    drawNoteAnnotation(ctx, edit)
+    return
+  }
   drawRectShape(ctx, edit.rect, edit.style, {
     fill: true,
     color: edit.style.color,
@@ -539,10 +729,7 @@ function drawLink(ctx: DrawContext, edit: Extract<PdfEdit, { kind: 'link' }>): v
     ctx.report.warnings.push(`link ${edit.id}: missing url / destPage`)
     return
   }
-  const ref = ctx.doc.context.register(annot)
-  const annots = ctx.page.node.Annots()
-  if (annots) annots.push(ref)
-  else ctx.page.node.set(PDFName.of('Annots'), ctx.doc.context.obj([ref]))
+  appendAnnotation(ctx, annot)
 }
 
 function drawMeasure(ctx: DrawContext, edit: Extract<PdfEdit, { kind: 'measure' }>): void {
@@ -795,8 +982,26 @@ export async function applyPdfEdits(
       : [...(options.edits ?? [])]
   report.edits = edits.length
 
+  const deletions = plan && !isIdentityPlan(plan)
+    ? options.annotDeletes?.flatMap((spec) => {
+        const page = report.pageMap[spec.page]
+        return page ? [{ ...spec, page }] : []
+      })
+    : options.annotDeletes
+  if (deletions && deletions.length > 0) removeAnnotations(doc, deletions, report)
+
+  const noteUpdates = plan && !isIdentityPlan(plan)
+    ? options.noteUpdates?.flatMap((spec) => {
+        const page = report.pageMap[spec.page]
+        return page ? [{ ...spec, page }] : []
+      })
+    : options.noteUpdates
+
   const font = await doc.embedFont(StandardFonts.Helvetica)
   const bold = await doc.embedFont(StandardFonts.HelveticaBold)
+
+  const noteRefs = new Map<string, PDFRef>()
+  const now = options.now ?? new Date()
 
   const formFields = edits.filter((edit): edit is Extract<PdfEdit, { kind: 'formfield' }> => edit.kind === 'formfield')
   if (formFields.length > 0) {
@@ -819,6 +1024,7 @@ export async function applyPdfEdits(
         bold,
         ...(options.rasterizeText ? { rasterize: options.rasterizeText } : {}),
         report,
+        noteRefs,
       }
       if (!isEncodable(font, line.text)) {
         skipped += 1
@@ -859,6 +1065,7 @@ export async function applyPdfEdits(
       bold,
       ...(options.rasterizeText ? { rasterize: options.rasterizeText } : {}),
       report,
+      noteRefs,
     }
     try {
       await drawEdit(ctx, edit)
@@ -869,6 +1076,8 @@ export async function applyPdfEdits(
       )
     }
   }
+
+  if (noteUpdates && noteUpdates.length > 0) updateNoteContents(doc, noteUpdates, now, report)
 
   if (options.form && Object.keys(options.form).length > 0) {
     report.forms = fillFormOf(doc, Object.values(options.form), options.flattenForms === true)

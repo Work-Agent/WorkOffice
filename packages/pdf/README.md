@@ -130,8 +130,8 @@ pnpm --filter @workstudio/plugin-pdf ocr:smoke   # 端到端冒烟：三级引�
 | OCR 写回 | OCR 结果可写成不可见可搜索文本（仅拉丁字符；CJK 需字体子集） |
 | 自动脱敏 | 邮箱 / 手机 / 身份证 / 银行卡 / IP / Token 扫描，确认后加黑框 |
 
-标注保存时扁平化到页面内容流；CJK 文本按行渲染成位图嵌入（标准字体只覆盖
-拉丁字符）。评论侧栏可导出 `.comments.md` / `.comments.txt`，并列出文件里已有的
+普通标注保存时扁平化到页面内容流；便签 / 回复走真实 `/Text` 注释（保留 /IRT 线程），
+CJK 文本按行渲染成位图嵌入（标准字体只覆盖拉丁字符）。评论侧栏可导出 `.comments.md` / `.comments.txt`，并列出文件里已有的
 markup / note / text / stamp / ink 注释（只读，点击跳转）。
 
 ## 目录与产物
@@ -162,7 +162,7 @@ dist/page/**          ?ref= 页面 + 设置页 + pdfjs 静态资源
 commands.json / api.json / api.d.ts
 ```
 
-## GenOffice renderer fork（Phase 0）
+## GenOffice renderer fork（Phase 0/1）
 
 PDF 原先走「本地重写 UI」；从本阶段起按 docx / pptx / xlsx 的同一策略 fork renderer：
 
@@ -174,8 +174,10 @@ PDF 原先走「本地重写 UI」；从本阶段起按 docx / pptx / xlsx 的�
 - **host**：`src/viewer/genoffice/host.ts` 把 `__pdfBoot` 投影成上游的 `window.pdfApi`；
   主题 / 语言 / 字体探针走 WorkStudio 设置，未接能力返回明确错误。
 
-Phase 0 已跑通：打开、PDF.js 渲染、翻页 / 缩放 / 缩略图 / 大纲、无编辑的另存副本。
-编辑落盘、OCR、打印、对比、页操作等尚未接到新 renderer，仍由旧查看器承担；
+Phase 0 已跑通：打开、PDF.js 渲染、翻页 / 缩放 / 缩略图 / 大纲、另存副本。
+Phase 1 已接：markups、drawings（ink / shape / link / image / measure）、stamps、formValues；
+便签与回复写成真实 `/Text` 注释并保留 `/IRT` 线程。
+文本编辑、OCR、打印、对比、页操作等尚未接到新 renderer，仍由旧查看器承担；
 新入口会明确提示“尚未接入”，不会静默写坏文件。后续按 `NoteMargin` → `FormDesignLayer` →
 `ComparePanel` → `PrintDialog` 的顺序整块移植，再把默认入口切过去。
 
@@ -197,7 +199,8 @@ pnpm --filter @workstudio/plugin-pdf audit:upstream  # 上游覆盖审计（写 
 - 打印是页面栅格（150–200 DPI），支持 2 / 4 页合一；书册 / 海报与原文件向量打印
   需要宿主 `print-to-pdf`（工单 H7）。
 - 「页面规则」只用于导出时校正表格列边界，不在界面上画表格线。
-- 编辑保存会**扁平化标注**（写进页面内容流），不生成可再编辑的注释字典；表单可保留可填或勾选「扁平化表单」。
+- 编辑保存会**扁平化普通标注**（写进页面内容流），不生成可再编辑的注释字典；
+  便签 / 回复例外：写成真实 `/Text` 注释并保留 `/IRT` 线程。表单可保留可填或勾选「扁平化表单」。
 - 加密 PDF 可以阅读；保存编辑会提示先另存为未加密副本。
 - 页操作会保留页对象与书签指向；删除页会让指向它的书签失效。合并 / 抽取按页复制，不复制目标文档的书签树。
 - 文本抽取一期只保证「能取到文本」；版面重建（行 / 栏 / 表）以代码与测试为准。

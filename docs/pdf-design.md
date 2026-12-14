@@ -366,13 +366,14 @@ pdf.apply {
 
 边界：
 
-- 标注在保存时**扁平化**进页面内容流（跨阅读器一致），不生成可再编辑的注释字典；
+- 普通标注在保存时**扁平化**进页面内容流（跨阅读器一致），不生成可再编辑的注释字典；
+  便签 / 回复写成真实 `/Text` 注释并保留 `/IRT` 线程（GenOffice renderer 的页边批注依赖它）；
 - 表单可保留 AcroForm 或 `flattenForms`；扫描件用 `formfill` 文本框盖写；
 - 文本重排需要字体子集化（上游 main `font-subset`），本地不做；用白块 + 文本框覆盖；
 - 证书签名 / 加密 / 权限保护 / 内容流真删不在本地做；
 - 页操作保留页对象（书签指向仍有效）；合并 / 抽取不复制来源文档的书签树。
 
-### 4.4.2 GenOffice renderer fork（Phase 0）
+### 4.4.2 GenOffice renderer fork（Phase 0/1）
 
 PDF 页面层从本阶段起与 docx / pptx / xlsx 共用「renderer fork + host adapter」策略，
 但保留现有 engine 与 `shared/edit` 落盘管线：
@@ -384,11 +385,13 @@ PDF 页面层从本阶段起与 docx / pptx / xlsx 共用「renderer fork + host
 | fork 清单 | `editor.manifest.json` | `forked` / `removed` / vendorSource |
 | 页面入口 | `src/viewer/genoffice/main.tsx` | `?viewer=genoffice` 或 localStorage 开关；默认仍是旧 viewer |
 | 宿主适配 | `src/viewer/genoffice/host.ts` | `__pdfBoot` → `window.pdfApi`；未接 API 明确报错 |
-| 落盘 | `src/engine` + `src/shared/edit` | 不变；Phase 0 只允许无编辑另存副本 |
+| 落盘 | `src/engine` + `src/shared/edit` | 不变；已接 markups / drawings / note / stamp / formValues |
 
 当前 fork 覆盖 `App.tsx` 与 `ocr-layer.tsx`（后者去掉 sparse vendor 里缺失的
-`pdf2docx` 相对 import）。下一阶段把 `NoteMargin`、`FormDesignLayer`、
-`ComparePanel`、`PrintDialog` 整块搬过来，再接 46 个 `window.pdfApi` 的写路径。
+`pdf2docx` 相对 import）。页边批注已随上游 `NoteMargin` 接入；保存时便签 / 回复
+写成真实 `/Text` + `/IRT`，已有注释的改 / 删按 rect + contents 匹配。
+下一步把 `FormDesignLayer`、`ComparePanel`、`PrintDialog` 整块接过来，继续补
+`textEdits` / 页操作等 46 个 `window.pdfApi` 的写路径。
 
 ### 4.5 资源适配器
 

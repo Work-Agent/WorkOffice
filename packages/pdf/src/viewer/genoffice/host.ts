@@ -11,50 +11,12 @@
 
 import { currentSettings } from '../../shared/settings-store'
 import type { PdfBoot } from '../../shared/pdf-types'
+import { mapSaveRequest } from './save-map'
 
 type AnyApi = Record<PropertyKey, unknown>
 type Theme = 'light' | 'dark'
 
 const VIRTUAL_PATH = 'workstudio://pdf'
-
-function hasPendingEdits(request: Record<string, unknown>): boolean {
-  const arrays = [
-    'markups',
-    'annotDeletes',
-    'noteEdits',
-    'drawings',
-    'textEdits',
-    'textInserts',
-    'imageEdits',
-    'staticFormFills',
-    'stamps',
-    'formValues',
-    'formFields',
-    'blankPages',
-    'formWidgetEdits',
-    'rotations',
-    'deletedPages',
-    'pageOrder',
-    'redactions',
-    'attachments',
-  ]
-  for (const key of arrays) {
-    const value = request[key]
-    if (Array.isArray(value) && value.length > 0) return true
-    if (value && typeof value === 'object' && !Array.isArray(value)) {
-      const record = value as Record<string, unknown>
-      if ((record['add'] as unknown[] | undefined)?.length) return true
-      if ((record['remove'] as unknown[] | undefined)?.length) return true
-    }
-  }
-  return Boolean(
-    request['metadata'] ||
-      request['outline'] ||
-      request['encryption'] ||
-      request['protectionDirty'] ||
-      request['decryption'],
-  )
-}
 
 export function createPdfHost(boot: PdfBoot): AnyApi {
   let pendingConsumed = false
@@ -101,17 +63,44 @@ export function createPdfHost(boot: PdfBoot): AnyApi {
     autoRename: async (): Promise<{ renamed: boolean }> => ({ renamed: false }),
     setDirty: (): void => undefined,
 
-    // 保存：Phase 0 不把上游编辑请求翻译成 PdfEdit，避免静默写错。
+    // 保存：把上游 SavePdfRequest 映射成 WorkStudio PdfEdit，再走 pdf-lib 另存副本。
     save: async (request: Record<string, unknown>) => {
-      if (hasPendingEdits(request)) {
+      const mapped = mapSaveRequest(request)
+      if (mapped.unsupported.length > 0) {
         return {
           ok: false as const,
-          error: 'GenOffice renderer fork：编辑落盘尚未接入（Phase 0 仅支持另存未修改副本）',
+          error: `GenOffice renderer fork：以下编辑尚未接入落盘：${mapped.unsupported.join(', ')}`,
         }
       }
-      const saved = await boot.saveCopy(currentBytes)
-      if (!saved) return { ok: false as const, error: '已取消保存' }
-      return { ok: true as const }
+      try {
+        if (
+          mapped.edits.length > 0 ||
+          mapped.form ||
+          mapped.deletes.length > 0 ||
+          mapped.noteUpdates.length > 0
+        ) {
+          const { applyPdfEdits } = await import('../../shared/edit/edit-apply')
+          const result = await applyPdfEdits(currentBytes, {
+            edits: mapped.edits,
+            ...(mapped.form ? { form: mapped.form } : {}),
+            ...(mapped.deletes.length > 0 ? { annotDeletes: mapped.deletes } : {}),
+            ...(mapped.noteUpdates.length > 0 ? { noteUpdates: mapped.noteUpdates } : {}),
+            now: new Date(),
+          })
+          if (result.report.warnings.length > 0) {
+            console.warn('[pdf] genoffice save warnings', result.report.warnings)
+          }
+          currentBytes = result.bytes
+        }
+        const saved = await boot.saveCopy(currentBytes)
+        if (!saved) return { ok: false as const, error: '已取消保存' }
+        return { ok: true as const }
+      } catch (error) {
+        return {
+          ok: false as const,
+          error: error instanceof Error ? error.message : String(error),
+        }
+      }
     },
     requestRedactionCopy: async (): Promise<boolean> => false,
 
