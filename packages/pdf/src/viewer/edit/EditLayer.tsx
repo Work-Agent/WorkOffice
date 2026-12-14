@@ -67,6 +67,7 @@ interface EditLayerProps {
   onRemove: (id: string) => void
   onForm: (value: FormValue) => void
   onConsumePending: () => void
+  onRequestLink: (rect: Rect) => void
   t: Translate
 }
 
@@ -96,6 +97,7 @@ const DRAG_TOOLS = new Set<ToolId>([
   'redact',
   'text',
   'measure',
+  'link',
 ])
 
 const POINT_TOOLS = new Set<ToolId>(['note', 'stamp', 'signature', 'image'])
@@ -162,6 +164,7 @@ export function EditLayer(props: EditLayerProps) {
     onRemove,
     onForm,
     onConsumePending,
+    onRequestLink,
     t,
   } = props
   const layerRef = useRef<HTMLDivElement>(null)
@@ -428,6 +431,11 @@ export function EditLayer(props: EditLayerProps) {
         return
       }
       let edit: PdfEdit | null
+      if (gesture.tool === 'link') {
+        onRequestLink(rect)
+        setDraft(null)
+        return
+      }
       if (gesture.tool === 'text') {
         const tiny = Math.abs(rect[2] - rect[0]) < 20 || Math.abs(rect[3] - rect[1]) < 12
         const box = tiny
@@ -816,6 +824,13 @@ function EditView({ edit, geom, scale }: { edit: PdfEdit; geom: PageGeom; scale:
   }
   if (edit.kind === 'image') {
     return <img className="pdf-edit-image" src={edit.dataUrl} style={base} alt={edit.name ?? ''} />
+  }
+  if (edit.kind === 'link') {
+    return (
+      <div className="pdf-edit-link" style={base}>
+        {edit.url ?? (edit.destPage ? `→ p.${edit.destPage}` : '')}
+      </div>
+    )
   }
   if (edit.kind === 'measure') {
     const [ax, ay] = pdfToView(geom, edit.from[0], edit.from[1])

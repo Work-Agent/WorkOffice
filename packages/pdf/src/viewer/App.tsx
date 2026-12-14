@@ -14,6 +14,8 @@ import { SearchBar } from './components/SearchBar'
 import { Sidebar } from './components/Sidebar'
 import { Toolbar } from './components/Toolbar'
 import { CommentsPanel } from './edit/CommentsPanel'
+import { LinkDialog } from './edit/LinkDialog'
+import type { LinkTarget } from './edit/LinkDialog'
 import { AttachmentsPanel } from './edit/AttachmentsPanel'
 import type { AttachmentRow } from './edit/AttachmentsPanel'
 import {
@@ -82,6 +84,7 @@ import {
   TOOL_SPECS,
   commentEdits,
   exportComments,
+  newEditId,
   type EditStyle,
   type PdfEdit,
   type ToolId,
@@ -415,6 +418,7 @@ export function App() {
     remove: string[]
   }>({ add: [], remove: [] })
   const [attachmentsOpen, setAttachmentsOpen] = useState(false)
+  const [linkDraft, setLinkDraft] = useState<{ page: number; rect: Rect } | null>(null)
 
   const taskRef = useRef<PDFDocumentLoadingTask | null>(null)
   const passwordUpdateRef = useRef<((password: string) => void) | null>(null)
@@ -1847,6 +1851,32 @@ export function App() {
         />
       )}
 
+      {linkDraft && (
+        <LinkDialog
+          pageCount={pages.length}
+          t={t}
+          onClose={() => setLinkDraft(null)}
+          onApply={(target: LinkTarget) => {
+            const draft = linkDraft
+            setLinkDraft(null)
+            if (!draft) return
+            dispatch({
+              type: 'add',
+              edit: {
+                id: newEditId('link'),
+                kind: 'link',
+                page: draft.page,
+                author: editState.author,
+                createdAt: Date.now(),
+                style: { ...editStyle },
+                rect: draft.rect,
+                ...('url' in target ? { url: target.url } : { destPage: target.destPage }),
+              },
+            })
+          }}
+        />
+      )}
+
       {pageOpsOpen && (
         <PageOpsDialog
           numPages={pages.length}
@@ -2056,6 +2086,7 @@ export function App() {
                                   setPendingPlacement(null)
                                   setTool('select')
                                 }}
+                                onRequestLink={(rect) => setLinkDraft({ page: pageNo, rect })}
                                 t={t}
                               />
                             ) : undefined

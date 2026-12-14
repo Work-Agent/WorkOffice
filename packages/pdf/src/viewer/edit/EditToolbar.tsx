@@ -16,6 +16,7 @@ import {
   ImageIcon,
   InkIcon,
   LayersIcon,
+  LinkIcon,
   MeasureIcon,
   NoteIcon,
   PropertiesIcon,
@@ -57,6 +58,7 @@ const TOOL_ICONS: Record<ToolId, Icon> = {
   image: ImageIcon,
   form: FormIcon,
   measure: MeasureIcon,
+  link: LinkIcon,
 }
 
 const TOOL_ORDER: ToolId[] = [
@@ -77,6 +79,7 @@ const TOOL_ORDER: ToolId[] = [
   'signature',
   'image',
   'measure',
+  'link',
   'form',
 ]
 

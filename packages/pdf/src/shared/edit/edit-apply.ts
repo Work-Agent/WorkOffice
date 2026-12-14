@@ -13,6 +13,8 @@
 import {
   LineCapStyle,
   PDFDocument,
+  PDFName,
+  PDFString,
   StandardFonts,
   degrees,
   rgb,
@@ -507,6 +509,37 @@ async function drawImageEdit(ctx: DrawContext, edit: ImageEdit): Promise<void> {
   })
 }
 
+function drawLink(ctx: DrawContext, edit: Extract<PdfEdit, { kind: 'link' }>): void {
+  const [x1, y1, x2, y2] = edit.rect
+  const annot = ctx.doc.context.obj({
+    Type: 'Annot',
+    Subtype: 'Link',
+    Rect: [Math.min(x1, x2), Math.min(y1, y2), Math.max(x1, x2), Math.max(y1, y2)],
+    Border: [0, 0, 0],
+    F: 4,
+  })
+  if (edit.url) {
+    annot.set(
+      PDFName.of('A'),
+      ctx.doc.context.obj({ S: 'URI', URI: PDFString.of(edit.url) }),
+    )
+  } else if (edit.destPage) {
+    const pageCount = ctx.doc.getPageCount()
+    const target = Math.min(Math.max(1, Math.trunc(edit.destPage)), pageCount)
+    annot.set(
+      PDFName.of('Dest'),
+      ctx.doc.context.obj([ctx.doc.getPage(target - 1).ref, PDFName.of('Fit')]),
+    )
+  } else {
+    ctx.report.warnings.push(`link ${edit.id}: missing url / destPage`)
+    return
+  }
+  const ref = ctx.doc.context.register(annot)
+  const annots = ctx.page.node.Annots()
+  if (annots) annots.push(ref)
+  else ctx.page.node.set(PDFName.of('Annots'), ctx.doc.context.obj([ref]))
+}
+
 function drawMeasure(ctx: DrawContext, edit: Extract<PdfEdit, { kind: 'measure' }>): void {
   const lineStyle: EditStyle = { ...edit.style, strokeWidth: Math.max(1, edit.style.strokeWidth) }
   drawInk(ctx, [[edit.from, edit.to]], lineStyle)
@@ -571,6 +604,9 @@ async function drawEdit(ctx: DrawContext, edit: PdfEdit): Promise<void> {
       return
     case 'measure':
       drawMeasure(ctx, edit)
+      return
+    case 'link':
+      drawLink(ctx, edit)
       return
   }
 }

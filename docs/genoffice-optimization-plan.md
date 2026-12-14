@@ -471,7 +471,7 @@ xlsx 是「物化整棵上游树 + 只 fork 改过的文件」，当前 `editor-
 
 ## 6. PDF 明细
 
-PDF 是「本地重写的查看器 + 页面侧编辑」（pin 上 137 个上游 TS 文件里同名已接 42，未覆盖 95；其中 3 个 `index.ts` 为同名假匹配，编辑层是本地换名实现，不计入同名口径）。
+PDF 是「本地重写的查看器 + 页面侧编辑」（pin 上 137 个上游 TS 文件里同名已接 43，未覆盖 94；其中 3 个 `index.ts` 为同名假匹配，编辑层是本地换名实现，不计入同名口径）。
 
 | 功能 | 判定 | 路径 | 量 | 优先级 |
 | --- | --- | --- | --- | --- |
@@ -484,6 +484,7 @@ PDF 是「本地重写的查看器 + 页面侧编辑」（pin 上 137 个上游 
 | **标注 / 评论 / 墨迹 / 图章 / 测量 / 形状 / 脱敏 / 图片 / 签名** | **已交付**（本地重写，扁平化落盘） | `shared/edit/annotations.ts`（模型 + 命中/移动/缩放）、`viewer/edit/EditLayer.tsx`（手势覆盖层）、`edit-apply.ts`（pdf-lib 绘制） | L | P1-D |
 | **表单填写** | **已交付**（AcroForm 读 + 页面内输入 + 写回；可选 flatten） | `shared/edit/form-detect.ts`、`viewer/edit/FormLayer.tsx`、`FormFieldsDialog` | M | P1-D |
 | **页操作**：旋转 / 删除 / 重排 / 插入空白页 / 抽取 / 合并 | **已交付**（内存重建 + 标注页号重映射；保存副本时落盘） | `shared/edit/page-ops.ts`（PagePlan）、`applyPdfEdits`（原地摘/插页，保留页对象） | L | P1-D |
+| **链接编辑** | **已交付**（Link annotation） | `viewer/edit/LinkDialog.tsx` + `edit-apply.ts` | S | P1-D |
 | **文档属性 / Bates / 自动脱敏** | **已交付** | `shared/edit/{metadata,bates,redact-patterns}.ts` + 各自对话框 | M | P1-D |
 | **助手写回** | **已交付** | `pdf.apply`（页操作 / 表单 / Bates / 属性；`baseHash`、`dryRun`、`target`）+ `pdf.read what:"forms"` | M | P1-D |
 
@@ -525,6 +526,7 @@ PDF 是「本地重写的查看器 + 页面侧编辑」（pin 上 137 个上游 
 | 页面手势与工具条 | `viewer/edit/EditLayer.tsx`、`EditToolbar.tsx`、`FormLayer.tsx`、`CommentsPanel.tsx`、`EditDialogs.tsx`、`PageOpsDialog.tsx` | `typecheck` + `build:page`；手测（拖选/移动/缩放/双击改字） |
 | 自动脱敏 / 测量 / 编号 | `redact-patterns.ts`、`measure.ts`、`bates.ts`、`text-wrap.ts` | `tests/redact-patterns.test.mjs`、`tests/edit-layout.test.mjs` |
 | 附件 | `shared/edit/attachments.ts`、`viewer/edit/AttachmentsPanel.tsx` | `tests/attachments.test.mjs`（列表 / 提取 / 删除 / 添加 / 同名替换 / 页操作保留） |
+| 链接 | `viewer/edit/LinkDialog.tsx`、`edit-apply.ts`（Link annotation） | `tests/links.test.mjs`（URL / 页内目标 / 归一化 / 缺目标告警） |
 | 助手写回 | `pdf.apply` + `pdf.read what:"forms"`（ops/merge/form/metadata/bates 用 JSON 字符串） | `tests/engine.test.mjs`（写回/另存/dryRun/baseHash/表单/页操作） |
 
 编辑层全部在页面侧与 `shared/edit/*` 纯函数里完成，不 import 上游 renderer；`pdf-lib` 只在进入编辑 / 保存 / 合并时动态加载（主包不增加解析成本）。
@@ -532,7 +534,7 @@ PDF 是「本地重写的查看器 + 页面侧编辑」（pin 上 137 个上游 
 ### 6.2 优化流程（pdf 特有）
 
 ```text
-① node packages/pdf/scripts/audit-upstream-coverage.mjs   # 同名未覆盖 95 的分布（编辑层已本地重写）
+① node packages/pdf/scripts/audit-upstream-coverage.mjs   # 同名未覆盖 94 的分布（编辑层已本地重写）
 ② 只挑「renderer/ 页面侧」项 → 不碰 main/ 与 preload/
 ③ 实现（本地重写风格：纯函数 + 组件，不引上游 400 行文件）
 ④ pnpm --filter @workstudio/plugin-pdf typecheck / test / verify
@@ -583,8 +585,8 @@ pnpm --filter @workstudio/plugin-pptx bench            # 涉及渲染时
 | docx 与 pin 的距离 | `node packages/docx/scripts/audit-upstream.mjs` | 上游 630 / fork 466：一致 **150** · 有差异 270 · 仅上游 **210**（`ai` 15 + `zotero` 2 不做） | 切片推进，先把「仅上游」压到 ≤150 |
 | docx 功能切片 | 本文 §3.5 | 已交付 **7 片**（选择窗格 / 图标库 / 拼音指南 / 中文版式-段落级 / 公式选项 / 样式管理器 / AI 清理）；待做：目录索引、图形对象、比较文档、内核批次 4 | 见 §8.2 |
 | xlsx 功能缺口 | `node packages/xlsx/scripts/audit-features.mjs` | ok 10 · 降级 2 · 缺 0（2 项降级等宿主） | 保持缺 0 |
-| pdf 未覆盖 | `node packages/pdf/scripts/audit-upstream-coverage.mjs` | 上游 137 / 同名已接 42 / 未覆盖 **95**（3 个 `index.ts` 为假匹配；编辑层已本地重写；证书签名/文档对比不做） | 同名口径保持；可做项清零 |
-| 回归条数 | `node --test packages/<p>/tests/*.test.mjs` | docx **183** · pptx **112** · xlsx **51** · pdf **134**（合计 480） | 每个新入口 ≥1 条，保持全绿 |
+| pdf 未覆盖 | `node packages/pdf/scripts/audit-upstream-coverage.mjs` | 上游 137 / 同名已接 43 / 未覆盖 **94**（3 个 `index.ts` 为假匹配；编辑层已本地重写；证书签名/文档对比不做） | 同名口径保持；可做项清零 |
+| 回归条数 | `node --test packages/<p>/tests/*.test.mjs` | docx **183** · pptx **112** · xlsx **51** · pdf **137**（合计 483） | 每个新入口 ≥1 条，保持全绿 |
 | 闸门 | `pnpm typecheck` + 各包 `verify` | tsc 0 · docx verify 12 命令 · pptx verify 19/8/8 · build 全绿 | 每批合并前全绿 |
 | 宿主工单 | 本文 §9 | 11 项，**已提交 0 项**（P3） | 先提 H1/H2 |
 
@@ -726,6 +728,6 @@ pnpm --filter @workstudio/plugin-pptx bench            # 涉及渲染时
 | ~~pptx 自定义放映设置~~ | 已交付：`SetUpShowDialog` + `CustomShowDialog`（`getShowSetup`/`setShowSetup` 已随 pin 进 IPC） |
 | ~~pptx SmartArt 深度编辑~~ | 已交付：`RibbonSmartArtTab` + `SmartArtTextPane` + `SmartArtInlineEdit` + `smartart-*` 五个模块 |
 | ~~pptx 备注页视图 / 替换字体 / 重用幻灯片 / 同义词库 / 选择窗格~~ | 已随 pin 跟随交付（`b0f3f26`）：`NotesPageView`/`ReplaceFontsDialog`/`ReuseSlidesPane`/`ThesaurusPane`/`SelectionPane` 都在 App 里渲染 |
-| pdf 打印拼版（书册/海报/多页合一）、证书签名、内容流真删、文档对比 | 需 main 侧或宿主能力（H7 等）；页面侧编辑与附件已交付 |
+| pdf 打印拼版（书册/海报/多页合一）、证书签名、内容流真删、文档对比 | 需 main 侧或宿主能力（H7 等）；页面侧编辑 / 附件 / 链接已交付 |
 | xlsx 全部新功能 | 整条线依赖换物化源（升 pin，xlsx-R0…R3） |
 | 宿主 11 项工单 | P3，另行提交 |

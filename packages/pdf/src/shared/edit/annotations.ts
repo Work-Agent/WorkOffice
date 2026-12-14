@@ -36,6 +36,7 @@ export type ToolId =
   | 'image'
   | 'form'
   | 'measure'
+  | 'link'
 
 export interface EditStyle {
   color: Rgb
@@ -111,6 +112,15 @@ export interface ImageEdit extends EditBase {
   name?: string
 }
 
+export interface LinkEdit extends EditBase {
+  kind: 'link'
+  rect: Rect
+  /** 外部链接；与 destPage 二选一。 */
+  url?: string
+  /** 本文档内目标页（1-based）。 */
+  destPage?: number
+}
+
 export interface MeasureEdit extends EditBase {
   kind: 'measure'
   from: Point
@@ -139,6 +149,7 @@ export type PdfEdit =
   | ImageEdit
   | MeasureEdit
   | FormFillEdit
+  | LinkEdit
 
 export type EditKind = PdfEdit['kind']
 
@@ -184,6 +195,7 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
   { id: 'image', labelKey: 'editToolImage', gesture: 'point' },
   { id: 'form', labelKey: 'editToolForm', gesture: 'panel', defaultFontSize: 11 },
   { id: 'measure', labelKey: 'editToolMeasure', gesture: 'drag', defaultColor: [0.1, 0.45, 0.9], defaultWidth: 1.5 },
+  { id: 'link', labelKey: 'editToolLink', gesture: 'drag', defaultColor: [0.12, 0.4, 0.85], defaultWidth: 1.5 },
 ]
 
 export const DEFAULT_STYLE: EditStyle = {
@@ -451,6 +463,7 @@ export interface EditSummary {
   image: number
   measure: number
   formfill: number
+  link: number
   redact: number
 }
 
@@ -467,6 +480,7 @@ export function summarizeEdits(edits: readonly PdfEdit[]): EditSummary {
     image: 0,
     measure: 0,
     formfill: 0,
+    link: 0,
     redact: 0,
   }
   for (const edit of edits) {
