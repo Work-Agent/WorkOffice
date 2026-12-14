@@ -9,7 +9,7 @@
 
 | 项 | 值 |
 | --- | --- |
-| 包 | `@workstudio/plugin-search` `0.3.11` |
+| 包 | `@workstudio/plugin-search` `0.3.12` |
 | 宿主契约 | `@work-studio/sdk` `^0.2.0` |
 | 总览 | 主 [`README.md`](../../README.md#插件) 的插件表 |
 

@@ -8,7 +8,7 @@
 
 | 项 | 值 |
 | --- | --- |
-| 包 | `@workstudio/plugin-docx` `0.3.11` |
+| 包 | `@workstudio/plugin-docx` `0.3.12` |
 | 宿主契约 | `@work-studio/sdk` `^0.2.0`（`definePlugin` + `exports['./workstudio']`） |
 | 实现方案 | [`docs/docx-runtime.md`](../../docs/docx-runtime.md)（运行时 / 租约）· [`docs/docx-comm-protocol.md`](../../docs/docx-comm-protocol.md)（通讯与编辑时序）· [`docs/architecture.md`](../../docs/architecture.md)（GenOffice 分层与 fork 策略） |
 | 未迁完的上游功能 | [`docs/genoffice-feature-gap.md`](../../docs/genoffice-feature-gap.md) §3 |
