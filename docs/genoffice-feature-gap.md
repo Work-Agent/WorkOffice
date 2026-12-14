@@ -8,21 +8,21 @@
 
 ## 迁移进度快照（2026-12-13）
 
-一句话：**pin 已经跟上 `f444c55a`**（xlsx + pptx 整树、pdf 本地面），剩下的是 docx 的 fork 深度。
+一句话：**pin 已经跟上 `f444c55a`**（xlsx + pptx 整树、pdf renderer fork + 页面层），剩下的是 docx 的 fork 深度。
 
 | 插件 | 目标态 | 现在在哪 | 距离 | 闸门 / 证据（可复跑） |
 | --- | --- | --- | --- | --- |
 | **xlsx** | 物化整树跟 pin + 新功能验收 | ✅ 已跟 pin（wasm 重锚 `bc3d5dd`，R3 审计完成） | **0** 项缺口 | `node packages/xlsx/scripts/audit-features.mjs` → ok 10 · 降级 2 · 缺 0；`docs/xlsx-feature-status.md`；51 tests |
 | **pptx** | 页面层跟 pin，AI 全不做 | ✅ 已跟 pin（`b0f3f26`），AI 已拆除（`f1bd04b`） | **0** 个缺的宿主成员 | `node packages/pptx/scripts/audit-host-surface.mjs` → 上游 281 / 我们 294 / 缺 0；`sync-upstream --check` 干净；`check-i18n`、`sync-i18n-shards --check` ok；112 tests |
 | **docx** | 按功能切片跟 pin（不整树 rebaseline） | 🚧 已交付 **15 个功能入口 + 8 个 pin 切片**（入口逐个核过：组件文件在，且 App/Ribbon 里有渲染点） | 上游 630 文件 / 本地 466：一致 **150** · **有差异 270**（多为老 fork）· **仅上游 210**（`ai` 15 + `zotero` 2 不做 → 实际 193） | `node packages/docx/scripts/audit-upstream.mjs`（加 `--list` 看清单）；183 tests · verify（12 命令） |
-| **pdf** | 查看器 + 页面侧编辑（本地重写）；证书签名 / AI 不做 | ✅ P1 六项 + 编辑层已交付（标注/表单/页操作/属性/Bates/脱敏/签名） | 上游 137 文件 / 同名已接 **44** / **未覆盖 93**（同名口径；3 个 `index.ts` 为假匹配；编辑层是本地换名实现，见 §6） | `node packages/pdf/scripts/audit-upstream-coverage.mjs`；157 tests |
+| **pdf** | 查看器 + GenOffice renderer fork + 页面侧编辑；证书签名 / AI 不做 | ✅ P1 六项 + 编辑层 + renderer fork Phase 0/1（标注/便签回复/表单/页操作/对比/附件/基础打印/OCR） | 上游 137 文件 / 同名已接 **46** / **未覆盖 91**（同名口径；3 个 `index.ts` 为假匹配；`src/editor/App.tsx`、`ocr-layer.tsx` 已 fork，见 §6） | `node packages/pdf/scripts/audit-upstream-coverage.mjs`；174 tests |
 | **壳（宿主）** | 11 项工单，先提 H1/H2 | ⏸ 工单未提交（等本仓功能面收口） | 11 项全未提 | 本文 §7；优化方案 §9 |
 
 ### 门禁现状（全仓）
 
 ```text
 pnpm typecheck                          0 错误
-docx 230 · pptx 112 · xlsx 52 · pdf 157  全部通过（合计 551）
+docx 230 · pptx 112 · xlsx 52 · pdf 174  全部通过（合计 568）
 docx verify（12 命令）· pptx verify（19 命令 / 8 agent / 8 page）· build 全绿
 docx：sync-i18n-shards --check（i18n 分片 = 上游文案 + 插件自有键）
 pptx：check-i18n / sync-i18n-shards --check / sync-upstream --check 三闸门干净
@@ -319,7 +319,7 @@ xlsx 是「物化整棵上游树」，所以缺的就是 **pin 之后上游加�
 
 > 本轮另外对齐了查看器的三处基础体验：键位表复用上游 `keyNav.ts`（空格/PageUp/PageDown 整屏滚动、←→ 按页步进、缩略图内 ↑↓ 按页）；阅读位置按「行内比例」还原（`view-state` 语义，换窗口/缩放仍回到原处）；CJK 部首/笔画码位折叠（`radicals` 表，搜索与复制都按页面实际汉字）。手动双面从提示条改为翻面步骤对话框（`ManualDuplexDialog`）。
 >
-> 编辑落盘：页面侧只写「另存副本」（`pdf.saveCopy`）；助手新增 `pdf.apply`（`ctx.fs.write` + `changed`，`baseHash` 防冲突，`dryRun` 可预演）。标注全部扁平化；表单可保留可填或 flatten。
+> 编辑落盘：页面侧只写「另存副本」（`pdf.saveCopy`）；助手新增 `pdf.apply`（`ctx.fs.write` + `changed`，`baseHash` 防冲突，`dryRun` 可预演）。普通标注扁平化；便签 / 回复写成真实 `/Text` + `/IRT`；表单可保留可填或 flatten。
 >
 > 下一批 P1 工单拆解见 [`pdf-next-batch.md`](./pdf-next-batch.md)。
 
@@ -390,7 +390,7 @@ pptx-render `+3`、font-metrics `+1`。
 | slides | `node packages/pptx/scripts/sync-upstream.mjs --check` | 无漂移（`DEFERRED_DRIFT` 已清空） |
 | docs | `node packages/docx/scripts/audit-upstream.mjs` | 上游 630 / fork 432：一致 119 · 有差异 269 · **仅上游 242**（`ai` 15 + `zotero` 2 不做） |
 | sheets | `node packages/xlsx/scripts/audit-features.mjs` | ok 10 · degraded 2 · missing 0，见 `xlsx-feature-status.md` |
-| pdf | `node packages/pdf/scripts/audit-upstream-coverage.mjs` | 同名未覆盖 **93**（同名命中 44，其中 3 个 `index.ts` 为假匹配；编辑层已本地重写，按文件名不计；证书签名不做，其余见 §6） |
+| pdf | `node packages/pdf/scripts/audit-upstream-coverage.mjs` | 同名未覆盖 **91**（同名命中 46，其中 3 个 `index.ts` 为假匹配；`src/editor` 已 fork App/ocr-layer；证书签名不做，其余见 §6） |
 
 历史读数（升 pin 之前，仅供对照）：docs 460 fork / 714 上游（take 132 · conflict 154 ·
 missing 243）；slides 247 / 360（125 · 69 · 109）；pdf 本地重写 64 / 138；xlsx 物化整树 + 97 fork。

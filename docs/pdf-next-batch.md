@@ -1,10 +1,10 @@
 # PDF 下一批工单清单（2026-12-14）
 
 > 依据：`node packages/pdf/scripts/audit-upstream-coverage.mjs`
-> 当前口径：上游 137 个 TS/TSX · 同名命中 44 · 同名未覆盖 93。
-> 注意：44 个命中里 `main/index.ts`、`preload/index.ts`、`renderer/edit-ops/index.ts`
+> 当前口径：上游 137 个 TS/TSX · 同名命中 46 · 同名未覆盖 91。
+> 注意：46 个命中里 `main/index.ts`、`preload/index.ts`、`renderer/edit-ops/index.ts`
 > 都按 `index.ts` 命中同一个本地 `shared/layout/index.ts`，属于脚本口径噪音；
-> 编辑层是**本地换名实现**，因此“未覆盖 93”不等于 93 项待办。
+> `src/editor/App.tsx`、`ocr-layer.tsx` 是显式 fork；其余本地换名实现使“未覆盖 91”不等于 91 项待办。
 >
 > 本清单只列**用户可感知的功能**；逐文件覆盖见审计输出。
 > 已交付的标注 / 表单填写 / 页操作 / 属性 / Bates / 脱敏 / 签名（扁平化）不再重复。
@@ -85,7 +85,7 @@
 
 ### PDF-N6 OCR 结果写回（部分交付）
 
-> 已落点：`shared/edit/ocr-bake.ts` + 保存时不可见文本；拉丁字符可搜索，CJK 行跳过并 warning。
+> 已落点：`shared/edit/ocr-bake.ts` + 保存时不可见文本；新 renderer 的 `pdfApi.ocrPage` 已接 Tesseract，拉丁字符可搜索，CJK 行跳过并 warning。
 
 | 项 | 内容 |
 | --- | --- |
@@ -97,7 +97,7 @@
 
 ### PDF-N7 图片替换 / 裁剪 / 抠图 / 导出（部分交付）
 
-> 已落点：插入图片可勾选「先覆盖目标区域」做视觉替换；裁剪 / 抠图 / 真替换图片对象仍缺。
+> 已落点：插入图片可勾选「先覆盖目标区域」做视觉替换；新 renderer 已接 `insertImage`。裁剪 / 抠图 / transform / 真替换图片对象仍缺。
 
 | 项 | 内容 |
 | --- | --- |
@@ -107,7 +107,7 @@
 | 依赖 | 替换已有图片对象需内容流编辑（可能走 main）；裁剪/抠图可先做“覆盖 + 新图” |
 | 验收 | 替换后旧图不残留；裁剪边界正确；抠图透明；导出 PNG/JPEG |
 
-### PDF-N8 表单设计（✅ 已交付基础字段 2026-12-14）
+### PDF-N8 表单设计（✅ 已交付基础字段 + 常用属性 2026-12-14）
 
 > 已落点：`shared/edit/form-design.ts`（pdf-lib 创建字段）、`FormDesignDialog` + `formfield` 拖框工具；文本/复选/下拉/单选已通，日期/签名域/校验规则仍缺。
 
@@ -119,7 +119,7 @@
 | 依赖 | pdf-lib `createTextField` / `createCheckBox` / `createRadioGroup` / `createDropdown` 等 |
 | 验收 | 新建字段可填写、保存后重开仍可填；删除字段；与现有填写面板不冲突 |
 
-### PDF-N9 打印拼版（部分交付：2/4 页合一；书册/海报仍缺）
+### PDF-N9 打印拼版（部分交付：2/4 页合一 + 新 renderer 系统打印；书册/海报仍缺）
 
 > 已落点：`shared/print.ts` 的 `planSheets` 支持 `layout:"nup"` + `perSheet`，`PrintDialog` 已接 2/4 页合一；书册/海报与向量打印仍等 H7。
 
@@ -131,7 +131,7 @@
 | 依赖 | 栅格拼版可页面侧做；向量 / 系统打印任务需宿主 H7 |
 | 验收 | 2×2、书册小册子、海报分块预览正确；打印页数与顺序正确 |
 
-### PDF-N10 小件（部分交付）
+### PDF-N10 小件（部分交付：批量导出已交付；空白 PDF / 压缩仍缺）
 
 | 项 | 上游参照 | 说明 |
 | --- | --- | --- |
@@ -179,7 +179,7 @@
 
 ## 5. 建议排期
 
-1. **PDF-N5 / N6 剩余**：页边批注 / PDF 回复写入、CJK OCR 写回 —— 受字体/main 限制
+1. **PDF-N5 / N6 剩余**：旧 viewer 的页边批注、CJK OCR 写回 —— 新 renderer 已接；CJK 受字体/main 限制
 2. **PDF-N7 剩余**：裁剪 / 抠图 / 真替换图片对象 —— 大块功能
 3. **PDF-N9 剩余**：书册 / 海报 / 向量打印 —— 部分等 H7
 4. **PDF-N10 剩余**：空白 PDF / 压缩 / 批量导出
@@ -196,4 +196,4 @@ pnpm --filter @workstudio/plugin-pdf test
 pnpm --filter @workstudio/plugin-pdf verify
 ```
 
-> 文档旧读数 `28 / 109` 已更新为 `44 / 93`；其中 3 个 `index.ts` 为脚本同名假匹配。
+> 文档旧读数 `28 / 109` 已更新为 `46 / 91`；其中 3 个 `index.ts` 为脚本同名假匹配。

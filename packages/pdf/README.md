@@ -193,8 +193,8 @@ pnpm --filter @workstudio/plugin-pdf audit:upstream  # 上游覆盖审计（写 
 
 ## 限制与已知缺口
 
-- 上游 `apps/pdf` 是完整 PDF 编辑器（pin `f444c55a` 137 个 TS 文件）。旧查看器仍把**页面侧可做的编辑层**本地重写：标注 / 表单 / 页操作 / 属性 / Bates / 脱敏 / 图片 / 签名（证书签名不做）、合并与抽取；GenOffice renderer fork 目前是并行入口（见上）。
-  逐组对照见 [`docs/genoffice-feature-gap.md`](../../docs/genoffice-feature-gap.md) §6；上游同名审计仍按文件名计（本地换名实现不计入已接）。
+- 上游 `apps/pdf` 是完整 PDF 编辑器（pin `f444c55a` 137 个 TS 文件）。GenOffice renderer fork 已接标注 / 便签回复 / 表单 / 页操作 / 对比 / 附件 / 基础打印 / OCR；旧查看器仍保留，作为默认入口和未接能力的回退。证书签名、内容流文本重排、图片 transform/replace、拼版打印、空白 PDF/压缩/Office 转换仍缺。
+  逐组对照见 [`docs/genoffice-feature-gap.md`](../../docs/genoffice-feature-gap.md) §6；上游同名审计按文件名计（`src/editor/App.tsx`、`ocr-layer.tsx` fork 已计入；本地换名实现仍不计）。
   明确不做：证书/数字签名、真正的文本重排（无字体子集化；用白块 + 文本框覆盖）、可逆脱敏（黑框覆盖后不可还原）、上游 AI 面板。多语言 UI 仍只有 zh / en（其余按 en 回落）。
 - 打印是页面栅格（150–200 DPI），支持 2 / 4 页合一；书册 / 海报与原文件向量打印
   需要宿主 `print-to-pdf`（工单 H7）。
