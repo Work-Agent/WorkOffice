@@ -77,6 +77,14 @@ export const channel = {
 
   detach: (input: { ref: string; pageId: string }) => call<{ ok: boolean }>('detach', input),
 
+  /** 把本地已应用的 ops 广播到同 ref 的其他窗口。 */
+  broadcast: (input: { ref: string; pageId: string; ops: unknown[] }) =>
+    call<{ ok: boolean }>('broadcast', {
+      ref: input.ref,
+      pageId: input.pageId,
+      ops: input.ops,
+    }),
+
   /** 宿主保存对话框：插件只拿到一次性 token。 */
   async pickSaveFile(name: string): Promise<string | null> {
     const result = await window.workStudio.command<

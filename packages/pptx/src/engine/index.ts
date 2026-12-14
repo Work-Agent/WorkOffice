@@ -1416,6 +1416,26 @@ const commands: Record<string, PluginCommand> = {
     },
   },
 
+  'pptx.broadcast': {
+    summary: '页面把本次已应用的 ops 广播给同一 ref 的其他窗口（共享会话）',
+    args: {
+      ref: { type: 'string', required: true },
+      pageId: { type: 'string', required: true },
+      // ops 不声明：让结构化克隆保留 Uint8Array（图片 / 媒体 op），不要走 JSON。
+    },
+    expose: { agent: false },
+    run: async (input: Record<string, unknown>) => {
+      const ref = refOf(input)
+      const pageId = textOf(input['pageId'])
+      if (!pageId) fail('command.invalid', '缺少 pageId')
+      if (!scope) fail('command.page-unavailable', '插件未激活')
+      const ops = input['ops']
+      if (!Array.isArray(ops)) fail('command.invalid', 'ops 必须是数组')
+      scope.events.emit('deck', { ref, pageId, ops })
+      return { ok: true }
+    },
+  },
+
   'pptx.attach': {
     summary: '页面登记租约',
     args: {

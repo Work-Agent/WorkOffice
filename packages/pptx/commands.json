@@ -333,6 +333,20 @@
       }
     },
     {
+      "name": "pptx.broadcast",
+      "summary": "页面把本次已应用的 ops 广播给同一 ref 的其他窗口（共享会话）",
+      "args": {
+        "ref": {
+          "type": "string",
+          "required": true
+        },
+        "pageId": {
+          "type": "string",
+          "required": true
+        }
+      }
+    },
+    {
       "name": "pptx.attach",
       "summary": "页面登记租约",
       "args": {

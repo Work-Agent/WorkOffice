@@ -37,7 +37,7 @@
 - zip 里只有精简 `package.json` + `dist/`（`engine.js` / `seed.pptx` / `page`）+ `commands.json` + `api.*` + `skills/`；
   `dist/engine.js` 与 `dist/seed.pptx` 必须同级（`create` 用 `new URL('./seed.pptx', import.meta.url)` 找模板）。
 
-## 命令（19 条）
+## 命令（20 条）
 
 | 命令 | 通道 | 用途 |
 | --- | --- | --- |
@@ -55,6 +55,7 @@
 | `pptx.load` | 页面 | `{ name, size, hash, bytes }`：一次拿整份字节（>8 MB 走 `chunked`） |
 | `pptx.save` | 页面 | 页面唯一落盘点 |
 | `pptx.saveAs` | 页面 | `shell/native.saveFile` 的 token → 写工作区内目标 |
+| `pptx.broadcast` | 页面 | 把本地已应用的 ops 广播给同 ref 的其他窗口（共享会话） |
 | `pptx.attach` / `pending` / `report` / `detach` / `ack` | 页面 | 租约 5 min、心跳 15 s、请求超时 30 s |
 
 写入链路与「先看再修」状态机：

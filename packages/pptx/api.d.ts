@@ -14,6 +14,7 @@ export interface PluginApi {
     "pptx.load": { input: Record<string, unknown>; output: unknown };
     "pptx.save": { input: Record<string, unknown>; output: unknown };
     "pptx.saveAs": { input: Record<string, unknown>; output: unknown };
+    "pptx.broadcast": { input: Record<string, unknown>; output: unknown };
     "pptx.attach": { input: Record<string, unknown>; output: unknown };
     "pptx.pending": { input: Record<string, unknown>; output: unknown };
     "pptx.report": { input: Record<string, unknown>; output: unknown };

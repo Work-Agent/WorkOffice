@@ -324,6 +324,19 @@
       }
     },
     {
+      "name": "pptx.broadcast",
+      "args": {
+        "ref": {
+          "type": "string",
+          "required": true
+        },
+        "pageId": {
+          "type": "string",
+          "required": true
+        }
+      }
+    },
+    {
       "name": "pptx.attach",
       "args": {
         "ref": {

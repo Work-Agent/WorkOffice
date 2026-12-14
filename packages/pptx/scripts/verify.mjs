@@ -61,7 +61,7 @@ for (const name of Object.keys(dynamic))
   if (!staticNames.has(name)) fail(`commands.json 缺少 ${name}`)
 for (const name of staticNames)
   if (!(name in dynamic)) fail(`静态命令没有实现：${name}`)
-if (Object.keys(dynamic).length !== 19) fail(`命令数应为 19（当前 ${Object.keys(dynamic).length}）`)
+if (Object.keys(dynamic).length !== 20) fail(`命令数应为 20（当前 ${Object.keys(dynamic).length}）`)
 
 const AGENT = ['guide', 'read', 'locate', 'check', 'assets', 'render', 'create', 'apply']
 const PAGE = ['load', 'save', 'saveAs', 'attach', 'pending', 'report', 'detach', 'ack']

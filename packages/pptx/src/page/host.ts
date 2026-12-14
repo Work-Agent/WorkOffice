@@ -30,12 +30,14 @@ import {
   listSlideLayouts,
   materializeSlide,
   commitSaved,
+  copySlide,
   openPptx,
   parseMasterPart,
   savePptx,
   patchedElementXml,
   readHeaderFooter,
   type OpenedPptx,
+  type SlideBundle,
 } from '@genoffice/pptx-engine'
 import { buildRenderSlide, EMU_PER_PX_96, type RenderSlide } from '@genoffice/pptx-render'
 import { runTxn } from '@genoffice/pptx-ops'
@@ -69,6 +71,8 @@ interface HostOptions {
   onTheme: (handler: (theme: 'light' | 'dark') => void) => () => void
   /** 宿主壳层动作（保存 / 另存 / 撤销…）；拿不到就不注册。 */
   onMenuAction?: (handler: (id: string) => void) => () => void
+  /** 把本地已应用的 ops 广播到同 ref 的其他窗口（共享会话）。 */
+  broadcast?: (ops: unknown[]) => void
 }
 
 const MIME: Record<string, string> = {
@@ -189,6 +193,8 @@ export interface SlidesHost {
   save(): Promise<{ ok: boolean; path?: string; error?: string; slides?: RenderSlide[] }>
   undo(): Promise<RenderSlide[] | null>
   redo(): Promise<RenderSlide[] | null>
+  /** 应用另一个窗口广播的 ops；不再次广播。 */
+  applyRemoteOps(ops: unknown[]): void
 }
 
 /** 一批命令的执行结果（页面队列用它填 ack）。 */
@@ -311,6 +317,7 @@ export function installWorkStudioSlidesHost(options: HostOptions): SlidesHost {
   }
 
   /** 所有页面 mutation（人类 + agent）的唯一入口：同一模型、同一 undo 栈。 */
+  let applyingRemote = false
   const runPageTxn = (req: any) => {
     requireOpened()
     const before = req?.dryRun ? null : takeSnapshot()
@@ -324,6 +331,9 @@ export function installWorkStudioSlidesHost(options: HostOptions): SlidesHost {
       dirty = true
       docRev += 1
       syncHistoryFlags()
+      if (!applyingRemote && Array.isArray(req?.ops) && req.ops.length > 0) {
+        options.broadcast?.(req.ops)
+      }
     }
     return result
   }
@@ -1900,6 +1910,46 @@ export function installWorkStudioSlidesHost(options: HostOptions): SlidesHost {
       image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
     })
 
+  // Reuse Slides: a second deck parsed in-page, copied into the current model.
+  let reuseSource: OpenedPptx | null = null
+
+  api.reusePick = async (fitWidthPx: number) => {
+    const picked = await pickFile('.pptx')
+    if (!picked) return null
+    try {
+      const source = await openPptx(picked.bytes)
+      if (source.deck.slides.length === 0) return { path: picked.name, slides: [] }
+      reuseSource = source
+      return { path: picked.name, slides: buildSlides(source, fitWidthPx) }
+    } catch {
+      return { path: picked.name, slides: [] }
+    }
+  }
+  api.reuseClose = async () => {
+    reuseSource = null
+  }
+  api.reuseInsert = async (op: any) => {
+    if (!reuseSource) return null
+    const bundles: SlideBundle[] = []
+    for (const index of op.slideIndexes ?? []) {
+      const bundle = copySlide(reuseSource, Number(index))
+      if (!bundle) return null
+      bundles.push(bundle)
+    }
+    if (bundles.length === 0) return null
+    const after = Number(op.afterIndex)
+    const next = await runDeckEdit(
+      bundles.map((bundle, j) => ({
+        op: 'pasteSlide',
+        afterIndex: after + j,
+        mode: op.keepSource ? 'source' : 'theme',
+        bundle,
+      })),
+    )
+    if (!next) return null
+    return { ...updateOf(next), index: after + 1, count: bundles.length }
+  }
+
   api.pickExportPdfPath = async (defaultName: string) => defaultName || 'slides.pdf'
 
   /**
@@ -1909,28 +1959,92 @@ export function installWorkStudioSlidesHost(options: HostOptions): SlidesHost {
   const hostCommand = (domain: string, resource: string, action: string, input?: unknown) =>
     callHost((window as any).workStudio, domain, resource, action, input)
 
-  // ── 视频导出：页面内先攒分片，close 时一次性下载（WorkStudio 暂无流式写盘 IPC）──
+  // ── 视频导出：优先直接写用户选的文件（File System Access），否则攒分片后下载 ──
+  type VideoWritable = {
+    write(data: Uint8Array): Promise<void>
+    close(): Promise<void>
+  }
+  type VideoTarget = {
+    name: string
+    createWritable(): Promise<VideoWritable>
+  }
   const videoFiles = new Map<
     number,
-    { name: string; chunks: Array<{ position: number; data: Uint8Array }> }
+    {
+      name: string
+      chunks: Array<{ position: number; data: Uint8Array }>
+      writable?: VideoWritable
+    }
   >()
   let videoFileSeq = 1
+  let pendingVideoTarget: VideoTarget | null = null
 
-  api.pickExportVideoPath = async (defaultName: string) => defaultName || 'slides.mp4'
+  const videoPicker = (
+    window as unknown as {
+      showSaveFilePicker?: (options: {
+        suggestedName?: string
+        types?: Array<{ description: string; accept: Record<string, string[]> }>
+      }) => Promise<VideoTarget>
+    }
+  ).showSaveFilePicker
+
+  api.pickExportVideoPath = async (defaultName: string) => {
+    const name = defaultName || 'slides.mp4'
+    if (!videoPicker) {
+      pendingVideoTarget = null
+      return name
+    }
+    try {
+      pendingVideoTarget = await videoPicker({
+        suggestedName: name,
+        types: [{ description: 'MP4', accept: { 'video/mp4': ['.mp4'] } }],
+      })
+      return pendingVideoTarget.name || name
+    } catch (error) {
+      pendingVideoTarget = null
+      if (error instanceof DOMException && error.name === 'AbortError') return null
+      return name
+    }
+  }
   api.videoFileOpen = async (path: string) => {
     const id = videoFileSeq++
+    const target = pendingVideoTarget
+    pendingVideoTarget = null
+    if (target) {
+      try {
+        const writable = await target.createWritable()
+        videoFiles.set(id, { name: videoFileName(path), chunks: [], writable })
+        return id
+      } catch {
+        /* 写不了就退回内存分片 */
+      }
+    }
     videoFiles.set(id, { name: videoFileName(path), chunks: [] })
     return id
   }
   api.videoFileWrite = async (op: any) => {
     const file = videoFiles.get(op.id)
     if (!file) throw new Error('videoFileWrite: 文件已关闭')
-    file.chunks.push({ position: op.position, data: new Uint8Array(op.data) })
+    const bytes = new Uint8Array(op.data)
+    if (file.writable) {
+      await file.writable.write(bytes)
+      return
+    }
+    file.chunks.push({ position: op.position, data: bytes })
   }
   api.videoFileClose = async (id: number, discard = false) => {
     const file = videoFiles.get(id)
     videoFiles.delete(id)
-    if (!file || discard) return
+    if (!file) return
+    if (file.writable) {
+      try {
+        if (!discard) await file.writable.close()
+      } catch (error) {
+        if (!discard) throw error
+      }
+      return
+    }
+    if (discard) return
     const bytes = assembleVideo(file.chunks)
     const url = URL.createObjectURL(new Blob([bytes], { type: 'video/mp4' }))
     const anchor = document.createElement('a')
@@ -3355,6 +3469,22 @@ export function installWorkStudioSlidesHost(options: HostOptions): SlidesHost {
     redo: async () => {
       await ensureOpened()
       return redoModel()
+    },
+    applyRemoteOps: (ops: unknown[]) => {
+      if (!openedReady || !Array.isArray(ops) || ops.length === 0) return
+      const previous = applyingRemote
+      applyingRemote = true
+      try {
+        const result = runPageTxn({ ops })
+        if (result.applied) {
+          notifyDirty(true)
+          notifyHistory()
+        }
+        rebuildAllSlides()
+        notifyDeck()
+      } finally {
+        applyingRemote = previous
+      }
     },
   }
 }

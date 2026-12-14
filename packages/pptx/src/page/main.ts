@@ -167,6 +167,11 @@ async function boot(): Promise<void> {
         themeHandlers.add(handler)
         return () => themeHandlers.delete(handler)
       },
+      broadcast: (ops) => {
+        void channel
+          .broadcast({ ref: loaded.ref, pageId, ops })
+          .catch(() => undefined)
+      },
     })
   } catch (error) {
     fail(`演示文稿解析失败：${messageOf(error)}`)
@@ -174,6 +179,19 @@ async function boot(): Promise<void> {
   }
 
   window.__pptxProHost = host as unknown as Window['__pptxProHost']
+
+  // 共享会话：同 ref 的其他窗口广播 ops 时，本地按同一模型重放。
+  void window.workStudio.subscribe('pptx', 'events').catch(() => undefined)
+  window.workStudio.onUpdate((update) => {
+    if (update.type !== 'event') return
+    if (update.domain !== 'pptx' || update.resource !== 'events' || update.event !== 'deck')
+      return
+    const data = update.data as
+      | { ref?: unknown; pageId?: unknown; ops?: unknown }
+      | undefined
+    if (data?.ref !== loaded.ref || data.pageId === pageId) return
+    if (Array.isArray(data.ops)) host.applyRemoteOps(data.ops)
+  })
 
   try {
     const { mountEditor } = await editorModule
