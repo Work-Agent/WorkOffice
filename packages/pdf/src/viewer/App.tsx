@@ -38,7 +38,9 @@ import { EditToolbar } from './edit/EditToolbar'
 import { PageOpsDialog } from './edit/PageOpsDialog'
 import type { MergeSource } from './edit/PageOpsDialog'
 import { rasterizeText } from './edit/rasterize'
-import { exportPageImage } from './export-image'
+import { exportPageImages } from './export-image'
+import { ExportImagesDialog } from './edit/ExportImagesDialog'
+import type { ExportImagesRequest } from './edit/ExportImagesDialog'
 import {
   geomDispSize,
   geomOfPage,
@@ -412,6 +414,7 @@ export function App() {
   const [commentsOpen, setCommentsOpen] = useState(false)
   const [formOpen, setFormOpen] = useState(false)
   const [formDesignOpen, setFormDesignOpen] = useState(false)
+  const [exportImagesOpen, setExportImagesOpen] = useState(false)
   const [redactOpen, setRedactOpen] = useState(false)
   const [pageOpsOpen, setPageOpsOpen] = useState(false)
   const [propsOpen, setPropsOpen] = useState(false)
@@ -1315,23 +1318,26 @@ export function App() {
     }
   }, [])
 
-  const doExportImage = useCallback(async () => {
-    if (!doc || busy) return
-    setBusy(true)
-    try {
-      await exportPageImage(doc, current, boot.data.name, 'png')
-      showToast(t('exportImageDone', { page: current }))
-    } catch (cause) {
-      showToast(
-        t('exportImageFailed', {
-          message: cause instanceof Error ? cause.message : String(cause),
-        }),
-      )
-    } finally {
-      setBusy(false)
-    }
-  }, [boot.data.name, busy, current, doc, showToast, t])
-
+  const runExportImages = useCallback(
+    async (request: ExportImagesRequest) => {
+      if (!doc || busy) return
+      setBusy(true)
+      try {
+        const pages = request.allPages ? allPages : [current]
+        await exportPageImages(doc, pages, boot.data.name, request.format, request.scale)
+        showToast(t('exportImagesDone', { count: pages.length }))
+      } catch (cause) {
+        showToast(
+          t('exportImagesFailed', {
+            message: cause instanceof Error ? cause.message : String(cause),
+          }),
+        )
+      } finally {
+        setBusy(false)
+      }
+    },
+    [allPages, boot.data.name, busy, current, doc, showToast, t],
+  )
   // ── 文本导出：复制全文 / .txt / .md（与 pdf.read 共用版面重建） ──
   const doCopyText = useCallback(async () => {
     if (!doc || busy) return
@@ -1882,7 +1888,7 @@ export function App() {
           onCopyText={() => void doCopyText()}
           onExportText={() => void doExportText('txt')}
           onExportMarkdown={() => void doExportText('md')}
-          onExportImage={() => void doExportImage()}
+          onExportImage={() => setExportImagesOpen(true)}
         />
       )}
 
@@ -2020,6 +2026,19 @@ export function App() {
           t={t}
           onValue={(value: FormValue) => dispatch({ type: 'form', value })}
           onClose={() => setFormOpen(false)}
+        />
+      )}
+
+      {exportImagesOpen && doc && (
+        <ExportImagesDialog
+          current={current}
+          total={pages.length}
+          t={t}
+          onClose={() => setExportImagesOpen(false)}
+          onApply={(request) => {
+            setExportImagesOpen(false)
+            void runExportImages(request)
+          }}
         />
       )}
 

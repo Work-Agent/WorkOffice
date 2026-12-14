@@ -491,7 +491,7 @@ PDF 是「本地重写的查看器 + 页面侧编辑」（pin 上 137 个上游 
 | **评论线程 / 页边批注** | **部分**（本地回复 + 已有 `/IRT` 缩进；页边卡片/写回缺） | CommentsPanel、`flattenCommentThreads` | M | P1-D |
 | **OCR 写回** | **部分**（拉丁不可见文本；CJK 跳过） | `shared/edit/ocr-bake.ts` + `applyPdfEdits` | M | P1-D |
 | **图片编辑** | **部分**（插入 + 覆盖式替换；裁剪/抠图缺） | `ImageInsertDialog` + EditLayer | M–L | P1-D |
-| **导出当前页图片** | **已交付**（PNG，2× 栅格） | `viewer/export-image.ts` + 主工具栏按钮 | S | P1-D |
+| **导出页面图片** | **已交付**（当前/全部，PNG/JPEG，1–3×） | `viewer/export-image.ts` + `ExportImagesDialog` | S | P1-D |
 | **文档属性 / Bates / 自动脱敏** | **已交付** | `shared/edit/{metadata,bates,redact-patterns}.ts` + 各自对话框 | M | P1-D |
 | **助手写回** | **已交付** | `pdf.apply`（页操作 / 表单 / Bates / 属性；`baseHash`、`dryRun`、`target`）+ `pdf.read what:"forms"` | M | P1-D |
 
@@ -539,7 +539,7 @@ PDF 是「本地重写的查看器 + 页面侧编辑」（pin 上 137 个上游 
 | 表单设计 | `shared/edit/form-design.ts`、`FormDesignDialog` | `tests/form-design.test.mjs`（四种字段 / 重名 / 空名 / 页操作） |
 | 多页合一 | `shared/print.ts`（planSheets nup） + PrintDialog | `tests/print.test.mjs`（2/4 页、单元格边界、reverse） |
 | 线程 / OCR | CommentsPanel、`ocr-bake.ts` | `tests/annotations.test.mjs`（线程缩进）、`tests/ocr-bake.test.mjs`、`tests/edit-apply.test.mjs`（OCR 文本） |
-| 导出图片 | `viewer/export-image.ts` + 主工具栏 | 手测：当前页 PNG 尺寸与标注外观 |
+| 导出图片 | `viewer/export-image.ts` + `ExportImagesDialog` | 手测：当前/全部、PNG/JPEG、栅格倍率 |
 | 助手写回 | `pdf.apply` + `pdf.read what:"forms"`（ops/merge/form/metadata/bates 用 JSON 字符串） | `tests/engine.test.mjs`（写回/另存/dryRun/baseHash/表单/页操作） |
 
 编辑层全部在页面侧与 `shared/edit/*` 纯函数里完成，不 import 上游 renderer；`pdf-lib` 只在进入编辑 / 保存 / 合并时动态加载（主包不增加解析成本）。

@@ -311,7 +311,7 @@ xlsx 是「物化整棵上游树」，所以缺的就是 **pin 之后上游加�
 | **评论线程 / 页边批注** | `note-threads` / `NoteMargin`（上游） | **部分**：本次便签回复、保存注释按 `/IRT` 缩进；页边卡片与真正的 PDF 回复写入仍缺 |
 | **OCR 写回** | `ocr-bake` / `ocr-layer`（上游） | **部分**：OCR 结果可写成不可见可搜索文本（拉丁字符）；CJK 需字体子集，当前跳过并提示 |
 | **图片编辑** | `ImageEditLayer` / `ImageDialogs`（上游） | **部分**：插入图片可先覆盖目标区域（视觉替换）；裁剪 / 抠图 / 真替换图片对象仍缺 |
-| **导出页面图片** | `main/export-images` | **部分**：当前页 PNG（2× 栅格）已交付；按范围 / JPEG / 批量仍缺 |
+| **导出页面图片** | `main/export-images` | **部分**：当前页/全部页、PNG/JPEG、1–3× 栅格已交付；空白 PDF / 压缩仍缺 |
 | **AI 选区 / 区域选择** | `AiRegionLayer` `region.ts` `selection-scope.ts`（#3164） | 不做 GenOffice AI 面板；拖框选区已具备 |
 | **夜间模式 / 手形拖动偏好** | `night-mode-pref.ts` `hand-pan.ts` `draw-prefs.ts` | **已交付**（工具栏三态夜间 + 手型拖动；偏好进插件设置） |
 | **页面规则 / 未读字符提示**（缺字形） | `page-rules.ts` `shared/unread-chars.ts` | **已交付**：表格线提取校正导出列边界；复制/导出提示无法解码字符数 |

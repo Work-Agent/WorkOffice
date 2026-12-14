@@ -134,7 +134,7 @@
 
 | 项 | 上游参照 | 说明 |
 | --- | --- | --- |
-| 导出页面图片 | `main/export-images.ts` | **当前页 PNG 已交付**（2× 栅格）；按范围 / JPEG / 批量仍缺 |
+| 导出页面图片 | `main/export-images.ts` | **已交付**：当前页/全部页、PNG/JPEG、1–3× 栅格 |
 | 空白 PDF | `main/blank-pdf.ts` | 新建空白文档；当前只有“插入空白页” |
 | PDF 压缩 | `main/pdf-shrink.ts` | 重存 + 图片降采样；压缩率与画质取舍 |
 | 自动保存 | `useAutosave.ts` | 与“只写副本”边界冲突，先不做；如要做需宿主 save token |

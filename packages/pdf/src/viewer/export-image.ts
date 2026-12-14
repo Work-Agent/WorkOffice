@@ -48,3 +48,18 @@ export async function exportPageImage(
     format === 'jpeg' ? 'image/jpeg' : 'image/png',
   )
 }
+
+/** 批量导出；浏览器可能拦截连续下载，逐个 anchor 仍是最稳的页面侧方案。 */
+export async function exportPageImages(
+  doc: PDFDocumentProxy,
+  pages: readonly number[],
+  name: string,
+  format: ImageFormat = 'png',
+  scale = 2,
+  onProgress?: (done: number, total: number) => void,
+): Promise<void> {
+  for (let index = 0; index < pages.length; index += 1) {
+    await exportPageImage(doc, pages[index]!, name, format, scale)
+    onProgress?.(index + 1, pages.length)
+  }
+}
