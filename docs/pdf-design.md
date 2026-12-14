@@ -337,7 +337,7 @@ packages/pdf/
 | 状态 | `shared/edit/edit-state.ts` | 标注 + 表单值 + 撤销/重做（整份快照，单文档量级） |
 | 页操作 | `shared/edit/page-ops.ts` | 操作序列 → PagePlan（新顺序 + 来源页 + 额外旋转）→ pageMap |
 | 落盘 | `shared/edit/edit-apply.ts` | pdf-lib：原地摘/插页（保留页对象与书签指向）、标注矢量绘制、表单写回、Bates、属性；CJK 文本可交给页面传 `rasterizeText` |
-| 手势 / UI | `viewer/edit/**` | 覆盖层、工具条、表单输入、评论侧栏、页操作/属性/图章/签名/脱敏对话框 |
+| 手势 / UI | `viewer/components/Ribbon.tsx`、`viewer/edit/**` | GenOffice 风格 Ribbon（选项卡 + 80px 命令带 + 页码/缩放）、覆盖层、表单输入、评论侧栏、页操作/属性/图章/签名/脱敏对话框 |
 
 写入时机：
 

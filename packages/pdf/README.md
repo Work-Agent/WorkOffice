@@ -108,8 +108,9 @@ pnpm --filter @workstudio/plugin-pdf ocr:smoke   # 端到端冒烟：三级引�
 
 ## 编辑（页面侧）
 
-工具栏的铅笔按钮进入编辑模式；编辑只改内存里的「工作字节」，保存时一次性
-`applyPdfEdits`（pdf-lib）再走「另存副本」，原文件不动。
+顶部 Ribbon 按 GenOffice 分七个选项卡：**开始 / 注释 / 编辑 / 页面 / 视图 / 填写表单 / 表单设计**；
+进入注释、编辑、填写表单或表单设计即切到编辑模式。编辑只改内存里的「工作字节」，
+保存时一次性 `applyPdfEdits`（pdf-lib）再走「另存副本」，原文件不动。
 
 | 工具 | 说明 |
 | --- | --- |
@@ -142,7 +143,8 @@ src/
 ├─ engine/ocr/          OCR 三级引擎与模型资产
 ├─ page/{main,channel}.ts      页面入口与命令通道
 ├─ viewer/              PDF.js 查看器（渲染 / 大纲 / 搜索 / 打印 / 双页 / 夜间 / 手型 / 文本导出 / OCR）
-│  └─ edit/             编辑层（工具条 / 页面覆盖层 / 表单 / 评论 / 页操作 / 对话框 / 行内文本编辑）
+│  ├─ components/Ribbon.tsx  GenOffice 风格 Ribbon（开始/注释/编辑/页面/视图/填写表单/表单设计）
+│  └─ edit/             编辑层（页面覆盖层 / 表单 / 评论 / 页操作 / 对话框 / 行内文本编辑）
 └─ shared/              页面与引擎共用的纯逻辑（chunk / settings / pdf-types / …）
    └─ edit/             标注模型 / 编辑状态 / 页操作计划 / 文本排版 / 脱敏规则 / 落盘（pdf-lib）
 scripts/{build,gen-commands,verify,ocr-assets,ocr-smoke,audit-upstream-coverage}.mjs

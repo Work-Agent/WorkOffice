@@ -160,6 +160,14 @@ const zh: Dict = {
 
   // ── 编辑 ───────────────────────────────────────────────────────
   editMode: '编辑模式',
+  ribbonTabHome: '开始',
+  ribbonTabAnnotate: '注释',
+  ribbonTabEdit: '编辑',
+  ribbonTabPage: '页面',
+  ribbonTabView: '视图',
+  ribbonTabFillForm: '填写表单',
+  ribbonTabFormDesign: '表单设计',
+  editFormFieldCount: '个字段',
   editToolSelect: '选择 / 移动',
   editToolHighlight: '高亮',
   editToolUnderline: '下划线',
@@ -500,6 +508,14 @@ const en: Dict = {
 
   // ── Editing ────────────────────────────────────────────────────
   editMode: 'Edit mode',
+  ribbonTabHome: 'Home',
+  ribbonTabAnnotate: 'Annotate',
+  ribbonTabEdit: 'Edit',
+  ribbonTabPage: 'Page',
+  ribbonTabView: 'View',
+  ribbonTabFillForm: 'Fill form',
+  ribbonTabFormDesign: 'Form design',
+  editFormFieldCount: 'fields',
   editToolSelect: 'Select / move',
   editToolHighlight: 'Highlight',
   editToolUnderline: 'Underline',

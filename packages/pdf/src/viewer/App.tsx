@@ -12,7 +12,8 @@ import { PrintDialog } from './components/PrintDialog'
 import type { PrintRequest } from './components/PrintDialog'
 import { SearchBar } from './components/SearchBar'
 import { Sidebar } from './components/Sidebar'
-import { Toolbar } from './components/Toolbar'
+import { Ribbon } from './components/Ribbon'
+import type { RibbonTab } from './components/Ribbon'
 import { CommentsPanel } from './edit/CommentsPanel'
 import { LinkDialog } from './edit/LinkDialog'
 import { FormDesignDialog } from './edit/FormDesignDialog'
@@ -34,7 +35,6 @@ import {
 import type { SignatureDraft } from './edit/EditDialogs'
 import { EditLayer } from './edit/EditLayer'
 import type { PendingPlacement } from './edit/EditLayer'
-import { EditToolbar } from './edit/EditToolbar'
 import { PageOpsDialog } from './edit/PageOpsDialog'
 import type { MergeSource } from './edit/PageOpsDialog'
 import { rasterizeText } from './edit/rasterize'
@@ -398,6 +398,7 @@ export function App() {
 
   // ── 编辑层 ────────────────────────────────────────────────────────
   const [editing, setEditing] = useState(false)
+  const [ribbonTab, setRibbonTab] = useState<RibbonTab>('home')
   const [tool, setTool] = useState<ToolId>('select')
   const [editStyle, setEditStyle] = useState<EditStyle>(DEFAULT_STYLE)
   const [editState, dispatch] = useReducer(editReducer, undefined, () =>
@@ -1294,6 +1295,25 @@ export function App() {
     [attachmentOps, boot, doc, editBusy, editState.edits, showToast, t],
   )
 
+  const switchRibbonTab = useCallback((next: RibbonTab) => {
+    setRibbonTab(next)
+    const editTab = next === 'annotate' || next === 'edit' || next === 'fillForm' || next === 'formDesign'
+    setEditing(editTab)
+    if (!editTab) {
+      setTool('select')
+      setSelectedId(null)
+      setPendingPlacement(null)
+      setCommentsOpen(false)
+      setAttachmentsOpen(false)
+      setFormOpen(false)
+      return
+    }
+    if (next === 'fillForm') setTool('form')
+    else setTool('select')
+    setSelectedId(null)
+    setPendingPlacement(null)
+  }, [])
+
   const removeSelected = useCallback(() => {
     if (!selectedId) return
     dispatch({ type: 'remove', id: selectedId })
@@ -1840,7 +1860,7 @@ export function App() {
   return (
     <div className="pdf-app">
       {ready && doc && (
-        <Toolbar
+        <Ribbon
           name={boot.data.name}
           current={current}
           numPages={pages.length}
@@ -1852,9 +1872,72 @@ export function App() {
           handPan={handPan}
           searching={searchOpen}
           ocrRunning={ocrRunning}
-          busy={busy}
+          busy={busy || editBusy}
+          canSaveCopy={boot.data.size <= SAVE_COPY_LIMIT}
           editing={editing}
+          tab={ribbonTab}
+          tool={tool}
+          style={editStyle}
+          canUndo={canUndo(editState)}
+          canRedo={canRedo(editState)}
+          selected={selectedId !== null}
+          editCount={editState.edits.length}
+          commentCount={commentCount}
+          attachmentCount={attachmentRows.length}
+          formCount={formFields.length}
+          flattenForms={flattenForms}
           t={t}
+          onTab={switchRibbonTab}
+          onSaveCopy={() => void doSaveCopy()}
+          onPrint={openPrint}
+          onCopyText={() => void doCopyText()}
+          onExportText={() => void doExportText('txt')}
+          onExportMarkdown={() => void doExportText('md')}
+          onExportImage={() => setExportImagesOpen(true)}
+          onSearch={() => setSearchOpen((prev) => !prev)}
+          onCompare={() => {
+            setCompareOpen((value) => !value)
+            setCommentsOpen(false)
+            setAttachmentsOpen(false)
+          }}
+          onOcr={() => setOcrOpen(true)}
+          onProperties={() => setPropsOpen(true)}
+          onAttachments={() => {
+            setAttachmentsOpen((value) => !value)
+            setCommentsOpen(false)
+            setEditing(true)
+            setRibbonTab('annotate')
+          }}
+          onComments={() => {
+            setCommentsOpen((value) => !value)
+            setAttachmentsOpen(false)
+            setEditing(true)
+            setRibbonTab('annotate')
+          }}
+          onRedact={() => setRedactOpen(true)}
+          onPages={() => setPageOpsOpen(true)}
+          onBates={() => setBatesOpen(true)}
+          onForms={() => {
+            setFormOpen(true)
+            setTool('form')
+            setEditing(true)
+            setRibbonTab('fillForm')
+          }}
+          onFormDesign={() => {
+            setFormDesignOpen(true)
+            setEditing(true)
+            setRibbonTab('formDesign')
+          }}
+          onMeasureScale={() => setMeasureOpen(true)}
+          onStamp={() => setStampOpen(true)}
+          onSignature={() => setSignatureOpen(true)}
+          onImage={() => setImageOpen(true)}
+          onTool={chooseTool}
+          onStyle={(patch) => setEditStyle((previous) => ({ ...previous, ...patch }))}
+          onUndo={() => dispatch({ type: 'undo' })}
+          onRedo={() => dispatch({ type: 'redo' })}
+          onDelete={removeSelected}
+          onFlatten={setFlattenForms}
           onGoTo={goToPage}
           onStep={stepPage}
           onZoomIn={zoomIn}
@@ -1868,81 +1951,6 @@ export function App() {
           onToggleNight={toggleNight}
           onToggleHand={toggleHand}
           onSidebar={toggleSidebar}
-          onSearch={() => setSearchOpen((prev) => !prev)}
-          onCompare={() => {
-            setCompareOpen((value) => !value)
-            setCommentsOpen(false)
-            setAttachmentsOpen(false)
-          }}
-          onOcr={() => setOcrOpen(true)}
-          onPrint={openPrint}
-          onToggleEdit={() => {
-            setEditing((value) => !value)
-            setTool('select')
-            setSelectedId(null)
-            setPendingPlacement(null)
-            setCommentsOpen(false)
-          }}
-          onSaveCopy={() => void doSaveCopy()}
-          canSaveCopy={boot.data.size <= SAVE_COPY_LIMIT}
-          onCopyText={() => void doCopyText()}
-          onExportText={() => void doExportText('txt')}
-          onExportMarkdown={() => void doExportText('md')}
-          onExportImage={() => setExportImagesOpen(true)}
-        />
-      )}
-
-      {ready && doc && editing && (
-        <EditToolbar
-          tool={tool}
-          style={editStyle}
-          edits={editState.edits}
-          canUndo={canUndo(editState)}
-          canRedo={canRedo(editState)}
-          selected={selectedId !== null}
-          formCount={formFields.length}
-          flattenForms={flattenForms}
-          busy={editBusy || busy}
-          commentCount={commentCount}
-          attachmentCount={attachmentRows.length}
-          t={t}
-          onTool={chooseTool}
-          onStyle={(patch) => setEditStyle((previous) => ({ ...previous, ...patch }))}
-          onUndo={() => dispatch({ type: 'undo' })}
-          onRedo={() => dispatch({ type: 'redo' })}
-          onDelete={removeSelected}
-          onStamp={() => setStampOpen(true)}
-          onSignature={() => setSignatureOpen(true)}
-          onImage={() => setImageOpen(true)}
-          onForms={() => {
-            setFormOpen(true)
-            setTool('form')
-          }}
-          onFormDesign={() => setFormDesignOpen(true)}
-          onRedact={() => setRedactOpen(true)}
-          onPages={() => setPageOpsOpen(true)}
-          onProperties={() => setPropsOpen(true)}
-          onBates={() => setBatesOpen(true)}
-          onMeasureScale={() => setMeasureOpen(true)}
-          onComments={() => {
-            setCommentsOpen((value) => !value)
-            setAttachmentsOpen(false)
-          }}
-          onAttachments={() => {
-            setAttachmentsOpen((value) => !value)
-            setCommentsOpen(false)
-          }}
-          onFlatten={setFlattenForms}
-          onSave={() => void doSaveCopy()}
-          onExit={() => {
-            setEditing(false)
-            setTool('select')
-            setSelectedId(null)
-            setPendingPlacement(null)
-            setCommentsOpen(false)
-            setFormOpen(false)
-            setAttachmentsOpen(false)
-          }}
         />
       )}
 

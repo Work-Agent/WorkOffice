@@ -2127,3 +2127,307 @@ button {
   text-overflow: ellipsis;
   pointer-events: none;
 }
+
+/* ═══════════════════════════════════════════════════════════════════
+   GenOffice 风格 Ribbon
+   ═══════════════════════════════════════════════════════════════════ */
+
+.pdf-ribbon {
+  flex: none;
+  background: var(--pdf-surface);
+  border-bottom: 1px solid var(--pdf-border);
+  user-select: none;
+  z-index: 6;
+}
+
+.pdf-ribbon-tabs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 10px 0;
+  min-height: 36px;
+}
+
+.pdf-qa {
+  width: 30px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--pdf-text);
+  font: inherit;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.pdf-qa:hover:not(:disabled) {
+  background: var(--pdf-hover);
+}
+
+.pdf-qa.is-active {
+  background: var(--pdf-accent-weak);
+  color: var(--pdf-accent);
+}
+
+.pdf-qa:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.pdf-qa-sep {
+  width: 1px;
+  height: 16px;
+  margin: 0 6px;
+  background: var(--pdf-border);
+}
+
+.pdf-ribbon-tab {
+  position: relative;
+  padding: 7px 9px 6px;
+  border: 0;
+  border-bottom: 2.5px solid transparent;
+  background: none;
+  color: var(--pdf-text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pdf-ribbon-tab:hover {
+  color: var(--pdf-accent);
+}
+
+.pdf-ribbon-tab.is-active {
+  color: var(--pdf-accent);
+}
+
+.pdf-ribbon-tab.is-active::after {
+  content: '';
+  position: absolute;
+  left: 9px;
+  right: 9px;
+  bottom: -2.5px;
+  height: 2.5px;
+  border-radius: 1px;
+  background: var(--pdf-accent);
+}
+
+.pdf-ribbon-spacer {
+  flex: 1;
+}
+
+.pdf-ribbon-page,
+.pdf-ribbon-zoom {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: 8px;
+  color: var(--pdf-muted);
+  font-size: 11px;
+}
+
+.pdf-ribbon-page form {
+  display: inline-flex;
+}
+
+.pdf-ribbon-page-input {
+  width: 42px;
+  height: 24px;
+  padding: 0 4px;
+  border: 1px solid var(--pdf-border);
+  border-radius: 4px;
+  background: var(--pdf-surface-2);
+  color: var(--pdf-text);
+  font: inherit;
+  font-size: 12px;
+  text-align: center;
+}
+
+.pdf-ribbon-page-total {
+  white-space: nowrap;
+}
+
+.pdf-ribbon-zoom > span {
+  min-width: 38px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.pdf-ribbon-status {
+  margin-left: 10px;
+  padding: 2px 7px;
+  border-radius: 9px;
+  background: var(--pdf-hover);
+  color: var(--pdf-muted);
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.pdf-ribbon-status.is-edit {
+  background: var(--pdf-accent-weak);
+  color: var(--pdf-accent);
+}
+
+.pdf-ribbon-body {
+  display: flex;
+  align-items: stretch;
+  gap: 0;
+  height: 80px;
+  margin: 2px 8px 6px;
+  padding: 5px 10px 7px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  border-radius: 8px;
+  background: var(--pdf-surface-2);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 8%);
+}
+
+.pdf-ribbon-body::-webkit-scrollbar {
+  height: 5px;
+}
+
+.pdf-ribbon-body::-webkit-scrollbar-thumb {
+  border-radius: 3px;
+  background: var(--pdf-border);
+}
+
+.pdf-rb-group {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  justify-content: center;
+  padding: 0 4px;
+}
+
+.pdf-rb-items {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+}
+
+.pdf-ribbon-sep {
+  flex: none;
+  width: 1px;
+  margin: 8px 7px;
+  background: var(--pdf-border);
+}
+
+.pdf-rb-big {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  min-width: 54px;
+  max-width: 76px;
+  padding: 3px 6px 4px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--pdf-text);
+  font: inherit;
+  font-size: 11px;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.pdf-rb-big:hover:not(:disabled) {
+  background: var(--pdf-hover);
+}
+
+.pdf-rb-big.is-active {
+  background: var(--pdf-accent-weak);
+  color: var(--pdf-accent);
+}
+
+.pdf-rb-big:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.pdf-rb-big-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 30px;
+  border-radius: 4px;
+  background: transparent;
+}
+
+.pdf-rb-big:hover:not(:disabled) .pdf-rb-big-icon {
+  background: var(--pdf-hover);
+}
+
+.pdf-rb-big.is-active .pdf-rb-big-icon {
+  background: var(--pdf-accent-weak);
+}
+
+.pdf-rb-big-icon svg {
+  width: 22px;
+  height: 22px;
+}
+
+.pdf-rb-small {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--pdf-text);
+  font: inherit;
+  font-size: 11px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.pdf-rb-small:hover:not(:disabled) {
+  background: var(--pdf-hover);
+}
+
+.pdf-rb-small.is-active {
+  background: var(--pdf-accent-weak);
+  color: var(--pdf-accent);
+}
+
+.pdf-rb-small:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.pdf-rb-small svg {
+  width: 16px;
+  height: 16px;
+}
+
+.pdf-rb-style {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: center;
+  gap: 4px 8px;
+  max-width: 310px;
+  padding: 0 4px;
+}
+
+.pdf-rb-flatten {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--pdf-muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.pdf-rb-count {
+  color: var(--pdf-muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
