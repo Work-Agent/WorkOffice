@@ -170,14 +170,13 @@ PDF 原先走「本地重写 UI」；从本阶段起按 docx / pptx / xlsx 的�
 - **vendor**：`vendor/genoffice/apps/pdf/src`
 - **物化**：`scripts/sync-renderer.mjs` 把 vendor 整棵树复制到 `build/pdf/src`，再用
   `src/editor` 覆盖；`editor.manifest.json` 记录 vendor 来源与 fork 文件。
-- **入口**：GenOffice renderer 已是默认入口；需要旧查看器时用 `?viewer=legacy`，或执行
-  `localStorage.setItem('workstudio.pdf.viewer', 'legacy')` 后重开。
+- **入口**：唯一入口就是 GenOffice renderer；旧 viewer 已移除。
 - **host**：`src/viewer/genoffice/host.ts` 把 `__pdfBoot` 投影成上游的 `window.pdfApi`；
   主题 / 语言 / 字体探针走 WorkStudio 设置，未接能力返回明确错误。
 
 Phase 0 已跑通：打开、PDF.js 渲染、翻页 / 缩放 / 缩略图 / 大纲、另存副本。
 Phase 1 已接：markups、drawings、便签 / `/IRT` 回复、已有注释改删、stamps、formValues、
-表单字段设计 / 已有字段移动删除、文本内容流编辑（`pdf.editText` / pdfium；旧 viewer 仍为白块覆盖）、可见文本插入、拉丁 OCR 不可见文本、
+表单字段设计 / 已有字段移动删除、文本内容流编辑（`pdf.editText` / pdfium）、可见文本插入、拉丁 OCR 不可见文本、
 旋转 / 删除 / 重排 / 空白页、附件、元数据、图片插入、文本对比、基础系统打印。
 仍未接：CJK / 新字体子集化的文本重排、图片 transform / replace、静态表单填充记录、书签保存、
 证书 / 加密 / 权限、拼版 / 书册打印、空白 PDF 创建、压缩与 Office 转换；这些会明确报错或继续由旧查看器承担。
@@ -194,7 +193,7 @@ pnpm --filter @workstudio/plugin-pdf audit:upstream  # 上游覆盖审计（写 
 
 ## 限制与已知缺口
 
-- 上游 `apps/pdf` 是完整 PDF 编辑器（pin `f444c55a` 137 个 TS 文件）。GenOffice renderer fork 已接标注 / 便签回复 / 表单 / 页操作 / 对比 / 附件 / 基础打印 / OCR；旧查看器保留为 `?viewer=legacy` 回退；默认入口已是 GenOffice renderer。文字编辑已走引擎 pdfium 真内容流（拉丁 / 已覆盖字形）；CJK 新字形仍需字体子集化。证书签名、图片 transform/replace、拼版打印、空白 PDF/压缩/Office 转换仍缺。
+- 上游 `apps/pdf` 是完整 PDF 编辑器（pin `f444c55a` 137 个 TS 文件）。GenOffice renderer fork 已接标注 / 便签回复 / 表单 / 页操作 / 对比 / 附件 / 基础打印 / OCR；旧查看器已移除，页面只有 GenOffice renderer。文字编辑已走引擎 pdfium 真内容流（拉丁 / 已覆盖字形）；CJK 新字形仍需字体子集化。证书签名、图片 transform/replace、拼版打印、空白 PDF/压缩/Office 转换仍缺。
   逐组对照见 [`docs/genoffice-feature-gap.md`](../../docs/genoffice-feature-gap.md) §6；上游同名审计按文件名计（`src/editor/App.tsx`、`ocr-layer.tsx` fork 已计入；本地换名实现仍不计）。
   明确不做：证书/数字签名、CJK 新字形的完整重排（已有 pdfium 内容流编辑 + hb-subset，仍不保证复杂字体）、可逆脱敏（黑框覆盖后不可还原）。上游 AI 面板已从 fork UI 删除。多语言 UI 仍只有 zh / en（其余按 en 回落）。
 - 打印是页面栅格（150–200 DPI），支持 2 / 4 页合一；书册 / 海报与原文件向量打印

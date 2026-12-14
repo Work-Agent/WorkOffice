@@ -335,7 +335,7 @@ PDF 页面不写原文件，不复用 GenOffice 引擎，也不使用页面租�
 | 部件 | 来源 | 我们怎么用 |
 | --- | --- | --- |
 | 渲染 / 文本层 / 大纲 / 搜索 | `pdfjs-dist`（legacy build） | 页面内直接用；worker 由 Vite 打包 |
-| 页面外壳 / Ribbon / 面板 | GenOffice `apps/pdf/src/renderer` | fork 到 `src/editor`，`sync-renderer` 物化到 `build/pdf/src`；Phase 0/1 已是默认入口，保存已接标注 / 便签 / 表单 / 页操作 / 附件 / OCR 等；旧 viewer 仅作 legacy 回退 |
+| 页面外壳 / Ribbon / 面板 | GenOffice `apps/pdf/src/renderer` | fork 到 `src/editor`，`sync-renderer` 物化到 `build/pdf/src`；Phase 0/1 已是默认入口，保存已接标注 / 便签 / 表单 / 页操作 / 附件 / OCR 等；旧 viewer 已移除 |
 | 元数据 / 文档副本 / 编辑落盘 | `pdf-lib` | engine 的 `pdf.load`、`resources.read`；页面保存与 `pdf.apply` 的页操作 / 标注 / 表单 / 属性 |
 | 页面命令 | 本插件 | `pdf.load` / `pdf.chunk` / `pdf.saveCopy` |
 | 助手读 / 写 | 本插件 | `resources.pdf` + `pdf.read`（文本抽取走 worker_threads）；`pdf.apply` 写回页操作 / 表单 / 属性 |

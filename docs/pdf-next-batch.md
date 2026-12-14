@@ -16,7 +16,7 @@
 - 页面侧编辑层已交付：标注、表单填写、页操作、文档属性、Bates、自动脱敏、手写签名、图片插入、测量、评论侧栏、附件管理、链接编辑、文档对比、已有注释读取。
 - 助手命令：`pdf.read`（含 `what:"forms"`）、`pdf.apply`、`pdf.load` / `pdf.chunk` / `pdf.saveCopy`；页面文字编辑新增内部 `pdf.editText`（pdfium 真内容流）。
 - 回归：`pnpm --filter @workstudio/plugin-pdf test` → **175 tests**；`typecheck` / `build` / `verify` 全绿。
-- GenOffice renderer fork Phase 0/1：已作为默认入口，能打开 / 渲染 / 标注 / 真实便签回复 / 表单字段 / 对比 / 附件 / 基础打印 / 另存副本；`src/editor` + `build/pdf/src` 物化链路已接，旧 viewer 仅 `?viewer=legacy` 回退。
+- GenOffice renderer fork Phase 0/1：已作为默认入口，能打开 / 渲染 / 标注 / 真实便签回复 / 表单字段 / 对比 / 附件 / 基础打印 / 另存副本；`src/editor` + `build/pdf/src` 物化链路已接，旧 viewer 已移除。
 - 页面只写副本；助手写回只走 `pdf.apply`。加密 PDF 可读，编辑需先另存未加密副本。
 
 ---
@@ -73,7 +73,7 @@
 
 ### PDF-N5 评论线程 / 页边批注（部分交付）
 
-> GenOffice renderer fork 已带 `NoteMargin` / `note-threads` 页边卡片；保存时便签与回复写成真实 `/Text` 注释（`/IRT` 保留线程），已有注释的编辑 / 删除按 rect + old contents 匹配。旧 viewer 仍是独立的本地实现。
+> GenOffice renderer fork 已带 `NoteMargin` / `note-threads` 页边卡片；保存时便签与回复写成真实 `/Text` 注释（`/IRT` 保留线程），已有注释的编辑 / 删除按 rect + old contents 匹配。旧 viewer 已移除。
 
 | 项 | 内容 |
 | --- | --- |
@@ -179,7 +179,7 @@
 
 ## 5. 建议排期
 
-1. **PDF-N5 / N6 剩余**：旧 viewer 的页边批注、CJK OCR 写回 —— 新 renderer 已接；CJK 受字体/main 限制
+1. **PDF-N5 / N6 剩余**：CJK OCR 写回 —— 页边批注新 renderer 已接；CJK 受字体/main 限制
 2. **PDF-N7 剩余**：裁剪 / 抠图 / 真替换图片对象 —— 大块功能
 3. **PDF-N9 剩余**：书册 / 海报 / 向量打印 —— 部分等 H7
 4. **PDF-N10 剩余**：空白 PDF / 压缩 / 批量导出

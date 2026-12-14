@@ -330,7 +330,7 @@ packages/pdf/
 
 ### 4.4.1 编辑与 `pdf.apply`
 
-旧查看器的页面侧编辑（本地重写；GenOffice renderer fork 见 §4.4.2，当前已是默认入口；旧 viewer 仅作 `legacy` 回退）：
+旧查看器（已移除）的页面侧编辑（本地重写；GenOffice renderer fork 见 §4.4.2，当前是唯一入口）：
 
 | 层 | 模块 | 要点 |
 | --- | --- | --- |
@@ -384,7 +384,7 @@ PDF 页面层从本阶段起与 docx / pptx / xlsx 共用「renderer fork + host
 | vendor renderer | `vendor/genoffice/apps/pdf/src` | 只读 pin `f444c55a` |
 | 物化 | `build/pdf/src` | `scripts/sync-renderer.mjs` 复制全量 vendor，再覆盖 `src/editor` |
 | fork 清单 | `editor.manifest.json` | `forked` / `removed` / vendorSource |
-| 页面入口 | `src/viewer/genoffice/main.tsx` | 默认入口；`?viewer=legacy` 回退旧 viewer |
+| 页面入口 | `src/viewer/genoffice/main.tsx` | 唯一入口；旧 viewer 已移除 |
 | 宿主适配 | `src/viewer/genoffice/host.ts` | `__pdfBoot` → `window.pdfApi`；未接 API 明确报错 |
 | 落盘 | `src/engine` + `src/shared/edit` | 不变；已接 markups / drawings / note / stamp / formValues / formFields / pageOps / attachments / metadata / textEdits / OCR bake |
 
