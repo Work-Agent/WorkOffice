@@ -484,169 +484,165 @@ export function LayoutTab({
               </div>
             )}
           </div>
-          <div className="rb-split-wrap">
-            <button
-              className={`rb-big ${section && section.columns > 1 ? 'active' : ''}`}
-              disabled={!enabled}
-              data-tip={t('ribbonColumns')}
-              onClick={() => toggleDropdown(setDropdown, 'columns')}
-            >
-              <span className="rb-big-icon">
-                <IconColumns size={BIG} />
-                <IconCaret />
-              </span>
-              <span>{t('ribbonColumns')}</span>
-            </button>
-            {dropdown === 'columns' && section && (
-              <div data-rb-panel="" className="layout-menu">
-                {[1, 2, 3].map((n) => (
-                  <button
-                    key={n}
-                    className={section.columns === n ? 'active' : ''}
-                    onClick={() => {
-                      onSection({ ...section, columns: n })
-                      setDropdown(() => null)
-                    }}
-                  >
-                    {n === 1
-                      ? t('ribbonOneColumn')
-                      : n === 2
-                        ? t('ribbonTwoColumns')
-                        : t('ribbonThreeColumns')}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-          <div className="rb-split-wrap">
-            <button
-              className="rb-big"
-              disabled={!enabled}
-              data-tip={t('ribbonBreaksTip')}
-              onClick={() => toggleDropdown(setDropdown, 'sectbreak')}
-            >
-              <span className="rb-big-icon">
-                <IconPageBreak size={BIG} />
-                <IconCaret />
-              </span>
-              <span>{t('ribbonBreaks')}</span>
-            </button>
-            {dropdown === 'sectbreak' && (
-              <div data-rb-panel="" className="layout-menu">
-                <div className="layout-menu-head">{t('ribbonBreaksPageGroup')}</div>
-                <button
-                  onClick={() => {
-                    insertPageBreakAt(editor)
-                    setDropdown(() => null)
-                  }}
-                >
-                  <b>{t('ribbonBreakPage')}</b>
-                  <span>{t('ribbonBreakPageDesc')}</span>
-                </button>
-                <button
-                  onClick={() => {
-                    insertColumnBreak(editor)
-                    setDropdown(() => null)
-                  }}
-                >
-                  <b>{t('ribbonBreakColumn')}</b>
-                  <span>{t('ribbonBreakColumnDesc')}</span>
-                </button>
-                <button
-                  onClick={() => {
-                    insertTextWrappingBreak(editor)
-                    setDropdown(() => null)
-                  }}
-                >
-                  <b>{t('ribbonBreakTextWrapping')}</b>
-                  <span>{t('ribbonBreakTextWrappingDesc')}</span>
-                </button>
-                <div className="layout-menu-head">{t('ribbonSectionBreak')}</div>
-                <button
-                  onClick={() => {
-                    onInsertSectionBreak('nextPage')
-                    setDropdown(() => null)
-                  }}
-                >
-                  <b>{t('ribbonBreakNextPage')}</b>
-                  <span>{t('ribbonBreakNextPageDesc')}</span>
-                </button>
-                <button
-                  onClick={() => {
-                    onInsertSectionBreak('continuous')
-                    setDropdown(() => null)
-                  }}
-                >
-                  <b>{t('ribbonBreakContinuous')}</b>
-                  <span>{t('ribbonBreakContinuousDesc')}</span>
-                </button>
-                <button
-                  onClick={() => {
-                    onInsertSectionBreak('evenPage')
-                    setDropdown(() => null)
-                  }}
-                >
-                  <b>{t('ribbonBreakEvenPage')}</b>
-                  <span>{t('ribbonBreakEvenPageDesc')}</span>
-                </button>
-                <button
-                  onClick={() => {
-                    onInsertSectionBreak('oddPage')
-                    setDropdown(() => null)
-                  }}
-                >
-                  <b>{t('ribbonBreakOddPage')}</b>
-                  <span>{t('ribbonBreakOddPageDesc')}</span>
-                </button>
-              </div>
-            )}
-          </div>
-          {onHyphenation && (
+          <div className="rb-col">
             <div className="rb-split-wrap">
               <button
-                className={`rb-big${dropdown === 'hyphenation' ? ' active' : ''}`}
+                className={`rb-small ${section && section.columns > 1 ? 'active' : ''}`}
                 disabled={!enabled}
-                data-tip={t('ribbonHyphenation')}
-                onClick={() => toggleDropdown(setDropdown, 'hyphenation')}
+                data-tip={t('ribbonColumns')}
+                onClick={() => toggleDropdown(setDropdown, 'columns')}
               >
-                <span className="rb-big-icon">
-                  <span className="rb-hyph-glyph">hy</span>
-                  <IconCaret />
-                </span>
-                <span>{t('ribbonHyphenation')}</span>
+                <IconColumns />
+                <span>{t('ribbonColumns')}</span>
+                <IconCaret />
               </button>
-              {dropdown === 'hyphenation' && (
+              {dropdown === 'columns' && section && (
                 <div data-rb-panel="" className="layout-menu">
-                  <button
-                    onClick={() => {
-                      onHyphenation('none')
-                      setDropdown(() => null)
-                    }}
-                  >
-                    <b>{t('ribbonNone')}</b>
-                  </button>
-                  <button
-                    onClick={() => {
-                      onHyphenation('auto')
-                      setDropdown(() => null)
-                    }}
-                  >
-                    <b>{t('ribbonHyphAuto')}</b>
-                  </button>
-                  {onHyphenationDialog && (
+                  {[1, 2, 3].map((n) => (
                     <button
+                      key={n}
+                      className={section.columns === n ? 'active' : ''}
                       onClick={() => {
-                        onHyphenationDialog()
+                        onSection({ ...section, columns: n })
                         setDropdown(() => null)
                       }}
                     >
-                      <b>{t('ribbonPbOptions')}</b>
+                      {n === 1
+                        ? t('ribbonOneColumn')
+                        : n === 2
+                          ? t('ribbonTwoColumns')
+                          : t('ribbonThreeColumns')}
                     </button>
-                  )}
+                  ))}
                 </div>
               )}
             </div>
-          )}
+            <div className="rb-split-wrap">
+              <button
+                className="rb-small"
+                disabled={!enabled}
+                data-tip={t('ribbonBreaksTip')}
+                onClick={() => toggleDropdown(setDropdown, 'sectbreak')}
+              >
+                <IconPageBreak />
+                <span>{t('ribbonBreaks')}</span>
+                <IconCaret />
+              </button>
+              {dropdown === 'sectbreak' && (
+                <div data-rb-panel="" className="layout-menu">
+                  <div className="layout-menu-head">{t('ribbonBreaksPageGroup')}</div>
+                  <button
+                    onClick={() => {
+                      insertPageBreakAt(editor)
+                      setDropdown(() => null)
+                    }}
+                  >
+                    <b>{t('ribbonBreakPage')}</b>
+                    <span>{t('ribbonBreakPageDesc')}</span>
+                  </button>
+                  <button
+                    onClick={() => {
+                      insertColumnBreak(editor)
+                      setDropdown(() => null)
+                    }}
+                  >
+                    <b>{t('ribbonBreakColumn')}</b>
+                    <span>{t('ribbonBreakColumnDesc')}</span>
+                  </button>
+                  <button
+                    onClick={() => {
+                      insertTextWrappingBreak(editor)
+                      setDropdown(() => null)
+                    }}
+                  >
+                    <b>{t('ribbonBreakTextWrapping')}</b>
+                    <span>{t('ribbonBreakTextWrappingDesc')}</span>
+                  </button>
+                  <div className="layout-menu-head">{t('ribbonSectionBreak')}</div>
+                  <button
+                    onClick={() => {
+                      onInsertSectionBreak('nextPage')
+                      setDropdown(() => null)
+                    }}
+                  >
+                    <b>{t('ribbonBreakNextPage')}</b>
+                    <span>{t('ribbonBreakNextPageDesc')}</span>
+                  </button>
+                  <button
+                    onClick={() => {
+                      onInsertSectionBreak('continuous')
+                      setDropdown(() => null)
+                    }}
+                  >
+                    <b>{t('ribbonBreakContinuous')}</b>
+                    <span>{t('ribbonBreakContinuousDesc')}</span>
+                  </button>
+                  <button
+                    onClick={() => {
+                      onInsertSectionBreak('evenPage')
+                      setDropdown(() => null)
+                    }}
+                  >
+                    <b>{t('ribbonBreakEvenPage')}</b>
+                    <span>{t('ribbonBreakEvenPageDesc')}</span>
+                  </button>
+                  <button
+                    onClick={() => {
+                      onInsertSectionBreak('oddPage')
+                      setDropdown(() => null)
+                    }}
+                  >
+                    <b>{t('ribbonBreakOddPage')}</b>
+                    <span>{t('ribbonBreakOddPageDesc')}</span>
+                  </button>
+                </div>
+              )}
+            </div>
+            {onHyphenation && (
+              <div className="rb-split-wrap">
+                <button
+                  className={`rb-small${dropdown === 'hyphenation' ? ' active' : ''}`}
+                  disabled={!enabled}
+                  data-tip={t('ribbonHyphenation')}
+                  onClick={() => toggleDropdown(setDropdown, 'hyphenation')}
+                >
+                  <span className="rb-hyph-glyph">hy</span>
+                  <span>{t('ribbonHyphenation')}</span>
+                  <IconCaret />
+                </button>
+                {dropdown === 'hyphenation' && (
+                  <div data-rb-panel="" className="layout-menu">
+                    <button
+                      onClick={() => {
+                        onHyphenation('none')
+                        setDropdown(() => null)
+                      }}
+                    >
+                      <b>{t('ribbonNone')}</b>
+                    </button>
+                    <button
+                      onClick={() => {
+                        onHyphenation('auto')
+                        setDropdown(() => null)
+                      }}
+                    >
+                      <b>{t('ribbonHyphAuto')}</b>
+                    </button>
+                    {onHyphenationDialog && (
+                      <button
+                        onClick={() => {
+                          onHyphenationDialog()
+                          setDropdown(() => null)
+                        }}
+                      >
+                        <b>{t('ribbonPbOptions')}</b>
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
         </div>
         <div className="ribbon-group-label">{t('ribbonGroupPageSetup')}</div>
       </div>
