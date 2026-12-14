@@ -176,7 +176,47 @@ export function installDocxHost(input: DocxHostInput) {
     consumeAiDocContent: async () => null,
     consumeHeadlessExport: async () => null,
     headlessExportDone: () => undefined,
-    openDocx: async () => null,
+    openDocx: () =>
+      new Promise<{
+        path: string
+        name: string
+        dataUrl: string
+        hash: string
+      } | null>((resolve) => {
+        const input = document.createElement('input')
+        input.type = 'file'
+        input.accept = '.docx,.docm,.dotx'
+        input.style.display = 'none'
+        document.body.append(input)
+        const done = (value: {
+          path: string
+          name: string
+          dataUrl: string
+          hash: string
+        } | null): void => {
+          input.remove()
+          resolve(value)
+        }
+        input.addEventListener('change', () => {
+          const file = input.files?.[0]
+          if (!file) return done(null)
+          void (async () => {
+            try {
+              const bytes = new Uint8Array(await file.arrayBuffer())
+              const url = URL.createObjectURL(
+                new Blob([bytes], {
+                  type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+                }),
+              )
+              done({ path: file.name, name: file.name, dataUrl: url, hash: hashOf(bytes) })
+            } catch {
+              done(null)
+            }
+          })()
+        }, { once: true })
+        input.addEventListener('cancel', () => done(null), { once: true })
+        input.click()
+      }),
     openDocxPath: async () => null,
     openDocxDecrypt: async () => ({ ok: false, reason: 'unsupported' }),
     confirmDocumentReplace: async () => true,
