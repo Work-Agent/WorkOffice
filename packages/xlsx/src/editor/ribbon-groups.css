@@ -1,0 +1,19 @@
+/* 高 ribbon 组的排列修正（带高 80px，组内容区 68px）。
+
+ * 一列 4–5 个 `.styles-row` / `.check-item` 在 68px 里放不下（每行 19–20px），
+ * `.ribbon-group-content` 又是垂直居中，溢出部分会被 `.ribbon` 的
+ * `overflow-y: hidden` 上下同时裁掉 —— 用户看到的就是「页面拥挤」：
+ * 数据 ▸ 获取数据 的第一行被切、视图 ▸ 显示 的「标尺」「焦点单元格」被切。
+
+ * 这里只做一件事：把放不下的栈折成两列。行数 ≤3 的栈不受影响。
+ * 上游对 视图 ▸ 显示 用的是同款两列布局（`check-column-view`），
+ * 我们那次 fork 合并把类名丢了，所以那里直接补回上游类名，不用本文件。 */
+
+/* 获取数据：导入 CSV / 合并工作簿 / 全部刷新 / 查询和连接（有连接时再多
+   一条「刷新查询」）。两列两行 = 41px。 */
+.ribbon .row-stack.row-stack-pair {
+  grid-template-rows: repeat(2, auto);
+  grid-auto-flow: column;
+  column-gap: 10px;
+  justify-items: start;
+}

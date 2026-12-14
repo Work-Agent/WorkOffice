@@ -52,6 +52,7 @@
     "page-layout-actions.ts",
     "page-tokens.ts",
     "plan-operations.ts",
+    "ribbon-groups.css",
     "ribbon-icons.tsx",
     "save-actions.ts",
     "save-plan-budget.ts",

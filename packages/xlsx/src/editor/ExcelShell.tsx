@@ -3095,7 +3095,9 @@ function Ribbon({
           />
         </RibbonGroup>
         <RibbonGroup label={t('appGroupGetData')}>
-          <div className="row-stack">
+          {/* 4–5 rows overflow the 68px band (clipped top and bottom); pair them
+              into two columns like the View tab's Show group below. */}
+          <div className="row-stack row-stack-pair">
             <button
               className="styles-row as-button"
               data-tip={t('appFromTextCsvTitle')}
@@ -3295,7 +3297,7 @@ function Ribbon({
         {/* Excel's Show group: Ruler, Gridlines and Formula Bar in one column,
             Headings and Focus Cell in the next */}
         <RibbonGroup label={t('appGroupShow')}>
-          <div className="check-column">
+          <div className="check-column check-column-view">
             <button
               className="check-item"
               data-tip={t('appRulerTip')}

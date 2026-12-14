@@ -28,6 +28,7 @@ import { langFromSettings } from './lang'
 import { initSettings } from '@xlsx/shared/settings-store'
 import { separatorsForLocale, setNumberSeparators } from './number-separators'
 import './styles.css'
+import './ribbon-groups.css'
 
 const root = document.getElementById('root')
 if (!root) throw new Error('Missing application root.')
