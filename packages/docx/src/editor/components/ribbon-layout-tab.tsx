@@ -601,53 +601,53 @@ export function LayoutTab({
               </div>
             )}
           </div>
-        </div>
-        {onHyphenation && (
-          <div className="rb-split-wrap">
-            <button
-              className={`rb-big${dropdown === 'hyphenation' ? ' active' : ''}`}
-              disabled={!enabled}
-              data-tip={t('ribbonHyphenation')}
-              onClick={() => toggleDropdown(setDropdown, 'hyphenation')}
-            >
-              <span className="rb-big-icon">
-                <span className="rb-hyph-glyph">hy</span>
-                <IconCaret />
-              </span>
-              <span>{t('ribbonHyphenation')}</span>
-            </button>
-            {dropdown === 'hyphenation' && (
-              <div data-rb-panel="" className="layout-menu">
-                <button
-                  onClick={() => {
-                    onHyphenation('none')
-                    setDropdown(() => null)
-                  }}
-                >
-                  <b>{t('ribbonNone')}</b>
-                </button>
-                <button
-                  onClick={() => {
-                    onHyphenation('auto')
-                    setDropdown(() => null)
-                  }}
-                >
-                  <b>{t('ribbonHyphAuto')}</b>
-                </button>
-                {onHyphenationDialog && (
+          {onHyphenation && (
+            <div className="rb-split-wrap">
+              <button
+                className={`rb-big${dropdown === 'hyphenation' ? ' active' : ''}`}
+                disabled={!enabled}
+                data-tip={t('ribbonHyphenation')}
+                onClick={() => toggleDropdown(setDropdown, 'hyphenation')}
+              >
+                <span className="rb-big-icon">
+                  <span className="rb-hyph-glyph">hy</span>
+                  <IconCaret />
+                </span>
+                <span>{t('ribbonHyphenation')}</span>
+              </button>
+              {dropdown === 'hyphenation' && (
+                <div data-rb-panel="" className="layout-menu">
                   <button
                     onClick={() => {
-                      onHyphenationDialog()
+                      onHyphenation('none')
                       setDropdown(() => null)
                     }}
                   >
-                    <b>{t('ribbonPbOptions')}</b>
+                    <b>{t('ribbonNone')}</b>
                   </button>
-                )}
-              </div>
-            )}
-          </div>
-        )}
+                  <button
+                    onClick={() => {
+                      onHyphenation('auto')
+                      setDropdown(() => null)
+                    }}
+                  >
+                    <b>{t('ribbonHyphAuto')}</b>
+                  </button>
+                  {onHyphenationDialog && (
+                    <button
+                      onClick={() => {
+                        onHyphenationDialog()
+                        setDropdown(() => null)
+                      }}
+                    >
+                      <b>{t('ribbonPbOptions')}</b>
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
         <div className="ribbon-group-label">{t('ribbonGroupPageSetup')}</div>
       </div>
 
