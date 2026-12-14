@@ -18,7 +18,9 @@ import {
   listStylesXml,
   readDocxStylesXml,
   styleCopyUpserts,
+  styleRestoreUpserts,
   upsertStyleXml,
+  writeDocxStyles,
   type OrganizerStyle,
   type StyleUpsert,
 } from '@genoffice/docx-engine'
@@ -63,7 +65,7 @@ export function StyleOrganizerDialog({
   const fileRef = useRef<HTMLInputElement>(null)
   /** 当前文档的 styles.xml（已叠加 pending）：导入时当目标 */
   const [docXml, setDocXml] = useState('')
-  const [other, setOther] = useState<{ name: string; xml: string } | null>(null)
+  const [other, setOther] = useState<{ name: string; xml: string; bytes: Uint8Array } | null>(null)
   const [renaming, setRenaming] = useState<{ styleId: string; text: string } | null>(null)
 
   useEffect(() => {
@@ -146,8 +148,65 @@ export function StyleOrganizerDialog({
         onNotice(t('appOrganizerNoFile'))
         return
       }
-      setOther({ name: file.name, xml })
+      setOther({ name: file.name, xml, bytes })
     } catch {
+      onNotice(t('appOrganizerNoFile'))
+    }
+  }
+
+  /** 把当前文档的样式写回右侧文件；没有 File System Access 时退化为下载副本。 */
+  const saveToOther = async () => {
+    if (!other || !docXml) return
+    if (!window.confirm(t('appOrganizerSaveConfirm', { name: other.name }))) return
+    try {
+      const bytes = await writeDocxStyles(other.bytes, styleRestoreUpserts(docXml))
+      const picker = (
+        window as unknown as {
+          showSaveFilePicker?: (options: {
+            suggestedName?: string
+            types?: Array<{ description: string; accept: Record<string, string[]> }>
+          }) => Promise<{
+            createWritable(): Promise<{
+              write(data: Uint8Array): Promise<void>
+              close(): Promise<void>
+            }>
+          }>
+        }
+      ).showSaveFilePicker
+      if (picker) {
+        const handle = await picker({
+          suggestedName: other.name,
+          types: [
+            {
+              description: 'Word',
+              accept: {
+                'application/vnd.openxmlformats-officedocument.wordprocessingml.document': [
+                  '.docx',
+                ],
+              },
+            },
+          ],
+        })
+        const writable = await handle.createWritable()
+        await writable.write(bytes)
+        await writable.close()
+      } else {
+        const url = URL.createObjectURL(
+          new Blob([bytes as unknown as BlobPart], {
+            type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+          }),
+        )
+        const anchor = document.createElement('a')
+        anchor.href = url
+        anchor.download = other.name
+        anchor.click()
+        setTimeout(() => URL.revokeObjectURL(url), 1000)
+      }
+      const xml = await readDocxStylesXml(bytes)
+      setOther({ name: other.name, xml, bytes })
+      onNotice(t('appOrganizerSaved', { name: other.name }))
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') return
       onNotice(t('appOrganizerNoFile'))
     }
   }
@@ -223,6 +282,11 @@ export function StyleOrganizerDialog({
             <button type="button" onClick={() => fileRef.current?.click()}>
               {t('appOrganizerOpenFile')}
             </button>
+            {other && docXml && (
+              <button type="button" onClick={() => void saveToOther()}>
+                {t('ribbonSaveAs')}
+              </button>
+            )}
             <input
               ref={fileRef}
               type="file"
