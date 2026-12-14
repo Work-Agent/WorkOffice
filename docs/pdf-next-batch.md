@@ -15,7 +15,8 @@
 
 - 页面侧编辑层已交付：标注、表单填写、页操作、文档属性、Bates、自动脱敏、手写签名、图片插入、测量、评论侧栏、附件管理、链接编辑、文档对比、已有注释读取。
 - 助手命令：`pdf.read`（含 `what:"forms"`）、`pdf.apply`、`pdf.load` / `pdf.chunk` / `pdf.saveCopy`。
-- 回归：`pnpm --filter @workstudio/plugin-pdf test` → **157 tests**；`typecheck` / `build` / `verify` 全绿。
+- 回归：`pnpm --filter @workstudio/plugin-pdf test` → **160 tests**；`typecheck` / `build` / `verify` 全绿。
+- GenOffice renderer fork Phase 0：`?viewer=genoffice` 并行入口已能打开 / 渲染 / 无编辑另存副本；`src/editor` + `build/pdf/src` 物化链路已接，默认入口仍是旧 viewer。
 - 页面只写副本；助手写回只走 `pdf.apply`。加密 PDF 可读，编辑需先另存未加密副本。
 
 ---

@@ -329,7 +329,7 @@ packages/pdf/
 
 ### 4.4.1 编辑与 `pdf.apply`
 
-页面侧编辑（本地重写，不 import 上游 renderer）：
+旧查看器的页面侧编辑（本地重写；GenOffice renderer fork 见 §4.4.2，当前是并行入口）：
 
 | 层 | 模块 | 要点 |
 | --- | --- | --- |
@@ -371,6 +371,24 @@ pdf.apply {
 - 文本重排需要字体子集化（上游 main `font-subset`），本地不做；用白块 + 文本框覆盖；
 - 证书签名 / 加密 / 权限保护 / 内容流真删不在本地做；
 - 页操作保留页对象（书签指向仍有效）；合并 / 抽取不复制来源文档的书签树。
+
+### 4.4.2 GenOffice renderer fork（Phase 0）
+
+PDF 页面层从本阶段起与 docx / pptx / xlsx 共用「renderer fork + host adapter」策略，
+但保留现有 engine 与 `shared/edit` 落盘管线：
+
+| 层 | 位置 | 说明 |
+| --- | --- | --- |
+| vendor renderer | `vendor/genoffice/apps/pdf/src` | 只读 pin `f444c55a` |
+| 物化 | `build/pdf/src` | `scripts/sync-renderer.mjs` 复制全量 vendor，再覆盖 `src/editor` |
+| fork 清单 | `editor.manifest.json` | `forked` / `removed` / vendorSource |
+| 页面入口 | `src/viewer/genoffice/main.tsx` | `?viewer=genoffice` 或 localStorage 开关；默认仍是旧 viewer |
+| 宿主适配 | `src/viewer/genoffice/host.ts` | `__pdfBoot` → `window.pdfApi`；未接 API 明确报错 |
+| 落盘 | `src/engine` + `src/shared/edit` | 不变；Phase 0 只允许无编辑另存副本 |
+
+当前 fork 覆盖 `App.tsx` 与 `ocr-layer.tsx`（后者去掉 sparse vendor 里缺失的
+`pdf2docx` 相对 import）。下一阶段把 `NoteMargin`、`FormDesignLayer`、
+`ComparePanel`、`PrintDialog` 整块搬过来，再接 46 个 `window.pdfApi` 的写路径。
 
 ### 4.5 资源适配器
 

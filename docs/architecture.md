@@ -329,11 +329,13 @@ PDF bytes
   → 编辑覆盖层 → 打印 / 另存副本（写副本；助手写回走 pdf.apply）
 ```
 
-PDF 页面不写原文件，不复用 GenOffice 引擎，也不使用页面租约：
+PDF 页面不写原文件，不复用 GenOffice 引擎，也不使用页面租约；renderer 从 Phase 0 起
+按 docx / pptx / xlsx 的策略 fork，页面只保留 host adapter：
 
 | 部件 | 来源 | 我们怎么用 |
 | --- | --- | --- |
 | 渲染 / 文本层 / 大纲 / 搜索 | `pdfjs-dist`（legacy build） | 页面内直接用；worker 由 Vite 打包 |
+| 页面外壳 / Ribbon / 面板 | GenOffice `apps/pdf/src/renderer` | fork 到 `src/editor`，`sync-renderer` 物化到 `build/pdf/src`；Phase 0 只作并行入口 |
 | 元数据 / 文档副本 / 编辑落盘 | `pdf-lib` | engine 的 `pdf.load`、`resources.read`；页面保存与 `pdf.apply` 的页操作 / 标注 / 表单 / 属性 |
 | 页面命令 | 本插件 | `pdf.load` / `pdf.chunk` / `pdf.saveCopy` |
 | 助手读 / 写 | 本插件 | `resources.pdf` + `pdf.read`（文本抽取走 worker_threads）；`pdf.apply` 写回页操作 / 表单 / 属性 |

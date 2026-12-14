@@ -142,12 +142,16 @@ src/
 ├─ engine/{load,meta,ref,resource,text,text-client,cache}.ts
 ├─ engine/ocr/          OCR 三级引擎与模型资产
 ├─ page/{main,channel}.ts      页面入口与命令通道
+├─ editor/              GenOffice PDF renderer fork（App.tsx / ocr-layer.tsx 等覆盖文件）
 ├─ viewer/              PDF.js 查看器（渲染 / 大纲 / 搜索 / 打印 / 双页 / 夜间 / 手型 / 文本导出 / OCR）
 │  ├─ components/Ribbon.tsx  GenOffice 风格 Ribbon（开始/注释/编辑/页面/视图/填写表单/表单设计）
+│  ├─ genoffice/        GenOffice renderer 入口 + window.pdfApi 适配层
 │  └─ edit/             编辑层（页面覆盖层 / 表单 / 评论 / 页操作 / 对话框 / 行内文本编辑）
 └─ shared/              页面与引擎共用的纯逻辑（chunk / settings / pdf-types / …）
    └─ edit/             标注模型 / 编辑状态 / 页操作计划 / 文本排版 / 脱敏规则 / 落盘（pdf-lib）
-scripts/{build,gen-commands,verify,ocr-assets,ocr-smoke,audit-upstream-coverage}.mjs
+editor.manifest.json  renderer fork 清单（vendor 树 / 覆盖文件 / 移除文件）
+scripts/{build,gen-commands,sync-renderer,verify,ocr-assets,ocr-smoke,audit-upstream-coverage}.mjs
+build/pdf/src        sync-renderer 物化的 vendor renderer + src/editor（构建时重建，不进 git）
 tests/*.test.mjs        chunk / engine / layout / geometry / search / text / print / spread / heading-outline / rule-geom / unread-chars / ocr-text / …
 src/page/public/icon.svg  插件图标
 ```
@@ -157,6 +161,23 @@ dist/engine.js        definePlugin（没有页面队列）
 dist/page/**          ?ref= 页面 + 设置页 + pdfjs 静态资源
 commands.json / api.json / api.d.ts
 ```
+
+## GenOffice renderer fork（Phase 0）
+
+PDF 原先走「本地重写 UI」；从本阶段起按 docx / pptx / xlsx 的同一策略 fork renderer：
+
+- **vendor**：`vendor/genoffice/apps/pdf/src`
+- **物化**：`scripts/sync-renderer.mjs` 把 vendor 整棵树复制到 `build/pdf/src`，再用
+  `src/editor` 覆盖；`editor.manifest.json` 记录 vendor 来源与 fork 文件。
+- **入口**：默认仍是本地查看器；加 `?viewer=genoffice`，或在页面控制台执行
+  `localStorage.setItem('workstudio.pdf.viewer', 'genoffice')` 后重开，切到 GenOffice renderer。
+- **host**：`src/viewer/genoffice/host.ts` 把 `__pdfBoot` 投影成上游的 `window.pdfApi`；
+  主题 / 语言 / 字体探针走 WorkStudio 设置，未接能力返回明确错误。
+
+Phase 0 已跑通：打开、PDF.js 渲染、翻页 / 缩放 / 缩略图 / 大纲、无编辑的另存副本。
+编辑落盘、OCR、打印、对比、页操作等尚未接到新 renderer，仍由旧查看器承担；
+新入口会明确提示“尚未接入”，不会静默写坏文件。后续按 `NoteMargin` → `FormDesignLayer` →
+`ComparePanel` → `PrintDialog` 的顺序整块移植，再把默认入口切过去。
 
 ## 构建 / 测试
 
@@ -170,7 +191,7 @@ pnpm --filter @workstudio/plugin-pdf audit:upstream  # 上游覆盖审计（写 
 
 ## 限制与已知缺口
 
-- 上游 `apps/pdf` 是完整 PDF 编辑器（pin `f444c55a` 137 个 TS 文件）。本轮把**页面侧可做的编辑层**本地重写：标注 / 表单 / 页操作 / 属性 / Bates / 脱敏 / 图片 / 签名（证书签名不做）、合并与抽取。
+- 上游 `apps/pdf` 是完整 PDF 编辑器（pin `f444c55a` 137 个 TS 文件）。旧查看器仍把**页面侧可做的编辑层**本地重写：标注 / 表单 / 页操作 / 属性 / Bates / 脱敏 / 图片 / 签名（证书签名不做）、合并与抽取；GenOffice renderer fork 目前是并行入口（见上）。
   逐组对照见 [`docs/genoffice-feature-gap.md`](../../docs/genoffice-feature-gap.md) §6；上游同名审计仍按文件名计（本地换名实现不计入已接）。
   明确不做：证书/数字签名、真正的文本重排（无字体子集化；用白块 + 文本框覆盖）、可逆脱敏（黑框覆盖后不可还原）、上游 AI 面板。多语言 UI 仍只有 zh / en（其余按 en 回落）。
 - 打印是页面栅格（150–200 DPI），支持 2 / 4 页合一；书册 / 海报与原文件向量打印

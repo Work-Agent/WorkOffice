@@ -1,0 +1,7 @@
+/* WorkStudio 不接 GenOffice AI：先隐藏入口和 dock，后续 fork App 时再删代码。 */
+.ai-dock,
+.ai-rail,
+.ai-entry,
+.ribbon-group:has(.ai-entry) {
+  display: none !important;
+}

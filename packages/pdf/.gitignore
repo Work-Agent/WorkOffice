@@ -1,2 +1,5 @@
 # 本地 OCR 适配器的 Python 缓存；venv / tessdata / wrapper 在根 .gitignore 的 .cache/ 下
 scripts/__pycache__/
+
+# 物化的 GenOffice renderer（vendor + src/editor），每次构建重建
+build/

@@ -1,0 +1,10 @@
+{
+  "vendorCommit": "f444c55a",
+  "vendorSource": "apps/pdf/src",
+  "notes": "GenOffice PDF renderer is materialized into build/pdf/src; src/editor overlays only the files WorkStudio changes.",
+  "forked": [
+    "App.tsx",
+    "ocr-layer.tsx"
+  ],
+  "removed": []
+}

@@ -93,7 +93,14 @@ async function boot(): Promise<void> {
 
   // 查看器 chunk（React + PDF.js，约 725KB）与下面的 IPC / 字节读取并行下载解析。
   // 只 import 模块、不渲染：`__pdfBoot` 就绪后才调用 startViewer。
-  const viewerReady = import('../viewer/main')
+  // ?viewer=genoffice：并行试跑 GenOffice renderer fork；默认入口仍是旧查看器。
+  const genoffice =
+    params.get('viewer') === 'genoffice' ||
+    params.get('genoffice') === '1' ||
+    localStorage.getItem('workstudio.pdf.viewer') === 'genoffice'
+  const viewerReady = genoffice
+    ? import('../viewer/genoffice/main')
+    : import('../viewer/main')
   // 失败由后面的 await 处理；这里先挂一个 catch，避免提前 return 时留下未处理拒绝。
   void viewerReady.catch(() => undefined)
 

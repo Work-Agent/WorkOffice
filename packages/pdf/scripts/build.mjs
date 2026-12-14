@@ -230,7 +230,15 @@ async function buildShared() {
   })
 }
 
+function syncRenderer() {
+  execFileSync(process.execPath, [join(pkgRoot, 'scripts/sync-renderer.mjs')], {
+    cwd: pkgRoot,
+    stdio: 'inherit',
+  })
+}
+
 function buildPage() {
+  syncRenderer()
   execFileSync('pnpm', ['exec', 'vite', 'build'], {
     cwd: pkgRoot,
     stdio: 'inherit',

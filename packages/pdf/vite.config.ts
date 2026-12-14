@@ -43,6 +43,18 @@ function genofficeSource(): Plugin {
 export default defineConfig({
   root: 'src/page',
   base: './',
+  resolve: {
+    alias: [
+      {
+        find: /^@pdf-renderer$/,
+        replacement: join(__dirname, 'build/pdf/src/renderer'),
+      },
+      {
+        find: /^@pdf-renderer\//,
+        replacement: `${join(__dirname, 'build/pdf/src/renderer')}/`,
+      },
+    ],
+  },
   plugins: [genofficeSource(), react()],
   esbuild: { jsx: 'automatic' },
   optimizeDeps: { esbuildOptions: { jsx: 'automatic' } },

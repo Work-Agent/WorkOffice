@@ -8,5 +8,6 @@
       ]
     }
   },
-  "include": ["src/**/*", "vite.config.ts"]
+  "include": ["src/**/*", "vite.config.ts"],
+  "exclude": ["src/editor", "build/**"]
 }
