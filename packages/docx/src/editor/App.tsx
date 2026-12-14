@@ -338,6 +338,7 @@ import {
   type ViewMode,
 } from './components/ribbon-tabs'
 import { ComparePanel } from './components/ComparePanel'
+import { MailMergeDialog } from './components/MailMergeDialog'
 import {
   bordersShadingAttrs,
   bordersShadingFromAttrs,
@@ -545,6 +546,11 @@ import {
   type FileActionContext,
   type PendingPdfExport,
 } from './file-actions'
+import {
+  buildMailMergeFiles,
+  type MailMergeRequest,
+  type MailMergeResponse,
+} from './mail-merge/output'
 import { BlockIndex } from './pagination-index'
 import { isPhasedContentPending } from './phased-content'
 import { sameSectionInfos } from './pagination-sections'
@@ -554,6 +560,66 @@ import {
   singleInlineEditIndex,
   type FastPassBlock,
 } from './editor/pagination-fast-path'
+
+type SaveTarget = {
+  name: string
+  createWritable(): Promise<{
+    write(data: Uint8Array): Promise<void>
+    close(): Promise<void>
+  }>
+}
+
+type DirectoryTarget = {
+  name: string
+  getFileHandle(name: string, options?: { create?: boolean }): Promise<SaveTarget>
+}
+
+const filePicker = (
+  window as unknown as {
+    showSaveFilePicker?: (options: {
+      suggestedName?: string
+      types?: Array<{ description: string; accept: Record<string, string[]> }>
+    }) => Promise<SaveTarget>
+  }
+).showSaveFilePicker
+
+const directoryPicker = (
+  window as unknown as {
+    showDirectoryPicker?: () => Promise<DirectoryTarget>
+  }
+).showDirectoryPicker
+
+/** Save generated .docx bytes to a user-chosen file; null when the picker is cancelled. */
+async function saveDocxBytes(name: string, bytes: Uint8Array): Promise<string | null> {
+  if (filePicker) {
+    const handle = await filePicker({
+      suggestedName: name,
+      types: [
+        {
+          description: 'Word',
+          accept: {
+            'application/vnd.openxmlformats-officedocument.wordprocessingml.document': ['.docx'],
+          },
+        },
+      ],
+    })
+    const writable = await handle.createWritable()
+    await writable.write(bytes)
+    await writable.close()
+    return handle.name
+  }
+  const url = URL.createObjectURL(
+    new Blob([bytes as unknown as BlobPart], {
+      type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    }),
+  )
+  const anchor = document.createElement('a')
+  anchor.href = url
+  anchor.download = name
+  anchor.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+  return name
+}
 
 /** min gap between whole-document pagination passes while a phased open streams its tail */
 const STREAMING_PASS_GAP_MS = 1500
@@ -1139,6 +1205,7 @@ export function App() {
   }>({})
   const [showComments, setShowComments] = useState(false)
   const [showStylesPane, setShowStylesPane] = useState(false)
+  const [showMailMerge, setShowMailMerge] = useState(false)
   const [showSelectionPane, setShowSelectionPane] = useState(false)
   // 侧栏宽度可拖拽（Word 的窗格宽度记忆），落 localStorage
   const commentsPane = usePaneWidth('aidocs.commentsPaneWidth', 264, 200, 560)
@@ -6943,6 +7010,45 @@ export function App() {
     extras: aiDocExtras,
   }
 
+  const mergeMail = useCallback(
+    async (request: MailMergeRequest): Promise<MailMergeResponse> => {
+      try {
+        const files = await buildMailMergeFiles(fileCtxRef.current, request)
+        if (files.length === 0) return { ok: false, error: t('ribbonMailingsMergeFailed') }
+        if (files.length === 1) {
+          const path = await saveDocxBytes(files[0]!.name, files[0]!.bytes)
+          return path
+            ? { ok: true, count: 1, path }
+            : { ok: true, canceled: true }
+        }
+        if (directoryPicker) {
+          try {
+            const dir = await directoryPicker()
+            for (const file of files) {
+              const handle = await dir.getFileHandle(file.name, { create: true })
+              const writable = await handle.createWritable()
+              await writable.write(file.bytes)
+              await writable.close()
+            }
+            return { ok: true, count: files.length, folder: dir.name }
+          } catch (error) {
+            if (error instanceof DOMException && error.name === 'AbortError')
+              return { ok: true, canceled: true }
+            throw error
+          }
+        }
+        for (const file of files) await saveDocxBytes(file.name, file.bytes)
+        return { ok: true, count: files.length, folder: 'Downloads' }
+      } catch (error) {
+        return {
+          ok: false,
+          error: error instanceof Error ? error.message : t('ribbonMailingsMergeFailed'),
+        }
+      }
+    },
+    [t],
+  )
+
   const ribbonActions = useStableCallbacks({
     allocateNumId: (kind: 'bullet' | 'ordered') => allocateListNumId(kind),
     createListDef: (levels: CustomNumberingLevel[]) => {
@@ -7092,6 +7198,7 @@ export function App() {
     onHighlightChanges: () => setShowHighlightChanges(true),
     onTableConvert: (mode: 'tableToText' | 'textToTable') => setTableConvert(mode),
     onCompare: () => void compareWithFile(),
+    onMailMerge: () => setShowMailMerge(true),
     onViewMode: setViewMode,
     onReadMode: setReadMode,
     onShowGrid: setShowGrid,
@@ -8236,6 +8343,15 @@ export function App() {
                 otherName={compareResult.otherName}
                 entries={compareResult.entries}
                 onClose={() => setCompareResult(null)}
+              />
+            )}
+            {doc && showMailMerge && (
+              <MailMergeDialog
+                editor={editor}
+                docName={doc.fileName}
+                onInsertField={insertField}
+                onMerge={mergeMail}
+                onClose={() => setShowMailMerge(false)}
               />
             )}
           </div>

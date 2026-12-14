@@ -168,6 +168,7 @@ import {
 } from '../font-sizes'
 import { useSystemFontFamilies } from '../system-fonts'
 import { cssFontFamily } from '../line-metrics'
+import { MailingsTab } from './ribbon-mailings-tab'
 import {
   DesignTab,
   DrawTab,
@@ -446,6 +447,8 @@ interface RibbonProps {
   protectActive: boolean
   onProtectDoc: () => void
   onCompare: () => void
+  /** 邮件 ▸ 邮件合并 */
+  onMailMerge?: () => void
   /** 审阅 ▸ 语言：设置选区的校对语言 */
   onProofingLanguage?: () => void
   /** 文件 ▸ 字体替换…（本文档缺少的字体 + 替身） */
@@ -481,8 +484,8 @@ const IN_TAB = new URLSearchParams(window.location.search).get('mode') === 'tab'
 
 const TABS = (
   IS_MAC
-    ? ['home', 'insert', 'draw', 'design', 'layout', 'references', 'review', 'view']
-    : ['file', 'home', 'insert', 'draw', 'design', 'layout', 'references', 'review', 'view']
+    ? ['home', 'insert', 'draw', 'design', 'layout', 'references', 'mailings', 'review', 'view']
+    : ['file', 'home', 'insert', 'draw', 'design', 'layout', 'references', 'mailings', 'review', 'view']
 ) as readonly string[]
 const TABLE_TABS = ['tableDesign', 'tableLayout'] as const
 
@@ -723,6 +726,7 @@ const TAB_LABEL_KEYS: Record<string, StringKey> = {
   design: 'ribbonTabDesign',
   layout: 'ribbonTabLayout',
   references: 'ribbonTabReferences',
+  mailings: 'ribbonTabMailings',
   review: 'ribbonTabReview',
   view: 'ribbonTabView',
   tableDesign: 'ribbonTabTableDesign',
@@ -910,6 +914,7 @@ function RibbonInner({
   protectActive,
   onProtectDoc,
   onCompare,
+  onMailMerge,
   onProofingLanguage,
   onFontSubstitution,
   onHighlightChanges,
@@ -4386,6 +4391,8 @@ function RibbonInner({
             onHyphenation={onHyphenation}
             onHyphenationDialog={onHyphenationDialog}
           />
+        ) : tab === 'mailings' ? (
+          <MailingsTab hasDoc={canEdit} onOpen={() => onMailMerge?.()} />
         ) : tab === 'references' ? (
           <ReferencesTab
             editor={editor}

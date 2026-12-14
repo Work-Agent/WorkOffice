@@ -4,6 +4,7 @@
 // → substituteMergeFields / mergeAllRecords。
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
+import { zipSync, strToU8 } from 'fflate'
 import { installDom, loadRenderer, bundleEntry } from './editor-harness.mjs'
 
 installDom()
@@ -11,6 +12,7 @@ const renderer = await loadRenderer()
 const csv = await bundleEntry('src/editor/mail-merge/csv-source.ts', 'csv-source')
 const template = await bundleEntry('src/editor/mail-merge/template.ts', 'merge-template')
 const layout = await bundleEntry('src/editor/mail-merge/layout.ts', 'merge-layout')
+const xlsx = await bundleEntry('src/editor/mail-merge/xlsx-source.ts', 'merge-xlsx')
 const { Editor } = renderer
 
 const { csvToDataSource, detectCsvDelimiter, parseCsv, uniqueFieldNames } = csv
@@ -50,6 +52,33 @@ test('CSV：BOM、空行、空表头、重名表头', () => {
 test('CSV：只有表头 / 空文本报错', () => {
   assert.deepEqual(csvToDataSource('a,b\n'), { ok: false, error: 'no-records' })
   assert.deepEqual(csvToDataSource('   '), { ok: false, error: 'empty' })
+})
+
+test('XLSX：首表表头 + 缓存值 + 共享字符串', () => {
+  const files = {
+    'xl/workbook.xml':
+      '<workbook><sheets><sheet name="Recipients" sheetId="1" r:id="rId1"/></sheets></workbook>',
+    'xl/_rels/workbook.xml.rels':
+      '<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>',
+    'xl/sharedStrings.xml':
+      '<sst><si><t>Name</t></si><si><t>City</t></si><si><t>Ada</t></si><si><t>Paris</t></si></sst>',
+    'xl/worksheets/sheet1.xml':
+      '<worksheet><sheetData>' +
+      '<row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c></row>' +
+      '<row r="2"><c r="A2" t="s"><v>2</v></c><c r="B2" t="s"><v>3</v></c></row>' +
+      '<row r="3"><c r="A3" t="inlineStr"><is><t>Bob</t></is></c><c r="B3"><v>42</v></c></row>' +
+      '</sheetData></worksheet>',
+  }
+  const zipped = Object.fromEntries(
+    Object.entries(files).map(([path, text]) => [path, strToU8(text)]),
+  )
+  const result = xlsx.xlsxToDataSource(zipSync(zipped), 'recipients.xlsx')
+  assert.equal(result.ok, true)
+  assert.deepEqual(result.source.fields, ['Name', 'City'])
+  assert.deepEqual(result.source.records, [
+    { Name: 'Ada', City: 'Paris' },
+    { Name: 'Bob', City: '42' },
+  ])
 })
 
 test('表头去重（空名补 列N，重名加 _2）', () => {
