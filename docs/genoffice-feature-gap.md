@@ -306,6 +306,7 @@ xlsx 是「物化整棵上游树」，所以缺的就是 **pin 之后上游加�
 | **附件** | `AttachmentsPanel`（上游同名） + `shared/edit/attachments.ts` | **已交付（本地重写）**：列出 / 添加 / 导出 / 删除；保存副本时写入；同名添加视为替换 |
 | **文档对比** | `ComparePanel`（上游同名） + `shared/edit/compare.ts` | **已交付**：选择另一份 PDF，逐页文本 diff、差异计数与片段、点击跳转；只读 |
 | **已有注释读取** | `annotation-catalog` / `note-threads`（上游） + `shared/edit/saved-annotations.ts` | **部分**：评论侧栏列出文件自带 markup / note / text / stamp / ink 并跳转；删除/修改已有注释仍需 main |
+| **导出页面图片** | `main/export-images` | **部分**：当前页 PNG（2× 栅格）已交付；按范围 / JPEG / 批量仍缺 |
 | **AI 选区 / 区域选择** | `AiRegionLayer` `region.ts` `selection-scope.ts`（#3164） | 不做 GenOffice AI 面板；拖框选区已具备 |
 | **夜间模式 / 手形拖动偏好** | `night-mode-pref.ts` `hand-pan.ts` `draw-prefs.ts` | **已交付**（工具栏三态夜间 + 手型拖动；偏好进插件设置） |
 | **页面规则 / 未读字符提示**（缺字形） | `page-rules.ts` `shared/unread-chars.ts` | **已交付**：表格线提取校正导出列边界；复制/导出提示无法解码字符数 |

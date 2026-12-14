@@ -7,6 +7,7 @@ import {
   CopyTextIcon,
   DownloadIcon,
   EditIcon,
+  ExportImageIcon,
   EyeIcon,
   FitPageIcon,
   FitWidthIcon,
@@ -60,6 +61,7 @@ export interface ToolbarProps {
   onCopyText: () => void
   onExportText: () => void
   onExportMarkdown: () => void
+  onExportImage: () => void
 }
 
 export function Toolbar(props: ToolbarProps) {
@@ -289,6 +291,16 @@ export function Toolbar(props: ToolbarProps) {
           title={t('exportMarkdown')}
         >
           <MarkdownFileIcon />
+        </button>
+        <button
+          type="button"
+          className="pdf-btn"
+          onClick={props.onExportImage}
+          disabled={props.busy}
+          aria-label={t('exportImage')}
+          title={t('exportImage')}
+        >
+          <ExportImageIcon />
         </button>
         <span className="pdf-tool-sep" aria-hidden="true" />
         <button

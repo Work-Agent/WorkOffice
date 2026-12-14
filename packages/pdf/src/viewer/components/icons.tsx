@@ -370,3 +370,11 @@ export const CompareIcon = (props: Props) => (
     <path d="M6 9h2M6 13h2M16 9h2M16 13h2M6 17h2M16 17h2" />
   </Svg>
 )
+
+export const ExportImageIcon = (props: Props) => (
+  <Svg {...props}>
+    <rect x="3" y="4" width="13" height="12" rx="1" />
+    <path d="m3 13 3-3 3 3 2-2 5 5" />
+    <path d="M19 4v9M16 10l3 3 3-3" />
+  </Svg>
+)

@@ -529,6 +529,7 @@ PDF 是「本地重写的查看器 + 页面侧编辑」（pin 上 137 个上游 
 | 链接 | `viewer/edit/LinkDialog.tsx`、`edit-apply.ts`（Link annotation） | `tests/links.test.mjs`（URL / 页内目标 / 归一化 / 缺目标告警） |
 | 对比 | `shared/edit/compare.ts`、`viewer/edit/ComparePanel.tsx`、`compare-source.ts` | `tests/compare.test.mjs`（相同 / 增删 / 页数差 / 空白归一 / 行移动 / 截断） |
 | 已有注释 | `shared/edit/saved-annotations.ts`、`CommentsPanel` | `tests/saved-annotations.test.mjs`（markup / note / text / stamp / ink / Link 过滤 / 截断） |
+| 导出图片 | `viewer/export-image.ts` + 主工具栏 | 手测：当前页 PNG 尺寸与标注外观 |
 | 助手写回 | `pdf.apply` + `pdf.read what:"forms"`（ops/merge/form/metadata/bates 用 JSON 字符串） | `tests/engine.test.mjs`（写回/另存/dryRun/baseHash/表单/页操作） |
 
 编辑层全部在页面侧与 `shared/edit/*` 纯函数里完成，不 import 上游 renderer；`pdf-lib` 只在进入编辑 / 保存 / 合并时动态加载（主包不增加解析成本）。
