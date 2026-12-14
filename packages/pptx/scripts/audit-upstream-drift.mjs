@@ -41,7 +41,7 @@ const DISPOSITIONS = {
   'components/ContextMenu.tsx': '已移植（子菜单定位/滚动）',
   'components/FindReplaceDialog.tsx': '已移植 SlideUpdate 合并；广播端等宿主',
   'konva-adapter.ts': '已移植（JPEG 容差 16、华文系字体）',
-  'components/AudienceView.tsx': '已移植 SlideUpdate 合并；页面 audience 路由等宿主',
+  'components/AudienceView.tsx': '不做（随 AI 批次删除；第二屏放映等宿主 H5）',
   'zoom-actions.ts': '已移植 SlideUpdate 合并；广播端等宿主',
   'slide-actions.ts': '已移植 SlideUpdate 合并；广播端等宿主',
   'components/ribbon-shared.tsx': '视频/JPG 已移植；余为 AI 命名（宿主）',
@@ -63,11 +63,19 @@ const DISPOSITIONS = {
   'export-svg.ts': '已移植（SVG letterSpacing）',
   'insert-presets.ts': '不做（上游用 monorepo 相对路径，我们用包导出）',
   'text-warp.ts': '已移植（编辑态 fontKerning）',
+  'components/FileToolsDialogs.tsx':
+    '不做：只差 `TranslateDialog`（AI 翻译，48 行）；账面 905 行是行尾/上下文统计噪声',
+  'context-menu-items.ts': '不做：只差右键 Translate 菜单项（AI 翻译）',
+  'smartart-design.ts': '不做：只差 import 路径（上游 monorepo 相对路径 → 我们用包导出）',
+  'smartart-convert.ts': '不做：只差 import 路径（同上）',
+  'components/RibbonSmartArtTab.tsx': '不做：只差 import 路径（同上）',
 }
 
 /** 上游有、本地完全没有对应文件的处置。 */
 function unportedDisposition(file) {
+  if (DISPOSITIONS[file]) return DISPOSITIONS[file]
   if (file === 'file-naming.ts') return '等宿主（AI 命名，host plan §3）'
+  if (file === 'ai-rewrite-ack.ts') return '不做（AI 改写回执）'
   if (file.startsWith('ai/') || file === 'components/AiAskPopover.tsx')
     return '不做（页面 AI 面板 / 编辑队列 / QC / 脱敏，按架构删除）'
   if (file.startsWith('i18n/ai/') || file === 'i18n/strings-ai.ts')
