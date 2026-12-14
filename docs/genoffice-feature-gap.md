@@ -15,14 +15,14 @@
 | **xlsx** | 物化整树跟 pin + 新功能验收 | ✅ 已跟 pin（wasm 重锚 `bc3d5dd`，R3 审计完成） | **0** 项缺口 | `node packages/xlsx/scripts/audit-features.mjs` → ok 10 · 降级 2 · 缺 0；`docs/xlsx-feature-status.md`；51 tests |
 | **pptx** | 页面层跟 pin，AI 全不做 | ✅ 已跟 pin（`b0f3f26`），AI 已拆除（`f1bd04b`） | **0** 个缺的宿主成员 | `node packages/pptx/scripts/audit-host-surface.mjs` → 上游 281 / 我们 294 / 缺 0；`sync-upstream --check` 干净；`check-i18n`、`sync-i18n-shards --check` ok；112 tests |
 | **docx** | 按功能切片跟 pin（不整树 rebaseline） | 🚧 已交付 **15 个功能入口 + 8 个 pin 切片**（入口逐个核过：组件文件在，且 App/Ribbon 里有渲染点） | 上游 630 文件 / 本地 466：一致 **150** · **有差异 270**（多为老 fork）· **仅上游 210**（`ai` 15 + `zotero` 2 不做 → 实际 193） | `node packages/docx/scripts/audit-upstream.mjs`（加 `--list` 看清单）；183 tests · verify（12 命令） |
-| **pdf** | 查看器 + 页面侧编辑（本地重写）；证书签名 / AI 不做 | ✅ P1 六项 + 编辑层已交付（标注/表单/页操作/属性/Bates/脱敏/签名） | 上游 137 文件 / 同名已接 **44** / **未覆盖 93**（同名口径；3 个 `index.ts` 为假匹配；编辑层是本地换名实现，见 §6） | `node packages/pdf/scripts/audit-upstream-coverage.mjs`；151 tests |
+| **pdf** | 查看器 + 页面侧编辑（本地重写）；证书签名 / AI 不做 | ✅ P1 六项 + 编辑层已交付（标注/表单/页操作/属性/Bates/脱敏/签名） | 上游 137 文件 / 同名已接 **44** / **未覆盖 93**（同名口径；3 个 `index.ts` 为假匹配；编辑层是本地换名实现，见 §6） | `node packages/pdf/scripts/audit-upstream-coverage.mjs`；153 tests |
 | **壳（宿主）** | 11 项工单，先提 H1/H2 | ⏸ 工单未提交（等本仓功能面收口） | 11 项全未提 | 本文 §7；优化方案 §9 |
 
 ### 门禁现状（全仓）
 
 ```text
 pnpm typecheck                          0 错误
-docx 230 · pptx 112 · xlsx 52 · pdf 151  全部通过（合计 545）
+docx 230 · pptx 112 · xlsx 52 · pdf 153  全部通过（合计 547）
 docx verify（12 命令）· pptx verify（19 命令 / 8 agent / 8 page）· build 全绿
 docx：sync-i18n-shards --check（i18n 分片 = 上游文案 + 插件自有键）
 pptx：check-i18n / sync-i18n-shards --check / sync-upstream --check 三闸门干净
@@ -294,7 +294,7 @@ xlsx 是「物化整棵上游树」，所以缺的就是 **pin 之后上游加�
 
 | 功能 | 上游证据 | 判断 |
 | --- | --- | --- |
-| **打印套件**：书册/海报/多页合一/打印预览/页面设置/手动双面 | `PrintDialog` `PrintPreview` `PageSetupDialog` `ManualDuplexDialog` `print-imposition.ts`（#3090） | **部分**：打印对话框 + 预览 + 纸张/方向/缩放/逆序/灰度 + 奇偶页与手动双面；书册/海报/多页合一需 main 侧拼版（等 H7） |
+| **打印套件**：书册/海报/多页合一/打印预览/页面设置/手动双面 | `PrintDialog` `PrintPreview` `PageSetupDialog` `ManualDuplexDialog` `print-imposition.ts`（#3090） | **部分**：打印对话框 + 预览 + 纸张/方向/缩放/逆序/灰度 + 奇偶页/手动双面 + **2/4 页合一（栅格）**；书册/海报与向量拼版仍缺（等 H7） |
 | **标注 / 评论 / 墨迹 / 印章 / 测量** | `annotations` `CommentsPanel` `DrawLayer` `StampDialog` `MeasureScaleDialog` | **已交付（本地重写）**：高亮/下划线/删除线/波浪线、墨迹、矩形/椭圆/箭头、白块、黑框脱敏、便签 + 评论侧栏（导出 md/txt）、图章、测量（含比例换算）；保存时扁平化到页面内容流 |
 | **表单填写** | `FormLayer` `form-detect` `static-form-fill` | **已交付**：AcroForm 字段读取 + 页面内输入 + 保存写回，可选扁平化；扫描件/扁平表单用文本框盖写 |
 | **表单设计** | `FormDesignLayer` `form-catalog` `form-mark-target`（上游） + `shared/edit/form-design.ts` | **已交付（基础字段）**：文本 / 复选 / 下拉 / 单选；拖框放置，保存副本时创建 AcroForm 字段；日期/签名域/校验规则仍缺 |

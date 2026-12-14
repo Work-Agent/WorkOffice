@@ -104,3 +104,53 @@ test('sheetItemRect maps a sheet item into preview percentages', () => {
   const rect = sheetItemRect(sheet, sheet.items[0], { width: 100, height: 100 })
   assert.deepEqual(rect, { left: 10, top: 40, width: 50, height: 50 })
 })
+
+test('n-up layout groups 2 / 4 pages per sheet and keeps items inside', () => {
+  const pages = Array.from({ length: 5 }, () => ({ width: 600, height: 800 }))
+  const two = planSheets(pages, {
+    ...DEFAULT_PRINT_SETUP,
+    paper: 'A4',
+    layout: 'nup',
+    perSheet: 2,
+  })
+  assert.equal(two.length, 3)
+  assert.deepEqual(two.map((sheet) => sheet.items.length), [2, 2, 1])
+
+  const four = planSheets(pages, {
+    ...DEFAULT_PRINT_SETUP,
+    paper: 'A4',
+    layout: 'nup',
+    perSheet: 4,
+  })
+  assert.equal(four.length, 2)
+  assert.deepEqual(four.map((sheet) => sheet.items.length), [4, 1])
+
+  for (const sheet of four) {
+    for (const item of sheet.items) {
+      assert.ok(item.scale > 0)
+      assert.ok(item.x >= 0 && item.y >= 0)
+      assert.ok(item.x + 600 * item.scale <= sheet.width + 0.01)
+      assert.ok(item.y + 800 * item.scale <= sheet.height + 0.01)
+      const rect = sheetItemRect(sheet, item, { width: 600, height: 800 })
+      assert.ok(rect.left >= 0 && rect.top >= 0)
+      assert.ok(rect.left + rect.width <= 100.01)
+      assert.ok(rect.top + rect.height <= 100.01)
+    }
+  }
+})
+
+test('n-up reverse reverses the sheet order, not the pages inside a sheet', () => {
+  const pages = Array.from({ length: 4 }, () => ({ width: 600, height: 800 }))
+  const normal = planSheets(pages, { ...DEFAULT_PRINT_SETUP, paper: 'A4', layout: 'nup', perSheet: 2 })
+  const reversed = planSheets(pages, {
+    ...DEFAULT_PRINT_SETUP,
+    paper: 'A4',
+    layout: 'nup',
+    perSheet: 2,
+    reverse: true,
+  })
+  assert.deepEqual(
+    reversed.map((sheet) => sheet.items.map((item) => item.page)),
+    [...normal].reverse().map((sheet) => sheet.items.map((item) => item.page)),
+  )
+})

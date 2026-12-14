@@ -102,7 +102,7 @@ export function PrintDialog({
 
   useEffect(() => {
     setPreviewIndex(0)
-  }, [sheets.length, setup.paper, setup.orientation, setup.sizing, setup.scale, setup.reverse])
+  }, [sheets.length, setup.paper, setup.orientation, setup.sizing, setup.scale, setup.reverse, setup.layout, setup.perSheet])
 
   const invalidRange = rangeMode === 'custom' && (selected === null || selected.length === 0)
   const empty = !invalidRange && selected !== null && printed.length === 0
@@ -224,6 +224,22 @@ export function PrintDialog({
                     {t(label)}
                   </option>
                 ))}
+              </select>
+            </label>
+            <label className="pdf-print-field">
+              <span>{t('printLayout')}</span>
+              <select
+                className="pdf-modal-input"
+                value={setup.layout === 'single' ? 'single' : String(setup.perSheet)}
+                onChange={(event) => {
+                  const value = event.target.value
+                  if (value === 'single') update({ layout: 'single' })
+                  else update({ layout: 'nup', perSheet: value === '4' ? 4 : 2 })
+                }}
+              >
+                <option value="single">{t('printLayoutSingle')}</option>
+                <option value="2">{t('printLayoutTwo')}</option>
+                <option value="4">{t('printLayoutFour')}</option>
               </select>
             </label>
             <div className="pdf-print-field">

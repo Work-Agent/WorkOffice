@@ -61,6 +61,8 @@ function uniformSheets(
   sheets: Array<{ width: number; height: number; items: Array<{ page: number; x: number; y: number; scale: number }> }>,
 ): typeof sheets {
   if (sheets.length <= 1) return sheets
+  // 多页合一/拼版：纸张由 planSheets 统一，不能按第一项折叠成单页。
+  if (sheets.some((sheet) => sheet.items.length > 1)) return sheets
   const width = Math.max(...sheets.map((sheet) => sheet.width))
   const height = Math.max(...sheets.map((sheet) => sheet.height))
   const uniform = sheets.every(
@@ -121,7 +123,16 @@ function mountPrintStyle(sheets: Array<{ width: number; height: number }>): () =
 
 export async function printPdf(doc: PDFDocumentProxy, options: PrintOptions = {}): Promise<void> {
   const targets = normalizePrintPages(options.pages, doc.numPages)
-  const setup = options.setup ?? { paper: 'document', orientation: 'auto', sizing: 'fit', scale: 100, reverse: false, grayscale: false }
+  const setup = options.setup ?? {
+    paper: 'document',
+    orientation: 'auto',
+    sizing: 'fit',
+    scale: 100,
+    reverse: false,
+    grayscale: false,
+    layout: 'single',
+    perSheet: 2,
+  }
   const total = targets.length
   let done = 0
 

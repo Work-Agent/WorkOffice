@@ -15,7 +15,7 @@
 
 - 页面侧编辑层已交付：标注、表单填写、页操作、文档属性、Bates、自动脱敏、手写签名、图片插入、测量、评论侧栏、附件管理、链接编辑、文档对比、已有注释读取。
 - 助手命令：`pdf.read`（含 `what:"forms"`）、`pdf.apply`、`pdf.load` / `pdf.chunk` / `pdf.saveCopy`。
-- 回归：`pnpm --filter @workstudio/plugin-pdf test` → **151 tests**；`typecheck` / `build` / `verify` 全绿。
+- 回归：`pnpm --filter @workstudio/plugin-pdf test` → **153 tests**；`typecheck` / `build` / `verify` 全绿。
 - 页面只写副本；助手写回只走 `pdf.apply`。加密 PDF 可读，编辑需先另存未加密副本。
 
 ---
@@ -112,7 +112,9 @@
 | 依赖 | pdf-lib `createTextField` / `createCheckBox` / `createRadioGroup` / `createDropdown` 等 |
 | 验收 | 新建字段可填写、保存后重开仍可填；删除字段；与现有填写面板不冲突 |
 
-### PDF-N9 打印拼版（L，部分等 H7）
+### PDF-N9 打印拼版（部分交付：2/4 页合一；书册/海报仍缺）
+
+> 已落点：`shared/print.ts` 的 `planSheets` 支持 `layout:"nup"` + `perSheet`，`PrintDialog` 已接 2/4 页合一；书册/海报与向量打印仍等 H7。
 
 | 项 | 内容 |
 | --- | --- |
@@ -174,7 +176,7 @@
 2. **PDF-N5 / N6**：评论线程、OCR 写回
 3. **PDF-N5 / N6**：线程、OCR 写回 —— 评论与扫描件体验
 4. **PDF-N7**：图片编辑 —— 大块功能
-5. **PDF-N9**：打印拼版 —— 部分等 H7
+5. **PDF-N9 剩余**：书册 / 海报 / 向量打印 —— 部分等 H7
 6. P2 逐项开工单，不混入页面侧批次
 
 ---

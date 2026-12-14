@@ -37,6 +37,8 @@ export const PRINT_PAPERS: ReadonlyArray<{ id: PrintPaperId; label: string; box:
 export type PrintOrientation = 'auto' | 'portrait' | 'landscape'
 export type PrintSizing = 'fit' | 'actual' | 'shrink' | 'custom'
 export type PageParity = 'all' | 'odd' | 'even'
+export type PrintLayoutMode = 'single' | 'nup'
+export type PrintPerSheet = 2 | 4
 
 export interface PrintSetup {
   paper: PrintPaperId
@@ -46,6 +48,10 @@ export interface PrintSetup {
   scale: number
   reverse: boolean
   grayscale: boolean
+  /** 单页 / 多页合一 */
+  layout: PrintLayoutMode
+  /** layout='nup' 时每张纸的页数 */
+  perSheet: PrintPerSheet
 }
 
 export const DEFAULT_PRINT_SETUP: PrintSetup = {
@@ -55,6 +61,8 @@ export const DEFAULT_PRINT_SETUP: PrintSetup = {
   scale: 100,
   reverse: false,
   grayscale: false,
+  layout: 'single',
+  perSheet: 2,
 }
 
 /** 选中页面积（scale=1 的 PDF point²）→ 打印栅格 scale。 */
@@ -172,8 +180,57 @@ export interface PlannedSheet {
   items: SheetItem[]
 }
 
+/**
+ * 多页合一：每张纸 2 / 4 页，按行优先排；纸张取显式纸张或所选页最大尺寸。
+ * 每页按单元格 contain 缩放并居中；reverse 反转纸张顺序。
+ */
+function planNupSheets(pages: readonly PaperBox[], setup: PrintSetup): PlannedSheet[] {
+  if (pages.length === 0) return []
+  const per = setup.perSheet === 4 ? 4 : 2
+  const explicit = setup.paper === 'document' ? null : paperBoxOf(setup.paper)
+  let sheet: PaperBox
+  if (explicit) {
+    sheet = oriented(explicit, setup.orientation === 'landscape')
+  } else {
+    const width = Math.max(...pages.map((page) => page.width))
+    const height = Math.max(...pages.map((page) => page.height))
+    const landscape =
+      setup.orientation === 'landscape' ||
+      (setup.orientation === 'auto' && width > height)
+    sheet = oriented({ width, height }, landscape)
+  }
+  const columns = 2
+  const rows = per === 4 ? 2 : 1
+  const margin = Math.min(18, sheet.width * 0.03, sheet.height * 0.03)
+  const cellWidth = Math.max(1, (sheet.width - margin * (columns + 1)) / columns)
+  const cellHeight = Math.max(1, (sheet.height - margin * (rows + 1)) / rows)
+  const sheets: PlannedSheet[] = []
+  for (let start = 0; start < pages.length; start += per) {
+    const items: SheetItem[] = []
+    for (let offset = 0; offset < per && start + offset < pages.length; offset += 1) {
+      const pageIndex = start + offset
+      const page = pages[pageIndex]!
+      const row = Math.floor(offset / columns)
+      const column = offset % columns
+      const fit = Math.min(cellWidth / Math.max(1, page.width), cellHeight / Math.max(1, page.height))
+      const scale = Math.min(fit, sizingScale(page, { width: cellWidth, height: cellHeight }, setup))
+      const x = margin + column * (cellWidth + margin) + (cellWidth - page.width * scale) / 2
+      const y =
+        sheet.height -
+        margin -
+        row * (cellHeight + margin) -
+        cellHeight +
+        (cellHeight - page.height * scale) / 2
+      items.push({ page: pageIndex, x, y, scale })
+    }
+    sheets.push({ width: sheet.width, height: sheet.height, items })
+  }
+  return setup.reverse ? sheets.reverse() : sheets
+}
+
 /** 每页一张纸的版式；纸张盒以左下角为原点，页面居中。 */
 export function planSheets(pages: readonly PaperBox[], setup: PrintSetup): PlannedSheet[] {
+  if (setup.layout === 'nup') return planNupSheets(pages, setup)
   const sheets = pages.map((page, index) => {
     const sheet = paperForPage(page, setup)
     const scale = sizingScale(page, sheet, setup)
