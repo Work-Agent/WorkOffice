@@ -89,3 +89,51 @@ test('design fields survive page operations with remapped page numbers', async (
   assert.equal(doc.getForm().getTextField('after-delete').getText() ?? '', '')
   assert.equal(doc.getForm().getFields()[0].acroField.getWidgets()[0].P().toString(), doc.getPage(0).ref.toString())
 })
+
+test('text field keeps required / multiline / max length / alignment / font size', async () => {
+  const base = await basePdf()
+  const { bytes } = await applyPdfEdits(base, {
+    edits: [
+      field({
+        fieldType: 'text',
+        name: 'notes',
+        required: true,
+        multiLine: true,
+        maxLength: 120,
+        fontSize: 10,
+        align: 'center',
+      }),
+    ],
+  })
+  const doc = await PDFDocument.load(bytes)
+  const text = doc.getForm().getTextField('notes')
+  assert.equal(text.isRequired(), true)
+  assert.equal(text.isMultiline(), true)
+  assert.equal(text.getMaxLength(), 120)
+  assert.equal(text.getAlignment(), 1)
+  assert.equal(text.acroField.DA()?.toString().includes('10'), true)
+})
+
+test('existing widget can be moved / marked required / removed', async () => {
+  const baseDoc = await PDFDocument.load(await basePdf())
+  const existing = baseDoc.getForm().createTextField('existing')
+  existing.addToPage(baseDoc.getPage(0), { x: 20, y: 20, width: 100, height: 20 })
+  const base = new Uint8Array(await baseDoc.save())
+
+  const moved = await applyPdfEdits(base, {
+    edits: [],
+    formWidgetEdits: [{ fieldName: 'existing', rect: [40, 60, 180, 90], required: true }],
+  })
+  const movedDoc = await PDFDocument.load(moved.bytes)
+  const field = movedDoc.getForm().getTextField('existing')
+  assert.equal(field.isRequired(), true)
+  const rect = field.acroField.getWidgets()[0].getRectangle()
+  assert.deepEqual([rect.x, rect.y, rect.width, rect.height], [40, 60, 140, 30])
+
+  const removed = await applyPdfEdits(moved.bytes, {
+    edits: [],
+    formWidgetEdits: [{ fieldName: 'existing', remove: true }],
+  })
+  const removedDoc = await PDFDocument.load(removed.bytes)
+  assert.equal(removedDoc.getForm().getFields().length, 0)
+})

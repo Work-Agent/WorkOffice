@@ -12,6 +12,8 @@ export type PageOp =
   | { op: 'move'; from: number; to: number }
   | { op: 'insertBlank'; at: number; count?: number; width?: number; height?: number }
   | { op: 'extract'; pages: number[] }
+  | { op: 'order'; pages: number[] }
+  | { op: 'insertAt'; at: number; doc: number }
   | { op: 'append'; doc: number }
 
 export interface PageSlot {
@@ -106,6 +108,18 @@ export function buildPagePlan(
       if (pages.size === 0) throw new Error('没有选择要保留的页')
       // 按给定顺序保留，允许重复（重复页 = 复制）。
       slots = op.pages.map((page) => ({ doc: 0, page, rotate: 0 }))
+    } else if (op.op === 'order') {
+      const pages = pageSet(op.pages, sourcePages)
+      if (pages.size !== op.pages.length) throw new Error('页面顺序包含重复页')
+      if (pages.size !== slots.length) {
+        throw new Error(`页面顺序必须覆盖全部 ${slots.length} 页（收到 ${pages.size} 页）`)
+      }
+      slots = op.pages.map((page) => ({ doc: 0, page, rotate: 0 }))
+    } else if (op.op === 'insertAt') {
+      const pages = extras[op.doc - 1]
+      if (!pages || !Number.isInteger(pages) || pages < 1) throw new Error(`插入来源 ${op.doc} 不存在`)
+      const at = Math.min(Math.max(1, Math.trunc(op.at)), slots.length + 1)
+      slots.splice(at - 1, 0, ...Array.from({ length: pages }, (_v, index) => ({ doc: op.doc, page: index + 1, rotate: 0 })))
     } else if (op.op === 'append') {
       const pages = extras[op.doc - 1]
       if (!pages || !Number.isInteger(pages) || pages < 1) {

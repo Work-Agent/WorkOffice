@@ -69,3 +69,23 @@ test('nextRotation normalizes negative and >360', () => {
   assert.equal(nextRotation(270), 0)
   assert.equal(nextRotation(0, -90), 270)
 })
+
+test('order replaces the page sequence after deletions', () => {
+  const plan = buildPagePlan(3, [
+    { op: 'delete', pages: [2] },
+    { op: 'order', pages: [3, 1] },
+  ])
+  assert.deepEqual(plan.slots.map((slot) => slot.page), [3, 1])
+  assert.deepEqual(pageMapOf(plan), { 1: 2, 2: null, 3: 1 })
+  assert.throws(() => buildPagePlan(3, [{ op: 'order', pages: [1, 1, 2] }]), /重复页/)
+})
+
+test('insertAt merges another document at a page position', () => {
+  const plan = buildPagePlan(2, [{ op: 'insertAt', at: 2, doc: 1 }], [2])
+  assert.deepEqual(plan.slots.map((slot) => [slot.doc, slot.page]), [
+    [0, 1],
+    [1, 1],
+    [1, 2],
+    [0, 2],
+  ])
+})

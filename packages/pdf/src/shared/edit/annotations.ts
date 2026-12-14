@@ -140,6 +140,11 @@ export interface FormFieldSpec {
   name: string
   defaultValue?: string
   options?: string[]
+  required?: boolean
+  multiLine?: boolean
+  maxLength?: number
+  fontSize?: number
+  align?: TextAlign
 }
 
 export interface FormFieldEdit extends EditBase {

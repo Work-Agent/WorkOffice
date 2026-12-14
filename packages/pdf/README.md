@@ -175,11 +175,11 @@ PDF 原先走「本地重写 UI」；从本阶段起按 docx / pptx / xlsx 的�
   主题 / 语言 / 字体探针走 WorkStudio 设置，未接能力返回明确错误。
 
 Phase 0 已跑通：打开、PDF.js 渲染、翻页 / 缩放 / 缩略图 / 大纲、另存副本。
-Phase 1 已接：markups、drawings（ink / shape / link / image / measure）、stamps、formValues；
-便签与回复写成真实 `/Text` 注释并保留 `/IRT` 线程。
-文本编辑、OCR、打印、对比、页操作等尚未接到新 renderer，仍由旧查看器承担；
-新入口会明确提示“尚未接入”，不会静默写坏文件。后续按 `NoteMargin` → `FormDesignLayer` →
-`ComparePanel` → `PrintDialog` 的顺序整块移植，再把默认入口切过去。
+Phase 1 已接：markups、drawings、便签 / `/IRT` 回复、已有注释改删、stamps、formValues、
+表单字段设计 / 已有字段移动删除、文本覆盖编辑、可见文本插入、拉丁 OCR 不可见文本、
+旋转 / 删除 / 重排 / 空白页、附件、元数据、图片插入、文本对比、基础系统打印。
+仍未接：真内容流文本重排、图片 transform / replace、静态表单填充记录、书签保存、
+证书 / 加密 / 权限、拼版 / 书册打印、空白 PDF 创建、压缩与 Office 转换；这些会明确报错或继续由旧查看器承担。
 
 ## 构建 / 测试
 

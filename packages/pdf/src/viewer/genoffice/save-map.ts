@@ -20,14 +20,24 @@ import type {
 } from '../../shared/edit/annotations'
 import type {
   AnnotDeleteSpec,
+  FormWidgetEditSpec,
   NoteUpdateSpec,
 } from '../../shared/edit/edit-apply'
+import type { AttachmentOps } from '../../shared/edit/attachments'
+import type { DocMetadata } from '../../shared/edit/metadata'
+import type { PageOp } from '../../shared/edit/page-ops'
+import type { OcrBakeLine } from '../../shared/edit/ocr-bake'
 
 export interface SaveMapping {
   edits: PdfEdit[]
   form?: Record<string, FormValue>
   deletes: AnnotDeleteSpec[]
   noteUpdates: NoteUpdateSpec[]
+  attachments?: AttachmentOps
+  metadata?: DocMetadata
+  pageOps?: PageOp[]
+  formWidgetEdits?: FormWidgetEditSpec[]
+  ocrTexts?: OcrBakeLine[]
   unsupported: string[]
 }
 
@@ -121,6 +131,11 @@ export function mapSaveRequest(request: AnyRecord, now = Date.now()): SaveMappin
   const deletes: AnnotDeleteSpec[] = []
   const noteUpdates: NoteUpdateSpec[] = []
   const unsupported: string[] = []
+  const attachmentAdds: NonNullable<AttachmentOps['add']> = []
+  const attachmentRemoves: string[] = []
+  const pageOps: PageOp[] = []
+  const formWidgetEdits: FormWidgetEditSpec[] = []
+  const ocrTexts: OcrBakeLine[] = []
   const author = typeof request['annotationAuthor'] === 'string' ? request['annotationAuthor'] : 'WorkStudio'
   let order = 0
   const nextTime = (): number => now + order++ / 1000
@@ -296,6 +311,191 @@ export function mapSaveRequest(request: AnyRecord, now = Date.now()): SaveMappin
     }
   }
 
+  for (const raw of Array.isArray(request['imageEdits']) ? request['imageEdits'] : []) {
+    if (!isRecord(raw) || raw['kind'] !== 'insertImage') {
+      if (isRecord(raw)) unsupported.push(`imageEdits.${String(raw['kind'])}`)
+      continue
+    }
+    const page = Number(raw['pageIndex'])
+    const rect = rectOfQuad(raw['rect'])
+    if (!Number.isInteger(page) || !rect || typeof raw['image'] !== 'string') continue
+    edits.push({
+      id: `genoffice-image-edit-${order++}`,
+      kind: 'image',
+      page: page + 1,
+      author,
+      createdAt: nextTime(),
+      style: styleOf([0, 0, 0], 1, 1),
+      rect,
+      dataUrl: `data:image/png;base64,${raw['image']}`,
+    })
+  }
+
+  for (const raw of Array.isArray(request['textEdits']) ? request['textEdits'] : []) {
+    if (!isRecord(raw)) continue
+    const page = Number(raw['pageIndex'])
+    const rect = rectOfQuad(raw['rect'])
+    const text = typeof raw['newText'] === 'string' ? raw['newText'] : ''
+    if (!Number.isInteger(page) || !rect || !text) continue
+    const size = Number(raw['newFontSize']) || Number(raw['fontSize']) || 12
+    const color = Array.isArray(raw['newColor'])
+      ? (raw['newColor'].slice(0, 3).map((item) => Number(item) / 255) as Rgb)
+      : ([0.1, 0.1, 0.1] as Rgb)
+    const at = nextTime()
+    edits.push({
+      id: `genoffice-text-cover-${order++}`,
+      kind: 'shape',
+      page: page + 1,
+      author,
+      createdAt: at,
+      style: styleOf([1, 1, 1], 1, 1),
+      shape: 'whiteout',
+      rect,
+      fill: true,
+    })
+    edits.push({
+      id: `genoffice-text-${order++}`,
+      kind: 'text',
+      page: page + 1,
+      author,
+      createdAt: at + 0.0001,
+      style: { color, opacity: 1, strokeWidth: 1, fontSize: size },
+      rect,
+      text,
+      align: 'left',
+    })
+  }
+
+  for (const raw of Array.isArray(request['textInserts']) ? request['textInserts'] : []) {
+    if (!isRecord(raw)) continue
+    const page = Number(raw['pageIndex'])
+    const origin = pathOf(raw['origin'])
+    const text = typeof raw['text'] === 'string' ? raw['text'] : ''
+    const size = Number(raw['fontSize']) || 12
+    if (!Number.isInteger(page) || origin.length === 0 || !text) continue
+    const [x, y] = origin[0]!
+    const width = Math.max(size, Math.min(600, text.length * size * 0.6))
+    if (raw['invisible'] === true) {
+      ocrTexts.push({ page: page + 1, text, rect: [x, y, x + width, y + size * 1.4], fontSize: size })
+      continue
+    }
+    edits.push({
+      id: `genoffice-text-insert-${order++}`,
+      kind: 'text',
+      page: page + 1,
+      author,
+      createdAt: nextTime(),
+      style: {
+        color: Array.isArray(raw['color'])
+          ? (raw['color'].slice(0, 3).map((item) => Number(item)) as Rgb)
+          : [0.1, 0.1, 0.1],
+        opacity: 1,
+        strokeWidth: 1,
+        fontSize: size,
+      },
+      rect: [x, y, x + width, y + size * 1.5],
+      text,
+      align: raw['align'] === 'center' || raw['align'] === 'right' ? raw['align'] : 'left',
+    })
+  }
+
+  const rawAttachments = request['attachments']
+  if (isRecord(rawAttachments)) {
+    for (const raw of Array.isArray(rawAttachments['add']) ? rawAttachments['add'] : []) {
+      if (!isRecord(raw) || typeof raw['name'] !== 'string' || typeof raw['bytesBase64'] !== 'string') continue
+      const binary = atob(raw['bytesBase64'])
+      const bytes = new Uint8Array(binary.length)
+      for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index)
+      attachmentAdds.push({
+        name: raw['name'],
+        bytes,
+        ...(typeof raw['description'] === 'string' ? { description: raw['description'] } : {}),
+      })
+    }
+    for (const name of Array.isArray(rawAttachments['remove']) ? rawAttachments['remove'] : []) {
+      if (typeof name === 'string') attachmentRemoves.push(name)
+    }
+  }
+
+  const rawMetadata = request['metadata']
+  const metadata = isRecord(rawMetadata)
+    ? {
+        ...(typeof rawMetadata['title'] === 'string' ? { title: rawMetadata['title'] } : {}),
+        ...(typeof rawMetadata['author'] === 'string' ? { author: rawMetadata['author'] } : {}),
+        ...(typeof rawMetadata['subject'] === 'string' ? { subject: rawMetadata['subject'] } : {}),
+        ...(Array.isArray(rawMetadata['keywords'])
+          ? { keywords: rawMetadata['keywords'].map((item) => String(item)) }
+          : typeof rawMetadata['keywords'] === 'string'
+            ? { keywords: rawMetadata['keywords'].split(/[,;，；\n]+/).map((item) => item.trim()).filter(Boolean) }
+            : {}),
+      }
+    : undefined
+
+  for (const raw of Array.isArray(request['formWidgetEdits']) ? request['formWidgetEdits'] : []) {
+    if (!isRecord(raw) || typeof raw['fieldName'] !== 'string') continue
+    const rect = rectOfQuad(raw['rect'])
+    formWidgetEdits.push({
+      fieldName: raw['fieldName'],
+      ...(rect ? { rect } : {}),
+      ...(raw['required'] === true ? { required: true } : {}),
+      ...(raw['remove'] === true ? { remove: true } : {}),
+    })
+  }
+
+  for (const raw of Array.isArray(request['formFields']) ? request['formFields'] : []) {
+    if (!isRecord(raw)) continue
+    const page = Number(raw['pageIndex'])
+    const rect = rectOfQuad(raw['rect'])
+    const name = typeof raw['name'] === 'string' ? raw['name'].trim() : ''
+    const kind = raw['kind']
+    if (!Number.isInteger(page) || !rect || !name) continue
+    if (kind === 'signature') {
+      unsupported.push('formFields.signature')
+      continue
+    }
+    if (typeof raw['dateFormat'] === 'string' && raw['dateFormat']) {
+      unsupported.push('formFields.dateFormat')
+      continue
+    }
+    const fieldType =
+      kind === 'checkbox' || kind === 'radio' || kind === 'choice' ? kind : 'text'
+    const options = Array.isArray(raw['options'])
+      ? raw['options'].map((item) => String(item))
+      : typeof raw['exportValue'] === 'string'
+        ? [raw['exportValue']]
+        : undefined
+    const checked = Boolean(raw['checked'])
+    const value = typeof raw['value'] === 'string' ? raw['value'] : undefined
+    edits.push({
+      id: `genoffice-field-${order++}`,
+      kind: 'formfield',
+      page: page + 1,
+      author,
+      createdAt: nextTime(),
+      style: styleOf([0.1, 0.45, 0.9], 1, 1, Number(raw['fontSize']) || 12),
+      rect,
+      spec: {
+        fieldType: fieldType === 'choice' ? 'dropdown' : fieldType,
+        name,
+        ...(fieldType === 'checkbox'
+          ? { defaultValue: checked ? 'true' : 'false' }
+          : value !== undefined
+            ? { defaultValue: value }
+            : checked && typeof raw['exportValue'] === 'string' ? { defaultValue: raw['exportValue'] } : {}),
+        ...(options && options.length > 0 ? { options } : {}),
+        ...(raw['required'] === true ? { required: true } : {}),
+        ...(raw['multiLine'] === true ? { multiLine: true } : {}),
+        ...(Number(raw['maxLen']) > 0 ? { maxLength: Number(raw['maxLen']) } : {}),
+        ...(Number(raw['fontSize']) > 0 ? { fontSize: Number(raw['fontSize']) } : {}),
+        ...(raw['textAlignment'] === 'left' ||
+        raw['textAlignment'] === 'center' ||
+        raw['textAlignment'] === 'right'
+          ? { align: raw['textAlignment'] }
+          : {}),
+      },
+    })
+  }
+
   for (const raw of Array.isArray(request['stamps']) ? request['stamps'] : []) {
     if (!isRecord(raw)) continue
     const page = Number(raw['pageIndex'])
@@ -310,6 +510,35 @@ export function mapSaveRequest(request: AnyRecord, now = Date.now()): SaveMappin
       style: styleOf([0, 0, 0], 1, Number(raw['opacity']) || 1),
       rect,
       dataUrl: `data:image/png;base64,${raw['image']}`,
+    })
+  }
+
+  for (const raw of Array.isArray(request['rotations']) ? request['rotations'] : []) {
+    if (!isRecord(raw)) continue
+    const page = Number(raw['pageIndex'])
+    const degrees = Number(raw['delta'])
+    if (!Number.isInteger(page) || !Number.isFinite(degrees)) continue
+    pageOps.push({ op: 'rotate', pages: [page + 1], degrees })
+  }
+  const deletedPages = Array.isArray(request['deletedPages'])
+    ? request['deletedPages'].map((page) => Number(page)).filter((page) => Number.isInteger(page))
+    : []
+  if (deletedPages.length > 0) pageOps.push({ op: 'delete', pages: deletedPages.map((page) => page + 1) })
+  if (Array.isArray(request['pageOrder']) && request['pageOrder'].length > 0) {
+    pageOps.push({
+      op: 'order',
+      pages: request['pageOrder'].map((page) => Number(page) + 1).filter((page) => Number.isInteger(page)),
+    })
+  }
+  for (const raw of Array.isArray(request['blankPages']) ? request['blankPages'] : []) {
+    if (!isRecord(raw)) continue
+    const page = Number(raw['pageIndex'])
+    if (!Number.isInteger(page)) continue
+    pageOps.push({
+      op: 'insertBlank',
+      at: page + 1,
+      width: Number(raw['width']) || undefined,
+      height: Number(raw['height']) || undefined,
     })
   }
 
@@ -342,20 +571,8 @@ export function mapSaveRequest(request: AnyRecord, now = Date.now()): SaveMappin
   }
 
   for (const key of [
-    'textEdits',
-    'textEdits',
-    'textInserts',
-    'imageEdits',
     'staticFormFills',
-    'formFields',
-    'blankPages',
-    'formWidgetEdits',
-    'rotations',
-    'deletedPages',
-    'pageOrder',
     'redactions',
-    'attachments',
-    'metadata',
     'outline',
     'encryption',
     'decryption',
@@ -371,6 +588,13 @@ export function mapSaveRequest(request: AnyRecord, now = Date.now()): SaveMappin
     ...(form ? { form } : {}),
     deletes,
     noteUpdates,
+    ...(attachmentAdds.length > 0 || attachmentRemoves.length > 0
+      ? { attachments: { add: attachmentAdds, remove: attachmentRemoves } }
+      : {}),
+    ...(metadata && Object.keys(metadata).length > 0 ? { metadata } : {}),
+    ...(pageOps.length > 0 ? { pageOps } : {}),
+    ...(formWidgetEdits.length > 0 ? { formWidgetEdits } : {}),
+    ...(ocrTexts.length > 0 ? { ocrTexts } : {}),
     unsupported: [...new Set(unsupported)],
   }
 }

@@ -385,13 +385,13 @@ PDF 页面层从本阶段起与 docx / pptx / xlsx 共用「renderer fork + host
 | fork 清单 | `editor.manifest.json` | `forked` / `removed` / vendorSource |
 | 页面入口 | `src/viewer/genoffice/main.tsx` | `?viewer=genoffice` 或 localStorage 开关；默认仍是旧 viewer |
 | 宿主适配 | `src/viewer/genoffice/host.ts` | `__pdfBoot` → `window.pdfApi`；未接 API 明确报错 |
-| 落盘 | `src/engine` + `src/shared/edit` | 不变；已接 markups / drawings / note / stamp / formValues |
+| 落盘 | `src/engine` + `src/shared/edit` | 不变；已接 markups / drawings / note / stamp / formValues / formFields / pageOps / attachments / metadata / textEdits / OCR bake |
 
 当前 fork 覆盖 `App.tsx` 与 `ocr-layer.tsx`（后者去掉 sparse vendor 里缺失的
-`pdf2docx` 相对 import）。页边批注已随上游 `NoteMargin` 接入；保存时便签 / 回复
-写成真实 `/Text` + `/IRT`，已有注释的改 / 删按 rect + contents 匹配。
-下一步把 `FormDesignLayer`、`ComparePanel`、`PrintDialog` 整块接过来，继续补
-`textEdits` / 页操作等 46 个 `window.pdfApi` 的写路径。
+`pdf2docx` 相对 import）。页边批注、表单设计、对比、打印都已随上游 UI 接入；
+保存时便签 / 回复写成真实 `/Text` + `/IRT`，已有注释的改 / 删按 rect + contents 匹配。
+仍未接的硬缺口：真内容流文本重排、图片 transform/replace、静态表单填充、书签保存、
+证书/加密、拼版打印、空白 PDF/压缩/Office 转换。
 
 ### 4.5 资源适配器
 

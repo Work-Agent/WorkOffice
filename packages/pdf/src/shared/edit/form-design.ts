@@ -9,6 +9,7 @@ import {
   PDFDropdown,
   PDFRadioGroup,
   PDFTextField,
+  TextAlignment,
   type PDFPage,
 } from 'pdf-lib'
 import { normalizeRect, type FormFieldEdit, type FormFieldSpec, type Rect } from './annotations'
@@ -40,14 +41,29 @@ function addField(
     const field = doc.getForm().createTextField(name)
     if (spec.defaultValue) field.setText(spec.defaultValue)
     field.addToPage(page, { ...box, borderWidth: 1 })
+    if (spec.required) field.acroField.setFlagTo(2, true)
+    if (spec.multiLine) field.enableMultiline()
+    if (spec.maxLength && spec.maxLength > 0) field.setMaxLength(Math.trunc(spec.maxLength))
+    if (spec.fontSize && spec.fontSize > 0) field.setFontSize(spec.fontSize)
+    if (spec.align) {
+      field.setAlignment(
+        spec.align === 'center'
+          ? TextAlignment.Center
+          : spec.align === 'right'
+            ? TextAlignment.Right
+            : TextAlignment.Left,
+      )
+    }
   } else if (spec.fieldType === 'checkbox') {
     const field = doc.getForm().createCheckBox(name)
+    if (spec.required) field.acroField.setFlagTo(2, true)
     field.addToPage(page, box)
     if (['1', 'true', 'yes', 'on'].includes((spec.defaultValue ?? '').toLowerCase())) field.check()
   } else if (spec.fieldType === 'dropdown') {
     const options = cleanOptions(spec)
     if (options.length === 0) throw new Error('dropdown needs at least one option')
     const field = doc.getForm().createDropdown(name)
+    if (spec.required) field.acroField.setFlagTo(2, true)
     field.addOptions(options)
     if (spec.defaultValue && options.includes(spec.defaultValue)) field.select(spec.defaultValue)
     field.addToPage(page, { ...box, borderWidth: 1 })
@@ -55,6 +71,7 @@ function addField(
     const options = cleanOptions(spec)
     if (options.length === 0) throw new Error('radio needs at least one option')
     const field = doc.getForm().createRadioGroup(name)
+    if (spec.required) field.acroField.setFlagTo(2, true)
     const rowHeight = box.height / options.length
     options.forEach((option, index) => {
       field.addOptionToPage(option, page, {

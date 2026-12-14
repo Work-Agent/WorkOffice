@@ -28,6 +28,7 @@ import {
   type PDFPage,
 } from 'pdf-lib'
 import {
+  normalizeRect,
   remapEditPages,
   type EditStyle,
   type ImageEdit,
@@ -87,8 +88,17 @@ export interface NoteUpdateSpec {
   subtype?: string
 }
 
+export interface FormWidgetEditSpec {
+  fieldName: string
+  rect?: Rect
+  required?: boolean
+  remove?: boolean
+}
+
 export interface ApplyOptions {
   edits?: readonly PdfEdit[]
+  /** 已有字段的移动 / 必填 / 删除（在新建字段前执行）。 */
+  formWidgetEdits?: readonly FormWidgetEditSpec[]
   /** 删除文件里已有注释（保存前先执行）。 */
   annotDeletes?: readonly AnnotDeleteSpec[]
   /** 原地改已有注释 /Contents（保存后执行，回复仍按旧 contents 匹配）。 */
@@ -522,6 +532,33 @@ function findSavedNoteRef(
     return entry
   }
   return null
+}
+
+function applyFormWidgetEdits(
+  doc: PDFDocument,
+  specs: readonly FormWidgetEditSpec[],
+  report: ApplyReport,
+): void {
+  if (specs.length === 0) return
+  const form = doc.getForm()
+  for (const spec of specs) {
+    const field = form.getFieldMaybe(spec.fieldName)
+    if (!field) {
+      report.warnings.push(`form widget ${spec.fieldName}: field not found`)
+      continue
+    }
+    if (spec.remove) {
+      form.removeField(field)
+      continue
+    }
+    if (spec.rect) {
+      const [x1, y1, x2, y2] = normalizeRect(spec.rect)
+      const widget = field.acroField.getWidgets()[0]
+      if (widget) widget.setRectangle({ x: x1, y: y1, width: Math.max(6, x2 - x1), height: Math.max(6, y2 - y1) })
+      else report.warnings.push(`form widget ${spec.fieldName}: no widget`)
+    }
+    if (spec.required) field.acroField.setFlagTo(2, true)
+  }
 }
 
 function appendAnnotation(ctx: DrawContext, annot: PDFDict): PDFRef {
@@ -1002,6 +1039,9 @@ export async function applyPdfEdits(
 
   const noteRefs = new Map<string, PDFRef>()
   const now = options.now ?? new Date()
+  if (options.formWidgetEdits && options.formWidgetEdits.length > 0) {
+    applyFormWidgetEdits(doc, options.formWidgetEdits, report)
+  }
 
   const formFields = edits.filter((edit): edit is Extract<PdfEdit, { kind: 'formfield' }> => edit.kind === 'formfield')
   if (formFields.length > 0) {

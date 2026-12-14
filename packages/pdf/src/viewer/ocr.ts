@@ -172,3 +172,49 @@ export async function recognizePages(
 }
 
 class OcrSetupError extends Error {}
+
+/** OCR a standalone rendered page image (GenOffice host API shape). */
+export interface OcrImageLine {
+  text: string
+  confidence: number
+  box: [number, number, number, number]
+}
+
+export async function recognizeImageBase64(
+  base64: string,
+  width: number,
+  height: number,
+  signal: AbortSignal,
+): Promise<OcrImageLine[] | null> {
+  const binary = atob(base64)
+  const bytes = new Uint8Array(binary.length)
+  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index)
+  let worker: Worker | undefined
+  try {
+    worker = await startWorker(signal)
+    const response = (await workerJob(
+      worker,
+      'recognize',
+      { image: bytes, options: {}, output: { text: true, blocks: true } },
+      signal,
+      [bytes.buffer],
+    )) as OcrResult
+    const page = ocrPageOf(response, 1, width, height, 0, (x, y) => [
+      x / Math.max(1, width),
+      1 - y / Math.max(1, height),
+    ])
+    return page
+      ? page.words.map((word) => ({
+          text: word.text,
+          confidence: 1,
+          box: word.rect,
+        }))
+      : []
+  } catch (error) {
+    signal.throwIfAborted()
+    if (error instanceof OcrSetupError) return null
+    return []
+  } finally {
+    worker?.terminate()
+  }
+}
