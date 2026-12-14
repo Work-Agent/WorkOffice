@@ -450,6 +450,7 @@ import { FontSubstitutionDialog } from './components/BordersShadingDialog'
 import { checkMissingFonts, collectDocFonts } from './font-check'
 import { fontSubstituteOf, setFontSubstitute } from './font-substitutes'
 import { convertFontsInEditor } from './editor/convert-fonts'
+import { setGroupFileBlocks } from './editor/object-group'
 import {
   replayedFontConversions,
   withFontsConverted,
@@ -2101,6 +2102,11 @@ export function App() {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [editor, readMode, isProtected])
+
+  // 取消组合「文件里的组合」要原文件块（w:group 的 XML），打开/存盘后跟着换
+  useEffect(() => {
+    setGroupFileBlocks(doc?.parsed.blocks ?? [])
+  }, [doc])
 
   // Track Changes: the recorder plugin reads its toggle from extension storage
   useEffect(() => {

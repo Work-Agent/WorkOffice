@@ -46,9 +46,9 @@ docx 两行已由 `packages/docx/scripts/sync-i18n-shards.mjs` 整份重生成�
 
 | 顺序 | 事项 | 依据 |
 | --- | --- | --- |
-| 1 | docx **图形对象**（对齐/组合/排列） | 要先给 `extensions.ts` 补 `setObjectDragFollower`/`setSharedDrawingDrag`/`imageDropPages` 与 `obstacle-plan.ts`（§3.5） |
+| 1 | docx **图形对象**（对齐/组合/排列） | ✅ 已交付对齐/组合；剩多选拖拽跟随（注册点已在，拖拽管线未调） |
 | 2 | docx **样式管理器的「写回另一个文件」** | 需要宿主 `organizerOpen/organizerSave` → 并入壳工单（§7） |
-| 3 | docx **图形对象**（对齐/组合/排列） | 卡在 `extensions.ts` 缺 3 个导出 + `obstacle-plan.ts` |
+| 3 | docx **图形对象** 剩下的部分：多选拖拽跟随 | `setObjectDragFollower`/`setSharedDrawingDrag` 已在 `extensions.ts`，要把本地拖拽管线接上（`object-group.beginObjectDrag`） |
 | 4 | docx **比较文档** / **内核批次 4** | L / XL，需要 golden 语料与开关 |
 | 5 | 宿主工单 **H1（邮件合并数据源）/ H2（本机字体索引）** | 解锁 docx 两个组件与字高精度 |
 
@@ -180,7 +180,7 @@ AI 文案：`i18n/ai` 分片不动（本地 68 / 上游 203——缺的 135 条�
 | **题注**（`InsertCaption`、`Caption` 共 16 键） | 有 | 7 键 | 部分 |
 | **字体替换**（`FontSub`、11 键：永久转换） | 有 | **已交付（本轮）**：文件 ▸ 字体替换…（取上游 `FontSubstitutionDialog` + `font-substitutes.ts`）——本文档缺的字体逐个选替身（本机记住，注册成缺字体名下的 FontFace）、「永久替换」把文档里的字体名换成替身；编辑器持有的 run 立即换，样式/页眉/脚注/编号/主题在保存时按字节换（引擎 `writeFontConversions`），撤销/重做跟着历史步骤走（`FontConversionStep`）；6 条回归 | **已交付** |
 | **断字**（`Hyph`、11 键：自动断字/区域） | 有 | **已交付**：`hyphenation.ts`（settings.xml 四项：`w:autoHyphenation`/`consecutiveHyphenLimit`/`hyphenationZone`/`doNotHyphenateCaps`，屏幕用 CSS 近似）+ `components/HyphenationDialog.tsx`，入口在布局▸页面设置▸断字；6 条回归 | **已交付** |
-| **对象对齐/排列**（`Obj`、`Arrange*` 共 26 键：旋转/组合/对齐对象） | 有 | 0 键 | **确认缺（有明确卡点）**：上游 `object-align`/`object-group` 依赖本插件 `extensions.ts` 没有的导出（`setObjectDragFollower`/`setSharedDrawingDrag`/`imageDropPages`）与 `obstacle-plan.ts`，要先 rebaseline 扩展文件 → 优化方案 §3.5 |
+| **对象对齐/排列**（`Obj`、`Arrange*` 共 26 键：旋转/组合/对齐对象） | 有 | **已交付核心（本轮，卡点已解）**：先把 `extensions.ts` 补上 `imageDropPages`（页几何）与 `setObjectDragFollower`/`setSharedDrawingDrag` 两个注册点、`obstacle-plan.ts` 取了分组要用的带边界；再物化上游 `object-align.ts`/`object-group.ts`/`arrange-target.ts`；UI 在图片格式/形状格式 ▸ 排列组：**对齐**（8 种 + 页面/边距/所选对象三种基准）与**组合/取消组合**（文件里的 w:group 也能拆，App 每次开/存后把原文件块交给 `setGroupFileBlocks`）；7 条回归。仍未接：多选拖拽跟随（注册点就位，本地拖拽管线还没调）| **已交付（对齐/组合）** |
 | **中文版式**（`AsianLayoutDialogs`、`ribbonAsian*`） | 有 | **部分交付**：段落级——`docParagraph` 加 `kinsoku`/`topLinePunct`/`textAlignment` 三个属性 + convert 三处往返，段落对话框新增「中文版式」页（禁则/允许西文断词/标点悬挂/行首标点压缩/中西文与数字间距/文字对齐），4 条回归。缺：文档级「排版选项…」（settings.xml `characterSpacingControl` + 自定义禁则表）、纵横混排/合并字符 | **部分（本轮交付段落级）** |
 | **选择窗格**（`SelectionPane`） | 有 | **已交付**：物化上游 `page-objects`/`object-multi-select`/`SelectionPane`，入口在开始▸样式组（本地上游组件放在 Arrange 组，我们那组还没有）；点一项即选中，4 条回归 | **已交付** |
 | **符号插入**（`SymbolDialog`） | 有 | **部分**：插入▸符号 有内置符号面板（`SYMBOLS` 常量 + 网格）；缺上游 `SymbolDialog` 的字体选择与「特殊字符」页 | 部分 |

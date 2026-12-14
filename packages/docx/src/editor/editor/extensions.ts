@@ -167,8 +167,10 @@ import { fillInk } from './shading-ink'
 import { FloatTableSpacingExtension } from './float-table-spacing'
 import {
   FloatVShiftsExtension,
+  GAP_BAND,
   PaginationGapsExtension,
   RowFillsExtension,
+  insideFloatTable,
 } from './pagination-gaps'
 import {
   CaretMarksMemory,
@@ -7340,4 +7342,99 @@ export function listItemRefsOf(doc: PmNode): {
     return true
   })
   return { refs, nodes }
+}
+
+/** 一页在拖放眼里的样子（client px）：纸张和它的正文区 */
+export interface ImageDropPage {
+  paperTop: number
+  bodyTop: number
+  bodyBottom: number
+  paperBottom: number
+}
+
+/**
+ * 从页间隙读出一页页的位置：间隙的底就是下一笔正文的顶，--gap-mt 之上是那张纸的起点、
+ * GAP_BAND 是上一张纸边缘下的灰带；bodyHeight 从正文顶算正文区底（否则用间隙顶 + bodyPad）。
+ * 取真实排版量出来的值；最后一页下面没有间隙，到纸张底边为止。
+ *
+ * 取上游 editor/extensions.ts 的同名函数（object-align 判断“落点在哪一页”要用）。
+ */
+export function imageDropPages(pm: HTMLElement, zoom: number): ImageDropPage[] {
+  const pages: ImageDropPage[] = []
+  // the paper is the editor root: its padding is the page margin
+  const paper = pm.closest<HTMLElement>('.doc-page')
+  const paperRect = paper?.getBoundingClientRect()
+  const pad = paper ? getComputedStyle(paper) : null
+  const padPx = (v: string | undefined) => (parseFloat(v ?? '') || 0) * zoom
+  let paperTop = paperRect?.top ?? -Infinity
+  let bodyTop = paperRect ? paperRect.top + padPx(pad?.paddingTop) : -Infinity
+  for (const gap of Array.from(pm.querySelectorAll<HTMLElement>('.page-gap'))) {
+    // a split floating table's gap rows grow only the table's own box
+    if (insideFloatTable(gap)) continue
+    const r = gap.getBoundingClientRect()
+    if (!(r.height > 0)) continue
+    const px = (v: string | undefined) => (parseFloat(v ?? '') || 0) * zoom
+    // from the page's body top when known: content run past the text area
+    // (a float band) moves the gap down, not where pagination ends the page
+    const bodyH = px(gap.dataset.bodyHeight)
+    const bodyBottom =
+      Number.isFinite(bodyTop) && bodyH > 0 ? bodyTop + bodyH : r.top + px(gap.dataset.bodyPad)
+    const nextPaperTop = r.bottom - px(gap.style.getPropertyValue('--gap-mt'))
+    pages.push({
+      paperTop,
+      bodyTop,
+      bodyBottom,
+      // the gray band sits between this paper and the next one
+      paperBottom: Math.max(bodyBottom, nextPaperTop - GAP_BAND * zoom),
+    })
+    bodyTop = r.bottom
+    paperTop = nextPaperTop
+  }
+  // the paper's own bottom edge with its padding above it; off the DOM, the
+  // extents of the page before
+  const prev = pages.at(-1)
+  if (paperRect) {
+    pages.push({
+      paperTop,
+      bodyTop,
+      bodyBottom: paperRect.bottom - padPx(pad?.paddingBottom),
+      paperBottom: paperRect.bottom,
+    })
+  } else {
+    const known = prev && Number.isFinite(prev.bodyTop)
+    pages.push({
+      paperTop,
+      bodyTop,
+      bodyBottom: known ? bodyTop + (prev.bodyBottom - prev.bodyTop) : Infinity,
+      paperBottom: known ? bodyTop + (prev.paperBottom - prev.bodyTop) : Infinity,
+    })
+  }
+  return pages
+}
+
+/**
+ * 按到浮动对象上时，返回的东西听这次拖动的每一次移动，以及松手（或单击）时的位置。
+ * 同时选中的其它对象通过它跟随（对象组的拖动）。
+ */
+export interface ObjectDragFollow {
+  /** 指针相对按下处移动了 (dx, dy) 文档像素 */
+  move: (dx: number, dy: number) => void
+  drop: (droppedAt: number) => void
+}
+type ObjectDragFollower = (view: EditorView, pos: number) => ObjectDragFollow
+let objectDragFollower: ObjectDragFollower | null = null
+export function setObjectDragFollower(follower: ObjectDragFollower | null): void {
+  objectDragFollower = follower
+}
+
+type SharedDrawingDrag = (view: EditorView, event: MouseEvent) => boolean
+let sharedDrawingDrag: SharedDrawingDrag | null = null
+export function setSharedDrawingDrag(drag: SharedDrawingDrag | null): void {
+  sharedDrawingDrag = drag
+}
+
+/** 本地还没接的调用方用这些取值（以后接拖拽时替换成真调用） */
+export const objectDragFollowState = {
+  follower: (): ObjectDragFollower | null => objectDragFollower,
+  sharedDrag: (): SharedDrawingDrag | null => sharedDrawingDrag,
 }

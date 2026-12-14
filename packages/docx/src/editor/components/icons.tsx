@@ -1847,6 +1847,17 @@ export function IconPilcrow(props: IconProps) {
   )
 }
 
+/** 对齐对象（取上游 IconAlignObjects）：一条基准线 + 两个盒子 */
+export function IconAlignObjects(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M2.6 2.4v11.2" />
+      <rect x="4.8" y="3.8" width="7.6" height="3" rx="0.4" />
+      <rect x="4.8" y="9.2" width="4.6" height="3" rx="0.4" />
+    </Svg>
+  )
+}
+
 /** 边框画笔（取上游 IconBorderPainter）：虚线格 + 一支笔 */
 export function IconBorderPainter(props: IconProps) {
   return (

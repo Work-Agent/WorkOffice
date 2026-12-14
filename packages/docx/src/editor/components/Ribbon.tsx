@@ -1,5 +1,18 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { switchBorderPainter, type TableBorderPainterStorage } from '../editor/table-border-painter'
+import {
+  alignSelectedObjects,
+  alignableCount,
+  effectiveAlignFrame,
+  type AlignFrame,
+  type AlignMode,
+} from '../editor/object-align'
+import {
+  canGroupObjects,
+  canUngroupObjects,
+  groupSelectedObjects,
+  ungroupSelectedObjects,
+} from '../editor/object-group'
 import { createPortal } from 'react-dom'
 import type { Lang } from '@genoffice/i18n'
 
@@ -238,6 +251,8 @@ import {
   IconRepeatHeader,
   IconSort,
   IconTable,
+  IconAlignObjects,
+  IconArrangeAll,
   IconTableProperties,
   IconReplace,
   IconSearch,
@@ -538,6 +553,115 @@ const ARRANGE_ORDER_ITEMS: Array<
   ['appSendBackward', IconSendBackward, sendBackward],
   ['appSendToBack', IconSendToBack, sendToBack],
 ]
+/** Word 的对齐菜单，按它的顺序 */
+const OBJECT_ALIGN_ITEMS: Array<{ mode: AlignMode; labelKey: StringKey }> = [
+  { mode: 'left', labelKey: 'ribbonObjAlignLeft' },
+  { mode: 'center', labelKey: 'ribbonObjAlignCenter' },
+  { mode: 'right', labelKey: 'ribbonObjAlignRight' },
+  { mode: 'top', labelKey: 'ribbonObjAlignTop' },
+  { mode: 'middle', labelKey: 'ribbonObjAlignMiddle' },
+  { mode: 'bottom', labelKey: 'ribbonObjAlignBottom' },
+  { mode: 'distribute-h', labelKey: 'ribbonObjDistributeH' },
+  { mode: 'distribute-v', labelKey: 'ribbonObjDistributeV' },
+]
+
+/** 对齐的基准：整页 / 版心 / 所选对象（Word 的「对齐」子菜单三项） */
+const OBJECT_ALIGN_FRAMES: Array<{ frame: AlignFrame; labelKey: StringKey }> = [
+  { frame: 'page', labelKey: 'ribbonObjAlignToPage' },
+  { frame: 'margin', labelKey: 'ribbonObjAlignToMargin' },
+  { frame: 'objects', labelKey: 'ribbonObjAlignSelected' },
+]
+
+/**
+ * 排列 ▸ 对齐 / 组合：图片格式与形状格式两个选项卡共用。
+ * 对齐基准记在这个小状态里（Word 里同一次会话记住上次的选择）。
+ */
+function ArrangeToolGroup({
+  editor,
+  canEdit,
+  dropdown,
+  setDropdown,
+}: {
+  editor: Editor
+  canEdit: boolean
+  dropdown: string | null
+  setDropdown: React.Dispatch<React.SetStateAction<string | null>>
+}) {
+  const { t } = useI18n()
+  const [frame, setFrame] = useState<AlignFrame>('objects')
+  const state = editor.state
+  const count = alignableCount(state)
+  const canGroup = canGroupObjects(state)
+  const canUngroup = canUngroupObjects(state)
+  return (
+    <div className="table-tool-row">
+      <div className="rb-split-wrap">
+        <button
+          className={`table-tool-button${dropdown === 'alignObjects' ? ' active' : ''}`}
+          disabled={!canEdit}
+          aria-expanded={dropdown === 'alignObjects'}
+          data-tip={t('ribbonAlignObjects')}
+          onClick={() => setDropdown((cur) => (cur === 'alignObjects' ? null : 'alignObjects'))}
+        >
+          <IconAlignObjects size={17} />
+          <IconCaret size={12} />
+        </button>
+        {dropdown === 'alignObjects' && (
+          <div data-rb-panel="" className="layout-menu">
+            {OBJECT_ALIGN_ITEMS.map(({ mode, labelKey }) => (
+              <button
+                key={mode}
+                disabled={!canEdit}
+                onClick={() => {
+                  alignSelectedObjects(editor, mode, effectiveAlignFrame(frame, count))
+                  setDropdown(null)
+                }}
+              >
+                <span>{t(labelKey)}</span>
+              </button>
+            ))}
+            <div className="layout-menu-head">{t('ribbonAlignObjects')}</div>
+            {OBJECT_ALIGN_FRAMES.map(({ frame: value, labelKey }) => (
+              <button
+                key={value}
+                className={frame === value ? 'active' : ''}
+                onClick={() => {
+                  setFrame(value)
+                  setDropdown(null)
+                }}
+              >
+                <span>{t(labelKey)}</span>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+      <button
+        className="table-tool-button"
+        disabled={!canEdit || !canGroup}
+        data-tip={t('ribbonArrangeGroup')}
+        aria-label={t('ribbonArrangeGroup')}
+        onClick={() => {
+          groupSelectedObjects(editor)
+        }}
+      >
+        <IconArrangeAll size={17} />
+      </button>
+      <button
+        className="table-tool-button"
+        disabled={!canEdit || !canUngroup}
+        data-tip={t('ribbonArrangeUngroup')}
+        aria-label={t('ribbonArrangeUngroup')}
+        onClick={() => {
+          ungroupSelectedObjects(editor)
+        }}
+      >
+        <IconArrangeAll size={17} />
+      </button>
+    </div>
+  )
+}
+
 const HF_TABS = ['headerFooter'] as const
 type RibbonTab =
   | (typeof TABS)[number]
@@ -2301,6 +2425,12 @@ function RibbonInner({
                   }}
                 />
               </div>
+              <ArrangeToolGroup
+                editor={editor}
+                canEdit={canEdit}
+                dropdown={dropdown}
+                setDropdown={setDropdown}
+              />
               <div className="table-tool-row">
                 {ARRANGE_ORDER_ITEMS.map(([label, Icon, action]) => (
                   <button
@@ -2432,6 +2562,12 @@ function RibbonInner({
                   }}
                 />
               </div>
+              <ArrangeToolGroup
+                editor={editor}
+                canEdit={canEdit}
+                dropdown={dropdown}
+                setDropdown={setDropdown}
+              />
               <div className="table-tool-row">
                 {(
                   [
