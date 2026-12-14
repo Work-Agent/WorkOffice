@@ -174,6 +174,9 @@ export function planBlockCommand(
           find,
           replace,
           ...(command.matchCase === true ? { matchCase: true } : {}),
+          // `all:false` 以前在这里被丢掉（目录上写了这字段、实现里没这回事），于是“只替换第一处”
+          // 静默变成全文替换。现在透传给编辑器 op。
+          ...(command.all === false ? { all: false } : {}),
         },
       ])
     }

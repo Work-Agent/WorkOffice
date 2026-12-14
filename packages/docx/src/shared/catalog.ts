@@ -89,7 +89,10 @@ export const GROUPS: GroupSpec[] = [
           properties: {
             find: { type: 'string' },
             replace: { type: 'string' },
-            all: { type: 'boolean', description: '缺省 true；false = 只替换第一处' },
+            all: {
+              type: 'boolean',
+              description: '缺省 true（替换全部）；false = 只替换文档顺序的第一处（带 index/target 时是该范围内第一处）',
+            },
           },
           required: ['find', 'replace'],
         },

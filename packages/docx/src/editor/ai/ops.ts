@@ -898,7 +898,7 @@ function runFindReplace(op: Op, env: RunEnv): OpResult {
   const needle = matchCase ? find : find.toLowerCase()
   const blocks = op.target ? matchTarget(tr.doc, targetOf(op), sel) : topLevelBlocks(tr.doc)
   const scoped = op.target ? scopedRange(targetOf(op), sel) : null
-  const replacements: Array<{ from: number; to: number; marks: PmDocNode['marks'] }> = []
+  const replacements: Array<{ from: number; to: number; marks: PmDocNode['marks']; block: number }> = []
   const touchedIndexes = new Set<number>()
   let skippedProtected = 0
   let skippedDeleted = 0
@@ -921,13 +921,26 @@ function runFindReplace(op: Op, env: RunEnv): OpResult {
           if (struck) {
             skippedDeleted++
           } else if (insideScope(b, scoped, from, from + needle.length)) {
-            replacements.push({ from, to: from + needle.length, marks: child.marks })
+            replacements.push({
+              from,
+              to: from + needle.length,
+              marks: child.marks,
+              block: b.index,
+            })
             touchedIndexes.add(b.index)
           }
           at = hay.indexOf(needle, at + needle.length)
         }
       })
     }
+  }
+
+  // `all: false` = 只替换第一处：替换按文档顺序收集（块序 → 块内偏移），所以留下第一个，
+  // 把命中块集也重算一下（否则别的块会被误标成改过）。target 收窄后，第一处就是该范围内的第一处。
+  if (op.all === false && replacements.length > 1) {
+    replacements.splice(1)
+    touchedIndexes.clear()
+    touchedIndexes.add(replacements[0].block)
   }
 
   // A rewrite is refused only when it would actually touch a withheld span: the
@@ -1367,8 +1380,8 @@ register({
 register({
   name: 'findReplace',
   signature:
-    '{ op: "findReplace", find, replace, matchCase?, target? }  // plain-text find & replace inside runs (no cross-block matching); the replacement keeps the matched text\'s formatting — the right op for small in-place fixes; target narrows the scanned blocks (blockIndexes / scope:"selection" / nodeType), omitted = whole document',
-  keys: ['find', 'replace', 'matchCase'],
+    '{ op: "findReplace", find, replace, matchCase?, all?, target? }  // plain-text find & replace inside runs (no cross-block matching); the replacement keeps the matched text\'s formatting — the right op for small in-place fixes; all:false replaces only the FIRST match (in document order, or the first inside target) instead of every one; target narrows the scanned blocks (blockIndexes / scope:"selection" / nodeType), omitted = whole document',
+  keys: ['find', 'replace', 'matchCase', 'all'],
   target: 'optional',
   validate(op, where) {
     const shape = validateShape(op, this, where)
@@ -1378,6 +1391,9 @@ register({
       return `${where}: replace must be a string (empty deletes the match)`
     if (op.matchCase !== undefined && typeof op.matchCase !== 'boolean') {
       return `${where}: matchCase must be a boolean`
+    }
+    if (op.all !== undefined && typeof op.all !== 'boolean') {
+      return `${where}: all must be a boolean (false = replace only the first match)`
     }
     return null
   },
