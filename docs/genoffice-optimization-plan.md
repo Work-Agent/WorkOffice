@@ -471,7 +471,7 @@ xlsx 是「物化整棵上游树 + 只 fork 改过的文件」，当前 `editor-
 
 ## 6. PDF 明细
 
-PDF 是「本地重写的只读查看器」（pin 上 120 个上游文件里同名已接 16）。能自己做的都在页面侧：
+PDF 是「本地重写的查看器 + 页面侧编辑」（pin 上 137 个上游 TS 文件里同名已接 41，未覆盖 96；其中 3 个 `index.ts` 为同名假匹配，编辑层是本地换名实现，不计入同名口径）。
 
 | 功能 | 判定 | 路径 | 量 | 优先级 |
 | --- | --- | --- | --- | --- |
@@ -480,17 +480,21 @@ PDF 是「本地重写的只读查看器」（pin 上 120 个上游文件里同�
 | 标题式大纲 | **已交付** | `viewer/heading-outline.ts`（无书签时兜底，侧栏标注「自动生成」） | S | P1-A |
 | 夜间模式 / 手形拖动 | **已交付** | `viewer/night-mode-pref.ts`（auto/on/off）+ `viewer/hand-pan.ts`，偏好进插件设置 | S | P1-B |
 | 页面规则 / 未读字符提示 | **已交付** | `viewer/page-rules.ts` + `shared/rule-geom.ts`（表格线校正导出列边界）、`shared/unread-chars.ts`（复制/导出提示） | S | P1-B |
-| 查看器 UI 语言 | **已交付**（zh/en 各 129 键，新功能全部双语文案；其余语种按 en 回落） | `viewer/i18n.ts` | S–M | P1-C |
+| 查看器 UI 语言 | **已交付**（zh/en 各 230+ 键，新功能全部双语文案；其余语种按 en 回落） | `viewer/i18n.ts` | S–M | P1-C |
+| **标注 / 评论 / 墨迹 / 图章 / 测量 / 形状 / 脱敏 / 图片 / 签名** | **已交付**（本地重写，扁平化落盘） | `shared/edit/annotations.ts`（模型 + 命中/移动/缩放）、`viewer/edit/EditLayer.tsx`（手势覆盖层）、`edit-apply.ts`（pdf-lib 绘制） | L | P1-D |
+| **表单填写** | **已交付**（AcroForm 读 + 页面内输入 + 写回；可选 flatten） | `shared/edit/form-detect.ts`、`viewer/edit/FormLayer.tsx`、`FormFieldsDialog` | M | P1-D |
+| **页操作**：旋转 / 删除 / 重排 / 插入空白页 / 抽取 / 合并 | **已交付**（内存重建 + 标注页号重映射；保存副本时落盘） | `shared/edit/page-ops.ts`（PagePlan）、`applyPdfEdits`（原地摘/插页，保留页对象） | L | P1-D |
+| **文档属性 / Bates / 自动脱敏** | **已交付** | `shared/edit/{metadata,bates,redact-patterns}.ts` + 各自对话框 | M | P1-D |
+| **助手写回** | **已交付** | `pdf.apply`（页操作 / 表单 / Bates / 属性；`baseHash`、`dryRun`、`target`）+ `pdf.read what:"forms"` | M | P1-D |
 
-范围外/宿主（**不改"只读"定位就不做**）：
+范围外/宿主（**页面不写原文件；证书签名与内容流真删不做**）：
 
 | 能力 | 数量 | 原因 |
 | --- | --- | --- |
-| 标注/评论/墨迹/盖章/测量 | 17 | 编辑定位；现在只显示已有标注（`annotationMode: ENABLE`） |
-| 表单填写/设计 | 6 | 写回需 main |
-| 签名/证书、脱敏/保护、文本编辑 | 11 / 6 / 10 | Electron main 能力 |
-| 附件、Bates、文档对比、属性 | 4 | main 能力 |
-| 向量打印（`print-to-pdf`） | 1 | 宿主 → 工单 H7 |
+| 证书 / 数字签名、加密 / 权限保护 | 11 / 3 | 需要宿主 / main 的证书与加密能力 |
+| 文本重排（保持原字体与行内位置） | 10 | 需字体子集化（main `font-subset`）；本地用白块 + 文本框覆盖 |
+| 附件、文档对比 | 4 | 需与资源层 / 下一批算法对齐 |
+| 向量打印（`print-to-pdf`） / 书册 · 海报 · 多页合一 | 1 | 宿主 → 工单 H7 |
 
 ### 6.1 本轮交付（P1-A/B/C）
 
@@ -510,16 +514,33 @@ PDF 是「本地重写的只读查看器」（pin 上 120 个上游文件里同�
 设置页嵌套键改为「带整份父对象」写补丁：宿主的 `settings/set` 是浅合并，否则改 `view.nightMode`
 会把同级的 `defaultZoom` / `remember` 抹掉。
 
+### 6.1.5 编辑层（P1-D，本地重写）
+
+| 项 | 落点 | 回归 |
+| --- | --- | --- |
+| 标注模型（高亮/下划线/删除线/波浪线/墨迹/矩形/椭圆/箭头/白块/脱敏/便签/文本框/图章/签名/图片/测量） | `shared/edit/annotations.ts`（坐标存 PDF user space，命中/移动/缩放/页号重映射） | `tests/annotations.test.mjs` |
+| 编辑状态（撤销/重做、表单值、页操作重映射） | `shared/edit/edit-state.ts`（纯 reducer） | `tests/edit-state.test.mjs` |
+| 页操作计划（旋转/删除/重排/插空白/抽取/合并） | `shared/edit/page-ops.ts`（PagePlan + pageMap） | `tests/page-ops.test.mjs` |
+| 落盘（标注矢量绘制 / 表单写回 / Bates / 属性 / 页重建） | `shared/edit/edit-apply.ts`（pdf-lib；原地摘插页保留书签指向） | `tests/edit-apply.test.mjs`（页数/旋转/属性/表单/文本抽取/Bates/CJK 栅格回退） |
+| 页面手势与工具条 | `viewer/edit/EditLayer.tsx`、`EditToolbar.tsx`、`FormLayer.tsx`、`CommentsPanel.tsx`、`EditDialogs.tsx`、`PageOpsDialog.tsx` | `typecheck` + `build:page`；手测（拖选/移动/缩放/双击改字） |
+| 自动脱敏 / 测量 / 编号 | `redact-patterns.ts`、`measure.ts`、`bates.ts`、`text-wrap.ts` | `tests/redact-patterns.test.mjs`、`tests/edit-layout.test.mjs` |
+| 助手写回 | `pdf.apply` + `pdf.read what:"forms"`（ops/merge/form/metadata/bates 用 JSON 字符串） | `tests/engine.test.mjs`（写回/另存/dryRun/baseHash/表单/页操作） |
+
+编辑层全部在页面侧与 `shared/edit/*` 纯函数里完成，不 import 上游 renderer；`pdf-lib` 只在进入编辑 / 保存 / 合并时动态加载（主包不增加解析成本）。
+
 ### 6.2 优化流程（pdf 特有）
 
 ```text
-① node packages/pdf/scripts/audit-upstream-coverage.mjs   # 未覆盖 104 的分布
+① node packages/pdf/scripts/audit-upstream-coverage.mjs   # 同名未覆盖 96 的分布（编辑层已本地重写）
 ② 只挑「renderer/ 页面侧」项 → 不碰 main/ 与 preload/
 ③ 实现（本地重写风格：纯函数 + 组件，不引上游 400 行文件）
 ④ pnpm --filter @workstudio/plugin-pdf typecheck / test / verify
 ⑤ OCR 相关改动额外跑 pnpm --filter @workstudio/plugin-pdf ocr:smoke
-⑥ 复跑审计：未覆盖数只减不增
+⑥ 复跑审计：同名未覆盖数只减不增（换名实现不计入；语义在 §6.1.5 对照）
 ```
+
+> 下一批 P1 工单拆解（附件 / 对比 / 链接 / 已有注释 / 线程 / OCR 写回 / 图片编辑 / 表单设计 / 拼版）见
+> [`pdf-next-batch.md`](./pdf-next-batch.md)。
 
 ---
 
@@ -561,8 +582,8 @@ pnpm --filter @workstudio/plugin-pptx bench            # 涉及渲染时
 | docx 与 pin 的距离 | `node packages/docx/scripts/audit-upstream.mjs` | 上游 630 / fork 466：一致 **150** · 有差异 270 · 仅上游 **210**（`ai` 15 + `zotero` 2 不做） | 切片推进，先把「仅上游」压到 ≤150 |
 | docx 功能切片 | 本文 §3.5 | 已交付 **7 片**（选择窗格 / 图标库 / 拼音指南 / 中文版式-段落级 / 公式选项 / 样式管理器 / AI 清理）；待做：目录索引、图形对象、比较文档、内核批次 4 | 见 §8.2 |
 | xlsx 功能缺口 | `node packages/xlsx/scripts/audit-features.mjs` | ok 10 · 降级 2 · 缺 0（2 项降级等宿主） | 保持缺 0 |
-| pdf 未覆盖 | `node packages/pdf/scripts/audit-upstream-coverage.mjs` | 上游 137 / 已接 28 / 未覆盖 **109**（编辑层/表单/签名属 P4） | 可做项清零，其余标 P4 |
-| 回归条数 | `node --test packages/<p>/tests/*.test.mjs` | docx **183** · pptx **112** · xlsx **51** · pdf **91**（合计 437） | 每个新入口 ≥1 条，保持全绿 |
+| pdf 未覆盖 | `node packages/pdf/scripts/audit-upstream-coverage.mjs` | 上游 137 / 同名已接 41 / 未覆盖 **96**（3 个 `index.ts` 为假匹配；编辑层已本地重写；证书签名/附件/对比不做） | 同名口径保持；可做项清零 |
+| 回归条数 | `node --test packages/<p>/tests/*.test.mjs` | docx **183** · pptx **112** · xlsx **51** · pdf **128**（合计 474） | 每个新入口 ≥1 条，保持全绿 |
 | 闸门 | `pnpm typecheck` + 各包 `verify` | tsc 0 · docx verify 12 命令 · pptx verify 19/8/8 · build 全绿 | 每批合并前全绿 |
 | 宿主工单 | 本文 §9 | 11 项，**已提交 0 项**（P3） | 先提 H1/H2 |
 
@@ -572,7 +593,7 @@ pnpm --filter @workstudio/plugin-pptx bench            # 涉及渲染时
 | --- | --- | --- | --- |
 | xlsx | R0 重基线 → R1 升 pin → wasm 重锚 → R3 审计 | ✅ 完成 | `50577e6` · `bc3d5dd` · `e0cbeba`/`f3ff864` · `docs/xlsx-feature-status.md` |
 | pptx | 页面桥 → ipc → 物化模块 → Ribbon/App → i18n → 清 `DEFERRED_DRIFT` → AI 拆除 → 重复组去重 | ✅ 完成 | `b0f3f26` · `f1bd04b` · `7c13e11` · 本文 §4.3 |
-| pdf | P1-A 查看器六项 | ✅ 完成 | 本文 §6.1 |
+| pdf | P1-A 查看器六项 → P1-D 编辑层（本地重写）→ 助手 `pdf.apply` | ✅ 完成 | 本文 §6.1 / §6.1.5 |
 | docx | 就地补功能（P1-B/C）→ 功能切片跟 pin | 🚧 进行中：**已交付 15 个功能入口**（§13 首表）+ **8 个 pin 切片**（选择窗格 / 图标库 / 拼音指南 / 中文版式-段落级 / 公式选项 / 样式管理器 / 目录索引引文 / AI 清理）；剩余：样式管理器「写回源文件」（等宿主）、图形对象（卡 `extensions.ts`）、比较文档（L）、内核批次 4（XL，需语料） | 本文 §3.3 · §3.5 · §13 |
 | 壳 | 11 项宿主工单 | ⏸ 未提交 | 本文 §9 |
 
@@ -615,7 +636,7 @@ pnpm --filter @workstudio/plugin-pptx bench            # 涉及渲染时
 > 执行顺序被两件事改写了——① xlsx 的升 pin 是全局动作，先做掉（`50577e6`）；
 > ② pptx 页面层随之整体跟 pin（`b0f3f26`），于是 pptx 下面 5 个批次一次清空；
 > docx 因为「有差异文件多为老 fork」不能整树物化，改成按功能切片（§3.5），
-> 已完成 4 片 + AI 清理。pdf 的 P1 在更早一轮就交付完了。
+> 已完成 4 片 + AI 清理。pdf 的 P1-A 查看器在更早一轮交付，P1-D 编辑层与 `pdf.apply` 在 2026-12-14 这一轮补上。
 
 | 周 | docx | pptx | xlsx | pdf | 壳 |
 | --- | --- | --- | --- | --- | --- |
@@ -704,6 +725,6 @@ pnpm --filter @workstudio/plugin-pptx bench            # 涉及渲染时
 | ~~pptx 自定义放映设置~~ | 已交付：`SetUpShowDialog` + `CustomShowDialog`（`getShowSetup`/`setShowSetup` 已随 pin 进 IPC） |
 | ~~pptx SmartArt 深度编辑~~ | 已交付：`RibbonSmartArtTab` + `SmartArtTextPane` + `SmartArtInlineEdit` + `smartart-*` 五个模块 |
 | ~~pptx 备注页视图 / 替换字体 / 重用幻灯片 / 同义词库 / 选择窗格~~ | 已随 pin 跟随交付（`b0f3f26`）：`NotesPageView`/`ReplaceFontsDialog`/`ReuseSlidesPane`/`ThesaurusPane`/`SelectionPane` 都在 App 里渲染 |
-| pdf 打印拼版（书册/海报/多页合一）、编辑层、表单/签名/脱敏/附件 | 需 main 侧或宿主能力（H7 等） |
+| pdf 打印拼版（书册/海报/多页合一）、证书签名、内容流真删、附件/文档对比 | 需 main 侧或宿主能力（H7 等）；页面侧编辑已交付 |
 | xlsx 全部新功能 | 整条线依赖换物化源（升 pin，xlsx-R0…R3） |
 | 宿主 11 项工单 | P3，另行提交 |
