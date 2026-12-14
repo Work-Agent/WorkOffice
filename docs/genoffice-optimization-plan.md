@@ -467,7 +467,7 @@ R0/R1 之后它的缺口**不再来自 pin 落后**（上游新文件已随物�
 
 ## 6. PDF 明细
 
-PDF 是「本地重写的查看器 + 页面侧编辑」（pin 上 137 个上游 TS 文件里同名已接 43，未覆盖 94；其中 3 个 `index.ts` 为同名假匹配，编辑层是本地换名实现，不计入同名口径）。
+PDF 是「本地重写的查看器 + 页面侧编辑」（pin 上 137 个上游 TS 文件里同名已接 44，未覆盖 93；其中 3 个 `index.ts` 为同名假匹配，编辑层是本地换名实现，不计入同名口径）。
 
 | 功能 | 判定 | 路径 | 量 | 优先级 |
 | --- | --- | --- | --- | --- |
@@ -481,6 +481,7 @@ PDF 是「本地重写的查看器 + 页面侧编辑」（pin 上 137 个上游 
 | **表单填写** | **已交付**（AcroForm 读 + 页面内输入 + 写回；可选 flatten） | `shared/edit/form-detect.ts`、`viewer/edit/FormLayer.tsx`、`FormFieldsDialog` | M | P1-D |
 | **页操作**：旋转 / 删除 / 重排 / 插入空白页 / 抽取 / 合并 | **已交付**（内存重建 + 标注页号重映射；保存副本时落盘） | `shared/edit/page-ops.ts`（PagePlan）、`applyPdfEdits`（原地摘/插页，保留页对象） | L | P1-D |
 | **链接编辑** | **已交付**（Link annotation） | `viewer/edit/LinkDialog.tsx` + `edit-apply.ts` | S | P1-D |
+| **文档对比** | **已交付**（逐页文本 diff，只读） | `shared/edit/compare.ts`、`viewer/edit/ComparePanel.tsx`、`compare-source.ts` | M | P1-D |
 | **文档属性 / Bates / 自动脱敏** | **已交付** | `shared/edit/{metadata,bates,redact-patterns}.ts` + 各自对话框 | M | P1-D |
 | **助手写回** | **已交付** | `pdf.apply`（页操作 / 表单 / Bates / 属性；`baseHash`、`dryRun`、`target`）+ `pdf.read what:"forms"` | M | P1-D |
 
@@ -490,7 +491,6 @@ PDF 是「本地重写的查看器 + 页面侧编辑」（pin 上 137 个上游 
 | --- | --- | --- |
 | 证书 / 数字签名、加密 / 权限保护 | 11 / 3 | 需要宿主 / main 的证书与加密能力 |
 | 文本重排（保持原字体与行内位置） | 10 | 需字体子集化（main `font-subset`）；本地用白块 + 文本框覆盖 |
-| 文档对比 | 2 | 需第二份文档读取与 diff（下一批 P1） |
 | 向量打印（`print-to-pdf`） / 书册 · 海报 · 多页合一 | 1 | 宿主 → 工单 H7 |
 
 ### 6.1 本轮交付（P1-A/B/C）
@@ -523,6 +523,7 @@ PDF 是「本地重写的查看器 + 页面侧编辑」（pin 上 137 个上游 
 | 自动脱敏 / 测量 / 编号 | `redact-patterns.ts`、`measure.ts`、`bates.ts`、`text-wrap.ts` | `tests/redact-patterns.test.mjs`、`tests/edit-layout.test.mjs` |
 | 附件 | `shared/edit/attachments.ts`、`viewer/edit/AttachmentsPanel.tsx` | `tests/attachments.test.mjs`（列表 / 提取 / 删除 / 添加 / 同名替换 / 页操作保留） |
 | 链接 | `viewer/edit/LinkDialog.tsx`、`edit-apply.ts`（Link annotation） | `tests/links.test.mjs`（URL / 页内目标 / 归一化 / 缺目标告警） |
+| 对比 | `shared/edit/compare.ts`、`viewer/edit/ComparePanel.tsx`、`compare-source.ts` | `tests/compare.test.mjs`（相同 / 增删 / 页数差 / 空白归一 / 行移动 / 截断） |
 | 助手写回 | `pdf.apply` + `pdf.read what:"forms"`（ops/merge/form/metadata/bates 用 JSON 字符串） | `tests/engine.test.mjs`（写回/另存/dryRun/baseHash/表单/页操作） |
 
 编辑层全部在页面侧与 `shared/edit/*` 纯函数里完成，不 import 上游 renderer；`pdf-lib` 只在进入编辑 / 保存 / 合并时动态加载（主包不增加解析成本）。
@@ -530,7 +531,7 @@ PDF 是「本地重写的查看器 + 页面侧编辑」（pin 上 137 个上游 
 ### 6.2 优化流程（pdf 特有）
 
 ```text
-① node packages/pdf/scripts/audit-upstream-coverage.mjs   # 同名未覆盖 94 的分布（编辑层已本地重写）
+① node packages/pdf/scripts/audit-upstream-coverage.mjs   # 同名未覆盖 93 的分布（编辑层已本地重写）
 ② 只挑「renderer/ 页面侧」项 → 不碰 main/ 与 preload/
 ③ 实现（本地重写风格：纯函数 + 组件，不引上游 400 行文件）
 ④ pnpm --filter @workstudio/plugin-pdf typecheck / test / verify
@@ -582,8 +583,8 @@ pnpm --filter @workstudio/plugin-pptx bench            # 涉及渲染时
 | docx 功能切片 | 本文 §3.5 | 已交付 **11 片**（选择窗格 / 图标库 / 拼音指南 / 中文版式-段落级 / 公式选项 / 样式管理器 / 目录索引引文 / AI 清理 / 写作视图 / 校对语言 + 边框画笔 / 制表位）；待做：图形对象、比较文档（合并版）、手动断字、字体替换、内核批次 4 | 见 §8.2 |
 | docx i18n 键集 | `node scripts/audit-genoffice-fork.mjs` | `i18n/app/zh` 本地 882 / 上游 870（缺 0，本地独有 12）· `i18n/ribbon/zh` 本地 1796 / 上游 1833（缺 0，本地独有 36）· `i18n/ai` 不做 | 已对齐；新入口照 `sync-i18n-shards.mjs` 重生成 |
 | xlsx 功能缺口 | `node packages/xlsx/scripts/audit-features.mjs` | ok 10 · 降级 2 · 缺 0（2 项降级等宿主） | 保持缺 0 |
-| pdf 未覆盖 | `node packages/pdf/scripts/audit-upstream-coverage.mjs` | 上游 137 / 同名已接 43 / 未覆盖 **94**（3 个 `index.ts` 为假匹配；编辑层已本地重写；证书签名/文档对比不做） | 同名口径保持；可做项清零 |
-| 回归条数 | `node --test packages/<p>/tests/*.test.mjs` | docx **212** · pptx **112** · xlsx **52** · pdf **137**（合计 513） | 每个新入口 ≥1 条，保持全绿 |
+| pdf 未覆盖 | `node packages/pdf/scripts/audit-upstream-coverage.mjs` | 上游 137 / 同名已接 44 / 未覆盖 **93**（3 个 `index.ts` 为假匹配；编辑层已本地重写；证书签名不做） | 同名口径保持；可做项清零 |
+| 回归条数 | `node --test packages/<p>/tests/*.test.mjs` | docx **212** · pptx **112** · xlsx **52** · pdf **143**（合计 519） | 每个新入口 ≥1 条，保持全绿 |
 | 闸门 | `pnpm typecheck` + 各包 `verify` | tsc 0 · docx verify 12 命令 · pptx verify 19/8/8 · build 全绿 | 每批合并前全绿 |
 | 宿主工单 | 本文 §9 | 11 项，**已提交 0 项**（P3） | 先提 H1/H2 |
 
@@ -726,6 +727,6 @@ pnpm --filter @workstudio/plugin-pptx bench            # 涉及渲染时
 | ~~pptx 自定义放映设置~~ | 已交付：`SetUpShowDialog` + `CustomShowDialog`（`getShowSetup`/`setShowSetup` 已随 pin 进 IPC） |
 | ~~pptx SmartArt 深度编辑~~ | 已交付：`RibbonSmartArtTab` + `SmartArtTextPane` + `SmartArtInlineEdit` + `smartart-*` 五个模块 |
 | ~~pptx 备注页视图 / 替换字体 / 重用幻灯片 / 同义词库 / 选择窗格~~ | 已随 pin 跟随交付（`b0f3f26`）：`NotesPageView`/`ReplaceFontsDialog`/`ReuseSlidesPane`/`ThesaurusPane`/`SelectionPane` 都在 App 里渲染 |
-| pdf 打印拼版（书册/海报/多页合一）、证书签名、内容流真删、文档对比 | 需 main 侧或宿主能力（H7 等）；页面侧编辑 / 附件 / 链接已交付 |
+| pdf 打印拼版（书册/海报/多页合一）、证书签名、内容流真删 | 需 main 侧或宿主能力（H7 等）；页面侧编辑 / 附件 / 链接 / 对比已交付 |
 | xlsx 剩余：R2 宿主 API + R3 手测 | `filterWorkbookRows`（大筛选）/ `refreshWorkbookConnection`（查询刷新）/ `duplex`（双面打印）在页面桥是**显式降级**，等宿主；手测清单见 `docs/xlsx-feature-status.md` |
 | 宿主 11 项工单 | P3，另行提交 |

@@ -1,10 +1,10 @@
 # PDF 下一批工单清单（2026-12-14）
 
 > 依据：`node packages/pdf/scripts/audit-upstream-coverage.mjs`
-> 当前口径：上游 137 个 TS/TSX · 同名命中 43 · 同名未覆盖 94。
-> 注意：43 个命中里 `main/index.ts`、`preload/index.ts`、`renderer/edit-ops/index.ts`
+> 当前口径：上游 137 个 TS/TSX · 同名命中 44 · 同名未覆盖 93。
+> 注意：44 个命中里 `main/index.ts`、`preload/index.ts`、`renderer/edit-ops/index.ts`
 > 都按 `index.ts` 命中同一个本地 `shared/layout/index.ts`，属于脚本口径噪音；
-> 编辑层是**本地换名实现**，因此“未覆盖 94”不等于 94 项待办。
+> 编辑层是**本地换名实现**，因此“未覆盖 93”不等于 93 项待办。
 >
 > 本清单只列**用户可感知的功能**；逐文件覆盖见审计输出。
 > 已交付的标注 / 表单填写 / 页操作 / 属性 / Bates / 脱敏 / 签名（扁平化）不再重复。
@@ -13,9 +13,9 @@
 
 ## 0. 现状
 
-- 页面侧编辑层已交付：标注、表单填写、页操作、文档属性、Bates、自动脱敏、手写签名、图片插入、测量、评论侧栏、附件管理、链接编辑。
+- 页面侧编辑层已交付：标注、表单填写、页操作、文档属性、Bates、自动脱敏、手写签名、图片插入、测量、评论侧栏、附件管理、链接编辑、文档对比。
 - 助手命令：`pdf.read`（含 `what:"forms"`）、`pdf.apply`、`pdf.load` / `pdf.chunk` / `pdf.saveCopy`。
-- 回归：`pnpm --filter @workstudio/plugin-pdf test` → **137 tests**；`typecheck` / `build` / `verify` 全绿。
+- 回归：`pnpm --filter @workstudio/plugin-pdf test` → **143 tests**；`typecheck` / `build` / `verify` 全绿。
 - 页面只写副本；助手写回只走 `pdf.apply`。加密 PDF 可读，编辑需先另存未加密副本。
 
 ---
@@ -34,7 +34,9 @@
 | 依赖 | pdf-lib `attach` 可写；读已有附件需解析 `Names → EmbeddedFiles`（低层 API） |
 | 验收 | 添加附件 → 保存副本 → 重开可列出并导出；删除后保存不再出现；超大附件拒绝 |
 
-### PDF-N2 文档对比（M）
+### PDF-N2 文档对比（✅ 已交付 2026-12-14）
+
+> 已落点：`shared/edit/compare.ts`（逐页行 diff）、`viewer/edit/ComparePanel.tsx`、`compare-source.ts`（PDF.js 文本）。
 
 | 项 | 内容 |
 | --- | --- |
@@ -165,7 +167,7 @@
 ## 5. 建议排期
 
 1. **PDF-N10**：导出图片 / 空白 PDF / 压缩 —— 单点收益高
-2. **PDF-N2 / N4**：对比、已有注释列表 —— 复用现有文本层
+2. **PDF-N4**：已有注释列表 —— 复用 PDF.js annotations
 3. **PDF-N5 / N6**：线程、OCR 写回 —— 评论与扫描件体验
 4. **PDF-N7 / N8**：图片编辑、表单设计 —— 大块功能
 5. **PDF-N9**：打印拼版 —— 部分等 H7
@@ -182,4 +184,4 @@ pnpm --filter @workstudio/plugin-pdf test
 pnpm --filter @workstudio/plugin-pdf verify
 ```
 
-> 文档旧读数 `28 / 109` 已更新为 `43 / 94`；其中 3 个 `index.ts` 为脚本同名假匹配。
+> 文档旧读数 `28 / 109` 已更新为 `44 / 93`；其中 3 个 `index.ts` 为脚本同名假匹配。
