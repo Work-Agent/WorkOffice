@@ -2,13 +2,16 @@
 // 从上游 GenOffice 取 i18n 文案，插入 docx 插件的语言包（按语言逐个取值，不手抄）。
 //
 //   node scripts/port-i18n-keys.mjs --group ribbon --keys ribbonPropertiesTitle,ribbonPropSubject
-//   node scripts/port-i18n-keys.mjs --group app --keys-file .tmp/keys.txt --upstream D:/DevProgram/genoffice
+//   node scripts/port-i18n-keys.mjs --group app --keys-file .tmp/keys.txt --upstream <dir>
 //
 // 为什么需要它：本插件的语言包是 fork（`i18n/{app,ribbon}/zh.ts` 定义键集，其余 22 个语言
 // 按同键取值），新增入口必须同步 23 个文件。上游 apps/docs 同功能已有译文，按「能 git 的
 // 不要 fork」直接从上游语言包取值，而不是自己写 23 遍。
 //
 // 只插入缺失的键（已有键不动）；注释行只在文件里没有时加一次。
+//
+// 整批跟上上游（几十上百个键、或要把上游改过的值一起带过来）不要用它，
+// 跑 `node packages/docx/scripts/sync-i18n-shards.mjs` 整份重生成（`--check` 已挂进 verify）。
 
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
@@ -22,7 +25,8 @@ const argOf = (name, fallback = null) => {
 }
 
 const group = argOf('group', 'ribbon')
-const upstreamRoot = resolve(argOf('upstream', 'D:/DevProgram/genoffice'))
+// 默认上游 = 仓库里的 vendor/genoffice（和 pptx 一致，别指向某个人的本地副本）
+const upstreamRoot = resolve(argOf('upstream', resolve(root, '../../vendor/genoffice')))
 const keys = (
   argOf('keys', '') ||
   (argOf('keys-file') ? readFileSync(argOf('keys-file'), 'utf8').split(/[\s,]+/).join(',') : '')

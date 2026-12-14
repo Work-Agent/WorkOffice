@@ -53,6 +53,7 @@ import {
   type AutoSpace,
 } from '@genoffice/docx-engine'
 import { citationRuns } from './citations'
+import { parseLangAttr } from './proofing-language'
 import { t } from '../i18n/locale'
 import { symbolFontCovers } from '../font-check'
 import {
@@ -1813,6 +1814,9 @@ function runMarks(run: Run): PmMark[] {
     run.caps ||
     run.vanish ||
     run.eastAsiaLang ||
+    // 只有校对语言/w:noProof 的 run 也要拿到 docTextStyle mark（否则选的语言存不下去）
+    run.lang !== undefined ||
+    run.noProof !== undefined ||
     run.cs ||
     run.rtl !== undefined ||
     run.styleId ||
@@ -1871,6 +1875,10 @@ function runMarks(run: Run): PmMark[] {
         vanish: run.vanish ?? null,
         vanishOwn: run.vanishOwn ?? null,
         eaLang: run.eastAsiaLang ?? null,
+        // in the order the mark declares its attrs: a table's formatting signature
+        // serialises them in order and compares it with the editor's
+        lang: run.lang === undefined ? null : JSON.stringify(run.lang),
+        noProof: run.noProof ?? null,
         cs: run.cs ?? null,
         rtl: run.rtl ?? null,
         styleId: run.styleId ?? null,
@@ -3638,6 +3646,9 @@ function runFromMarks(text: string, marks: PmMark[]): Run {
       if (mark.attrs?.vanishOwn != null) run.vanishOwn = Boolean(mark.attrs.vanishOwn)
       if (mark.attrs?.caps) run.caps = mark.attrs.caps as Run['caps']
       if (mark.attrs?.eaLang) run.eastAsiaLang = String(mark.attrs.eaLang)
+      const proofLang = parseLangAttr(mark.attrs?.lang)
+      if (proofLang) run.lang = proofLang
+      if (mark.attrs?.noProof != null) run.noProof = !!mark.attrs.noProof
       if (mark.attrs?.rtl != null) run.rtl = Boolean(mark.attrs.rtl)
       if (mark.attrs?.styleId) run.styleId = String(mark.attrs.styleId)
       if (mark.attrs?.rawRPr) run.rawRPr = String(mark.attrs.rawRPr)

@@ -22,7 +22,7 @@
 
 ```text
 pnpm typecheck                          0 错误
-docx 196 · pptx 112 · xlsx 51 · pdf 137  全部通过（合计 496）
+docx 218 · pptx 112 · xlsx 52 · pdf 137  全部通过（合计 519）
 docx verify（12 命令）· pptx verify（19 命令 / 8 agent / 8 page）· build 全绿
 docx：sync-i18n-shards --check（i18n 分片 = 上游文案 + 插件自有键）
 pptx：check-i18n / sync-i18n-shards --check / sync-upstream --check 三闸门干净
@@ -160,7 +160,7 @@ AI 文案：`i18n/ai` 分片不动（本地 68 / 上游 203——缺的 135 条�
 
 | 功能（用户看到的） | 上游证据 | 本地 | 判断 |
 | --- | --- | --- | --- |
-| **边框和底纹**（`BordersShadingDialog`、`ribbonBs*` 19 键、边框画笔） | 有 | **段落与单元格都已实现**：段落用 `components/BordersShadingDialog.tsx` + `borders-shading.ts`；单元格用 `components/CellBordersShadingDialog.tsx` + `cell-borders-shading.ts`（逐边开关、线型/线宽/颜色、底纹、预览；表格设计选项卡与开始▸边框都按选区自动选范围），另有 7 条回归测试；缺「应用于：表格」与画笔式逐边点选 | **已交付（单元格对话框）** |
+| **边框和底纹**（`BordersShadingDialog`、`ribbonBs*` 19 键、边框画笔） | 有 | **段落 + 单元格 + 画笔均已实现**：段落用 `components/BordersShadingDialog.tsx` + `borders-shading.ts`；单元格用 `components/CellBordersShadingDialog.tsx` + `cell-borders-shading.ts`（逐边开关、线型/线宽/颜色、底纹、预览；表格设计选项卡与开始▸边框都按选区自动选范围），另 7 条回归；**边框画笔**本轮接线（取上游 `table-border-painter.ts` + `table-border-pens.tsx`：表格设计▸边框▸画笔，点/拖在离指针最近的边上画，两侧单元格同一条边，Esc/选区离开表格关闭），7 条回归；仍缺「应用于：表格」 | **已交付** |
 | **项目符号和编号**（`BulletsNumberingDialog`、13 键） | 有 | **已有等价实现**：3 个库下拉（项目符号/编号/多级）+ 5 个对话框（定义新项目符号/编号格式/多级列表、设置编号值、调整缩进）+ 继续/重新开始编号；只缺 Word 那种**统一对话框** | **已有（不是缺）** |
 | **比较文档**（`CompareDocumentsDialog`、24 键：浏览/字符级/合并） | 有 | 0 键 | 确认缺 |
 | **交叉引用**（`Crossref`、24 键） | 有 | **已交付**：`CrossRefModal`（插入▸交叉引用）+ `editor/cross-reference.ts`；引用类型/引用到/插入为超链接 | 已交付 |
@@ -192,7 +192,7 @@ AI 文案：`i18n/ai` 分片不动（本地 68 / 上游 203——缺的 135 条�
 | **拼写检查对话框**（`SpellingDialog`） | 有 | 0 键（有 Preferences 里的开关） | 确认缺 |
 | **自定义键盘/快捷键**（`CustomizeKeyboardDialog`） | 有 | 0 键 | 确认缺 |
 | **页码对话框**（`PageNumbersDialog`） | 有 | 部分（页眉页脚区里有） | 部分 |
-| **语言/校对语言**（`LanguageDialog`） | 有 | 0 键；引擎 pin 的 `Run` 没有 `w:lang`/`w:noProof` 模型（上游 pin 之后才加） | **等 pin**（P2 升级批次） |
+| **语言/校对语言**（`LanguageDialog`、隐藏文字） | 有 | **已交付（本轮）**：取上游 `LanguageDialog` + `editor/proofing-language.ts` + `editor/language-detect.ts`；schema 的 `docTextStyle` 补 `lang`（JSON `{val,eastAsia,bidi}`）/`noProof` 两个属性，convert 双向读写 `Run.lang`/`w:noProof`（顺带修掉「只有语言/noProof 的 run 拿不到 docTextStyle mark、保存时语言静默丢失」）；`LanguageDetectExtension` 已注册（自动检测是偏好开关，默认关）；入口在审阅▸校对▸语言；9 条回归 | **已交付** |
 | **显示格式**（`RevealFormattingDialog`） | 有 | **已交付**：`components/RevealFormattingDialog.tsx`（读 `RibbonFormatState`，字体/段落两组），入口在开始▸样式组；5 条回归 | **已交付** |
 | **表格样式库**（`table-style-gallery`、Word 内置表格样式解析） | 有 | 3 键（`ribbonGroupTableStyles` / 套用 / 移除） | **部分**：能套用/移除，缺内置样式 gallery 与样式解析 |
 | **Zotero**（`ribbon-zotero-tab`、`ZoteroLibraryPane`、`ZoteroQuickCite`、`CitationsPane`） | 有 | 3 键（只有 Zotero 基础） | **部分**：缺快速引注/库面板/刷新 |
@@ -204,7 +204,7 @@ AI 文案：`i18n/ai` 分片不动（本地 68 / 上游 203——缺的 135 条�
 > **状态更新 3（2026-12-13，pin 跟随完成）**：pptx 页面层已对齐 vendor `f444c55a`，
 > 本节下面那些「0 键 · 确认缺」的历史判断**已经失效**。逐文件实测（行尾归一后逐个比）：
 > 上游 359 个渲染层文件 → 本地**逐字一致 227**、不同 83、缺 49；
-> 不同的 84 里 51 个是 i18n 分片（上游文案 + 插件自有键），其余是 AI 拆除（`App.tsx` −475 行、
+> 不同的 83 里 51 个是 i18n 分片（上游文案 + 插件自有键），其余是 AI 拆除（`App.tsx` −475 行、
 > `Ribbon` −131、`FileToolsDialogs` −45）与插件加的东西（`RibbonInsertTab` +31 = 图标库按钮）；
 > 缺的 49 里 44 个是 `ai`/`i18n/ai`（不做），另 5 个是 `AiAskPopover`/`AudienceView`/
 > `file-naming.ts`/`strings-ai.ts`（同样是 AI 或等宿主）。剩下的「不同」全部是
@@ -239,8 +239,7 @@ pin 跟随后的实际状态（上游有 = 我们有）：
 
 - **打印顺序「横向/纵向」**：`shared/print-html.ts` 是 fork（上游硬编码 row-first，没有这个选项），
   因此从 `sync-upstream` 的镜像清单里移除
-- **绘图网格偏好**：`grid-prefs.ts` + `GridSettingsDialog` + `SlideCanvas` 网格吸附
-  （上游同位置是 `GridOptionsDialog` 的简化版）
+- ~~绘图网格偏好~~：`grid-prefs.ts` + `GridSettingsDialog` 已删（死代码），网格用上游 `GridOptionsDialog`
 - ~~录制音频~~：已回并上游（`RecordAudioDialog` + `narration/encode.takeAsWav`），
   自写的 `record-audio.ts` 删除
 
@@ -420,7 +419,7 @@ pipelines 51、xlsx-gateway 28。`fix(docs)` 41 个、`fix(sheets)` 20 个、`fi
 | P1 | 就地补功能（docx / pptx / pdf） | ✅ docx：边框和底纹（段落+单元格）、文档属性、脚注/尾注选项、文字效果、排序、显示格式、断字、压缩图片、绘图网格、垂直标尺、**选择窗格**、**图标库**、**拼音指南**、**中文版式-段落级**、**AI 残留清理**；pptx：符号库、图片格式-校正/重新着色/重设、表格布局组、网格选项、录制音频；pdf 六项（打印对话框+预览+页面设置/手动双面、双页、标题式大纲、夜间+手形、表格线校正、缺字形提示） |
 | P2 | 分批升 pin（xlsx → pptx → docx） | ✅ **xlsx**（`bc3d5dd` wasm 重锚；R3 审计 ok 10 · degraded 2）· ✅ **pptx**（`b0f3f26` 页面层对齐 + `f1bd04b` AI 拆除）· **docx 改走功能切片**（§3.5：按依赖闭包物化会炸 680 条 tsc 错误；已交付 4 片） |
 | P3 | 宿主工单（11 项，优先 4） | 待提交 |
-| P4 | 明确不做（证书签名 / 三个新应用 / 转换包 / pptx 布尔与 OLE / 文档对比） | 已确认；pdf 页面侧编辑 / 附件 / 链接已改到 P1 交付 |
+| P4 | 明确不做（证书签名 / 三个新应用 / 转换包 / pptx 布尔与 OLE / 文档对比） | 已确认；pdf 页面侧编辑与附件已改到 P1 交付 |
 
 分层原则不变：**能在当前 pin 上做的先做**（引擎已支持、只缺 UI），**必须升 pin 的单独成批**，
 **需要宿主的只提工单**。分层依据（pin 的引擎到底支不支持）见优化方案的 §0 与 §3.1/§4.1/§5/§6。

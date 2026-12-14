@@ -68,6 +68,7 @@ import {
   IconReadMode,
   IconRuler,
   IconSpellcheck,
+  IconGlobe,
   IconSplit,
   IconSwitchWindows,
   IconRedo,
@@ -834,6 +835,8 @@ interface ReviewTabProps extends TabProps {
   protectActive: boolean
   onProtectDoc: () => void
   onCompare: () => void
+  /** 审阅 ▸ 语言：设置选区的校对语言（Word 的 Tools ▸ Language） */
+  onProofingLanguage?: () => void
 }
 
 export function ReviewTab({
@@ -870,6 +873,7 @@ export function ReviewTab({
   protectActive,
   onProtectDoc,
   onCompare,
+  onProofingLanguage,
 }: ReviewTabProps) {
   const { t } = useI18n()
   return (
@@ -887,6 +891,17 @@ export function ReviewTab({
               <IconSpellcheck size={BIG} />
             </span>
             <span>{t('ribbonSpellcheckBtn')}</span>
+          </button>
+          <button
+            className="rb-big"
+            disabled={!hasDoc}
+            data-tip={t('ribbonProofingLanguage')}
+            onClick={() => onProofingLanguage?.()}
+          >
+            <span className="rb-big-icon">
+              <IconGlobe size={BIG} />
+            </span>
+            <span>{t('ribbonProofingLanguage')}</span>
           </button>
         </div>
         <div className="ribbon-group-label">{t('ribbonGroupProofing')}</div>

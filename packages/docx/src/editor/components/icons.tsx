@@ -1158,6 +1158,16 @@ export function IconSpellcheck(props: IconProps) {
   )
 }
 
+/** 校对语言（取上游 IconGlobe）：一个球体，对应 Word 审阅 ▸ 语言 */
+export function IconGlobe(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <circle cx="8" cy="8" r="5.6" />
+      <path d="M2.4 8h11.2M8 2.4c1.9 1.6 2.8 3.5 2.8 5.6S9.9 12 8 13.6C6.1 12 5.2 10.1 5.2 8S6.1 4 8 2.4" />
+    </Svg>
+  )
+}
+
 export function IconSparkle(props: IconProps) {
   return (
     <Svg {...props}>
@@ -1833,6 +1843,16 @@ export function IconPilcrow(props: IconProps) {
   return (
     <Svg {...props}>
       <path d="M 12.1 2.99 H 7.45 a 2.73 2.73 0 0 0 0 5.46 h 1.91 M 9.36 2.99 v 10.01 M 12.1 2.99 v 10.01" />
+    </Svg>
+  )
+}
+
+/** 边框画笔（取上游 IconBorderPainter）：虚线格 + 一支笔 */
+export function IconBorderPainter(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M2.5 2.5h7M2.5 2.5v11M2.5 13.5h4M2.5 8h4M6 2.5v4" strokeDasharray="1.2 1.2" />
+      <path d="M13.6 5.4 8.3 10.7l-1.9.5.5-1.9 5.3-5.3a.95.95 0 0 1 1.4 1.4z" />
     </Svg>
   )
 }

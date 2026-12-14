@@ -1,4 +1,5 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { switchBorderPainter, type TableBorderPainterStorage } from '../editor/table-border-painter'
 import { createPortal } from 'react-dom'
 import type { Lang } from '@genoffice/i18n'
 
@@ -226,6 +227,7 @@ import {
   IconRowInsertAbove,
   IconRowInsertBelow,
   IconShading,
+  IconBorderPainter,
   IconChangeCase,
   IconFontColorA,
   IconShrinkFont,
@@ -428,6 +430,8 @@ interface RibbonProps {
   protectActive: boolean
   onProtectDoc: () => void
   onCompare: () => void
+  /** 审阅 ▸ 语言：设置选区的校对语言 */
+  onProofingLanguage?: () => void
   /** current document path (View → New Window opens it in another window) */
   filePath: string | null
   viewMode: ViewMode
@@ -775,6 +779,7 @@ function RibbonInner({
   protectActive,
   onProtectDoc,
   onCompare,
+  onProofingLanguage,
   filePath,
   viewMode,
   onViewMode,
@@ -1177,6 +1182,24 @@ function RibbonInner({
     : 13200
 
   const [lastBorderMode, setLastBorderMode] = useState<TableBorderMode>('bottom')
+  // 边框画笔（Table Design ▸ Borders）：当前笔跟随三个选择器，开启状态由扩展回调告知
+  const [painterOn, setPainterOn] = useState(false)
+  // 扩展 storage 的类型放大在 @tiptap/core 的 Storage 上，这里的 ed 是并集类型，显式收窄
+  const borderPainter =
+    (ed?.storage as unknown as { tableBorderPainter?: TableBorderPainterStorage } | undefined)
+      ?.tableBorderPainter ?? null
+  useEffect(() => {
+    if (!borderPainter) return
+    borderPainter.onChange = setPainterOn
+    setPainterOn(borderPainter.active)
+    return () => {
+      borderPainter.onChange = null
+    }
+  }, [borderPainter])
+  useEffect(() => {
+    if (borderPainter)
+      borderPainter.pen = { style: borderStyle, szEighths: borderSz, color: borderColor }
+  }, [borderPainter, borderStyle, borderSz, borderColor])
   const LastBorderIcon = TABLE_BORDER_ITEMS[lastBorderMode].Icon
   const applyCellBorders = (mode: TableBorderMode) => {
     setLastBorderMode(mode)
@@ -2630,6 +2653,26 @@ function RibbonInner({
                   </div>
                 )}
               </div>
+              <button
+                className={`table-command-button${painterOn ? ' active' : ''}`}
+                data-tip={t('ribbonBorderPainterTip')}
+                aria-pressed={painterOn}
+                disabled={!canEdit}
+                onClick={() => {
+                  if (!borderPainter || !ed) return
+                  borderPainter.pen = {
+                    style: borderStyle,
+                    szEighths: borderSz,
+                    color: borderColor,
+                  }
+                  switchBorderPainter(borderPainter, ed.view, !borderPainter.active)
+                }}
+              >
+                <IconBorderPainter />
+                <span className="table-command-copy">
+                  <span>{t('ribbonBorderPainter')}</span>
+                </span>
+              </button>
               <div className="table-border-opts">
                 <Dropdown
                   tip={t('ribbonBorderStyle')}
@@ -4197,6 +4240,7 @@ function RibbonInner({
             protectActive={protectActive}
             onProtectDoc={onProtectDoc}
             onCompare={onCompare}
+            onProofingLanguage={onProofingLanguage}
           />
         ) : (
           <ViewTab

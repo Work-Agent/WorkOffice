@@ -191,6 +191,9 @@ export interface FileActionContext {
   /** 公式选项改过：把 m:mathPr 交给引擎的 SaveOptions.mathPr（它只写变了的字段） */
   mathPrDirty: boolean
   mathPr: MathPr | null
+  /** 制表位对话框改过的文档默认制表位（twips）；null = 没动，保存时交给 SaveOptions.defaultTabStopTwips */
+  defaultTabStopEdit: number | null
+  setDefaultTabStopEdit: (twips: number | null) => void
   setHyphenation: (value: Hyphenation | null) => void
   setHyphenationDirty: (dirty: boolean) => void
   header: HeaderFooter | null
@@ -429,10 +432,16 @@ export function restoreMarksAfterDocRewrite(editor: Editor, snapshot: string | n
 }
 
 /** doc-level layout inputs living outside CSS: default tab grid + hyphenation lang */
-function applyDocLayoutSettings(editor: Editor, parsed: ParsedDocFull): void {
+function applyDocLayoutSettings(
+  editor: Editor,
+  parsed: ParsedDocFull,
+  ctx?: FileActionContext,
+): void {
   setNoteNumFmts({ footnote: parsed.footnoteProps, endnote: parsed.endnoteProps })
   editor.storage.tabStops.defaultTabStopTwips = parsed.defaultTabStopTwips ?? null
   editor.storage.listNumbering.defaultTabTwips = parsed.defaultTabStopTwips ?? 720
+  // 刚打开的文档没有“本次会话改过默认制表位”这回事
+  ctx?.setDefaultTabStopEdit(null)
   editor.storage.listNumbering.indentNotTabStop = parsed.indentNotNumberingTabStop === true
   // Word 2013+ justified lines pull words up by shrinking spaces; legacy
   // compatibility modes (and new blank docs) never do
@@ -572,7 +581,7 @@ export async function loadFile(
     ctx.editor.storage.listNumbering.styles = parsed.styles
     ctx.editor.storage.listNumbering.docDefaults = parsed.docDefaults
     ctx.editor.storage.listNumbering.defs = parsed.numbering
-    applyDocLayoutSettings(ctx.editor, parsed)
+    applyDocLayoutSettings(ctx.editor, parsed, ctx)
     ctx.anchorMapRef.current.clear()
     setContentPhased(
       phasedHostFor(ctx),
@@ -982,6 +991,7 @@ export async function buildDocBytes(
     evenAndOddHeaders: ctx.evenOddHfDirty ? ctx.evenOddHf : undefined,
     mirrorMargins: ctx.mirrorMarginsDirty ? ctx.mirrorMargins : undefined,
     mathPr: ctx.mathPrDirty && ctx.mathPr ? ctx.mathPr : undefined,
+    defaultTabStopTwips: ctx.defaultTabStopEdit ?? undefined,
     partXml: Object.keys(partXml).length > 0 ? partXml : undefined,
     properties: ctx.propertyChanges ?? undefined,
     partBinary: Object.keys(partBinary).length > 0 ? partBinary : undefined,
@@ -1297,7 +1307,7 @@ async function saveOnce(
     editor.storage.listNumbering.styles = reparsed.styles
     editor.storage.listNumbering.docDefaults = reparsed.docDefaults
     editor.storage.listNumbering.defs = reparsed.numbering
-    applyDocLayoutSettings(editor, reparsed)
+    applyDocLayoutSettings(editor, reparsed, ctx)
     syncAnchorMap(ctx, reparsed)
     ctx.setDocCss(docStyleCss(reparsed))
     ctx.setDoc((prev) =>

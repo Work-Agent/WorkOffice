@@ -255,6 +255,8 @@ import {
 import { JustifyShrinkExtension } from './justify-shrink'
 import { CjkPunctShrinkExtension } from './cjk-punct-shrink'
 import { AutoDirectionExtension } from './direction'
+import { LanguageDetectExtension } from './language-detect'
+import { TableBorderPainterExtension } from './table-border-painter'
 import { AutoCorrectExtension } from './autocorrect'
 import { InactiveSelectionExtension } from './inactive-selection'
 import { FieldCodesExtension } from './field-codes'
@@ -7302,6 +7304,8 @@ export const editorExtensions = [
   ParaMarkDelExtension,
   RevisionOriginalExtension,
   AutoDirectionExtension,
+  LanguageDetectExtension,
+  TableBorderPainterExtension,
 ]
 
 /** 列表项（含文本框里编号段落的 strayList）在文档里的位置，编号装饰要据此重算 */

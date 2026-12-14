@@ -542,6 +542,9 @@ const CLIPBOARD_TEXT_STYLE_TYPES: Record<string, 'string' | 'number' | 'boolean'
   vanish: 'boolean',
   vanishOwn: 'boolean',
   eaLang: 'string',
+  // 校对语言（w:lang 按槽位）/ w:noProof：拷贝时跟着 mark 一起走
+  lang: 'string',
+  noProof: 'boolean',
   styleId: 'string',
 }
 
@@ -663,6 +666,10 @@ export const TextStyleMark = Mark.create({
       vanishOwn: { default: null as boolean | null },
       // w:lang w:eastAsia of the run / its character style: gates Word's East Asian line rules
       eaLang: { default: null as string | null },
+      // the run's own w:lang by slot (proofing language), JSON {val,eastAsia,bidi}；只存不渲染
+      lang: { default: null as string | null, rendered: false },
+      // the run's own w:noProof: the text is not spell checked（只存不渲染）
+      noProof: { default: null as boolean | null, rendered: false },
       // rtl run (w:rtl, explicit or style-inherited): save-side decode selects the Cs twins.
       // Position must match runMarks' attr order (mark attrs are JSON-compared in signatures)
       cs: { default: null as boolean | null, rendered: false },
@@ -794,6 +801,7 @@ export const TextStyleMark = Mark.create({
       style: styles.join(';'),
     }
     if (mark.attrs.styleId) attrs['data-style'] = String(mark.attrs.styleId)
+    if (mark.attrs.noProof) attrs['spellcheck'] = 'false'
     // cs-slot run: styles.css .doc-cs-mixed collapses its line box
     if (mark.attrs.csFont) attrs['data-cs'] = ''
     {

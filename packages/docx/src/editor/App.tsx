@@ -303,6 +303,7 @@ import {
   type ListDialogKind,
 } from './components/ListDialogs'
 import {
+  bulletPresetLevels,
   documentListPresets,
   numberPresetLevels,
   recentListPresets,
@@ -319,6 +320,9 @@ import {
   IconWebLayout,
 } from './components/icons'
 import { ToastHost } from './components/toast'
+import { StoryFontPicker } from './components/StoryFontPicker'
+import { loadStoryFace, saveStoryFace, storyFaceRule } from './story-font'
+import { storyEscLeavesView } from './editor/story-view'
 import {
   LinkInsertModal,
   TableInsertModal,
@@ -441,6 +445,8 @@ import { applyCase, nextCaseMode, selectionText } from './editor/case-transform'
 import { stepHangingIndent, stepParagraphIndent } from './editor/indent'
 import { PasswordDialog } from './components/PasswordDialog'
 import { ProtectDialog, type ProtectDialogResult } from './components/ProtectDialog'
+import { LanguageDialog } from './components/LanguageDialog'
+import { noProofOf, proofingLanguageOf, setProofingLanguage } from './editor/proofing-language'
 import { t, useI18n } from './i18n/locale'
 import {
   getActiveSubEditor,
@@ -918,6 +924,8 @@ export function App() {
   } | null>(null)
   /** Review > Protect: the combined Word-style Protect Document dialog */
   const [showProtectDialog, setShowProtectDialog] = useState(false)
+  /** 审阅 ▸ 语言：被设校对语言的那个编辑器（正文或页眉页脚） */
+  const [languageTarget, setLanguageTarget] = useState<Editor | null>(null)
   /** prompt for a document with a password to modify (w:writeProtection): enter it or open read-only */
   const [modifyPwdPrompt, setModifyPwdPrompt] = useState<{
     value: string
@@ -1082,6 +1090,13 @@ export function App() {
   const closeNav = useCallback(() => setShowNav(false), [])
   const [viewMode, setViewMode] = useState<ViewMode>('print')
   const [readMode, setReadMode] = useState(false)
+  // 写作视图自己的字体（视图偏好，不改文档字体）；'' = 视图默认字体栈
+  const [storyFace, setStoryFace] = useState(loadStoryFace)
+  // Story Focus：只留光标所在句，其余变淡（story-view.ts 画 dim 区间）
+  const [storyFocus, setStoryFocus] = useState(false)
+  // 关掉写作视图时回到进入前的视图（Leave Story / Esc）
+  const [storyReturnView, setStoryReturnView] = useState<ViewMode>('print')
+  const [storyFontOpen, setStoryFontOpen] = useState(false)
   const [showGrid, setShowGrid] = useState(false)
   const [splitView, setSplitView] = useState(false)
   const [showPagePreview, setShowPagePreview] = useState(false)
@@ -1314,6 +1329,8 @@ export function App() {
   const [hyphenationDirty, setHyphenationDirty] = useState(false)
   /** 公式选项：session 内改过的 m:mathPr（null = 没动过，跟文档一致） */
   const [mathPrEdit, setMathPrEdit] = useState<MathPr | null>(null)
+  /** 制表位对话框改过的文档默认制表位（twips）；null = 没动 */
+  const [defaultTabStopEdit, setDefaultTabStopEdit] = useState<number | null>(null)
   const [showEquationOptions, setShowEquationOptions] = useState(false)
   /** 索引和目录…：目录/图表目录/索引/引文目录 */
   const [showIndexTables, setShowIndexTables] = useState(false)
@@ -2076,11 +2093,40 @@ export function App() {
     editor.commands.setOutlineViewActive(viewMode === 'outline')
   }, [editor, viewMode])
 
-  // Story view: one column of text, document formatting hidden.
+  // Story view: one column of text, document formatting hidden. Focus dims
+  // everything but the caret's sentence, inside the view only.
   useEffect(() => {
     if (!editor) return
     editor.commands.setStoryViewActive(viewMode === 'story')
-  }, [editor, viewMode])
+    editor.commands.setStoryViewFocus(storyFocus && viewMode === 'story')
+  }, [editor, viewMode, storyFocus])
+
+  // 进入写作视图时记住原来的视图，Leave Story（和 Esc）回到那里
+  const viewBeforeStoryRef = useRef<ViewMode>('print')
+  useEffect(() => {
+    if (viewMode === 'story') {
+      if (viewBeforeStoryRef.current !== 'story') setStoryReturnView(viewBeforeStoryRef.current)
+      viewBeforeStoryRef.current = 'story'
+    } else {
+      viewBeforeStoryRef.current = viewMode
+    }
+  }, [viewMode])
+
+  // Esc 退出写作视图：被字体选择器 / 链接对话框用掉的 Esc 不算
+  // （storyEscLeavesView 只在没有浮层接管时才认这个 Esc）
+  useEffect(() => {
+    if (viewMode !== 'story') return
+    const onKey = (e: KeyboardEvent) => {
+      if (storyFontOpen && storyEscLeavesView(e, false)) {
+        setStoryFontOpen(false)
+        return
+      }
+      if (!storyEscLeavesView(e, !!(showLinkModal || ctxMenu || storyFontOpen))) return
+      setViewMode(storyReturnView)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [viewMode, showLinkModal, ctxMenu, storyFontOpen, storyReturnView])
 
   // Track Changes Options: application preference, never written into the document.
   const tcOptionsStyle = useMemo(() => trackChangesOptionsCss(tcOptions), [tcOptions])
@@ -2372,6 +2418,8 @@ export function App() {
     hyphenationDirty,
     mathPrDirty: mathPrEdit !== null,
     mathPr: mathPrEdit,
+    defaultTabStopEdit,
+    setDefaultTabStopEdit,
     setHyphenation,
     setHyphenationDirty,
     header,
@@ -6987,6 +7035,7 @@ export function App() {
       } else selectRevision(editor, target)
     },
     onProtectDoc: () => setShowProtectDialog(true),
+    onProofingLanguage: () => setLanguageTarget(getActiveSubEditor() ?? editor ?? null),
     onCompare: () => void compareWithFile(),
     onViewMode: setViewMode,
     onReadMode: setReadMode,
@@ -7473,14 +7522,20 @@ export function App() {
     multipage ? 'multipage' : '',
     showMarks ? 'show-marks' : '',
     `view-${viewMode}`,
+    viewMode === 'story' && storyFocus ? 'story-focus-on' : '',
     showGrid ? 'show-grid' : '',
     tableGridlines ? 'show-table-gridlines' : '',
-  ].join(' ')
+  ]
+    .filter(Boolean)
+    .join(' ')
+
+  // 选定的写作字体骑在视图自己的字体栈前面：缺字体就往下掉，跟默认栈一样
+  const storyFaceStyle = viewMode === 'story' ? storyFaceRule(storyFace) : ''
 
   return (
     <div
       style={{ '--comments-pane-w': `${commentsPane.width}px`, '--styles-pane-w': `${stylesPane.width}px` } as React.CSSProperties}
-      className={`app ${readMode ? 'read-mode' : ''}${revisionDisplay !== 'all' ? ` rev-display-${revisionDisplay}` : ''}${revisionDisplay === 'all' && viewMode === 'print' ? ' rev-balloon' : ''}`}
+      className={`app ${readMode ? 'read-mode' : ''}${viewMode === 'story' ? ' story-chrome' : ''}${revisionDisplay !== 'all' ? ` rev-display-${revisionDisplay}` : ''}${revisionDisplay === 'all' && viewMode === 'print' ? ' rev-balloon' : ''}`}
     >
       <ToastHost />
       {docCss && <style data-doc-css="">{docCss}</style>}
@@ -7493,6 +7548,7 @@ export function App() {
         <style data-hyphenation="">{`.doc-page { ${hyphenationCss(hyphenation)} }`}</style>
       )}
       {revisionAuthorCss && <style data-rev-authors="">{revisionAuthorCss}</style>}
+      {storyFaceStyle && <style data-story-face="">{storyFaceStyle}</style>}
       {liveLineFactor != null && (
         <style data-doc-css="">{`.doc-page { --doc-line-factor:${liveLineFactor} }`}</style>
       )}
@@ -7944,6 +8000,73 @@ export function App() {
                 {t('appExitReadMode')}
               </button>
             )}
+            {doc && editor && viewMode === 'story' && !readMode && (
+              <div className="story-bar" role="toolbar" aria-label={t('ribbonStoryView')}>
+                <button
+                  type="button"
+                  className="story-bar-btn"
+                  onClick={() => editor.chain().focus().toggleMark('bold').run()}
+                >
+                  {t('ribbonMarkerBold')}
+                </button>
+                <button
+                  type="button"
+                  className="story-bar-btn"
+                  onClick={() => editor.chain().focus().toggleMark('italic').run()}
+                >
+                  {t('ribbonMarkerItalic')}
+                </button>
+                <button
+                  type="button"
+                  className="story-bar-btn"
+                  onClick={() => setShowLinkModal(true)}
+                >
+                  {t('ribbonLink')}
+                </button>
+                <button
+                  type="button"
+                  className="story-bar-btn"
+                  onClick={() => applyDefinedList(bulletPresetLevels('•'), 'bullets')}
+                >
+                  {t('storyBarList')}
+                </button>
+                <StoryFontPicker
+                  value={storyFace}
+                  open={storyFontOpen}
+                  onOpenChange={setStoryFontOpen}
+                  onChange={(family) => {
+                    setStoryFace(family)
+                    saveStoryFace(family)
+                  }}
+                />
+                <span className="story-bar-gap" />
+                <button
+                  type="button"
+                  className={`story-bar-btn${trackChanges ? ' on' : ''}`}
+                  aria-pressed={trackChanges}
+                  disabled={isProtected || trackChangesForced}
+                  onClick={() => setTrackChanges((v) => !v)}
+                >
+                  {t('ribbonTrackChanges')}
+                </button>
+                <button
+                  type="button"
+                  className={`story-bar-btn${storyFocus ? ' on' : ''}`}
+                  aria-pressed={storyFocus}
+                  onClick={() => setStoryFocus((v) => !v)}
+                >
+                  {t('storyBarFocus')}
+                </button>
+                <span className="story-bar-count">{t('appWordCountN', { n: wordCount })}</span>
+                <button
+                  type="button"
+                  className="story-bar-btn"
+                  onClick={() => setViewMode(storyReturnView)}
+                >
+                  {t('storyBarLeave')}
+                </button>
+              </div>
+            )}
             {doc && showComments && (
               <div
                 className="pane-resizer"
@@ -8224,6 +8347,7 @@ export function App() {
           editor={editor}
           styles={ribbonStyles}
           pageWidth={section?.pageWidth}
+          onDefaultTabStop={setDefaultTabStopEdit}
           onClose={() => setShowParaDialog(false)}
         />
       )}
@@ -8270,6 +8394,14 @@ export function App() {
             saveAutoText(next)
           }}
           onClose={() => setAutoTextDialog(null)}
+        />
+      )}
+      {languageTarget && (
+        <LanguageDialog
+          current={proofingLanguageOf(languageTarget)}
+          noProof={noProofOf(languageTarget)}
+          onApply={(tag, skip) => setProofingLanguage(languageTarget, tag, skip)}
+          onClose={() => setLanguageTarget(null)}
         />
       )}
       {doc && showReveal && (

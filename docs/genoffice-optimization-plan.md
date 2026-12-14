@@ -69,26 +69,26 @@ P0 解阻断点 ────► P1 当前 pin 补功能 ────► P2 分�
 
 | 功能域 | 缺口 | 判定 | 路径 | 量 | 优先级 |
 | --- | --- | --- | --- | --- | --- |
-| 段落格式 | 表格单元格「边框和底纹」对话框、边框画笔 | ✅ 已交付对话框（`CellBordersShadingDialog` + `cell-borders-shading.ts`），缺画笔 | 本地实现（`editor/table-borders.ts` + `setCellAttr`） | S（已完成） | P1-A |
-| 表格 | 内置表格样式库（`table-style-gallery` + Word 样式解析） | 部分（只能套用/移除） | 需样式 XML 解析 → 评估后可能等 pin | M–L | P1-B |
+| 段落格式 | 表格单元格「边框和底纹」对话框、边框画笔 | ✅ 都已交付：对话框（`CellBordersShadingDialog` + `cell-borders-shading.ts`）；**画笔**（取上游 `table-border-painter.ts` + `components/table-border-pens.tsx`，表格设计▸边框▸画笔，7 条回归） | 本地对话框 + 取上游画笔；缺「应用于：表格」 | S（已完成） | P1-A |
+| 表格 | 内置表格样式库（`table-style-gallery` + Word 样式解析） | 部分（套用/移除已有，样式库未接） | 取上游 `table-style-gallery.tsx` + `editor/built-in-table-style-infos.ts` + `table-style-apply.ts`（仅上游有） | M | P1-B |
 | 文档级 | 文档属性（摘要 / 自定义） | ✅ 已交付（`PropertiesDialog` + `doc-properties.ts`） | 本地实现；**pin 的 `saveDocx` 已有 `SaveOptions.properties`**（缺部件会补 content-type/rels），无需保存后补写 | M（已完成） | P1-A |
-| 段落格式 | 文字效果（发光 / 映像 / 阴影 / 轮廓） | ✅ 轮廓/发光/旧式效果已交付（`TextEffectsDialog`）；映像/3D 缺引擎模型 | 本地实现（引擎已渲染并保存 `w14:textOutline`/`w14:glow`/`w:outline…`） | M（子集完成） | P1-B |
+| 段落格式 | 文字效果（发光 / 映像 / 阴影 / 轮廓） | ✅ 轮廓/发光/旧式效果已交付（`TextEffectsDialog`）；映像：引擎 `fxOwn.reflection` 已有，编辑器 mark/对话框未接；3D 缺 | 本地实现（引擎已渲染并保存 `w14:textOutline`/`w14:glow`/`fxOwn.reflection`/`w:outline…`） | M（映像可续做） | P1-B |
 | 页面 | 绘图网格 | ✅ 已交付（`DrawingGridDialog` + `drawing-grid.ts`） | 本地实现（settings.xml 六项 `w:drawingGrid*` + 视图网格） | S | P1-A |
 | 视图 | 垂直标尺 | ✅ 已交付（`VerticalRuler.tsx`） | 本地实现（`line-metrics` + `pagination-gaps` 页跟随） | S | P1-A |
 | 视图 | 选择窗格（图形列表 + 点击定位） | ✅ 已交付（物化上游 `page-objects`/`object-multi-select`/`SelectionPane` + 样式组按钮，4 条回归） | 取上游（pin `f444c55a`） | M（已完成） | P1-B |
 | 视图 | 显示格式（Reveal Formatting） | ✅ 已交付（`RevealFormattingDialog`） | 本地实现（读 `RibbonFormatState`） | S（已完成） | P1-C |
-| 插入 | 自动图文集（building blocks） | ✅ 已交付本机条目（`auto-text.ts` + `AutoTextDialog`，5 条回归）；文档内 glossary 等 pin | 本地实现（localStorage 存 PM fragment） | S（已完成子集） | P1-C |
+| 插入 | 自动图文集（building blocks） | ✅ 已交付本机条目（`auto-text.ts` + `AutoTextDialog`，5 条回归）；文档内 glossary 未接，但**不用等 pin**：pin 引擎有 `glossary-autotext.ts`，上游同名文件（`editor/auto-text.ts`，114 行）已用它读文档内的 glossary | 本地实现（localStorage 存 PM fragment）；后续取上游 `editor/auto-text.ts` 替换（本地只要保留 i18n/对话框接缝） | S（本机已完成；glossary 取上游） | P1-C |
 | 插入 | 图标库（按类别分组的矢量图标） | ✅ 已交付（物化上游 `icon-library` 476 个 Fluent 图标 + `IconsDialog` + `insert-icons`，4 条回归） | 取上游（pin `f444c55a`） | M（已完成） | P1-C |
 | 编辑 | 排序（段落 / 表格，最多 3 键） | ✅ 已交付（`editor/sort-paragraphs.ts` + `SortDialog`） | 纯逻辑（PM 事务；按上游移植去掉修订分支） | M（已完成） | P1-B |
-| 审阅 | 比较文档（并排 + 合并） | 确认缺 | 纯逻辑（diff）+ UI | L | P2 |
+| 审阅 | 比较文档（并排 + 合并） | 部分：本地段落级 diff 已交付（`editor/compare.ts` + `components/ComparePanel.tsx`，审阅侧栏）；Word 式「并排 + 合并成修订文档」缺 | 本地实现（已有）+ 取上游 `CompareDocumentsDialog`/`compare-request`（仅上游有） | M–L | P2 |
 | 公式 | 公式选项（断行 / 对齐 / 分数线 / 数学字体 / 上下限位置） | ✅ 已交付：取上游对话框 + `math-defaults.ts`，落盘走 `SaveOptions.mathPr`（引擎只写变了的子字段） | 取上游（pin `f444c55a`） | M（已完成） | P1-C |
-| 版式 | 中文版式（注音 / 纵横混排 / 合并字符…） | 确认缺 | 本地实现（`AutoSpace` 等已有；逐项评估） | L | P2 |
+| 版式 | 中文版式（注音 / 纵横混排 / 合并字符…） | 部分：段落级已交付（`ParagraphAsianTab` + `paragraph-asian-typography`，4 条回归）；文档级「排版选项…」未做 | 本地实现（`AutoSpace` 等已有；逐项评估） | L（剩余） | P2 |
 | 版式 | 断字（自动断字 + 区域） | ✅ 已交付（`hyphenation.ts` + `HyphenationDialog`） | 本地实现（settings.xml 四项 + CSS 近似） | S（已完成） | P1-C |
 | 样式 | 样式管理器（复制/删除/重命名/导入） | ✅ 已交付核心能力（重命名/删除/从文件导入）；「写回另一个文件」等宿主 `organizerOpen/organizerSave` | 取上游语义（引擎 `style-organizer`）+ 本地对话框 | M（已完成核心） | P1-C |
-| 校对 | 校对语言（按选区设语言） | 确认缺；**引擎 pin 无 `Run.w:lang`/`noProof` 模型**（上游 HEAD 才加） | 等 pin（P2 升级批次），不在当前 pin 重复造 | S | P1-A（改等 pin） |
+| 校对 | 校对语言（按选区设语言）、隐藏文字 | ✅ **已交付（本轮）**：`LanguageDialog` + `proofing-language.ts` + `language-detect.ts`（自动检测扩展已注册）+ schema `lang`/`noProof` + convert 双向读写；入口在审阅▸校对▸语言；9 条回归。隐藏文字模型已有（`vanish`/`vanishOwn`），入口待接 | 功能切片（取上游） | S（已完成） | P1-A |
 | 引用 | 索引 / 图表目录 / 引文目录（Table of Authorities） | ✅ 已交付：`IndexTablesDialog` 四个页签（目录/图表目录/索引/引文目录）+ 各自的格式选项与生成/重建；标记引文（TA）、标记索引项（XE）、concordance 自动标记（`<input type=file>`）；`positionsToPages` 提供页码 | 取上游（pin `f444c55a`）+ 本地适配 | M（已完成） | P1-C |
 | 引用 | 脚注 / 尾注「选项」对话框 | ✅ 已交付（`FootnoteOptionsDialog` + `note-props.ts`，文档级；缺按节/转换） | 本地实现（settings.xml `w:footnotePr`/`w:endnotePr`） | S（已完成） | P1-B |
-| 已物化 | 9 个上游文件（`cross-cell-drag` `selection-highlight` `dblclick-word` `story-view` `outline-view` `structural-headings` `story-revisions` `track-changes-options` `print-page-of-selection`） | **已物化（pin 版本）**：放在 `src/editor/editor/` 与 `src/editor/`，调用点不再走 `@docs/*`（避免 HEAD 页面层的 store 增强与本地 fork 冲突） | 保持本地副本；升级 pin 时再按上游 diff 合并 | — | 已完成 |
+| 已物化 | 8 个上游文件（`cross-cell-drag` `selection-highlight` `dblclick-word` `outline-view` `structural-headings` `story-revisions` `track-changes-options` `print-page-of-selection`）+ 本轮的 `story-view` | **已物化（pin 版本）**：放在 `src/editor/editor/` 与 `src/editor/`，调用点不再走 `@docs/*`（避免 HEAD 页面层的 store 增强与本地 fork 冲突）。`story-view.ts` 之前只是个 262 行的老 fork，本轮按 pin 原文重物化（639 行），写作视图才完整 | 保持本地副本；升级 pin 时再按上游 diff 合并 | — | 已完成 |
 | 内核 | 批次 4（表格列宽 10 / 行内字体 20 / 分页 17 / 排版配套 13 / 新内核 2） | 已移植未接线 | 需 Word/WPS golden 语料后带开关切换 | XL | P2 |
 | 清理 | AI 残留 | ✅ 已交付（`086d7f0`）：面板文案 97 键 × 23 语言包 + `main.tsx` 的 AI 偏好启动链；`ai/` 目录是 agent/MCP 的 ops 层，保留 | — | 已完成 | — |
 
@@ -98,19 +98,19 @@ P0 解阻断点 ────► P1 当前 pin 补功能 ────► P2 分�
 | --- | --- | --- |
 | 邮件合并 UI（`MailMergePanel` + `ribbon-mailings-tab`） | 数据源由宿主 main 读取 | 工单 H1；本地已用「粘贴 CSV」兜住 |
 | 本机字体索引 `docs:font-metrics` | 宿主未提供 | 工单 H2；当前降级用 `word-faces.json` |
-| `prop-change-restore.ts`（表格属性修订回退） | `RevisionRange` 无 `tblPrChange`/`trPrChange`/`tcPrChange` | 等引擎（pin 升级）或明确不做 |
+| `prop-change-restore.ts`（表格属性修订回退） | 不是引擎卡点：上游文件只依赖自己的 `editor/revisions.ts`，其 `RevisionRange` 已有 `tblPrChange`/`tblGridChange`/`trPrChange`/`tcPrChange`/`cellMerge` 等 kind；我们的 fork 还停在老版本 | 取上游 `revisions.ts` 做一次 rebaseline（与现有修订逻辑一起过闸门）或明确不做 |
 
 ### 3.3 批次
 
 | 批次 | 内容 | 完成判据 |
 | --- | --- | --- |
-| docx-1 | 清 AI 残留 + 绘图网格 + 垂直标尺 + 9 文件（`dblclick-word`/`selection-highlight`） | ✅ **已交付**：删除 9 个死 AI 文件 + 21 条 ai 文案；绘图网格/垂直标尺各带回归；9 文件物化为 pin 版本（`仅 upstream 有` 56→55）。校对语言改等 pin（引擎无 `Run.w:lang`） |
+| docx-1 | 清 AI 残留 + 绘图网格 + 垂直标尺 + 9 文件（`dblclick-word`/`selection-highlight`） | ✅ **已交付**：删除 9 个死 AI 文件 + 21 条 ai 文案；绘图网格/垂直标尺各带回归；9 文件物化为 pin 版本（`仅 upstream 有` 56→55）。校对语言当时改成等 pin。 |
 | docx-2 | 文档属性 + 表格单元格边框和底纹对话框 + 脚注/尾注选项 | ✅ **已交付**：`doc-properties.ts`/`PropertiesDialog`（9 条回归）、`cell-borders-shading.ts`/`CellBordersShadingDialog`（7 条）、`note-props.ts`/`FootnoteOptionsDialog`（8 条）；属性走引擎 `SaveOptions.properties`，脚注选项走 settings.xml |
 | docx-3 | 排序 + 文字效果 + 选择窗格 + `cross-cell-drag`/`track-changes-options`/`print-page-of-selection` | ✅ **已交付**：排序（7 条）、文字效果（5 条）、选择窗格（4 条，物化上游 `page-objects`/`object-multi-select`/`SelectionPane`，commit `5d00894`）；9 个上游文件在 docx-1 已物化 |
-| docx-4 | 图标库 + 自动图文集 + 显示格式 + 样式管理器 + 引文目录 + 断字 + 公式选项 | **大部分完成**：显示格式（5 条）、断字（6 条）、自动图文集（5 条）、图标库（✅ `793a0e2`）、公式选项（✅ 本批，6 条）已交付；样式管理器 ✅（引擎 `StyleUpsert.remove` + `styleCopyUpserts` 已够用，本批交付重命名/删除/导入）；未做：引文目录（需新域 `TA`）、管理器的「写回源文件」（等宿主） |
+| docx-4 | 图标库 + 自动图文集 + 显示格式 + 样式管理器 + 引文目录 + 断字 + 公式选项 | ✅ **已交付**：显示格式（5 条）、断字（6 条）、自动图文集（5 条）、图标库（`793a0e2`）、公式选项（6 条）、样式管理器（5 条：引擎 `StyleUpsert.remove` + `styleCopyUpserts` 够用）、目录/索引/引文（`8b9857b`：`IndexTablesDialog` 四页签 + 标记引文/索引项 + concordance）；只剩样式管理器「写回源文件」等宿主 |
 | docx-5（P2） | 批次 4 接线：先切「行盒」（`compare:kernels` 0 差异），再字体/表格 | golden 语料建立 + 差异项逐条结论 |
 
-### 3.5 与 pin 的距离（实测，2026-12-13）
+### 3.5 与 pin 的距离（实测，2026-12-14）
 
 工具：`node packages/docx/scripts/audit-upstream.mjs [--list|--json]`
 （逐文件比 `vendor/genoffice/apps/docs/src/renderer/**` 与 `packages/docx/src/editor/**`）
@@ -118,17 +118,23 @@ P0 解阻断点 ────► P1 当前 pin 补功能 ────► P2 分�
 | 分类 | 数量 | 说明 |
 | --- | --- | --- |
 | 上游文件总数 | 630 | `apps/docs` 渲染层 |
-| 本地 fork 文件 | 432 | 其中 44 个上游已无 |
-| 一致 | 119 | 真正的镜像 |
-| 有差异 | 269 | 我们的 fork（含插件自有改动）**或落后版本** |
-| 仅上游有 | 242 | `ai/` 15 + `zotero/` 2 不做，其余 225 是潜在缺口 |
+| 本地 fork 文件 | 466 | 其中 46 个上游已无 |
+| 一致 | 150 | 真正的镜像 |
+| 有差异 | 270 | 我们的 fork（含插件自有改动）**或落后版本** |
+| 仅上游有 | 210 | `ai/` 15 + `zotero/` 2 不做，其余 193 是潜在缺口 |
 
-按目录（仅上游有 / 有差异）：`editor` 113/72、`components` 67/52、
-根目录 29/39、`i18n/*` 0/80（三个语言包分片，键集不同）、`commands` 10/0
-（上游把菜单命令抽成了 `commands/` 目录，我们的 fork 还散在 App 里）。
+按目录（仅上游有 / 有差异）：`editor` 93/72、`components` 57/53、
+根目录 29/39、`i18n/*` 0/77（三个语言包分片各 23 + `i18n` 根 8，键集不同）、`commands` 9/0
+（上游把菜单命令抽成了 `commands/` 目录，我们的 fork 还散在 App 里）；另有 `ai` 15/13、
+`mail-merge` 4/3、`text-layout` 0/6（`font-rules` 1/3）、`table-layout` 0/3、`zotero` 2/1。
+
+键集距离（`node scripts/audit-genoffice-fork.mjs`）：`i18n/app/zh` 本地 882 / 上游 870
+（缺 0，本地独有 12）；`i18n/ribbon/zh` 本地 1796 / 上游 1833（缺 0，本地独有 36；运行时 1869，
+含 `...ribbonCommonZh` 摊开的 73 个共用词）；`i18n/ai` 不做（缺 135）。ribbon/app 分片已按
+「上游原文 + 插件自有键」整份重生成，`packages/docx/scripts/sync-i18n-shards.mjs --check` 钉住等式。
 
 **结论**：docx 与 pin 的距离远大于 pptx（pptx 当时 73 个 fork、83 处冲突）。docx 的
-269 个「有差异」里有相当一部分是**老版本 fork**，所以「物化上游文件」不能像 pptx 那样
+270 个「有差异」里有相当一部分是**老版本 fork**，所以「物化上游文件」不能像 pptx 那样
 按依赖闭包一路拿——上游新文件会引用老 fork 里不存在的导出（实测：物化 132 个后
 立刻 680 条 tsc 错误，主要集中在 `reference-commands`/`IndexTablesDialog`/
 `DocumentDialog`/`LinksDialog`/`CompareDocumentsDialog`）。
@@ -140,8 +146,10 @@ P0 解阻断点 ────► P1 当前 pin 补功能 ────► P2 分�
 | 图标库 | `icon-library/`（476 个 Fluent 图标）+ `IconsDialog` + `insert-icons` | ✅ `793a0e2`（4 条回归） |
 | 选择窗格 | `page-objects`/`object-multi-select`/`SelectionPane` | ✅ `5d00894`（4 条回归） |
 | 拼音指南 | `phonetic-guide` + `PhoneticGuideDialog` + `phonetic-default-reading`（`pinyin-pro`） | ✅ `69cc3d5`（5 条回归） |
-| 目录/索引/引文 | `reference-commands` + `IndexTablesDialog` + `toc-update` 需先 rebaseline | 依赖 `editor/toc-update` 等老 fork |
-| 比较文档 | `CompareDocumentsDialog` + `compare` kernel | 依赖 `compare-kernels` 语料 |
+| 制表位 | `TabsDialog` + `components/tab-stops.ts`（位置/对齐/前导符/清除 + 文档默认制表位）；段落对话框底部「制表位…」 | ✅ 本轮（6 条回归；默认制表位 走 `SaveOptions.defaultTabStopTwips`） |
+| 写作视图 | `editor/story-view.ts`（639 行，上游写作视图）+ `story-font.ts` + `StoryFontPicker` + App 底部写作条 | ✅ 本轮（13 条回归；Focus/打字机/写作字体/Esc 退出） |
+| 比较文档 | `CompareDocumentsDialog` + `compare-request`（仅上游有）；本地段落级 diff 已交付（`compare.ts` + `ComparePanel`） | 部分：侧栏 diff 已有；并排/合并成修订文档待做 |
+| 校对语言 | `LanguageDialog` + `proofing-language` + `language-detect`；引擎 pin 已有 `Run.lang`/`noProof` | ✅ 本轮（9 条回归；schema + convert 双向补齐） |
 | 图形对象 | `object-align`/`object-group`/`arrange-target` | 被 `extensions.ts` 的导出卡住（`setObjectDragFollower`/`imageDropPages`/`obstacle-plan`），需要先 rebaseline 扩展 |
 | 中文版式 | `ParagraphAsianTab` + `paragraph-asian-typography` + schema 三个属性 | ✅ `93c6c1f`（4 条回归）；文档级「排版选项…」等 settings.xml 那批 |
 | 公式选项 | `EquationOptionsDialog`（从上游 `MenuDialogs` 抽出）+ `math-defaults.ts` + `SaveOptions.mathPr` | ✅ 上一批（6 条回归） |
@@ -152,8 +160,10 @@ P0 解阻断点 ────► P1 当前 pin 补功能 ────► P2 分�
 
 ### 3.4 docx 特有风险
 
-- **保存链路**：`saveDocx` 的 `SaveOptions` 没有属性字段 → 文档属性要么在保存后对字节做一次 `docProps/*.xml` 补丁（用 zip-gate/fflate），要么等引擎；决策写在批次 docx-2 的设计步骤里。
-- **i18n 23 语言**：任何新入口都要 23 个文件同步（`LangDicts` 强制齐全）；先用 `node` 脚本插入，再 typecheck 兜住语法。
+- **保存链路**：pin `f444c55a` 的 `SaveOptions` 已经有 `properties` / `mathPr` / `styleUpserts`（`packages/docx-engine/src/patch.ts:502` 起），文档属性、公式选项、样式增删都直接走保存选项，**不需要**在保存后对字节补 `docProps/*.xml`。
+- **i18n 23 语言**：任何新入口都要 23 个文件同步（`LangDicts` 强制齐全）；新增键用
+  `node packages/docx/scripts/port-i18n-keys.mjs --group … --keys …` 单键插入，整批跟上游则跑
+  `node packages/docx/scripts/sync-i18n-shards.mjs`（整份重生成，`--check` 已挂进 `verify`），再 typecheck 兜住语法。
 - **fork 混用红线**：不要一半取上游、一半留本地（闭包一致才有意义）。
 
 ---
@@ -172,21 +182,27 @@ pptx 在 `b0f3f26` 整体对齐了 vendor `f444c55a`，本表原先按「`ribbon
 | 项 | 现状 |
 | --- | --- |
 | 与 pin 的机械校验 | `audit-host-surface.mjs` 缺 0 · `sync-upstream --check` 干净 · `check-i18n` ok |
-| 逐文件实测 | 上游 359 个渲染层文件：一致 **227** · 不同 **83**（51 个 i18n 分片 + AI 拆除 + 插件新增）· 缺 49（`ai`/`i18n/ai` 44 + 其余 5 个同属 AI/等宿主） |
+| 逐文件实测 | 上游 359 个 TS/TSX 渲染层文件：一致 **227** · 不同 **83**（51 个 i18n 分片 + 15 个 components + 17 个根文件）· 缺 49（48 属 AI 拆除：`ai/` 21 + `i18n/ai` 24 + 起名/改写 3；1 个 `AudienceView` 等宿主 H4/H5） |
 | 实现分歧 | **0**：`RecordAudioDialog` 已回并上游（`f1bd04b` 之后的收尾），自写 `record-audio.ts` 删除 |
-| 插件自有（保留，不算缺口） | 打印顺序「横向/纵向」（`print-html.ts` 是 fork）· 图标库按钮（`RibbonInsertTab` +31 行）· `image-loader` 的等待/失败守卫（+50 行） |
+| 插件自有（保留，不算缺口） | 上游没有的本地文件 7 个：在用的 `components/picture-icons.tsx`、`i18n/fallback.ts`、`lang.ts`、`redaction.ts`（`redact-actions` 用）、`shims/*` 3 个；另有 `print-html.ts` fork（打印顺序「横向/纵向」）与 `RibbonInsertTab` 的图标库按钮。原先无人引用的 5 份已删（§4.1.1） |
 | 等宿主 | 共享会话（H4）· 第二屏（H5）· 流式写盘（H6）· 截图取源（H8）· 打印参数（H9） |
 
-### 4.1.1 待清理（代码已死，未动）
+### 4.1.1 已清理（本轮）
 
-pin 跟随后有两份文件没人引用了——**文档记录在这里，代码没删**（等确认后再清）：
+pin 跟随后没人引用的 5 份本地文件已删除（删前逐条确认引用只命中自身）：
 
-| 文件 | 为什么死了 |
+| 文件 | 为什么死 |
 | --- | --- |
-| `src/editor/grid-prefs.ts`（71 行） | 我们早前自写的网格偏好（localStorage）；pin 跟随后 App 用的是上游 `GridOptionsDialog`（每厘米网格数 / 显示网格 / 对齐 / 参考线 / 智能参考线 / 设为默认），上游 `use-grid-guides.ts` 自己存 app 偏好 |
-| `src/editor/components/GridSettingsDialog.tsx`（107 行） | 同上：只被自己那份 `grid-prefs` 引用，App 里没有渲染点 |
+| `src/editor/grid-prefs.ts`（71 行） | 早前自写的网格偏好（localStorage）；App 用的是上游 `GridOptionsDialog`，上游 `use-grid-guides.ts` 自己存 app 偏好 |
+| `src/editor/components/GridSettingsDialog.tsx`（107 行） | 只被自己那份 `grid-prefs` 引用，App 里没有渲染点 |
+| `src/editor/idle.ts`（645 B） | 自写的空闲调度（`requestIdleCallback`），App 没有调用点 |
+| `src/editor/preview-cache.ts`（2.6 KB） | 自写的首屏预览缓存，App 没接，上游已有自己的打开流程 |
+| `src/editor/settings-hooks.ts`（423 B） | 自写的 `usePluginSettings`，App 直接用 `shared/settings-store` |
 
-确认命令：`grep -rn "GridSettingsDialog\|grid-prefs" packages/pptx/src` 只会在它们互相之间命中。
+连带 `tests/grid-prefs.test.mjs`（3 条）一起删；pptx 回归 115 → **112**。
+`use-grid-guides.ts` 里的 `ai-slides-grid-prefs` 只是存储键字符串，不受影响。
+复核命令：`grep -rn "GridSettingsDialog\|grid-prefs\|scheduleIdle\|readPreview\|usePluginSettings" packages/pptx/src packages/pptx/tests`
+现在只剩 `use-grid-guides.ts` 的存储键一处命中。
 
 ### 4.2 等宿主
 
@@ -203,7 +219,7 @@ pin 跟随后有两份文件没人引用了——**文档记录在这里，代�
 | pptx-1 | 表格设计 + 图片格式 + 放映设置 + 符号库 | ✅ 已随 pin 跟随交付（`b0f3f26`）：符号库、图片格式全套、表格设计全套（含单元格边距）、放映设置 |
 | pptx-2 | 切换库 + 切换声音 + 动画库补全 + 颜色/主题变体 + 裁剪增强 | ✅ 已交付：`transition-options`/`transition-sounds`/`use-transition-sound`、`anim-*` 全套、`ThemeColorsDialog`/`VariantSwatch`、`CropOverlay`/`crop-frame` |
 | pptx-3 | 3D/形状效果（棱台/阴影/发光/映像/材质/光照） | ✅ 已交付：`effects-actions.ts` + `effect-presets.ts` + 渲染侧 |
-| pptx-4 | SmartArt 编辑 + 图表类型 + 动作设置 + 备注页视图 + 替换字体 + 录制音频 + 网格选项 | ✅ 除录制音频/网格选项是**插件自有**外，其余随 pin 交付（`RibbonSmartArtTab`/`SmartArtTextPane`/`ChartTypeDialog`/`ActionSettingsDialog`/`NotesPageView`/`ReplaceFontsDialog`） |
+| pptx-4 | SmartArt 编辑 + 图表类型 + 动作设置 + 备注页视图 + 替换字体 + 录制音频 + 网格选项 | ✅ 全部随 pin 交付（`RibbonSmartArtTab`/`SmartArtTextPane`/`ChartTypeDialog`/`ActionSettingsDialog`/`NotesPageView`/`ReplaceFontsDialog`）；录制音频回并上游 `RecordAudioDialog`（`e4e3d8b`），网格用上游 `GridOptionsDialog`，本地旧的 `grid-prefs`/`GridSettingsDialog` 已删（§4.1.1） |
 | pptx-5 | 形状库全集 + 重用幻灯片 + 同义词库 | ✅ 已交付（`ShapeGalleryPopover`/`insert-presets`、`ReuseSlidesPane`、`ThesaurusPane` 含词表资源） |
 | pptx-6 | AI 拆除 | ✅ `f1bd04b`：面板/Ask/队列/翻译/拼写/AI 起名/草稿页全删（App −11.6k 字符），`menu-commands` 三个 AI 入口留签名空实现 |
 
@@ -241,14 +257,14 @@ pin 跟随后有两份文件没人引用了——**文档记录在这里，代�
 
 | 步骤 | 状态 | 证据 |
 | --- | --- | --- |
-| 1 页面桥补 106 个页面侧方法 | ✅ commit `9cade80` | `audit-host-surface.mjs` 现在报「上游 281 / 我们 294 / 缺 0」；真实现 43（走 op + 事务）、只读投影 44、带原因拒绝 86 |
+| 1 页面桥补 106 个页面侧方法 | ✅ commit `9cade80`（`09e665b` 收拾桩遮蔽） | `audit-host-surface.mjs` 现在报「上游 281 / 我们 294 / 缺 0」；真实现 125（走 op + 事务）、兜底桩 169、桩被真实现覆盖 4（`addComment`/`deleteComment`/`pasteSlide`/`setNotes`） |
 | 2 语言包跟到 f444c55a | ✅ commit `230752d` | 按「上游原文 + 插件自有键」重生成 69 个语言包（ribbon 426 / panes 43 / app 58 个新键），`check-i18n` ok |
 | 3 物化 40 个新模块 + rebaseline 依赖它的 fork | ✅ `b0f3f26` | 约 40 个模块物化、`shared/ipc.ts` 落回、tsconfig 子路径补齐、monorepo 相对路径改 alias |
 | 4 Ribbon/App 升级（AI 重删 + 自有入口接回） | ✅ `b0f3f26` | App/Ribbon 全量对齐 + AI 全删（舞台 AI 条、AI 面板、Ask 弹层、onNameWithAi/aiOpen/onAiPreset、Translate 组）；自有入口：表格布局组（厘米输入保留为 `PluginTableSizeField`）、版式重置、符号库；打印顺序「横向/纵向」让 `print-html.ts` 转为 **fork** |
 | 5 i18n | ✅ 已并进步骤 2 | ~470 个新键按语言取上游 |
 | 6 清 `DEFERRED_DRIFT` | ✅ `b0f3f26` | 12 条全清（print-html 改成 fork），`sync-upstream --check` 干净 |
 
-**结果**：pptx 页面层与 vendor `f444c55a` 一致、AI 全移除，闸门全绿（tsc 0 · 112/112 ·
+**结果**：pptx 页面层与 vendor `f444c55a` 一致、AI 全移除，闸门全绿（tsc 0 · 112/112（当时）·
 build · verify 19/8/8 · check-i18n · sync-i18n-shards · sync-upstream）。
 
 **AI 的真正拆除（`f1bd04b`）**：pin 跟随那批只做到「能编译」，AI 骨架仍在。随后一批
@@ -262,66 +278,33 @@ Ribbon 里重复的表格布局组（上游那套已由 App 接通，我们那�
 TS 把 `\r` 也当换行，于是报错行号翻倍、指向不存在的行（3013 行的文件报 5195 行）。
 批量修了 52 个文件后定位才正常。写回脚本一律「先归一成 LF，再转 CRLF」。
 
-**步骤 3-4 已开工，半成品在分支 \`wip/pptx-pin-follow\`（commit \`affedfd\`，tsc 95 错）**
+**步骤 3-4 的施工记录（已合并）**：当时在分支 \`wip/pptx-pin-follow\`（\`affedfd\`）上逐项收尾——
+55 个干净合并 + 12 个镜像 + 约 40 个模块物化 + ipc 落回 + 24 个冲突文件决策 +
+App.tsx 的 AI 再删一遍；剩下的 95 个 tsc 错按 Ribbon 两个自有入口（\`onResetLayout\`/\`onOpenSymbol\`）、
+App 三个对话框（符号/网格/录制音频）、\`FormatPane\` 的单位索引、\`PresenterView\` 的
+\`renderSlidesToPngBase64\` 收掉。锚点清单只留在 git 历史里，不再当待办。
 
-已完成：55 个干净合并 + 12 个镜像 + 约 40 个模块物化 + ipc 落回 + 24 个冲突文件的决策
-+ **App.tsx 的 AI 再删一遍**（AI import / ai 目录 / 舞台 AI 条 / 面板 / Ask 弹层 /
-AI props 全部去掉，只留最小替身 \`ai/AiPanel\`(null) 与 \`ai/edit-queue\`(纯数据结构)）。
-剩 95 错：Ribbon 缺 \`onResetLayout\`/\`onOpenSymbol\` 两个自有入口、App 里三个对话框
-（符号/网格/录制音频）还没接回、FormatPane 的 \`Record<MeasurementUnit,…>\` 索引、
-PresenterView 少 \`renderSlidesToPngBase64\` import。**\`main\` 保持绿**，接着做时
-\`git checkout wip/pptx-pin-follow\` 往上叠，绿了再并回 main。
+**当时定的施工顺序（已执行完，留作下次升 pin 的模板）**：
 
-**步骤 3-4 的施工清单（已核到具体锚点，下一轮照着做）**
-
-要一起动的是「模块 + ipc + Ribbon/App」，顺序与锚点：
-
-1. 落回 55 个干净合并（`.tmp/pptx/out`）+ 同步 12 个 `DEFERRED_DRIFT` 镜像
-   + `fill-modules` 物化缺失模块（实测 ≈40 个）+ 5 条 tsconfig 子路径
-   （`anim-behaviors` / `anim-presets` / `transition-kinds` / `chart-subkind` / `doc-properties`）
-2. `shared/ipc.ts` 落回（6 处决策：重用幻灯片类型取上游、`layout` 取上游 + 保留我们的
-   `order?`、打印文案两边都要）
-3. 24 个冲突文件：17 个取上游、`Ribbon`/`context-menu-items` 走「取上游除非 AI」、
-   `ribbon-shared`/`RibbonHomeTab`/`RibbonInsertTab` 按决策表（HomeTab 的 AI 组取空）
-4. 上游 monorepo 相对路径（`../packages/pptx-engine/src/*`）改 alias（5 个文件）
-5. **AI 再删一遍**（`App.tsx`，实测删完 import 后还剩 ~157 错，集中在这些锚点）：
-   - 状态：`aiPanelKey`（504）、`editQueue`/`pageDraft`（531-532）、`showAi`（597）、
-     `aiSettings`（605）、`askState`（1630）
-   - 助手：`aiPanelInitiallyOpen`/`rememberAiPanelOpen`（220/1594）、`pushAiPreset`（1599-1630）、
-     `askTargets`/`selectionRect`/`getAskAnchorRect`（1642-1720）、编辑队列 handler（1739-1771）
-   - 接线：Ribbon 的 `aiOpen`/`onAiPreset`（4663-4666）、`.ai-dock` + `<AiPanel …>`（5121-5160）、
-     `<AiAskPopover …>`（6873 附近）
-   - 顺带删 `src/editor/ai/`、`components/AiAskPopover.tsx`、`EditQueueCard`
-6. 把我们自己的 5 个入口接回（Ribbon 的 props 会由 tsc 点名）：
-   绘图网格（`grid-prefs` + `GridSettingsDialog`）、录制音频（`record-audio` + `RecordAudioDialog`）、
-   符号库（`symbols` + `SymbolDialog`）、表格布局（`table-layout-actions`）、
-   图片格式（`picture-adjust` + `ops-picture-adjust` + `insertBlipNodes`/`removeBlipEffects`）
-7. 语言包用新工具整份重生成（`scripts/sync-i18n-shards.mjs`），再清 `DEFERRED_DRIFT`
+1. `src/page/host.ts` 先补页面侧方法（页面桥不先补，App/Ribbon 永远编不过）；
+2. `shared/ipc.ts` + `shared/*` → 页面组件开始认新类型；
+3. 物化新模块 + 逐个 rebaseline 依赖它们的 fork（`animation-play` / `action-context` /
+   `slideshow-utils` / `show-keys` / `context-menu-items` …）；
+4. `RibbonHomeTab` / `RibbonInsertTab` / `ribbon-shared` / `Ribbon` / `App`：AI 区块重删 +
+   自有入口接回；
+5. i18n 整份重生成，不逐键插；
+6. 清 `DEFERRED_DRIFT`：`sync-upstream.mjs --check` 全绿即止。
 
 **踩坑**：`port-i18n-keys.mjs` 一次插几十上百个键时，个别语言包会被写到 `} satisfies` 之后
 （语法错误）。补大批键时不要用它逐键插，直接整份重生成 —— 已提升为正式工具
 `packages/pptx/scripts/sync-i18n-shards.mjs`（`--check` 已挂进 `verify`：shard 与上游不一致就失败）。
 
-因此 pptx 的 pin 跟随（pptx-2 + pptx-3）按这个顺序做，**每步独立过闸门**：
-
-1. **`src/page/host.ts` 补 106 个页面侧方法**（画布/模型/事务/历史/导出渲染；
-   28 个宿主能力走工单 H3/H5/H9，18 个宿主事件由页面桥现成的事件映射）——
-   先只补签名 + 复用现有实现，让 `slidesApi` 与 HEAD 的 ipc 对齐；
-2. `shared/ipc.ts` + `shared/*`（HEAD）→ 页面组件开始认新类型；
-3. 物化 40 个新模块 + 逐个 rebaseline 依赖它们的 fork（`animation-play` /
-   `action-context` / `slideshow-utils` / `show-keys` / `context-menu-items` …）；
-4. `RibbonHomeTab` / `RibbonInsertTab` / `ribbon-shared` / `Ribbon` / `App`：
-   AI 区块重删 + 我们自己的入口（网格 / 录制音频 / 符号 / 表格布局 / 图片格式）接回来；
-5. i18n：这一轮实测要补 **约 400 个键**（ribbon 383 / panes 12 / app 37），
-   全部可以用 `scripts/port-i18n-keys.mjs` 按语言从上游取，不手抄；
-6. 清 `DEFERRED_DRIFT`：`sync-upstream.mjs --check` 全绿即止。
-
 本轮已交付（commit `2c7de43`，均在 `f6c2358c` 的页面层上）：
 图片格式（校正 / 重新着色 / 重设）端到端打通（op 注册 + `slidesApi.setPictureAdjust`
 + `insertBlipNodes`/`removeBlipEffects`，8 条回归）、40 个 i18n 键按语言从上游补齐、
 `node-zlib` shim 补 `inflateSync`/`inflateRawSync`、语言包移出镜像清单。
-闸门：tsc 0 · 112/112 tests · build 通过 · `verify` ok（19 命令 / 8 agent / 8 page）·
-check-i18n ok · `sync-upstream --check` ok（12 项显式排期）
+闸门（当时）：tsc 0 · 112/112 tests · build 通过 · `verify` ok（19 命令 / 8 agent / 8 page）·
+check-i18n ok · `sync-upstream --check` ok（12 项显式排期）；当前读数见 §8.1。
 
 ### 4.4 pptx 特有风险
 
@@ -340,8 +323,11 @@ check-i18n ok · `sync-upstream --check` ok（12 项显式排期）
 
 ## 5. XLSX 明细
 
-xlsx 是「物化整棵上游树 + 只 fork 改过的文件」，当前 `editor-diff --check` 一致（97 个 fork）。
-所以它的缺口**全部来自 pin 落后**（上游新增 33 个文件），不是本地没做。
+xlsx 是「物化整棵上游树 + 只 fork 改过的文件」，当前 `editor-diff --check` 一致（66 个 fork，vendor `f444c55a`）。
+R0/R1 之后它的缺口**不再来自 pin 落后**（上游新文件已随物化源进来）：剩下的是 R2 的宿主 API
+（大筛选 `filterWorkbookRows` / 连接刷新 / 双面打印 `duplex`，页面桥显式降级）与 R3 的手测清单。
+
+> 下面 §5.0 的勘测读数（97 个 fork / 上游新增 33 个文件）是升 pin **之前**的现状，留作历史依据。
 
 ### 5.0 实测：这条线是 L，不是 M（2026-12-13 勘测，未动 pin）
 
@@ -356,7 +342,7 @@ xlsx 是「物化整棵上游树 + 只 fork 改过的文件」，当前 `editor-
 | i18n shard | 我们的 shard 被重排/删键（24 app + 4 dialog 键），上游又新增 18 + 6 键 → 只能按上游重新生成，不能合并（本轮已试出「上游原样 + 插件自有 3 键」的口径） |
 | 并行会话 | 同一工作区若有会话在跑 docx，会 `git -C vendor/genoffice checkout f6c2358c` 把 pin 拉回（实测 reflog 一会儿一次）；升 pin 与它互踩 |
 
-结论：xlsx 这条线实际是 **L**（三个大文件重接缝 + 11 项功能验收），并且第一步不是升 pin，
+结论：xlsx 这条线实际是 **L**（三个大文件重接缝 + 12 项功能验收），并且第一步不是升 pin，
 而是**先把 fork 基线对齐到 pin**。建议把 §5.2 拆成：
 
 | 批次 | 内容 | 判据 |
@@ -364,7 +350,7 @@ xlsx 是「物化整棵上游树 + 只 fork 改过的文件」，当前 `editor-
 | xlsx-R0 | 先只把 fork 基线从 `37fc82e2` 对齐到 pin `f6c2358c`（接上游修复，不升 pin、不动功能） | `tsc` / `tests` 绿；`editor-diff --check` 97 一致 |
 | xlsx-R1 | 升 pin 到 `f444c55a` + 重新物化 + wasm 重锚（先让旧功能在新上游上跑通，不接新功能） | `verify` 全绿；`XLSX_REQUIRE_WASM=1` 可构建 |
 | xlsx-R2 | `App.tsx` / `ExcelShell.tsx` / `shared/desktop-api.ts` 接缝重做：页面桥补 4 个宿主 API 或明确不支持 | 无 `as any` 兜底；宿主 API 清单补进 `xlsx-design.md` |
-| xlsx-R3 | 下面表格里的 11 项功能逐项验收（页面布局视图、拆分窗口、大筛选、GROUPBY…） | 表格逐行打勾 |
+| xlsx-R3 | 下面表格里的 12 项功能逐项验收（页面布局视图、拆分窗口、大筛选、GROUPBY…） | 表格逐行打勾 |
 | 前置 | 升 pin 必须是**独占窗口**（其它插件批次不要同时跑），提交顺序：只含该批次的 vendor + 包改动 | submodule 不再被拉回 |
 
 可复用的勘察脚本（临时写在 `.tmp/`，未入库）：`r1-rebaseline.mjs`（三方合并到 `.tmp/r1/out`）、
@@ -407,6 +393,14 @@ xlsx 是「物化整棵上游树 + 只 fork 改过的文件」，当前 `editor-
 - 验证：`XLSX_ENGINE_WASM=fetch … --require` 过 · `verify` 11/11 · `smoke.mjs` 全过
   （含 wasm 流式打开/写入/重开）· `node --test` 51/51
 
+**本机复现（2026-12-14）**：lock 里的 `2a36a39c…` 是 12-13 那次构建的产物，锁里没有 url，本机也没有它的
+缓存（`.cache` 里唯一一条文件名是 `8d700c…`、内容 sha 实际是 `a8f47cf3…`，已删）。按 lock 的 recipe 重编
+（rustup `1.99.1-x86_64-pc-windows-gnu` + MSYS2 mingw gcc 14.2）得到 **`257115eb…` / 7,361,929 字节**，
+连编两次一致（本地确定性没问题），但与 lock 字节不同（差 2.3 KB，路径/工具链世代不同所致）。
+`verify` 对 `source=built` 只校验自洽，所以闸门照样绿；`ensure-wasm` 会打一行「与固定版本不一致，先沿用」。
+要对齐 lock 只能拿到那次构建的产物；**不要**为了让本地变绿去 `--update-lock`（会把哈希绑死在这台机器上）。
+需要强制重编时：`XLSX_ENGINE_WASM=build node packages/xlsx/scripts/ensure-wasm.mjs`。
+
 **仍未做**
 
 - **R2 宿主 API**：新页面调的 `filterWorkbookRows`（大筛选）/ `duplex`（双面打印）/ 连接刷新
@@ -445,6 +439,8 @@ xlsx 是「物化整棵上游树 + 只 fork 改过的文件」，当前 `editor-
 | 图表字段读取 | `chart-column-read.ts`、`chart-series-fields.ts` | S | 换物化源 |
 | 删除整字 / 右键二级菜单 / 滚动跟随 | `delete-grapheme` `context-submenu-switch` `context-reset` `editor-scroll-follow` | S | 换物化源 |
 | 表格筛选往返 / 查询刷新 / 双面打印 | `feat(sheets)` 提交（#3053/#3101/#3048） | M | 换物化源 + 引擎 |
+
+（「依赖」列的「换物化源」是升 pin 前的口径，R0/R1 已做完；上表 12 项现在 **10 项已接线 + 2 项页面桥显式降级**，见 `audit-features.mjs` 与 `docs/xlsx-feature-status.md`。）
 
 ### 5.1 边界（不是缺口，写清楚避免返工）
 
@@ -570,7 +566,7 @@ pnpm --filter @workstudio/plugin-pptx bench            # 涉及渲染时
 
 ## 8. 度量与看板
 
-### 8.1 当前读数（2026-12-13，全部可复跑）
+### 8.1 当前读数（2026-12-14，全部可复跑）
 
 > 读数来源：下表的数字都是**跑仓内脚本/测试得到的**（每条写了命令）。只有两类不是脚本可测、
 > 来自提交记录与文档判断：「功能入口是否已交付」（按文件存在 + App/Ribbon 里的渲染点核过）
@@ -579,14 +575,15 @@ pnpm --filter @workstudio/plugin-pptx bench            # 涉及渲染时
 | 指标 | 采集方式 | 当前 | 目标 |
 | --- | --- | --- | --- |
 | pin | `git -C vendor/genoffice rev-parse --short=8 HEAD` | `f444c55a` | 保持对齐（R1：先补当前 pin，升级单独成批） |
-| pptx 页面桥缺口 | `node packages/pptx/scripts/audit-host-surface.mjs` | 上游 281 / 实现 294 / **缺 0** | 保持 0 |
+| pptx 页面桥缺口 | `node packages/pptx/scripts/audit-host-surface.mjs` | 上游 281 / 实现 294 / **缺 0**（真实现 125 · 兜底桩 169 · 4 个桩被真实现覆盖） | 保持 0 |
 | pptx 镜像漂移 | `node packages/pptx/scripts/sync-upstream.mjs --check` | 干净（`DEFERRED_DRIFT` 已清空） | 保持 |
 | pptx i18n 分片 | `node packages/pptx/scripts/sync-i18n-shards.mjs --check` | 与上游一致（插件自有键 ribbon 98 / app 6 / panes 0） | 保持 |
 | docx 与 pin 的距离 | `node packages/docx/scripts/audit-upstream.mjs` | 上游 630 / fork 466：一致 **150** · 有差异 270 · 仅上游 **210**（`ai` 15 + `zotero` 2 不做） | 切片推进，先把「仅上游」压到 ≤150 |
-| docx 功能切片 | 本文 §3.5 | 已交付 **7 片**（选择窗格 / 图标库 / 拼音指南 / 中文版式-段落级 / 公式选项 / 样式管理器 / AI 清理）；待做：目录索引、图形对象、比较文档、内核批次 4 | 见 §8.2 |
+| docx 功能切片 | 本文 §3.5 | 已交付 **11 片**（选择窗格 / 图标库 / 拼音指南 / 中文版式-段落级 / 公式选项 / 样式管理器 / 目录索引引文 / AI 清理 / 写作视图 / 校对语言 + 边框画笔 / 制表位）；待做：图形对象、比较文档（合并版）、手动断字、字体替换、内核批次 4 | 见 §8.2 |
+| docx i18n 键集 | `node scripts/audit-genoffice-fork.mjs` | `i18n/app/zh` 本地 882 / 上游 870（缺 0，本地独有 12）· `i18n/ribbon/zh` 本地 1796 / 上游 1833（缺 0，本地独有 36）· `i18n/ai` 不做 | 已对齐；新入口照 `sync-i18n-shards.mjs` 重生成 |
 | xlsx 功能缺口 | `node packages/xlsx/scripts/audit-features.mjs` | ok 10 · 降级 2 · 缺 0（2 项降级等宿主） | 保持缺 0 |
 | pdf 未覆盖 | `node packages/pdf/scripts/audit-upstream-coverage.mjs` | 上游 137 / 同名已接 43 / 未覆盖 **94**（3 个 `index.ts` 为假匹配；编辑层已本地重写；证书签名/文档对比不做） | 同名口径保持；可做项清零 |
-| 回归条数 | `node --test packages/<p>/tests/*.test.mjs` | docx **183** · pptx **112** · xlsx **51** · pdf **137**（合计 483） | 每个新入口 ≥1 条，保持全绿 |
+| 回归条数 | `node --test packages/<p>/tests/*.test.mjs` | docx **212** · pptx **112** · xlsx **52** · pdf **137**（合计 513） | 每个新入口 ≥1 条，保持全绿 |
 | 闸门 | `pnpm typecheck` + 各包 `verify` | tsc 0 · docx verify 12 命令 · pptx verify 19/8/8 · build 全绿 | 每批合并前全绿 |
 | 宿主工单 | 本文 §9 | 11 项，**已提交 0 项**（P3） | 先提 H1/H2 |
 
@@ -595,9 +592,9 @@ pnpm --filter @workstudio/plugin-pptx bench            # 涉及渲染时
 | 插件 | 阶段 | 状态 | 证据 |
 | --- | --- | --- | --- |
 | xlsx | R0 重基线 → R1 升 pin → wasm 重锚 → R3 审计 | ✅ 完成 | `50577e6` · `bc3d5dd` · `e0cbeba`/`f3ff864` · `docs/xlsx-feature-status.md` |
-| pptx | 页面桥 → ipc → 物化模块 → Ribbon/App → i18n → 清 `DEFERRED_DRIFT` → AI 拆除 → 重复组去重 | ✅ 完成 | `b0f3f26` · `f1bd04b` · `7c13e11` · 本文 §4.3 |
+| pptx | 页面桥 → ipc → 物化模块 → Ribbon/App → i18n → 清 `DEFERRED_DRIFT` → AI 拆除 → 重复组去重 → 桩不遮蔽真实现 | ✅ 完成 | `b0f3f26` · `f1bd04b` · `7c13e11` · `09e665b` · 本文 §4.3 |
 | pdf | P1-A 查看器六项 → P1-D 编辑层（本地重写）→ 助手 `pdf.apply` | ✅ 完成 | 本文 §6.1 / §6.1.5 |
-| docx | 就地补功能（P1-B/C）→ 功能切片跟 pin | 🚧 进行中：**已交付 15 个功能入口**（§13 首表）+ **8 个 pin 切片**（选择窗格 / 图标库 / 拼音指南 / 中文版式-段落级 / 公式选项 / 样式管理器 / 目录索引引文 / AI 清理）；剩余：样式管理器「写回源文件」（等宿主）、图形对象（卡 `extensions.ts`）、比较文档（L）、内核批次 4（XL，需语料） | 本文 §3.3 · §3.5 · §13 |
+| docx | 就地补功能（P1-B/C）→ 功能切片跟 pin | 🚧 进行中：**已交付 15 个功能入口**（§13 首表）+ **11 个 pin 切片**（选择窗格 / 图标库 / 拼音指南 / 中文版式-段落级 / 公式选项 / 样式管理器 / 目录索引引文 / AI 清理 / 写作视图 / 校对语言 + 边框画笔 / 制表位）；剩余：样式管理器「写回源文件」（等宿主）、图形对象（卡 `extensions.ts`）、比较文档合并版（L）、手动断字/字体替换（M）、内核批次 4（XL，需语料） | 本文 §3.3 · §3.5 · §13 |
 | 壳 | 11 项宿主工单 | ⏸ 未提交 | 本文 §9 |
 
 看板约定：状态只有五种——未开始 / 进行中 / 待闸门（代码完成、闸门未全绿）/ 完成 / 不做（写明理由）。
@@ -639,7 +636,7 @@ pnpm --filter @workstudio/plugin-pptx bench            # 涉及渲染时
 > 执行顺序被两件事改写了——① xlsx 的升 pin 是全局动作，先做掉（`50577e6`）；
 > ② pptx 页面层随之整体跟 pin（`b0f3f26`），于是 pptx 下面 5 个批次一次清空；
 > docx 因为「有差异文件多为老 fork」不能整树物化，改成按功能切片（§3.5），
-> 已完成 4 片 + AI 清理。pdf 的 P1-A 查看器在更早一轮交付，P1-D 编辑层与 `pdf.apply` 在 2026-12-14 这一轮补上。
+> 已完成 8 片（含 AI 清理）。pdf 的 P1-A 查看器在更早一轮交付，P1-D 编辑层与 `pdf.apply` 在 2026-12-14 这一轮补上。
 
 | 周 | docx | pptx | xlsx | pdf | 壳 |
 | --- | --- | --- | --- | --- | --- |
@@ -685,7 +682,7 @@ pnpm --filter @workstudio/plugin-pptx bench            # 涉及渲染时
 
 ---
 
-## 13. P1 收口：已交付与剩余（本轮快照）
+## 13. P1 收口：已交付与剩余（快照 2026-12-14）
 
 已交付（当前 pin，不动 submodule）：
 
@@ -699,29 +696,30 @@ pnpm --filter @workstudio/plugin-pptx bench            # 涉及渲染时
 | docx | 显示格式 | `RevealFormattingDialog.tsx` | 5 |
 | docx | 断字 | `hyphenation.ts` + `HyphenationDialog.tsx`（settings.xml 四项 + CSS 近似） | 6 |
 | docx | 自动图文集（本机条目） | `auto-text.ts` + `AutoTextDialog.tsx` | 5 |
-| pptx | 表格布局组 | `table-layout-actions.ts` + 表格设计选项卡内的行列/合并/单元格大小/文本版式组 | — |
-| pptx | 网格选项（间距/显示/对齐网格/参考线/智能参考线） | `grid-prefs.ts` + `GridSettingsDialog.tsx` + `SlideCanvas` 网格吸附 | 3 |
-| pptx | 录制音频 | `record-audio.ts` + `RecordAudioDialog.tsx`（麦克风 → PCM WAV → `addMediaBytes`） | — |
+| pptx | 表格布局组（行列/合并/单元格大小/文本版式） | 随 pin 交付：上游表格设计选项卡 + 本地 `PluginTableSizeField`（厘米输入） | — |
+| pptx | 网格选项（间距/显示/对齐网格/参考线/智能参考线） | 上游 `GridOptionsDialog` + `use-grid-guides`（App 已接；本地 `grid-prefs`/`GridSettingsDialog` 已删，见 §4.1.1） | —（原 3 条 grid-prefs 测试已随死代码删除） |
+| pptx | 录制音频 | 上游 `RecordAudioDialog`（已回并，`e4e3d8b`；自写 `record-audio.ts` 已删） | — |
 | docx | 中文版式（段落级） | `ParagraphAsianTab` + `paragraph-asian-typography` + `docParagraph` 三个属性（kinsoku / topLinePunct / textAlignment） | 4 |
 | docx | 拼音指南 | `editor/phonetic-guide.ts` + `PhoneticGuideDialog`（取上游）+ 字体组按钮；读音默认值走 `pinyin-pro` | 5 |
 | docx | 公式选项 | `EquationOptionsDialog`（从上游 `MenuDialogs` 抽出）+ `math-defaults.ts`；落盘走 `SaveOptions.mathPr` | 6 |
-| docx | 目录和索引（四个页签） | `IndexTablesDialog` + `commands/reference-commands`；标记引文/标记索引项/concordance；`positionsToPages` 供页码 | 手测（对话框）|
+| docx | 目录和索引（四个页签） | `IndexTablesDialog` + `commands/reference-commands`；标记引文/标记索引项/concordance；`positionsToPages` 供页码 | 3（域标记）+ 手测（对话框）|
 | docx | 样式管理器 | 本地对话框 + `style-delete.ts`（取上游）：重命名 / 删除 / 从文件导入；写回本文档走 `pending`+`upsertStyleXml` | 5 |
 | docx | 图标库 | `icon-library/`（476 个 Fluent 图标）+ `IconsDialog` + `insert-icons`（取上游）+ 插入选项卡按钮 | 4 |
 | docx | 选择窗格 | `editor/page-objects.ts` + `object-multi-select.ts` + `SelectionPane.tsx`（取上游）+ Ribbon 样式组按钮 | 4 |
 | pptx | pin 跟随 + AI 拆除 | 页面层对齐 `f444c55a`；AI 面板/Ask/队列/翻译/起名全删 | — |
 
-剩余（按阻塞原因分类，不在本仓继续做）：
+剩余（按原因分类：等宿主 / 可做未开工 / 不做）：
 
 | 项 | 原因 |
 | --- | --- |
-| docx 校对语言 / 隐藏文字语言模型 | 引擎 pin 无 `Run.w:lang`/`noProof` 模型 → P2 升 pin |
-| docx 样式管理器（删除/重命名/导入导出） | `SaveOptions.styleUpserts` 只 upsert，无删除/改名入口 → 等引擎 |
-| docx 引文目录（TOA） | 需要新的域与标记（`TA` 域）与引擎域模型 → 等 pin |
-| docx 公式选项（断行/分数线） | 需要重写 OMML 的 `m:mathPr`/`m:oMathParaPr`，本地无模型 → 等 pin |
+| docx 校对语言 / 隐藏文字 | 校对语言 ✅ 已交付（`LanguageDialog`，9 条回归）；隐藏文字模型已在（`vanish`/`vanishOwn`），入口待接 |
+| docx 样式管理器「写回源文件」 | 引擎 `styleUpserts` 只能写回本文档；「另存到另一个文件」需要宿主写回通道 → 等宿主 |
+| — | ~~docx 引文目录（TOA）~~ 已交付（`8b9857b`，`IndexTablesDialog` 四页签） |
+| — | ~~docx 公式选项（断行/分数线）~~ 已交付（`SaveOptions.mathPr` 只写变了的子字段） |
+| — | ~~docx 样式管理器（删除/重命名/导入）~~ 已交付（`StyleUpsert.remove` + `styleCopyUpserts`） |
 | — | ~~docx 图标库~~ 已交付（`793a0e2`，476 个 Fluent 图标 + 对话框） |
 | — | ~~docx 选择窗格~~ 已随 pin 交付（commit `5d00894`） |
-| docx 比较文档 / 中文版式 | L；排期见 §3.5 的功能切片表 |
+| docx 比较文档「并排 + 合并成修订文档」 / 中文版式（文档级排版选项） | 段落级 diff 已有（`ComparePanel`）；合并成修订文档是 L；中文版式只剩文档级 |
 | ~~pptx 3D/棱台/材质/光照~~ | 已随 pin 跟随交付：`setEffects` 之外的效果走 `effects-actions.ts` + `effect-presets.ts`（上游同款） |
 | ~~pptx 图片艺术效果/压缩~~ | 已交付：`picture-effects.ts` + `picture-format-actions.ts`（上游同款） |
 | ~~pptx 切换声音~~ | 已交付：`transition-sounds.ts` + `use-transition-sound.ts` |
@@ -729,5 +727,5 @@ pnpm --filter @workstudio/plugin-pptx bench            # 涉及渲染时
 | ~~pptx SmartArt 深度编辑~~ | 已交付：`RibbonSmartArtTab` + `SmartArtTextPane` + `SmartArtInlineEdit` + `smartart-*` 五个模块 |
 | ~~pptx 备注页视图 / 替换字体 / 重用幻灯片 / 同义词库 / 选择窗格~~ | 已随 pin 跟随交付（`b0f3f26`）：`NotesPageView`/`ReplaceFontsDialog`/`ReuseSlidesPane`/`ThesaurusPane`/`SelectionPane` 都在 App 里渲染 |
 | pdf 打印拼版（书册/海报/多页合一）、证书签名、内容流真删、文档对比 | 需 main 侧或宿主能力（H7 等）；页面侧编辑 / 附件 / 链接已交付 |
-| xlsx 全部新功能 | 整条线依赖换物化源（升 pin，xlsx-R0…R3） |
+| xlsx 剩余：R2 宿主 API + R3 手测 | `filterWorkbookRows`（大筛选）/ `refreshWorkbookConnection`（查询刷新）/ `duplex`（双面打印）在页面桥是**显式降级**，等宿主；手测清单见 `docs/xlsx-feature-status.md` |
 | 宿主 11 项工单 | P3，另行提交 |

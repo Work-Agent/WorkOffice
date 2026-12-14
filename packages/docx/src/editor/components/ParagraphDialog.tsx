@@ -10,6 +10,8 @@ import { textHasCjk } from '../line-metrics'
 import { runUiOps } from '../ai/ops'
 import { useModalKeys } from './modal-keys'
 import { ParagraphAsianTab } from './ParagraphAsianTab'
+import { TabsDialog } from './TabsDialog'
+import { parseTabStops, tabStopsAttr } from './tab-stops'
 import {
   asianTypographyAttrs,
   asianTypographyFromAttrs,
@@ -117,6 +119,7 @@ export function ParagraphDialog({
   onClose,
   styles,
   pageWidth = DEFAULT_PAGE_WIDTH,
+  onDefaultTabStop,
 }: {
   editor: Editor
   onClose: () => void
@@ -124,10 +127,13 @@ export function ParagraphDialog({
   styles?: Map<string, StyleInfo>
   /** twips; Word lets indents go negative down to the page width */
   pageWidth?: number
+  /** 制表位对话框改了文档默认制表位（twips）：交给 App 记着，保存时进 settings.xml */
+  onDefaultTabStop?: (twips: number) => void
 }) {
   const { t } = useI18n()
   const modalKeys = useModalKeys(onClose)
   const attrs = activeParaAttrs(editor)
+  const [showTabs, setShowTabs] = useState(false)
   const [tab, setTab] = useState<Tab>('indents')
   const paraStyle =
     (typeof attrs.styleId === 'string' && styles?.get(attrs.styleId)) ||
@@ -433,6 +439,9 @@ export function ParagraphDialog({
           </>
         )}
         <div className="modal-actions">
+          <button className="btn-ghost" onClick={() => setShowTabs(true)}>
+            {t('ribbonTabsTitle')}…
+          </button>
           <button className="btn-ghost" onClick={onClose}>
             {t('appCancel')}
           </button>
@@ -441,6 +450,32 @@ export function ParagraphDialog({
           </button>
         </div>
       </div>
+      {showTabs && (
+        <TabsDialog
+          stops={parseTabStops(attrs.tabStops).stops.filter((s) => s.val !== 'clear')}
+          defaultStop={
+            (editor.storage.tabStops as { defaultTabStopTwips?: number | null })
+              .defaultTabStopTwips ?? 720
+          }
+          onApply={(stops, defaultStop) => {
+            setParaAttrs(editor, {
+              tabStops: tabStopsAttr(activeParaAttrs(editor).tabStops, stops),
+            })
+            const tabStorage = editor.storage.tabStops as {
+              defaultTabStopTwips?: number | null
+            }
+            if (defaultStop !== (tabStorage.defaultTabStopTwips ?? 720)) {
+              tabStorage.defaultTabStopTwips = defaultStop
+              ;(
+                editor.storage.listNumbering as { defaultTabTwips?: number } | undefined
+              )!.defaultTabTwips = defaultStop
+              onDefaultTabStop?.(defaultStop)
+            }
+            setShowTabs(false)
+          }}
+          onClose={() => setShowTabs(false)}
+        />
+      )}
     </div>
   )
 }

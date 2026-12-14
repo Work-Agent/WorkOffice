@@ -126,11 +126,23 @@ for (const dir of i18nDirs) {
   const f = join(FORK, dir, 'zh.ts')
   const u = join(UP, dir, 'zh.ts')
   if (!existsSync(f) || !existsSync(u)) continue
-  // ribbon 的公共词已抽到 packages/i18n/common-ribbon.ts，要并进来才是真实可用键集
+  // ribbon 的公共词已抽到 packages/i18n/common-ribbon.ts，要并进来才是真实可用键集；
+  // 本地分片如果用 `...ribbonCommonXxx` spread，也同样算进来（不重复算字面行）
   const up = dir === 'i18n/ribbon' ? new Set([...keys(u), ...commonKeys]) : keys(u)
-  const l = keys(f)
-  const missing = [...l].filter((k) => !up.has(k))
-  i18nRows.push({ dir, localKeys: l.size, upKeys: up.size, missing })
+  const literal = keys(f)
+  const spread = dir === 'i18n/ribbon' && /\.\.\.ribbonCommon/.test(readFileSync(f, 'utf8'))
+  const l = new Set(spread ? [...literal, ...commonKeys] : literal)
+  const missing = [...literal].filter((k) => !up.has(k))
+  // 「缺」= 上游有、本地没有（feature-gap §1 表里那一列）；本地独有 = 插件自有键
+  const onlyUp = [...up].filter((k) => !l.has(k))
+  i18nRows.push({
+    dir,
+    localKeys: literal.size,
+    localRuntime: l.size,
+    upKeys: up.size,
+    missing,
+    onlyUp,
+  })
 }
 
 const printList = (title, list, fmt = (x) => x) => {
@@ -157,6 +169,10 @@ printList('仅 upstream 有（上游新增，未进 fork）', onlyUp)
 
 console.log('\n## i18n 键集合对账')
 for (const row of i18nRows) {
-  console.log(`  ${row.dir}/zh.ts  本地 ${row.localKeys} / 上游 ${row.upKeys} / 本地独有 ${row.missing.length}`)
+  const spread = row.localRuntime > row.localKeys ? `（运行时 ${row.localRuntime}，含 spread 公共词）` : ''
+  console.log(
+    `  ${row.dir}/zh.ts  本地 ${row.localKeys}${spread} / 上游 ${row.upKeys} / 缺 ${row.onlyUp.length} / 本地独有 ${row.missing.length}`,
+  )
   if (row.missing.length) console.log(`    本地独有键：${row.missing.join(', ')}`)
+  if (row.onlyUp.length) console.log(`    上游有本地缺的键：${row.onlyUp.join(', ')}`)
 }
