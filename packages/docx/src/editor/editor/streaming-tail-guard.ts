@@ -7,6 +7,13 @@ import { PHASED_CONTENT_SETTLED_EVENT, isPhasedContentPending } from '../phased-
 export const PHASED_APPEND = 'phasedAppend'
 
 /**
+ * 只同步镜像属性的文档事务（blockId/docxIndex 重锚、aiChanged 旗标清除…）：
+ * 内容与块序都没变，所以页面 docRev 不跟着涨、AI 的新鲜度基线用 carryDocSeen 续上。
+ * 没有这个标记时，每次保存后的重锚都会让 Agent 被判成“用户改过文档”。
+ */
+export const DOC_MIRROR_META = 'docMirror'
+
+/**
  * A phased open streams the document tail in behind the first screens. The
  * editor stays editable meanwhile; only the append boundary is off limits:
  * an edit inside or after the last mounted block would land in front of the

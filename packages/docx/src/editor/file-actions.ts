@@ -64,7 +64,7 @@ import { writeFontConversions } from '@genoffice/docx-engine'
 import type { FontConversions } from './editor/font-conversion-history'
 import { fetchDocBytes } from './doc-bytes'
 import { parseDocxOffThread } from './parse-off-thread'
-import { PHASED_APPEND } from './editor/streaming-tail-guard'
+import { DOC_MIRROR_META, PHASED_APPEND } from './editor/streaming-tail-guard'
 import { docTextLength, docWeight, openTierFor } from './large-document'
 import { documentToMarkdown } from './export-markdown'
 import { blocksHaveRevisions } from './editor/revision-view'
@@ -383,8 +383,12 @@ function syncAnchorMap(ctx: FileActionContext, reparsed: ParsedDocFull): void {
   for (const [blockId, docxIndex] of next) ctx.anchorMapRef.current.set(blockId, docxIndex)
 
   if (changed) {
+    const before = editor.state.doc
     tr.setMeta('addToHistory', false)
+    tr.setMeta(DOC_MIRROR_META, true)
     editor.view.dispatch(tr)
+    // 重锚不是用户改文档：AI 的新鲜度基线跟着续上（基线本来就不是这份文档时不续）
+    carryDocSeen(editor, before)
   }
 }
 

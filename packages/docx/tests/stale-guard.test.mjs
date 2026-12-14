@@ -116,3 +116,41 @@ test('按块下标写入的工具：文档被改过时仍被守卫挡住', () =>
   assert.match(out.output, /edited since it was last read/)
   editor.destroy()
 })
+
+test('只改镜像属性的文档事务（保存后的 blockId/docxIndex 重锚）：carryDocSeen 续上基线，不算用户编辑', () => {
+  const editor = editorWithRevision()
+  tools.markDocSeen(editor)
+  // 模拟 syncAnchorMap：换 attrs 的文档事务，但内容与块序没变
+  const before = editor.state.doc
+  const tr = editor.state.tr.setNodeMarkup(0, undefined, {
+    ...editor.state.doc.child(0).attrs,
+    docxIndex: 7,
+  })
+  tr.setMeta('docMirror', true)
+  editor.view.dispatch(tr)
+  tools.carryDocSeen(editor, before)
+  const out = call(editor, 'accept_changes', { ids: ['r1'] })
+  assert.equal(out.isError, undefined, JSON.stringify(out.output))
+  editor.destroy()
+})
+
+test('carryDocSeen 不吞掉真实的用户编辑：基线指向更早的文档时仍判过期', () => {
+  const editor = editorWithRevision()
+  const firstSeen = editor.state.doc
+  tools.markDocSeen(editor)
+  userEdit(editor) // 用户编辑：基线指向 firstSeen，不再是当前文档
+  const before = editor.state.doc
+  // 又一次页面内部重锚（比如保存），carryDocSeen 传入的是用户编辑后的那份
+  const tr = editor.state.tr.setNodeMarkup(0, undefined, {
+    ...editor.state.doc.child(0).attrs,
+    docxIndex: 7,
+  })
+  tr.setMeta('docMirror', true)
+  editor.view.dispatch(tr)
+  tools.carryDocSeen(editor, before)
+  assert.notEqual(editor.state.doc, firstSeen)
+  const out = call(editor, 'accept_changes', { ids: ['r1'] })
+  assert.equal(out.isError, true, '用户的编辑没有被镜像事务洗掉：位置型选择器仍要求重读')
+  assert.match(out.output, /edited since it was last read/)
+  editor.destroy()
+})

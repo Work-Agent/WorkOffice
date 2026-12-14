@@ -11,7 +11,8 @@ import type { FileActionContext } from '../editor/file-actions'
 import { buildDocBytes, save } from '../editor/file-actions'
 import { findDocxBlocks, readMany } from '../engine/read'
 import { TRACK_IGNORE } from '../editor/editor/revisions'
-import { markDocSeen } from '../editor/ai/tools'
+import { carryDocSeen, markDocSeen } from '../editor/ai/tools'
+import { DOC_MIRROR_META } from '../editor/editor/streaming-tail-guard'
 import { isPhasedContentPending } from '../editor/phased-content'
 import { applyCommandBatch } from './command-batch'
 import type { DocxHost } from './host'
@@ -122,6 +123,9 @@ export function installPageQueue(options: QueueOptions) {
     attached = editor
     editor.on('transaction', ({ transaction }) => {
       if (!transaction.docChanged) return
+      // 镜像属性事务（保存后的 blockId/docxIndex 重锚、aiChanged 旗标清除）不改内容也不动块序：
+      // 抬 docRev 只会让 Agent 手上的读数凭空过期（一次保存后紧跟的 apply 被判 stale）。
+      if (transaction.getMeta(DOC_MIRROR_META)) return
       docRev++
       report()
     })
@@ -200,9 +204,10 @@ export function installPageQueue(options: QueueOptions) {
     // 整批回滚只在这里做一次（快照是执行前的 PM JSON）：以前 command-batch 里先回滚一次、
     // 这里再回滚一次，一次失败就多发一个文档事务（docRev 跳两格、doc 对象换两次）。
     // 什么都没改（校验阶段就失败）时不回写，连这一次 setContent 也省掉。
-    const restore = () => {
-      if (editor.state.doc === beforeDoc) return
+    const restore = (): boolean => {
+      if (editor.state.doc === beforeDoc) return false
       editor.chain().setMeta(TRACK_IGNORE, true).setContent(snapshot).run()
+      return true
     }
     let applied = 0
     try {
@@ -213,6 +218,8 @@ export function installPageQueue(options: QueueOptions) {
       applied = outcome.applied
       if (request.dryRun) {
         restore()
+        // 预演回滚换了一份 doc 对象：基线原样就是进批前那份时，跟着换到新对象
+        carryDocSeen(editor, beforeDoc)
         await flushReport()
         return { data: { applied, dryRun: true } }
       }
@@ -232,13 +239,15 @@ export function installPageQueue(options: QueueOptions) {
       await flushReport()
       return { receipt: { ...(host.lastReceipt() ?? {}), applied } as Receipt }
     } catch (error) {
+      let rolledBack = false
       try {
-        restore()
+        rolledBack = restore()
       } catch {
         /* 回滚失败则保留页面当前状态 */
       }
-      // 回滚也会改 doc：同样刷新基线 / 同步租约，不然引擎拿到的 docRev 比页面旧
-      markDocSeen(editor)
+      // 只有真回滚过（页面被改动又复原）才续基线，而且用 carryDocSeen：基线本来就是进批前
+      // 那份文档时才续——若失败原因是「用户改过文档」，基线指向更早的文档，这里不会吞掉它。
+      if (rolledBack) carryDocSeen(editor, beforeDoc)
       await flushReport().catch(() => undefined)
       throw error
     } finally {

@@ -1,8 +1,9 @@
 import type { Editor } from '@tiptap/react'
 import { BLANK_BULLET_NUM_ID, BLANK_ORDERED_NUM_ID } from '@genoffice/docx-engine'
 import type { McpCommandMessage, McpEditorCommand } from '../shared/ipc'
-import { executeTool, markDocSeen } from './ai/tools'
+import { carryDocSeen, executeTool } from './ai/tools'
 import { findNumId, type NumIds } from './ai/protocol'
+import { DOC_MIRROR_META } from './editor/streaming-tail-guard'
 import { save, type FileActionContext } from './file-actions'
 
 /**
@@ -50,6 +51,7 @@ interface ApplyOpsInput {
 /** mirror of AiPanel's clearAiHighlights: auto-accept the external edit, keeping undo history */
 function clearAiChangedFlags(editor: Editor): void {
   const view = editor.view
+  const before = view.state.doc
   let tr = view.state.tr
   let touched = false
   view.state.doc.forEach((node, offset) => {
@@ -59,9 +61,10 @@ function clearAiChangedFlags(editor: Editor): void {
     }
   })
   if (!touched) return
-  tr = tr.setMeta('addToHistory', false)
+  tr = tr.setMeta('addToHistory', false).setMeta(DOC_MIRROR_META, true)
   view.dispatch(tr)
-  markDocSeen(editor)
+  // 只清了 aiChanged 旗标：不是用户改文档，基线续上即可（不覆盖真实的用户编辑）
+  carryDocSeen(editor, before)
 }
 
 /**
