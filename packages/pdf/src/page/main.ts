@@ -144,6 +144,8 @@ async function boot(): Promise<void> {
       },
     }
     window.__pdfBoot = bootData
+    // 标签标题跟文件名走；宿主没有该命令（旧版本）时静默忽略。
+    void channel.setViewTitle(loaded.meta.name).catch(() => undefined)
     const { startViewer } = await viewerReady
     startViewer()
   } catch (error) {

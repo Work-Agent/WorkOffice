@@ -40,6 +40,15 @@ export const channel = {
   saveCopy: (input: { ref: string; token: string; bytes: Uint8Array }) =>
     call<{ ok: boolean; size: number }>('saveCopy', input),
 
+  /** 更新当前标签标题：宿主已提供 `shell/<ws>/views/title`，失败不影响文档。 */
+  async setViewTitle(title: string): Promise<void> {
+    const workspaceId = window.workStudio.workspaceId
+    if (!workspaceId || !title.trim()) return
+    await window.workStudio.command('shell', `${workspaceId}/views`, 'title', {
+      title: title.trim(),
+    })
+  },
+
   /** 宿主保存对话框：插件只拿到一次性 token。 */
   async pickSaveFile(name: string): Promise<string | null> {
     const result = await window.workStudio.command<SaveFileResult>(
