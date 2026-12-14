@@ -378,3 +378,10 @@ export const ExportImageIcon = (props: Props) => (
     <path d="M19 4v9M16 10l3 3 3-3" />
   </Svg>
 )
+
+export const FormDesignIcon = (props: Props) => (
+  <Svg {...props}>
+    <rect x="3" y="4" width="13" height="16" rx="1" />
+    <path d="M6 8h5M6 12h7M6 16h4M19 8v8M15 12h8" />
+  </Svg>
+)

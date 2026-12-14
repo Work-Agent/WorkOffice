@@ -15,6 +15,7 @@ import { Sidebar } from './components/Sidebar'
 import { Toolbar } from './components/Toolbar'
 import { CommentsPanel } from './edit/CommentsPanel'
 import { LinkDialog } from './edit/LinkDialog'
+import { FormDesignDialog } from './edit/FormDesignDialog'
 import { ComparePanel } from './edit/ComparePanel'
 import { pageTextsOf } from './compare-source'
 import type { LinkTarget } from './edit/LinkDialog'
@@ -408,6 +409,7 @@ export function App() {
   const [batesOptions, setBatesOptions] = useState<BatesOptions | null>(null)
   const [commentsOpen, setCommentsOpen] = useState(false)
   const [formOpen, setFormOpen] = useState(false)
+  const [formDesignOpen, setFormDesignOpen] = useState(false)
   const [redactOpen, setRedactOpen] = useState(false)
   const [pageOpsOpen, setPageOpsOpen] = useState(false)
   const [propsOpen, setPropsOpen] = useState(false)
@@ -1878,6 +1880,7 @@ export function App() {
             setFormOpen(true)
             setTool('form')
           }}
+          onFormDesign={() => setFormDesignOpen(true)}
           onRedact={() => setRedactOpen(true)}
           onPages={() => setPageOpsOpen(true)}
           onProperties={() => setPropsOpen(true)}
@@ -1985,6 +1988,18 @@ export function App() {
           t={t}
           onValue={(value: FormValue) => dispatch({ type: 'form', value })}
           onClose={() => setFormOpen(false)}
+        />
+      )}
+
+      {formDesignOpen && (
+        <FormDesignDialog
+          t={t}
+          onClose={() => setFormDesignOpen(false)}
+          onApply={(spec) => {
+            setPendingPlacement({ kind: 'formfield', spec })
+            setTool('formfield')
+            setFormDesignOpen(false)
+          }}
         />
       )}
 

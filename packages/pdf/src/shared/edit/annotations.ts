@@ -37,6 +37,7 @@ export type ToolId =
   | 'form'
   | 'measure'
   | 'link'
+  | 'formfield'
 
 export interface EditStyle {
   color: Rgb
@@ -121,6 +122,21 @@ export interface LinkEdit extends EditBase {
   destPage?: number
 }
 
+export type FormFieldKind = 'text' | 'checkbox' | 'dropdown' | 'radio'
+
+export interface FormFieldSpec {
+  fieldType: FormFieldKind
+  name: string
+  defaultValue?: string
+  options?: string[]
+}
+
+export interface FormFieldEdit extends EditBase {
+  kind: 'formfield'
+  rect: Rect
+  spec: FormFieldSpec
+}
+
 export interface MeasureEdit extends EditBase {
   kind: 'measure'
   from: Point
@@ -150,6 +166,7 @@ export type PdfEdit =
   | MeasureEdit
   | FormFillEdit
   | LinkEdit
+  | FormFieldEdit
 
 export type EditKind = PdfEdit['kind']
 
@@ -196,6 +213,7 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
   { id: 'form', labelKey: 'editToolForm', gesture: 'panel', defaultFontSize: 11 },
   { id: 'measure', labelKey: 'editToolMeasure', gesture: 'drag', defaultColor: [0.1, 0.45, 0.9], defaultWidth: 1.5 },
   { id: 'link', labelKey: 'editToolLink', gesture: 'drag', defaultColor: [0.12, 0.4, 0.85], defaultWidth: 1.5 },
+  { id: 'formfield', labelKey: 'editToolFormField', gesture: 'drag', defaultColor: [0.1, 0.45, 0.9], defaultWidth: 1.5 },
 ]
 
 export const DEFAULT_STYLE: EditStyle = {
@@ -464,6 +482,7 @@ export interface EditSummary {
   measure: number
   formfill: number
   link: number
+  formfield: number
   redact: number
 }
 
@@ -481,6 +500,7 @@ export function summarizeEdits(edits: readonly PdfEdit[]): EditSummary {
     measure: 0,
     formfill: 0,
     link: 0,
+    formfield: 0,
     redact: 0,
   }
   for (const edit of edits) {

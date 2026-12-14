@@ -15,7 +15,7 @@
 
 - 页面侧编辑层已交付：标注、表单填写、页操作、文档属性、Bates、自动脱敏、手写签名、图片插入、测量、评论侧栏、附件管理、链接编辑、文档对比、已有注释读取。
 - 助手命令：`pdf.read`（含 `what:"forms"`）、`pdf.apply`、`pdf.load` / `pdf.chunk` / `pdf.saveCopy`。
-- 回归：`pnpm --filter @workstudio/plugin-pdf test` → **148 tests**；`typecheck` / `build` / `verify` 全绿。
+- 回归：`pnpm --filter @workstudio/plugin-pdf test` → **151 tests**；`typecheck` / `build` / `verify` 全绿。
 - 页面只写副本；助手写回只走 `pdf.apply`。加密 PDF 可读，编辑需先另存未加密副本。
 
 ---
@@ -100,7 +100,9 @@
 | 依赖 | 替换已有图片对象需内容流编辑（可能走 main）；裁剪/抠图可先做“覆盖 + 新图” |
 | 验收 | 替换后旧图不残留；裁剪边界正确；抠图透明；导出 PNG/JPEG |
 
-### PDF-N8 表单设计（L）
+### PDF-N8 表单设计（✅ 已交付基础字段 2026-12-14）
+
+> 已落点：`shared/edit/form-design.ts`（pdf-lib 创建字段）、`FormDesignDialog` + `formfield` 拖框工具；文本/复选/下拉/单选已通，日期/签名域/校验规则仍缺。
 
 | 项 | 内容 |
 | --- | --- |
@@ -171,7 +173,7 @@
 1. **PDF-N10 剩余**：空白 PDF / 压缩 —— 单点收益高
 2. **PDF-N5 / N6**：评论线程、OCR 写回
 3. **PDF-N5 / N6**：线程、OCR 写回 —— 评论与扫描件体验
-4. **PDF-N7 / N8**：图片编辑、表单设计 —— 大块功能
+4. **PDF-N7**：图片编辑 —— 大块功能
 5. **PDF-N9**：打印拼版 —— 部分等 H7
 6. P2 逐项开工单，不混入页面侧批次
 

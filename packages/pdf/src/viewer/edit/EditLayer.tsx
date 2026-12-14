@@ -20,6 +20,7 @@ import {
   resizeEdit,
   translateEdit,
   type EditStyle,
+  type FormFieldSpec,
   type NoteEdit,
   type PdfEdit,
   type Point,
@@ -41,6 +42,7 @@ export type PendingPlacement =
   | { kind: 'stamp'; preset: StampPreset }
   | { kind: 'signature'; strokes: Point[][]; text?: string }
   | { kind: 'image'; dataUrl: string; name: string }
+  | { kind: 'formfield'; spec: FormFieldSpec }
 
 type Translate = (key: string, vars?: Record<string, string | number>) => string
 
@@ -98,6 +100,7 @@ const DRAG_TOOLS = new Set<ToolId>([
   'text',
   'measure',
   'link',
+  'formfield',
 ])
 
 const POINT_TOOLS = new Set<ToolId>(['note', 'stamp', 'signature', 'image'])
@@ -433,6 +436,23 @@ export function EditLayer(props: EditLayerProps) {
       let edit: PdfEdit | null
       if (gesture.tool === 'link') {
         onRequestLink(rect)
+        setDraft(null)
+        return
+      }
+      if (gesture.tool === 'formfield') {
+        if (pending?.kind === 'formfield') {
+          addPlaced({
+            id: newEditId('field'),
+            kind: 'formfield',
+            page,
+            author,
+            createdAt: Date.now(),
+            style: sameStyle(style),
+            rect,
+            spec: pending.spec,
+          })
+          onConsumePending()
+        }
         setDraft(null)
         return
       }
@@ -824,6 +844,13 @@ function EditView({ edit, geom, scale }: { edit: PdfEdit; geom: PageGeom; scale:
   }
   if (edit.kind === 'image') {
     return <img className="pdf-edit-image" src={edit.dataUrl} style={base} alt={edit.name ?? ''} />
+  }
+  if (edit.kind === 'formfield') {
+    return (
+      <div className="pdf-edit-formfield" style={base}>
+        {edit.spec.name} · {edit.spec.fieldType}
+      </div>
+    )
   }
   if (edit.kind === 'link') {
     return (

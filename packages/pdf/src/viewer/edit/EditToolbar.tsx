@@ -11,6 +11,7 @@ import {
   BatesIcon,
   CommentsIcon,
   EllipseIcon,
+  FormDesignIcon,
   FormIcon,
   HighlighterIcon,
   ImageIcon,
@@ -59,6 +60,7 @@ const TOOL_ICONS: Record<ToolId, Icon> = {
   form: FormIcon,
   measure: MeasureIcon,
   link: LinkIcon,
+  formfield: FormIcon,
 }
 
 const TOOL_ORDER: ToolId[] = [
@@ -105,6 +107,7 @@ export interface EditToolbarProps {
   onSignature: () => void
   onImage: () => void
   onForms: () => void
+  onFormDesign: () => void
   onRedact: () => void
   onPages: () => void
   onProperties: () => void
@@ -248,6 +251,9 @@ export function EditToolbar(props: EditToolbarProps) {
         <button type="button" className="pdf-btn" onClick={props.onForms} title={t('editFormTitle')} aria-label={t('editFormTitle')}>
           <FormIcon />
           {props.formCount > 0 && <span className="pdf-edit-badge">{props.formCount}</span>}
+        </button>
+        <button type="button" className="pdf-btn" onClick={props.onFormDesign} title={t('formDesignTitle')} aria-label={t('formDesignTitle')}>
+          <FormDesignIcon />
         </button>
         <button type="button" className="pdf-btn" onClick={props.onPages} title={t('editPagesTitle')} aria-label={t('editPagesTitle')}>
           <LayersIcon />

@@ -38,6 +38,7 @@ import { fillFormOf, type FillReport } from './form-detect'
 import type { PDFDocument as PdfDoc } from 'pdf-lib'
 import type { FormValue } from './edit-state'
 import { applyAttachmentOps, type AttachmentOps, type AttachmentReport } from './attachments'
+import { createFormFields, type FormDesignReport } from './form-design'
 import { formatLength } from './measure'
 import type { DocMetadata } from './metadata'
 import {
@@ -85,6 +86,7 @@ export interface ApplyReport {
   drawn: number
   forms: FillReport
   bates: number
+  formDesign: FormDesignReport
   attachments: AttachmentReport
   metadata: boolean
   pageMap: Record<number, number | null>
@@ -608,6 +610,8 @@ async function drawEdit(ctx: DrawContext, edit: PdfEdit): Promise<void> {
     case 'link':
       drawLink(ctx, edit)
       return
+    case 'formfield':
+      return
   }
 }
 
@@ -749,6 +753,7 @@ export async function applyPdfEdits(
     drawn: 0,
     forms: { filled: 0, skipped: 0, warnings: [] },
     bates: 0,
+    formDesign: { created: 0, warnings: [] },
     attachments: { added: 0, removed: 0, warnings: [] },
     metadata: false,
     pageMap: {},
@@ -789,6 +794,13 @@ export async function applyPdfEdits(
   const font = await doc.embedFont(StandardFonts.Helvetica)
   const bold = await doc.embedFont(StandardFonts.HelveticaBold)
 
+  const formFields = edits.filter((edit): edit is Extract<PdfEdit, { kind: 'formfield' }> => edit.kind === 'formfield')
+  if (formFields.length > 0) {
+    const design = createFormFields(doc, formFields)
+    report.formDesign = design
+    report.warnings.push(...design.warnings)
+  }
+
   const sorted = edits
     .filter((edit) => {
       if (edit.page < 1 || edit.page > doc.getPageCount()) {
@@ -797,6 +809,7 @@ export async function applyPdfEdits(
       }
       return true
     })
+    .filter((edit) => edit.kind !== 'formfield')
     .sort((a, b) => a.createdAt - b.createdAt)
 
   for (const edit of sorted) {
