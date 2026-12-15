@@ -16049,3 +16049,42 @@ tr > .page-gap-cut {
   text-align: center;
   font-size: 16px;
 }
+
+/* ---- 自动更正：自定义替换表 ---- */
+
+.ac-replace-list {
+  max-height: 120px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 4px 6px;
+  margin-bottom: 8px;
+}
+
+.ac-replace-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 8px;
+  align-items: center;
+  padding: 2px 0;
+  font-size: 12px;
+}
+
+.ac-replace-from {
+  font-weight: 600;
+}
+
+.ac-replace-add {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 8px;
+  align-items: end;
+  margin-bottom: 10px;
+}
+
+.ac-replace-add label {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 12px;
+}

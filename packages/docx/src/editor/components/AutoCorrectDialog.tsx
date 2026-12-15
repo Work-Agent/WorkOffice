@@ -2,7 +2,10 @@
 import { useState } from 'react'
 import {
   AUTOCORRECT_RULES,
+  addCustomReplacement,
   autocorrectPrefs,
+  customReplacements,
+  removeCustomReplacement,
   resetAutocorrectPrefs,
   setAutocorrectPref,
   type AutocorrectRule,
@@ -31,6 +34,9 @@ export function AutoCorrectDialog({ onClose }: { onClose: () => void }) {
   const modalKeys = useModalKeys(onClose)
   const [prefs, setPrefs] = useState(autocorrectPrefs)
   const [pasteMode, setPasteMode] = useState(defaultPasteMode)
+  const [replacements, setReplacements] = useState(customReplacements)
+  const [newFrom, setNewFrom] = useState('')
+  const [newTo, setNewTo] = useState('')
 
   const toggle = (rule: AutocorrectRule, on: boolean) => {
     setAutocorrectPref(rule, on)
@@ -68,6 +74,47 @@ export function AutoCorrectDialog({ onClose }: { onClose: () => void }) {
           </label>
         ))}
         <p className="fld-hint">{t('appAcUndoHint')}</p>
+        <h3 className="protect-section-title">{t('appAcReplaceText')}</h3>
+        <div className="ac-replace-list">
+          {replacements.length === 0 ? (
+            <p className="fld-hint">{t('appAcAutoCompleteHint')}</p>
+          ) : (
+            replacements.map((r) => (
+              <div key={r.from} className="ac-replace-row">
+                <span className="ac-replace-from">{r.from}</span>
+                <span className="ac-replace-to">{r.to}</span>
+                <button
+                  type="button"
+                  className="btn-ghost"
+                  onClick={() => setReplacements(removeCustomReplacement(r.from))}
+                >
+                  {t('ribbonGroupDelete')}
+                </button>
+              </div>
+            ))
+          )}
+        </div>
+        <form
+          className="ac-replace-add"
+          onSubmit={(e) => {
+            e.preventDefault()
+            setReplacements(addCustomReplacement(newFrom, newTo))
+            setNewFrom('')
+            setNewTo('')
+          }}
+        >
+          <label>
+            {t('appAcReplaceLabel')}
+            <input value={newFrom} onChange={(e) => setNewFrom(e.target.value)} />
+          </label>
+          <label>
+            {t('appAcWithLabel')}
+            <input value={newTo} onChange={(e) => setNewTo(e.target.value)} />
+          </label>
+          <button type="submit" className="btn-primary" disabled={!newFrom.trim() || !newTo.trim()}>
+            {t('ribbonAdd')}
+          </button>
+        </form>
         <h3 className="protect-section-title">{t('appAcPasteHeading')}</h3>
         <p className="modal-desc">{t('appAcPasteFromOther')}</p>
         {PASTE_MODES.map(([mode, key]) => (

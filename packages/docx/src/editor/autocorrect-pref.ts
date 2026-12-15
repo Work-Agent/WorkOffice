@@ -63,3 +63,57 @@ export function resetAutocorrectPrefs(): void {
     /* ignore */
   }
 }
+
+// ─── 自定义替换表（键入时自动替换） ─────────────────────────────────
+
+const REPLACEMENTS_KEY = 'docx.autocorrectReplacements'
+
+export interface CustomReplacement {
+  from: string
+  to: string
+}
+
+export function customReplacements(): CustomReplacement[] {
+  try {
+    const raw = globalThis.localStorage?.getItem(REPLACEMENTS_KEY)
+    if (!raw) return []
+    const parsed: unknown = JSON.parse(raw)
+    if (!Array.isArray(parsed)) return []
+    return parsed.filter(
+      (x): x is CustomReplacement =>
+        !!x &&
+        typeof (x as CustomReplacement).from === 'string' &&
+        (x as CustomReplacement).from !== '' &&
+        typeof (x as CustomReplacement).to === 'string',
+    )
+  } catch {
+    return []
+  }
+}
+
+export function saveCustomReplacements(list: readonly CustomReplacement[]): void {
+  try {
+    globalThis.localStorage?.setItem(REPLACEMENTS_KEY, JSON.stringify(list))
+  } catch {
+    /* 存储不可用 */
+  }
+}
+
+/** 新增一条：同 from 覆盖旧的一条 */
+export function addCustomReplacement(from: string, to: string): CustomReplacement[] {
+  const f = from.trim()
+  const t = to.trim()
+  const current = customReplacements()
+  if (!f || !t) return current
+  const next = [...current.filter((r) => r.from !== f), { from: f, to: t }].sort((a, b) =>
+    a.from.localeCompare(b.from),
+  )
+  saveCustomReplacements(next)
+  return next
+}
+
+export function removeCustomReplacement(from: string): CustomReplacement[] {
+  const next = customReplacements().filter((r) => r.from !== from)
+  saveCustomReplacements(next)
+  return next
+}

@@ -12,7 +12,12 @@ import type { Mark, ResolvedPos } from '@tiptap/pm/model'
 import { Plugin, PluginKey, type EditorState, type Transaction } from '@tiptap/pm/state'
 import { keymap } from '@tiptap/pm/keymap'
 import { closeHistory } from '@tiptap/pm/history'
-import { autocorrectEnabled, type AutocorrectRule } from '../autocorrect-pref'
+import {
+  autocorrectEnabled,
+  customReplacements,
+  type AutocorrectRule,
+  type CustomReplacement,
+} from '../autocorrect-pref'
 
 export interface AutocorrectListHooks {
   /** numId for a typed "- " / "* " bullet (document definition or a new one) */
@@ -214,6 +219,40 @@ const symbols: Rule = (ctx) => {
   return null
 }
 
+// ---- custom replacements (Word: 自动更正 ▸ 键入时自动替换) ----
+
+/** 触发替换的字符：空格与常见标点（Word 在键入这些字符时检查前面的整词） */
+const REPLACE_TRIGGER = /[\s.,;:!?)\]}]|[，。；：！？）、】》」』】]/
+
+/**
+ * 输入 text 时，before 末尾是否命中自定义替换表（整词匹配，长的优先）。
+ * 纯函数：对话框测试与规则共用。
+ */
+export function customReplacementOf(
+  before: string,
+  text: string,
+  table: readonly CustomReplacement[] = customReplacements(),
+): CustomReplacement | null {
+  if (!REPLACE_TRIGGER.test(text) || table.length === 0) return null
+  let best: CustomReplacement | null = null
+  for (const r of table) {
+    if (!before.endsWith(r.from)) continue
+    const head = before[before.length - r.from.length - 1]
+    // 整词：前面是开头或非字母数字；CJK 词条不受此限（汉字之间也算）
+    if (head !== undefined && /[A-Za-z0-9]/.test(head) && /[A-Za-z0-9]/.test(r.from[0] ?? ''))
+      continue
+    if (!best || r.from.length > best.from.length) best = r
+  }
+  return best
+}
+
+const customReplace: Rule = (ctx) => {
+  const hit = customReplacementOf(ctx.before, ctx.text)
+  if (!hit) return null
+  const tr = replaceTail(ctx, hit.from.length, hit.to)
+  return insertTyped(tr, ctx, tr.mapping.map(ctx.from))
+}
+
 // ---- ordinals ----
 
 function ordinalSuffix(n: number): string {
@@ -263,6 +302,8 @@ const capitalize: Rule = (ctx) => {
 const RULES: Array<[AutocorrectRule, Rule]> = [
   ['autoLists', autoLists],
   ['symbols', symbols],
+  // 自定义替换跟着「键入时自动替换」总开关（symbols）：关掉它 = Word 取消勾选该页
+  ['symbols', customReplace],
   ['ordinals', ordinals],
   ['dashes', dashes],
   ['smartQuotes', smartQuotes],
