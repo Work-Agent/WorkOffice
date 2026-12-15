@@ -89,6 +89,15 @@ export async function pageMeta(file: XlsxFile, hash: string): Promise<Record<str
       active: context.sheets[0]?.name ?? '',
     }
   }
+  const legacyMeta = file.legacyFormat
+    ? {
+        format: file.legacyFormat,
+        sourceName: file.sourceName,
+        importRef: file.storageRef,
+        name: file.name,
+        size: file.size,
+      }
+    : {}
   const wasm = await wasmMeta(file, hash)
   if (wasm) {
     const meta = (wasm.meta ?? {}) as unknown as Record<string, unknown>
@@ -99,6 +108,7 @@ export async function pageMeta(file: XlsxFile, hash: string): Promise<Record<str
       hash,
       tier: tierOf(file.size),
       source: 'wasm',
+      ...legacyMeta,
       ...meta,
     }
   }
@@ -111,6 +121,7 @@ export async function pageMeta(file: XlsxFile, hash: string): Promise<Record<str
     hash: entry.hash,
     tier: tierOf(file.size),
     source: 'ts',
+    ...legacyMeta,
     // 降级原因（module-missing / wasi-unavailable / init-failed / abi-mismatch）：
     // 页面据此在 console 留痕；否则只能从“行数变成垫底的 1,000”这种旁证猜。
     degraded: wasmUnavailableReason() ?? 'engine-unavailable',

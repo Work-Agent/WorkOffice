@@ -63,6 +63,16 @@ import { assetPlanOf } from '../shared/asset-plan'
 import { resolveStyle } from '../shared/design'
 import { readMany, slideMatches } from '../shared/read'
 import { LOAD_SLICE_BYTES, MAX_FILE_BYTES } from '../shared/runtime'
+import {
+  clearDeckStorageRefs,
+  deckStorageRefOf,
+  isDeckRef,
+  isLegacyDeckRef,
+  isNativeDeckRef,
+  loadDeckStorage,
+  nodeDeckIo,
+  type DeckIo,
+} from './legacy'
 import { DeckSpecError, normalizeSpec } from '../shared/spec'
 import { allOps, guideText, isKnownOp } from '../tools/catalog'
 
@@ -105,7 +115,6 @@ function loadSlice(id: string, ref: string, offset: number) {
 const MAX_COMMANDS = 200
 const LEASE_TTL_MS = 5 * 60_000
 const REQUEST_TIMEOUT_MS = 30_000
-const EXTS = /\.(pptx|pptm|potx)$/i
 
 // ─── 类型 ───────────────────────────────────────────────────────────
 
@@ -172,7 +181,7 @@ function refOf(input: { ref?: unknown }): string {
   const ref = textOf(input.ref)
   if (!ref) fail('command.invalid', '缺少 ref')
   const path = ref.split(/[?#]/, 1)[0] ?? ref
-  if (!EXTS.test(path)) fail('resource.not-found', `不是演示文稿：${ref}`)
+  if (!isDeckRef(path)) fail('resource.not-found', `不是演示文稿：${ref}`)
   return ref
 }
 
@@ -244,8 +253,14 @@ async function guardPackage(bytes: Uint8Array): Promise<OpenedPptx> {
   return opened
 }
 
+function deckIoOf(ctx: PluginContext): DeckIo {
+  return { read: (target) => ctx.fs.read(target), write: (target, bytes) => ctx.fs.write(target, bytes) }
+}
+
 async function readRef(ctx: PluginContext, ref: string): Promise<Uint8Array> {
-  const bytes = await ctx.fs.read(ref)
+  const bytes = isLegacyDeckRef(ref)
+    ? (await loadDeckStorage(ref, deckIoOf(ctx))).bytes
+    : await ctx.fs.read(ref)
   const copy = new Uint8Array(bytes)
   guardSize(copy, '文件')
   return copy
@@ -579,6 +594,10 @@ async function openLocalResource(ref: string): Promise<OpenedPptx> {
   refOf({ ref })
   const url = new URL(ref)
   if (url.protocol !== 'file:') fail('command.invalid', '演示文稿资源必须是本地文件')
+  if (isLegacyDeckRef(ref)) {
+    const loaded = await loadDeckStorage(ref, nodeDeckIo)
+    return await guardPackage(loaded.bytes)
+  }
   const file = await open(fileURLToPath(url), 'r')
   try {
     const info = await file.stat()
@@ -1146,6 +1165,12 @@ const commands: Record<string, PluginCommand> = {
     expose: { agent: true },
     run: async (input: Record<string, unknown>, ctx: PluginContext) => {
       const ref = refOf(input)
+      if (!isNativeDeckRef(ref)) {
+        fail(
+          'command.invalid',
+          `只能新建 .pptx / .pptm / .potx：${ref}（.ppt/.odp/.otp 打开时会自动生成 .pptx 副本）`,
+        )
+      }
       const existing = await ctx.fs.read(ref).catch(() => null)
       if (existing && existing.byteLength > 0)
         fail('resource.exists', '目标已存在；修改已有演示文稿请用 pptx.apply')
@@ -1330,7 +1355,10 @@ const commands: Record<string, PluginCommand> = {
       const ref = refOf(input)
       const transferId = textOf(input.transferId)
       if (transferId) return loadSlice(transferId, ref, Number(input.offset))
-      const bytes = await readRef(ctx, ref)
+      const loaded = await loadDeckStorage(ref, deckIoOf(ctx))
+      if (loaded.created) ctx.changed(loaded.ref, 'structure')
+      const bytes = new Uint8Array(loaded.bytes)
+      guardSize(bytes, '文件')
       const hash = sha256Hex(bytes)
       if (input.chunked === true && bytes.byteLength > LOAD_INLINE_BYTES) {
         if (loadTransfers.size >= 3) finishLoadTransfer(loadTransfers.keys().next().value!)
@@ -1342,10 +1370,19 @@ const commands: Record<string, PluginCommand> = {
       }
       return {
         ref,
-        name: nameOf(ref),
+        name: nameOf(loaded.ref),
+        sourceName: nameOf(ref),
         size: bytes.byteLength,
         hash,
         bytes,
+        ...(loaded.legacy
+          ? {
+              format: loaded.format,
+              importRef: loaded.ref,
+              persisted: loaded.persisted,
+              warnings: loaded.warnings,
+            }
+          : {}),
       }
     },
   },
@@ -1373,13 +1410,20 @@ const commands: Record<string, PluginCommand> = {
         const baseHash = textOf(input['baseHash'])
         if (baseHash && baseHash !== sha256Hex(current))
           fail('command.stale', '文件已被外部修改，请重新打开或另存')
-        await ctx.fs.write(ref, bytes)
+        const target = deckStorageRefOf(ref)
+        await ctx.fs.write(target, bytes)
         const hash = sha256Hex(bytes)
         lease.hash = hash
         lease.dirty = false
         lease.updatedAt = Date.now()
-        ctx.changed(ref, 'content')
-        return { ref, hash, size: bytes.byteLength, at: Date.now() } satisfies Receipt
+        ctx.changed(target, 'content')
+        return {
+          ref,
+          ...(target !== ref ? { savedRef: target } : {}),
+          hash,
+          size: bytes.byteLength,
+          at: Date.now(),
+        } satisfies Receipt
       })
     },
   },
@@ -1642,6 +1686,7 @@ export const workstudio = definePlugin({
       pending.clear()
       leases.clear()
       locks.clear()
+      clearDeckStorageRefs()
       scope = null
     },
   },

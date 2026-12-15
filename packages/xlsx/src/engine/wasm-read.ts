@@ -210,14 +210,13 @@ function boundsOfLayout(
 ): { startRow: number; endRow: number; startColumn: number; endColumn: number } {
   if (input.range !== undefined || input.start !== undefined || input.end !== undefined)
     return boundsOf(input)
-  const endRow = Math.min(
-    Math.max(0, (sheet.valueRowCount ?? sheet.rowCount ?? 1) - 1),
-    MAX_DEFAULT_ROWS - 1,
-  )
-  const endColumn = Math.min(
-    Math.max(0, (sheet.valueColumnCount ?? sheet.columnCount ?? 1) - 1),
-    MAX_DEFAULT_COLUMNS - 1,
-  )
+  // 默认范围用**存的表尺寸**（`<dimension>`），不是 `valueRowCount/valueColumnCount`：
+  // 后者只数有值的格，会把「只有格式的空格」和「空区上的合并区」排除在外，
+  // 于是 `layout` 报 merges=0、`format` 报 cells=0（XLS-02：合并区 B6:C6
+  // 在 A1:C9 里），和 WPS/Excel 看到的文件对不上。表尺寸再大也会被
+  // MAX_DEFAULT_* 封顶。
+  const endRow = Math.min(Math.max(0, (sheet.rowCount ?? 1) - 1), MAX_DEFAULT_ROWS - 1)
+  const endColumn = Math.min(Math.max(0, (sheet.columnCount ?? 1) - 1), MAX_DEFAULT_COLUMNS - 1)
   return { startRow: 0, endRow, startColumn: 0, endColumn }
 }
 

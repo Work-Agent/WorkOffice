@@ -225,15 +225,23 @@ async function headless(
           encoding: csv.dialect.encoding,
         })
       : bytes
-    await ctx.fs.write(file.ref, output)
+    const target = file.storageRef ?? file.ref
+    await ctx.fs.write(target, output)
     const info = await stat(file.path)
     const hash = sha256Hex(output)
     rememberHash(file.path, info.size, info.mtimeMs, hash)
-    ctx.changed?.(file.ref, 'content')
+    ctx.changed?.(target, 'content')
     return {
       requested: operations.length,
       applied: operations.length,
-      receipt: { ref: file.ref, hash, size: output.byteLength, at: Date.now(), applied: operations.length },
+      receipt: {
+        ref: file.ref,
+        ...(target !== file.ref ? { savedRef: target } : {}),
+        hash,
+        size: output.byteLength,
+        at: Date.now(),
+        applied: operations.length,
+      },
       ...(options.notices.length > 0 || built.warnings.length > 0
         ? { notices: [...built.warnings, ...options.notices] }
         : {}),

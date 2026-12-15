@@ -29,7 +29,7 @@ if (typeof ws.pages?.settings !== 'string') fail('缺少 workstudio.pages.settin
 if (!existsSync(join(root, ws.pages.settings))) fail(`设置页不存在：${ws.pages.settings}`)
 const entry = pkg.exports?.['./workstudio']
 if (entry !== './dist/engine.js') fail(`exports['./workstudio'] 应为 ./dist/engine.js（当前 ${entry}）`)
-const EXTS = new Set(['pptx', 'pptm', 'potx'])
+const EXTS = new Set(['pptx', 'pptm', 'potx', 'ppt', 'odp', 'otp'])
 for (const claim of ws.claims ?? []) {
   for (const ext of claim.extensions ?? []) if (!EXTS.has(ext)) fail(`claims 里有多余扩展名 ${ext}`)
 }

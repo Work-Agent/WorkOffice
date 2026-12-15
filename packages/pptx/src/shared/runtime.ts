@@ -67,7 +67,7 @@ export function runtimeReport(): RuntimeReportLike {
       edit: true,
       recalc: false,
       bigObjects: true,
-      legacyImport: false,
+      legacyImport: true,
       exportPdf: true,
       imagePreview: true,
       isolation: 'batch',

@@ -217,9 +217,14 @@ import type {
   ExternalLinkRow,
   MenuAction,
   RecoveryPromptPayload,
+  WorkbookConnection,
   WorkbookFile,
   WorkbookVisualObject,
 } from '../shared/desktop-api'
+import {
+  a1RangeToTarget,
+  planTableRefresh,
+} from '@genoffice/xlsx-gateway/gateway/xlsx-connection-refresh'
 import type { StructuralJournalOp } from './edit-journal'
 import {
   AUTO_FILL_COMMAND,
@@ -690,6 +695,28 @@ export function App({
   const [preview, setPreview] = useState<ChangePlan | null>(null)
   const [_revision, setRevision] = useState(0)
   const [workbookFile, setWorkbookFile] = useState<WorkbookFile | null>(null)
+  // 可刷新的查询连接（Data ▸ 刷新查询菜单、查询对话框的刷新按钮）——由宿主的
+  // listWorkbookConnections 提供（页面桥把引擎的 queries 映成连接列表）。
+  const [queryConnections, setQueryConnections] = useState<WorkbookConnection[]>([])
+  useEffect(() => {
+    const sessionId = workbookFile?.sessionId
+    if (!sessionId || typeof window.desktopApi?.listWorkbookConnections !== 'function') {
+      setQueryConnections([])
+      return
+    }
+    let cancelled = false
+    void window.desktopApi
+      .listWorkbookConnections({ sessionId })
+      .then((result) => {
+        if (!cancelled) setQueryConnections(result.connections)
+      })
+      .catch(() => {
+        if (!cancelled) setQueryConnections([])
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [workbookFile?.sessionId])
   // Read from inside long-lived effects (note hover card) — state alone would
   // be captured stale there.
   const workbookFileRef = useRef<WorkbookFile | null>(null)
@@ -1229,6 +1256,31 @@ export function App({
   }
   visualCommandRef.current = (command, visualId) =>
     handleVisualCommand(visualArrangeContext(), command, visualId)
+
+  // 图表/形状/图片选中的回传：ExcelShell 靠 selectedVisual 决定是否显示
+  // 「图表设计 / 形状格式 / 图片格式」上下文选项卡，图表对话框的命令（更改图表
+  // 类型 / 选择数据 / 设置格式）也要拿选中对象的 editKey。当初 fork 合并时
+  // 把这段监听注册丢了 → 选中图表后上下文选项卡永远不出现，图表字段读取
+  // （chart-column-read / chart-series-fields）就无从触发。
+  useEffect(() => {
+    setVisualSelectionListener({
+      select: (visual) =>
+        setSelectedVisual((current) => (current?.id === visual.id ? current : visual)),
+      deselect: () => setSelectedVisual(null),
+    })
+    setChartDialogListener((editKey, dialog) => setChartDialog({ kind: dialog, editKey }))
+    setVisualCommandListener((command, visualId) => visualCommandRef.current(command, visualId))
+    return () => {
+      setVisualSelectionListener(null)
+      setChartDialogListener(null)
+      setVisualCommandListener(null)
+    }
+  }, [])
+
+  // 取消选中（或删除）图表时，跟着关掉图表格式面板/对话框。
+  useEffect(() => {
+    if (!selectedVisual) setChartDialog(null)
+  }, [selectedVisual])
 
   function readContext(): WorkbookReadContext {
     return { univerRef, lazyWorkbookRef, adapterRef }
@@ -3565,7 +3617,66 @@ export function App({
     )
   }
 
+  /// 刷新一条查询（Data ▸ 刷新查询 / 查询对话框）：宿主按工作簿里的连接去联网取数，
+  /// 返回值写回 connection 指定的区域（表头/合计行不覆盖、超出固定行的部分明确报出）。
+  /// 刷新能力在宿主；页面桥是显式降级 stub 时把 stub 给出的原因显示出来，
+  /// 不要吞成笼统的「无法刷新」。
+  async function refreshQueryConnection(connectionId: string): Promise<void> {
+    const connection = queryConnections.find((candidate) => candidate.id === connectionId)
+    const sessionId = workbookFile?.sessionId
+    const runtime = univerRef.current
+    if (!connection || !sessionId || !runtime) return
+    setMessage(t('appQueryRefreshing', { name: connection.name }))
+    try {
+      const table = await window.desktopApi.refreshWorkbookConnection({
+        sessionId,
+        connectionId: connection.id,
+      })
+      const target = a1RangeToTarget(connection.range, connection.sheetName)
+      const worksheet = target
+        ? runtime.univerAPI.getActiveWorkbook()?.getSheetByName(connection.sheetName)
+        : undefined
+      if (!target || !worksheet) throw new Error('The query has no target range.')
+      if (table.headers.length === 0 && table.rows.length === 0) {
+        throw new Error('The query returned no rows.')
+      }
+      const plan = planTableRefresh(target, table, {
+        headerRows: connection.headerRows,
+        totalsRows: connection.totalsRows,
+        hasTable: connection.hasTable,
+      })
+      // 只写可写区域：ListObject 的表头行/合计行保持原样。
+      if (plan.values.length > 0) {
+        const matrix = plan.values.map((row) =>
+          row.map((value) => ({ v: value, f: null, si: null, p: null })),
+        )
+        worksheet
+          .getRange(plan.startRow, target.startColumn, plan.values.length, target.width)
+          .setValues(matrix as never)
+      }
+      if (plan.droppedRows > 0) {
+        setMessage(
+          t('appQueryRefreshedClipped', {
+            name: connection.name,
+            rows: table.rows.length,
+            dropped: plan.droppedRows,
+          }),
+        )
+      } else {
+        setMessage(t('appQueryRefreshed', { name: connection.name, rows: table.rows.length }))
+      }
+    } catch (error: unknown) {
+      const detail = error instanceof Error && error.message ? error.message : ''
+      const generic = t('appQueryRefreshFailed', { name: connection.name })
+      setMessage(detail !== '' && detail !== generic ? `${generic}：${detail}` : generic)
+    }
+  }
+
   function handleRibbonCommand(command: string): void {
+    if (command.startsWith('query-refresh:')) {
+      void refreshQueryConnection(command.slice('query-refresh:'.length))
+      return
+    }
     if (command === 'watch-window') {
       setWatchOpen((open) => !open)
       return
@@ -4915,7 +5026,7 @@ export function App({
       )}
       <ExcelShell
         openingWorkbook={openingWorkbook}
-        queryConnections={[]}
+        queryConnections={queryConnections}
         showFormulas={activeShowFormulas}
         spellcheckOn={spellcheckOn}
         csvSession={lazyWorkbookRef.current?.file.csvPath !== undefined}

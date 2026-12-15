@@ -12,7 +12,7 @@ import { definePlugin } from '@work-studio/sdk'
 import { apply } from './commands/apply'
 import { createWorkbook } from './commands/create'
 import { guide } from './commands/guide'
-import { page } from './commands/page'
+import { page, PAGE_OPS } from './commands/page'
 import { read } from './commands/read'
 import { resetHashes } from './hash'
 import { resetSessions } from './sessions'
@@ -119,39 +119,17 @@ export const workstudio = definePlugin({
 
     'xlsx.page': {
       summary:
-        '页面通道（内部）：status/open/chunk/meta/range/formulas/recalc 只读；' +
+        '页面通道（内部）：status/open/chunk/meta/range/formulas/recalc/redactions '+
+        '等只读 op；unlock 用密码解密加密工作簿（只存引擎内存，不写盘）；' +
         'exportCsv 导出当前表（写盘，不写工作簿）；' +
         'attach 发放令牌；report/detach 需令牌。助手不要调用。',
       args: {
         ref: REF,
         pageId: { type: 'string' },
         token: { type: 'string' },
-        op: {
-          enum: [
-            'status',
-            'open',
-            'chunk',
-            'meta',
-            'range',
-            'formulas',
-            'recalc',
-            'exportCsv',
-            'save',
-            'saveAs',
-            'saveBegin',
-            'saveChunk',
-            'saveCommit',
-            'attach',
-            'pending',
-            'ack',
-            'report',
-            'detach',
-            'draft',
-            'draftStatus',
-            'draftLoad',
-            'draftClear',
-          ],
-        },
+        // 枚举必须与 commands/page.ts 接受的 op 一致：宿主进引擎前按这里校验，
+        // 漏一个就是「参数非法：op」（unlock 曾因此让加密工作簿打不开）。
+        op: { enum: [...PAGE_OPS] },
         // `input` 故意不声明：宿主对声明过的参数做 `typeof` 严格校验，
         // 而这里要传对象甚至 Uint8Array（save/chunk）。未声明的字段原样透传。
       },

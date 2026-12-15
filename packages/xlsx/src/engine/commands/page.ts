@@ -79,6 +79,18 @@ const READ_OPS = new Set([
 const SAVE_OPS = new Set(['save', 'saveAs', 'saveBegin', 'saveChunk', 'saveCommit'])
 const TOKEN_OPS = new Set(['report', 'detach', 'pending', 'ack', 'draft', 'draftClear'])
 
+/// `xlsx.page` 接受的全部 op。引擎分发用它导出的集合，`commands.json` 的
+/// `args.op.enum` 也从这份清单生成（index.ts 直接引用 PAGE_OPS）——
+/// 宿主在进引擎前按清单校验 op，漏登记就是「参数非法：op」
+/// （加密工作簿的 `unlock` 曾因此打不开）。
+export const PAGE_OPS = [
+  ...READ_OPS,
+  ...SAVE_OPS,
+  ...TOKEN_OPS,
+  'exportCsv',
+  'attach',
+] as const
+
 type AnyRecord = Record<string, unknown>
 
 function argsOf(raw: unknown): AnyRecord {
@@ -128,6 +140,7 @@ export async function page(input: AnyRecord, ctx?: PluginContext): Promise<unkno
 
   const args = argsOf(input.input)
   const file = await assertXlsxFile(ref)
+  if (file.legacyCreated && ctx) ctx.changed?.(file.storageRef ?? file.ref, 'structure')
 
   if (op === 'attach') return attachOp(input, file, args)
   if (READ_OPS.has(op)) return readOp(op, file, args)
@@ -183,8 +196,11 @@ async function readOp(op: string, file: XlsxFile, args: AnyRecord): Promise<unkn
       ...(op === 'status' ? { mtime: file.mtime } : {}),
       hash,
       tier: tierOf(file.size),
-      format: csv ? 'csv' : 'xlsx',
+      format: csv ? 'csv' : (file.legacyFormat ?? 'xlsx'),
       ...(csv ? { baselineSize: total } : {}),
+      ...(file.legacyFormat
+        ? { sourceName: file.sourceName, importRef: file.storageRef, warnings: [] }
+        : {}),
     }
   }
 
@@ -453,13 +469,15 @@ async function writeBytes(
     if (baseHash && baseHash !== current)
       stale(`文件已变化（hash ${baseHash.slice(0, 8)}… → ${current.slice(0, 8)}…），请重新打开`)
 
-    await ctx.fs.write(file.ref, bytes)
+    const target = file.storageRef ?? file.ref
+    await ctx.fs.write(target, bytes)
     const info = await stat(file.path)
     const hash = sha256Hex(bytes)
     rememberHash(file.path, info.size, info.mtimeMs, hash)
-    ctx.changed?.(file.ref, 'content')
+    ctx.changed?.(target, 'content')
     return {
       ref: file.ref,
+      ...(target !== file.ref ? { savedRef: target } : {}),
       hash,
       size: bytes.byteLength,
       at: Date.now(),

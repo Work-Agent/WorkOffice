@@ -25,9 +25,17 @@ const SPARSE_PATHS = [
   'packages/doc2docx',
   'packages/docx-engine',
   'packages/electron-utils',
+  // file-parse：共享附件解析（非转换）；顺便带入 legacy-sample.ppt 测试夹具。
+  'packages/file-parse',
   'packages/font-metrics',
+  // 文件转换引擎：.doc/.odt/.hwp → .docx、.ppt/.odp → .pptx、PDF → OOXML、HTML → .docx
+  'packages/html2docx',
+  'packages/hwp2docx',
   'packages/i18n',
+  'packages/odf2ooxml',
+  'packages/pdf2docx',
   'packages/pipelines',
+  'packages/ppt2pptx',
   'packages/pptx-engine',
   'packages/pptx-ops',
   'packages/pptx-render',

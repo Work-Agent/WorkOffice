@@ -90,3 +90,25 @@ test('加密工作簿：status 要密码，open 被拒，解锁后可读、保�
   const onDisk = await readFile(new URL(ref))
   assert.deepEqual([...onDisk.subarray(0, 4)], [0xd0, 0xcf, 0x11, 0xe0])
 })
+
+test('加密工作簿：commands.json / 宿主校验的 op 枚举必须接受 unlock（否则「参数非法：op」）', async () => {
+  // 宿主在进引擎前按 commands.json 的 args.op.enum 校验：枚举漏了 unlock 时，
+  // 页面点「打开」会在宿主层就被拒（参数非法：op），根本到不了引擎的解锁逻辑。
+  const declared = JSON.parse(
+    await readFile(join(root, 'commands.json'), 'utf8'),
+  ).commands.find((item) => item.name === 'xlsx.page')
+  const ops = declared.args.op.enum
+  for (const op of [
+    'unlock',
+    'redactions',
+    'pivotDefinition',
+    'slicers',
+    'externalLinks',
+    'externalLinkUsage',
+    'queries',
+  ]) {
+    assert.ok(ops.includes(op), `xlsx.page 的 op 枚举缺少 ${op}`)
+  }
+  // 运行时声明的枚举与静态清单一致
+  assert.deepEqual(ops, workstudio.commands['xlsx.page'].args.op.enum)
+})

@@ -61,6 +61,24 @@
       "@genoffice/pipelines/slides/stage-check": [
         "../../vendor/genoffice/packages/pipelines/src/slides/stage-check.ts"
       ],
+      "@genoffice/odf2ooxml": [
+        "../../vendor/genoffice/packages/odf2ooxml/src/index.ts"
+      ],
+      "@genoffice/ppt2pptx": [
+        "../../vendor/genoffice/packages/ppt2pptx/src/index.ts"
+      ],
+      "@genoffice/compound-file": [
+        "../../vendor/genoffice/packages/compound-file/src/index.ts"
+      ],
+      "@genoffice/pptx-engine/chart-workbook": [
+        "../../vendor/genoffice/packages/pptx-engine/src/chart-workbook.ts"
+      ],
+      "@genoffice/pptx-engine/chartex-build": [
+        "../../vendor/genoffice/packages/pptx-engine/src/chartex-build.ts"
+      ],
+      "@genoffice/pptx-engine/custgeom": [
+        "../../vendor/genoffice/packages/pptx-engine/src/custgeom.ts"
+      ],
       "@genoffice/pptx-engine": [
         "../../vendor/genoffice/packages/pptx-engine/src/index.ts"
       ],

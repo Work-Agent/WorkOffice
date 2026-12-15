@@ -1,4 +1,4 @@
-# xlsx（Excel · `.xlsx` / `.xlsm` / `.xltx` / `.csv` / `.tsv`）
+# xlsx（Excel · `.xlsx` / `.xlsm` / `.xltx` / `.xls` / `.xlsb` / `.ods` / `.ots` / `.csv` / `.tsv`）
 
 `xlsx` 只做一件事：**打开一个工作簿，页面上读写它，字节由引擎产生**。
 
@@ -8,12 +8,12 @@
 
 | 项 | 值 |
 | --- | --- |
-| 包 | `@workstudio/plugin-xlsx` `0.3.13` |
+| 包 | `@workstudio/plugin-xlsx` `0.3.14` |
 | 宿主契约 | `@work-studio/sdk` `^0.2.0` |
 | 实现方案 | [`docs/xlsx-design.md`](../../docs/xlsx-design.md)（范围 / 契约映射 / fork 策略 / 通讯 / 引擎改造 / 验收） |
 
 已实现：契约、单文件守卫、编辑器、wasm 流式打开、保存 / 另存 / 分块保存、自动保存、崩溃恢复副本、
-agent 读与写（`apply` / `create`）、CSV 会话与编码写回。
+agent 读与写（`apply` / `create`）、CSV 会话与编码写回、旧版工作簿导入（`.xls/.xlsb/.ods/.ots` → 同目录 `.xlsx` 副本）。
 
 ## 安装与启用
 
@@ -28,7 +28,7 @@ agent 读与写（`apply` / `create`）、CSV 会话与编码写回。
       "settings": "dist/page/settings/index.html"
     },
     "claims": [
-      { "extensions": ["xlsx", "xlsm", "xltx"], "priority": 100 },
+      { "extensions": ["xlsx", "xlsm", "xltx", "xls", "xlsb", "ods", "ots"], "priority": 100 },
       { "extensions": ["csv", "tsv"], "priority": 90 }
     ],
     "skills": ["skills/xlsx"]
@@ -36,9 +36,11 @@ agent 读与写（`apply` / `create`）、CSV 会话与编码写回。
 }
 ```
 
-- 主认领 `xlsx / xlsm / xltx`（priority 100）；`csv / tsv` 单独一条 priority 90——`.csv` 可双击打开、
+- 主认领 `xlsx / xlsm / xltx / xls / xlsb / ods / ots`（priority 100）；`csv / tsv` 单独一条 priority 90——`.csv` 可双击打开、
   编辑并保存回同一个文件（引擎把 CSV 物化成临时 XLSX 基线，保存时按源方言写回文本：
   分隔符 / 行尾 / BOM 原样保留）。
+- `.xls/.xlsb/.ods/.ots` 是导入不是编辑：读或打开时由 wasm 引擎 `convert_workbook`（calamine）转换到同目录
+  `.xlsx` 副本（同名副本已存在则复用，被占用则改名 `名称.imported.xlsx`），之后读写与保存都落副本，原文件不改。
 - `.tsv` 是支持的，方言由扩展名决定（`engine/ref.ts` 的 `TSV_EXTS`）。
 - 安装方式见主 [`README.md`](../../README.md#开发)；zip 自包含，装完**重启 WorkStudio**。
 - 宿主零改动：`ctx.origin`、脏态、语言通道都不依赖，页面身份用 `attach` 发放的租约令牌区分。
@@ -175,6 +177,7 @@ commands.json / api.json / api.d.ts
 | 项 | 内容 |
 | --- | --- |
 | 加密工作簿 | 只能只读打开；保存 / 另存 / `apply` 明确拒绝 |
+| 旧版工作簿导入 | `.xls/.xlsb/.ods/.ots` 在首次读/打开时于同目录生成 `.xlsx` 副本；只读命令也会物化副本 |
 | CSV 存回原编码的剩余情形 | UTF-16 LE/BE 已按源编码回写；legacy（GB18030 等）仍统一 UTF-8 |
 | 超大工作簿 | 排序 / 移动区域不可用，筛选可用；自动填充禁止流式区域 |
 | 透视表布局编辑 | 紧凑布局 / 多表头行 / 分组 / 计算字段 / 值在行轴 → 不支持，提示去 Excel 刷新 |

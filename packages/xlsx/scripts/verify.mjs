@@ -41,8 +41,8 @@ check('清单字段', () => {
   assert.ok(existsSync(join(root, 'commands.json')), '缺少 commands.json')
   assert.deepEqual(
     manifest.claims?.map((claim) => claim.extensions).flat().sort(),
-    ['csv', 'tsv', 'xlsm', 'xlsx', 'xltx'],
-    'claims 必须是 xlsx/xlsm/xltx + csv/tsv',
+    ['csv', 'ods', 'ots', 'tsv', 'xls', 'xlsb', 'xlsm', 'xlsx', 'xltx'],
+    'claims 必须是 xlsx/xlsm/xltx/xls/xlsb/ods/ots + csv/tsv',
   )
   // csv 单独一条、优先级更低：将来出现专用 CSV 插件时不该被我们抢走。
   const csvClaim = manifest.claims?.find((claim) => claim.extensions?.includes('csv'))
@@ -78,6 +78,14 @@ check('命令对齐', () => {
       Object.keys(item.args ?? {}).sort(),
       Object.keys(plugin.commands[item.name].args ?? {}).sort(),
       `${item.name} 的 args 与静态描述不一致`,
+    )
+    // 连参数描述（尤其是 enum）一起比：宿主在进引擎前就按 commands.json 校验，
+    // 枚举漏登记不会在这里失败，而会变成运行时的「参数非法：op」
+    // （加密工作簿的 unlock 就是这么打不开的）。
+    assert.deepEqual(
+      item.args ?? {},
+      plugin.commands[item.name].args ?? {},
+      `${item.name} 的 args 描述与运行时不一致（含 enum）`,
     )
     assert.ok(item.name.startsWith(`${manifest.id}.`), `命令前缀错误：${item.name}`)
   }

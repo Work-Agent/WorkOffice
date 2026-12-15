@@ -822,7 +822,15 @@ export async function installWorkStudioHost(options: HostOptions): Promise<void>
               sessionId: currentFile.sessionId,
               sheetId: request.sheetId,
             }
-            rangeReads.set(key, result)
+            // 只缓存「索引与表尾元数据都已就绪」的结果。引擎的 `read_range`
+            // （默认 wait 模式）只等行索引，不等合并区/筛选/条件格式那一批
+            // 表尾元数据（`metadataReady`，false 时 serde 会省掉字段）；
+            // 第一读若把这份缺合并的结果钉进缓存，页面后续的重试永远读到旧值
+            // —— 表现就是「首次打开空白合并单元格不渲染」（XLS-02）。
+            // 未就绪的回包照样返回，页面会按 indexingComplete/metadataReady
+            // 自己轮询重试。
+            const settled = data['indexingComplete'] === true && data['metadataReady'] === true
+            if (settled) rangeReads.set(key, result)
             return result
           }
           throw new Error('引擎返回了空的 RangeResult')
@@ -910,6 +918,7 @@ export async function installWorkStudioHost(options: HostOptions): Promise<void>
         protectedRanges: [],
         indexedThroughRow: sheet.gridRows ?? 1000,
         indexingComplete: true,
+        metadataReady: true,
         sessionId: currentFile.sessionId,
         sheetId: request.sheetId,
       }
@@ -986,6 +995,35 @@ export async function installWorkStudioHost(options: HostOptions): Promise<void>
       const bridge = window.__xlsxPlus
       if (!bridge?.queries) return []
       return bridge.queries()
+    },
+    // 可刷新的连接列表（Data ▸ 刷新查询 / 查询对话框里的「刷新」按钮）：
+    // 引擎的 queries 已经带了源 URL 与目标区域，这里把它映成页面要的
+    // `WorkbookConnection`。刷新本身仍要宿主联网取数（refreshWorkbookConnection），
+    // 页面桥是显式降级 stub —— 但入口得能点、能把原因显示出来。
+    listWorkbookConnections: async () => {
+      const bridge = window.__xlsxPlus
+      const raw = bridge?.queries ? await bridge.queries() : []
+      const queries = Array.isArray(raw) ? (raw as Array<Record<string, unknown>>) : []
+      const connections = queries.flatMap((query, index) => {
+        const destination = query['destination'] as Record<string, unknown> | undefined
+        if (query['kind'] !== 'web' || !destination) return []
+        const sheetName = String(destination['sheet'] ?? '')
+        if (sheetName === '') return []
+        return [
+          {
+            id: `query-${index + 1}`,
+            name: String(query['name'] ?? `Query ${index + 1}`),
+            kind: 'web' as const,
+            source: String(query['source'] ?? ''),
+            sheetName,
+            range: String(destination['range'] ?? 'A1'),
+            headerRows: Number(destination['headerRows'] ?? 0),
+            totalsRows: Number(destination['totalsRows'] ?? 0),
+            hasTable: destination['hasTable'] === true,
+          },
+        ]
+      })
+      return { connections }
     },
     readLocalImage: async () => null,
     captureScreenSources: async () => ({ status: 'denied', sources: [] }),

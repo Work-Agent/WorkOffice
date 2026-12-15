@@ -1,4 +1,4 @@
-# pptx（PowerPoint · `.pptx` / `.pptm` / `.potx`）
+# pptx（PowerPoint · `.pptx` / `.pptm` / `.potx` / `.ppt` / `.odp` / `.otp`）
 
 `pptx` 只做一件事：**打开一个演示文稿页面，页面上编辑，引擎只做校验 + 落盘**。
 
@@ -9,7 +9,7 @@
 
 | 项 | 值 |
 | --- | --- |
-| 包 | `@workstudio/plugin-pptx` `0.3.13` |
+| 包 | `@workstudio/plugin-pptx` `0.3.14` |
 | 宿主契约 | `@work-studio/sdk` `^0.2.0` |
 | 实现方案 | [`docs/pptx-design.md`](../../docs/pptx-design.md)（范围 / 契约映射 / 通讯 / 页面接缝 / 「先看再修」状态机 / 验收） |
 | 未迁完的上游差异 | [`docs/genoffice-feature-gap.md`](../../docs/genoffice-feature-gap.md) §4（以自动审计为准） |
@@ -26,13 +26,16 @@
       "content": "dist/page/index.html",
       "settings": "dist/page/settings/index.html"
     },
-    "claims": [{ "extensions": ["pptx", "pptm", "potx"], "priority": 100 }],
+    "claims": [{ "extensions": ["pptx", "pptm", "potx", "ppt", "odp", "otp"], "priority": 100 }],
     "skills": ["skills/pptx"]
   }
 }
 ```
 
-- 认领 `pptx pptm potx`，priority 100；同一扩展名只能有一个插件生效。
+- 认领 `pptx pptm potx ppt odp otp`，priority 100；同一扩展名只能有一个插件生效。
+- `.ppt`（ppt2pptx）与 `.odp/.otp`（odf2ooxml）是导入不是编辑：打开时转换到源文件旁的 `.pptx` 副本
+  （同名副本已存在则复用，被占用则改名 `名称.imported.pptx`），之后只写副本，原文件永不被覆盖；
+  `pptx.load` 的 `format` 为 `ppt` / `odp`，并带 `importRef` / `persisted` / `warnings`。
 - 安装方式见主 [`README.md`](../../README.md#开发)；装完**重启 WorkStudio**。
 - zip 里只有精简 `package.json` + `dist/`（`engine.js` / `seed.pptx` / `page`）+ `commands.json` + `api.*` + `skills/`；
   `dist/engine.js` 与 `dist/seed.pptx` 必须同级（`create` 用 `new URL('./seed.pptx', import.meta.url)` 找模板）。
@@ -136,8 +139,8 @@ pnpm --filter @workstudio/plugin-pptx visual     # 可选结构 smoke；不是�
 
 ## 限制与已知缺口
 
-- 单文件 ≤ 64 MB（`load` / `save` 上限；超限 `command.too-large`）。大文件只在**传输**上分片，
-  没有「按页加载」。
+- 单文件 ≤ 64 MB（`load` / `save` 上限；`.ppt/.odp/.otp` 导入同样按 64 MB 输入上限；超限 `command.too-large`）。
+  大文件只在**传输**上分片，没有「按页加载」。
 - 外部修改不做 watcher：保存时用 `baseHash` 发现冲突 → `command.stale`。
 - 另存为只写当前工作区内（`ctx.fs` 的边界），跨盘另存会回 `denied`。
 - 观众窗口是独立的 Document PiP 窗口，可手动拖到第二显示器；自动全屏 / 交换显示器需要宿主提供 screen API。

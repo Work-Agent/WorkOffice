@@ -107,3 +107,44 @@ test('format_range 目录暴露 border，并且 copy_range 保留边框', async 
   assert.ok(target, 'copy_range 后 C1 应有显式格式')
   assert.deepEqual(target.style.borderBottom, { style: 'thin', color: '#4472C4' })
 })
+
+test('layout / format：默认范围按表尺寸，空区合并与纯样式格也要报出来', async () => {
+  // XLS-02 的形状：A1:B4 有值，B6:C6 是空区合并，B8 只有样式。
+  // 默认范围若用 valueRowCount/valueColumnCount（A1:B4），合并区和样式格都会被漏掉。
+  const path = join(tempDir, 'sparse-layout.xlsx')
+  const ref = pathToFileURL(path).href
+  const ctx = ctxFor(path)
+  const cmd = (name, input) => workstudio.commands[name].run(input, ctx)
+
+  await cmd('xlsx.create', {
+    sheets: [
+      {
+        name: '明细',
+        rows: [
+          ['标题', '合并值'],
+          ['二'],
+          ['三'],
+          ['四'],
+        ],
+      },
+    ],
+    ref,
+  })
+  await cmd('xlsx.apply', {
+    ref,
+    commands: [
+      { op: 'merge_cells', sheet: '明细', range: 'B6:C6' },
+      { op: 'format_range', sheet: '明细', range: 'B8', format: { bold: true } },
+    ],
+  })
+
+  const layout = await cmd('xlsx.read', { ref, what: 'layout', sheet: '明细' })
+  assert.ok(
+    layout.data.merges.includes('B6:C6'),
+    `空区合并区丢了：${JSON.stringify(layout.data.merges)}\n${layout.text}`,
+  )
+  const format = await cmd('xlsx.read', { ref, what: 'format', sheet: '明细' })
+  const styled = format.data.cells.find((cell) => cell.address === 'B8')
+  assert.ok(styled, `纯样式格丢了：${JSON.stringify(format.data.cells)}\n${format.text}`)
+  assert.equal(styled.style.bold, true)
+})

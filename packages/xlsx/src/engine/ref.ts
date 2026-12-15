@@ -10,6 +10,7 @@ import { basename, extname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { invalid, notFound } from './errors'
+import { isLegacyXlsxPath, resolveLegacyWorkbook } from './legacy-source'
 
 export const XLSX_EXTS = new Set(['.xlsx', '.xlsm', '.xltx'])
 /**
@@ -33,6 +34,15 @@ export interface XlsxFile {
   name: string
   size: number
   mtime: number
+  /** 旧版来源（.xls/.xlsb/.ods/.ots）的原始 ref；普通/CSV 文件没有。 */
+  sourceRef?: string
+  sourceName?: string
+  /** 旧版导入实际承载字节的 .xlsx 副本 ref（写路径与 changed 用它）。 */
+  storageRef?: string
+  /** xls / xlsb / ods / ots：来源格式。 */
+  legacyFormat?: string
+  /** 本次调用是否刚生成副本（用于通知宿主）。 */
+  legacyCreated?: boolean
 }
 
 /** `file://` → 绝对路径；其它协议直接拒。 */
@@ -61,16 +71,25 @@ export function assertExt(path: string): void {
     invalid(`只支持 xlsx / xlsm / xltx / csv / tsv：${basename(path)}`)
 }
 
+/** 读路径可接受的扩展名：原生 XLSX + CSV/TSV + 旧版导入（.xls/.xlsb/.ods/.ots）。 */
+function assertReadableExt(path: string): void {
+  const ext = extname(path).toLowerCase()
+  if (XLSX_EXTS.has(ext) || CSV_EXTS.has(ext) || isLegacyXlsxPath(path)) return
+  invalid(`只支持 xlsx / xlsm / xltx / xls / xlsb / ods / ots / csv / tsv：${basename(path)}`)
+}
+
 /** 读取前守卫：必须存在、是普通文件、扩展名正确、不超上限。 */
 export async function assertXlsxFile(ref: string): Promise<XlsxFile> {
   const path = pathOf(ref)
   const info = await stat(path).catch(() => null)
   if (!info) notFound(`文件不存在：${ref}`)
   if (!info.isFile()) invalid(`不是单个文件：${ref}`)
-  assertExt(path)
+  assertReadableExt(path)
   if (info.size > MAX_FILE_BYTES)
     invalid(`工作簿 ${info.size} 字节超过 ${MAX_FILE_BYTES} 上限`)
-  return { ref, path, name: basename(path), size: info.size, mtime: info.mtimeMs }
+  const file: XlsxFile = { ref, path, name: basename(path), size: info.size, mtime: info.mtimeMs }
+  if (isLegacyXlsxPath(path)) return await resolveLegacyWorkbook(file)
+  return file
 }
 
 export function tierOf(size: number): Tier {
