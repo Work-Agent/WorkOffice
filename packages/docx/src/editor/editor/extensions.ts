@@ -6753,6 +6753,10 @@ function floatingObjectDragPlugin(): Plugin {
           // preventDefault suppressed the native focus: restore it, or
           // keyboard follow-ups (Delete, undo, arrows) go nowhere
           view.focus()
+          // 多选拖拽：共享段落里的多个图形由 object-group 接管（各自的锚点偏移，
+          // 段落级拖动只会改段落偏移）；其余情况让别的选中对象跟着这一个走
+          if (sharedDrawingDrag?.(view, event)) return true
+          const follow = objectDragFollower?.(view, pos)
 
           const zoomEl = document.querySelector('.doc-zoom') as HTMLElement | null
           const zoom = zoomEl ? parseFloat(getComputedStyle(zoomEl).zoom || '1') || 1 : 1
@@ -6836,6 +6840,7 @@ function floatingObjectDragPlugin(): Plugin {
               visual.style.transform =
                 `translate(${dx}px, ${dy}px)` + (baseTransform ? ` ${baseTransform}` : '')
             }
+            follow?.move(dx, dy)
             if (isImage) {
               const clientDx = e.clientX - startX
               const clientDy = e.clientY - startY
@@ -6867,7 +6872,10 @@ function floatingObjectDragPlugin(): Plugin {
             const dx = (e.clientX - startX) / zoom
             const dy = (e.clientY - startY) / zoom
             // Only commit a real drag (past the threshold)
-            if (!dragging) return
+            if (!dragging) {
+              follow?.drop(pos)
+              return
+            }
 
             // Word allows negative offsets (into the page margin / above the
             // anchor paragraph): no clamping
@@ -6944,6 +6952,7 @@ function floatingObjectDragPlugin(): Plugin {
                 view.dispatch(view.state.tr.setNodeMarkup(pos, undefined, attrs))
               }
             }
+            follow?.drop(pos)
           }
 
           window.addEventListener('mousemove', onMove)
