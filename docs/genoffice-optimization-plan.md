@@ -70,9 +70,9 @@ P0 解阻断点 ────► P1 当前 pin 补功能 ────► P2 分�
 | 功能域 | 缺口 | 判定 | 路径 | 量 | 优先级 |
 | --- | --- | --- | --- | --- | --- |
 | 段落格式 | 表格单元格「边框和底纹」对话框、边框画笔 | ✅ 都已交付：对话框（`CellBordersShadingDialog` + `cell-borders-shading.ts`）；**画笔**（取上游 `table-border-painter.ts` + `components/table-border-pens.tsx`，表格设计▸边框▸画笔，7 条回归） | 本地对话框 + 取上游画笔；缺「应用于：表格」 | S（已完成） | P1-A |
-| 表格 | 内置表格样式库（`table-style-gallery` + Word 样式解析） | 部分（套用/移除已有，样式库未接） | 取上游 `table-style-gallery.tsx` + `editor/built-in-table-style-infos.ts` + `table-style-apply.ts`（仅上游有） | M | P1-B |
+| 表格 | 内置表格样式库（`table-style-gallery` + Word 样式解析） | ✅ 已交付（`table-style-catalog.ts`：105 个内置样式 + 写回 `w:style` + 预览，画廊卡片） | 本地实现（用引擎 `BUILT_IN_TABLE_STYLES` / `builtInTableStyleInfos`） | M | P1-B |
 | 文档级 | 文档属性（摘要 / 自定义） | ✅ 已交付（`PropertiesDialog` + `doc-properties.ts`） | 本地实现；**pin 的 `saveDocx` 已有 `SaveOptions.properties`**（缺部件会补 content-type/rels），无需保存后补写 | M（已完成） | P1-A |
-| 段落格式 | 文字效果（发光 / 映像 / 阴影 / 轮廓） | ✅ 轮廓/发光/旧式效果已交付（`TextEffectsDialog`）；映像：引擎 `fxOwn.reflection` 已有，编辑器 mark/对话框未接；3D 缺 | 本地实现（引擎已渲染并保存 `w14:textOutline`/`w14:glow`/`fxOwn.reflection`/`w:outline…`） | M（映像可续做） | P1-B |
+| 段落格式 | 文字效果（发光 / 映像 / 阴影 / 轮廓） | ✅ 已交付轮廓/发光/映像/旧式效果（对话框 + mark + `fxOwn` 写回）；3D 文字引擎无模型 | 本地实现（引擎已渲染并保存 `w14:textOutline`/`w14:glow`/`w14:reflection`/`w:outline…`） | M | P1-B |
 | 页面 | 绘图网格 | ✅ 已交付（`DrawingGridDialog` + `drawing-grid.ts`） | 本地实现（settings.xml 六项 `w:drawingGrid*` + 视图网格） | S | P1-A |
 | 视图 | 垂直标尺 | ✅ 已交付（`VerticalRuler.tsx`） | 本地实现（`line-metrics` + `pagination-gaps` 页跟随） | S | P1-A |
 | 视图 | 选择窗格（图形列表 + 点击定位） | ✅ 已交付（物化上游 `page-objects`/`object-multi-select`/`SelectionPane` + 样式组按钮，4 条回归） | 取上游（pin `f444c55a`） | M（已完成） | P1-B |
@@ -150,7 +150,14 @@ P0 解阻断点 ────► P1 当前 pin 补功能 ────► P2 分�
 | 字体替换 | `FontSubstitutionDialog`（上游 `BordersShadingDialog.tsx` 中的导出）+ `font-substitutes.ts` + `convert-fonts.ts` + `font-conversion-history.ts`；文件 ▸ 字体替换… | ✅ 本轮（6 条回归；编辑器内转换 + 存盘字节转换 + 撤销/重做） |
 | 突出显示修订 | `HighlightChangesDialog`（跟踪开关 / 跟踪移动 / 屏幕与打印标记）；审阅 ▸ 修订 ▸ 突出显示修订… | ✅ 本轮（6 条回归；打印时临时切显示模式，关掉还原） |
 | 表格 ↔ 文本 | `editor/table-convert.ts`（取上游）+ `TableConvertDialogs` 的两个对话框 + 本地 `FormDialog`；表格工具 ▸ 布局 ▸ 数据 | ✅ 本轮（7 条回归；行级修订记录顺带补了 `activeTracking`/`revisionDateNow`/`withRowRecord`） |
-| 图形对象（对齐/组合） | `object-align`/`object-group`/`arrange-target`（取上游）+ `extensions.ts` 的 `imageDropPages`/拖拽注册点 + `obstacle-plan.ts`（部分）；图片格式/形状格式 ▸ 排列 | ✅ 本轮（7 条回归；多选拖拽跟随留待接 `beginObjectDrag`） |
+| 图形对象（对齐/组合） | `object-align`/`object-group`/`arrange-target`（取上游）+ `extensions.ts` 的 `imageDropPages`/拖拽注册点 + `obstacle-plan.ts`（部分）；图片格式/形状格式 ▸ 排列 | ✅ 7 条回归（多选拖拽跟随见下） |
+| 多选拖拽跟随 | `floatingObjectDragPlugin` 接 `sharedDrawingDrag`/`objectDragFollower` 的 begin/move/drop | ✅ 本轮（3 条回归，jsdom 真拖拽） |
+| 自动图文集 glossary | 引擎 `docxAutoTextEntries`/`docxAutoTextBody` → `documentAutoText`/`insertDocumentAutoText`；对话框分组 | ✅ 本轮（+4 条回归） |
+| 文字效果映像 | `text-effects` 的 `reflectionDecl`/预设、mark `textReflection`+`fxOwn`、convert 双向、对话框映像组 | ✅ 本轮（重写为 9 条回归，含 saveDocx 往返） |
+| 表格样式库 | `table-style-catalog`（105 个内置样式目录/写回/预览）+ 画廊卡片 | ✅ 本轮（5 条回归） |
+| 完整题注 | `caption.ts`（标签库/编号格式/章节号/排除标签/自动题注规则）+ 对话框重写 + 表格/公式插入走 `withAutoCaption` | ✅ 本轮（6 条回归） |
+| 符号对话框 | 上游 `SymbolDialog` + `editor/font-symbol.ts`（符号字体 w:sym）+「其他符号…」 | ✅ 本轮（5 条回归） |
+| 自动更正自定义替换表 | `autocorrect-pref` 存储 + `autocorrect` 的 `customReplace`/`customReplacementOf` + 对话框替换表区 | ✅ 本轮（5 条回归） |
 | 写作视图 | `editor/story-view.ts`（639 行，上游写作视图）+ `story-font.ts` + `StoryFontPicker` + App 底部写作条 | ✅ 本轮（13 条回归；Focus/打字机/写作字体/Esc 退出） |
 | 比较文档 | `CompareDocumentsDialog` + `compare-request`（仅上游有）；本地段落级 diff 已交付（`compare.ts` + `ComparePanel`） | 部分：侧栏 diff 已有；并排/合并成修订文档待做 |
 | 校对语言 | `LanguageDialog` + `proofing-language` + `language-detect`；引擎 pin 已有 `Run.lang`/`noProof` | ✅ 本轮（9 条回归；schema + convert 双向补齐） |
@@ -207,6 +214,25 @@ pin 跟随后没人引用的 5 份本地文件已删除（删前逐条确认引�
 `use-grid-guides.ts` 里的 `ai-slides-grid-prefs` 只是存储键字符串，不受影响。
 复核命令：`grep -rn "GridSettingsDialog\|grid-prefs\|scheduleIdle\|readPreview\|usePluginSettings" packages/pptx/src packages/pptx/tests`
 现在只剩 `use-grid-guides.ts` 的存储键一处命中。
+
+### 4.1.2 兜底桩清零（本轮）
+
+`audit-host-surface.mjs` 修了口径（字面量里的真实现不再被当成桩），当前读数：
+上游 281 / 实现 316 / **缺 0**；真实现 286 · 兜底桩 30（21 AI 不做 + 9 宿主/shell：
+`applyEditScript` · `moveFile` · `renameFile` · `saveAsTemplate` · `newFromTemplate` ·
+`showCharacterViewer` · `onReadOnly` · `onReadOnlyBlocked` · `reportCommandState`）。
+
+本轮实现（原 `stubs.*` 全部改为真实现）：
+
+| 组 | 内容 |
+| --- | --- |
+| 大纲导入 | `importOutline`：选文件（txt/rtf/md/docx）→ 解析标题与要点 → 一页页插入（`shared/outline-import.ts` + `outline-rtf.ts` + `outline-docx.ts` + `outline-slides.ts`）；一个 undo 步 |
+| 只读投影 | `getPageHeaderFooter`、`getThemeColors`、`getThemePalette`、`getTransitionInfo`（含切换声音）、`getNotesEquations`、`handoutPageTexts`、`notesPageFrames`、`notesPageTexts`、`listObjects`、`listReplaceableFonts`、`listStyleTemplates`/`loadStyleTemplate`/`saveStyleTemplate`、`loadStyleSidecar`/`saveStyleSidecar`、`masterGuides`、`inheritedGuides`、`getViewSettings`、`pictureEffectSource`、`imageThumbs`、`getComments`、`clipboardContents` |
+| 局部写 | `deleteInk`、`replaceInk`、`addInkToSlides`、`editGroupMember`、`masterSetGuides`、`masterSetHandoutSetup`、`masterSetPlaceholder`（含 notes/handout 页面主版视图 `masterEnter(view)`）、`setTableCellMargins`、`setTableCellVert`、`setTextEffects`、`setThemeColors`、`replaceFont`、`setTransitionOptions`、`setTransitionSound`、`setViewSettings`、`applyTransitionToAll`、`applyPageHeaderFooter`、`setShowSetup`、`setCustomShows`、`setObjectsHidden`、`setObjectsLocked`、`setObjectOrder`、`moveObject`、`renameObject`、`distributeTable`、`editPictureOpacity`、`editPictureSrcRects`、`formatPicture`、`mergeShapes`、`convertToSmartArt`、`smartArtEdit`、`rerouteConnectors`、`equationLatex`、`insertEquation`、`insertImageUrl`、`replacePictureUrl`、`compressPictures`（canvas 重采样 + 本地 CRC） |
+| 剪贴板/外部/链接放映 | `copySlides`、`pasteSlide`（含 picture 模式）、`repasteSlide`、`hasSlideClipboard`、`openObject`（嵌入对象 blob 打开）、`openActionFile`（URL 走宿主 `openExternal`）、`openLinkedDeck`/`activateLinkedDeck`/`closeLinkedDeck`/`getLinkedDeckSlides`/`keepLinkedDeckInk`（放映中读第二份演示） |
+
+测试：`tests/outline-import.test.mjs`（3 条：大纲解析 / docx 大纲 / 插入幻灯片）、
+`tests/host-surface.test.mjs`（新增 1 条：清单内成员不得再是纯兜底桩）。pptx 回归 112 → 120。
 
 ### 4.2 等宿主
 
@@ -407,26 +433,31 @@ R0/R1 之后它的缺口**不再来自 pin 落后**（上游新文件已随物�
 
 **仍未做**
 
-- **R2 宿主 API**：新页面调的 `filterWorkbookRows`（大筛选）/ `duplex`（双面打印）/ 连接刷新
-  在 `workstudio-host.ts` 里还没有实现（编译期不报，运行到对应功能会缺失）；
-  `getNumberLocale` 已用「插件设置的语言」代替（`main.tsx` 调 `setNumberSeparators`）
-- **R3 功能验收（静态部分已完成，见 commit `e0cbeba`）**：新增 `packages/xlsx/scripts/audit-features.mjs`——
-  从页面入口 `src/page/main.ts` 走 ESM 引用图，逐项判「模块在树 / 从入口可达（接线）/ 接线符号出现 /
-  宿主 API 到位 / 文案齐全」，已挂进 `verify`。结果 **10 项 ok + 2 项页面桥显式降级**
-  （大筛选面板缺 `filterWorkbookRows`、查询刷新缺 `refreshWorkbookConnection`；
-  两者在 host 里是**带明确原因拒绝**的 stub，弹层显示原因而不是 TypeError）。
-  同时确认：新页面实际调用的 64 个 `desktopApi` 成员里只剩 AI 相关的没实现（页面无 AI 入口）。
-  报告落在 `docs/xlsx-feature-status.md`（`--write` 生成），并挂进包的 `verify`。
-
-  **仍需人工手测**（列表进 `docs/xlsx-feature-status.md` 的对照表）：
-  1. 视图 ▸ 页面布局视图（含标尺、页眉页脚、选择框）与拆分窗口
-  2. 大数据表横向滚动（虚拟滚动条 / 表头回显 / 2px 选区描边 / 网格线）
-  3. 公式栏输入函数名时的签名预览；`=GROUPBY(`/`=PIVOTBY(` 的裸函数参数
-  4. 逗号小数语言下输入 `15,68` → 15.68（分隔符跟随插件语言）
-  5. 大表列筛选（应弹「需要宿主索引整张表」的提示，不崩）
-  6. 数据 ▸ 全部刷新（应弹「需要宿主联网取数」，不崩）
-  7. 图表 ▸ 更改图表类型 / 数据源选择（chart-column-read / chart-series-fields）
-  8. 单元格里 Backspace 删整字（emoji / 组合字符）；右键菜单二级展开后状态保持
+- **R2 宿主 API（阻塞）**：`filterWorkbookRows`（大筛选分页）/ `refreshWorkbookConnection`（查询联网刷新）/
+  `duplex` 与打印系（`printWorkbook` / `listPrinters` / `exportPdf`）在页面桥仍是显式降级 stub，等宿主实现；
+  `getNumberLocale` 已用「插件设置的语言」代替（`main.tsx` 调 `setNumberSeparators`）。
+  页面侧已保证**每个降级都有可读提示**（见下面手测第 5/6 条）。
+- **R3 功能验收（静态 + 真机手测均已完成）**：
+  - 静态：`packages/xlsx/scripts/audit-features.mjs` 从页面入口走 ESM 引用图，逐项判「模块在树 / 可达 /
+    接线符号 / 宿主 API / 文案」，已挂进 `verify` —— **10 项 ok + 2 项页面桥显式降级**。
+  - 真机手测（2026-12-15）：把当前构建装到临时数据根，用 Electron + Playwright 驱动真 UI + 真实夹具
+    （公式/合并/查询连接/大表 autoFilter），**26 项断言全过**；明细与证据见
+    `docs/xlsx-feature-status.md` 的「真机手测验收」（由 `audit-features.mjs --write` 生成）。原 8 条手测结果：
+    1. 页面布局视图（`.page-layout-view` + iframe 版面）+ 拆分窗口（按下态开关）—— ✅
+    2. 选区 2px 描边（设备像素 2）· 表头回显重绘 · 小表虚拟滚动条 thumb 83% —— ✅（网格线精度为超宽表路径，仅接线验证）
+    3. 插入函数对话框（函数表 + 参数签名）；`=GROUPBY(A2:A6,B2:B6,SUM)` → 甲19/乙8；`=PIVOTBY(...)` → 列头与聚合值正确 —— ✅
+    4. 插件语言 de：`15,68` → 15.68（显示 15,68）；`+20*20` → 公式 `=+20*20` = 400 —— ✅
+    5. 大表列筛选：弹层 `role=alert` 显示「大筛选面板需要宿主索引整张表」—— ◐ 降级提示正常
+    6. 数据 ▸ 刷新查询（有连接时）/ 查询对话框刷新按钮：提示「刷新查询需要宿主联网取数」；全部刷新（透视表）提示「工作簿中没有透视表」不崩 —— ◐ 降级提示正常
+    7. 插入柱形图 → 点选出现「图表设计」→ 选择数据对话框读出 系列名「数量」、数值 `'数据'!$B$2:$B$6`、分类 `'数据'!$A$2:$A$6` —— ✅
+    8. `a👨‍👩‍👧` Backspace 一次 → `a`；右键菜单弹出 + 「数字格式」二级子菜单保持展开 —— ✅
+  - 手测顺手修掉两个 fork 丢了接线的缺陷：
+    - **查询刷新入口**：`queryConnections` 恒为 `[]`、`query-refresh:` 无处理器 → 宿主适配器补 `listWorkbookConnections`
+      （引擎 `queries` → 可刷新连接），`App.tsx` 加载连接并处理 `query-refresh:`（把降级原因显示到状态栏）。
+    - **图表/形状选中回传**：`App.tsx` 缺注册 `setVisualSelectionListener` / `setChartDialogListener` /
+      `setVisualCommandListener` 的 `useEffect` → 选中图表不出现上下文选项卡、图表对话框打不开；已补回。
+  - **合并工作簿（本地实现）**：`packages/xlsx/src/editor/merge-workbooks.ts`（commit `d6d5763`）已落地；
+    手测：2 个源文件 → 新表「来源一」+ 同名去重「数据 (2)」，单元格/合并区/样式/行高列宽随导入，公式转值。
 - **其它插件**：docx / pdf 在新 pin 下 `tsc` 仍 0 错误；pptx 剩 1 个图表 kind 联合不一致
   （§4.1「图表类型」批次），已补两条 `paths` 映射（commit `762fdee`）
 
@@ -592,16 +623,16 @@ pnpm --filter @workstudio/plugin-pptx bench            # 涉及渲染时
 | 指标 | 采集方式 | 当前 | 目标 |
 | --- | --- | --- | --- |
 | pin | `git -C vendor/genoffice rev-parse --short=8 HEAD` | `f444c55a` | 保持对齐（R1：先补当前 pin，升级单独成批） |
-| pptx 页面桥缺口 | `node packages/pptx/scripts/audit-host-surface.mjs` | 上游 281 / 实现 294 / **缺 0**（真实现 125 · 兜底桩 169 · 4 个桩被真实现覆盖） | 保持 0 |
+| pptx 页面桥缺口 | `node packages/pptx/scripts/audit-host-surface.mjs` | 上游 281 / 实现 316 / **缺 0**（真实现 286 · 兜底桩 30；剩余 30 = 21 AI 不做 + 9 宿主/shell） | 保持 0 |
 | pptx 镜像漂移 | `node packages/pptx/scripts/sync-upstream.mjs --check` | 干净（`DEFERRED_DRIFT` 已清空） | 保持 |
 | pptx i18n 分片 | `node packages/pptx/scripts/sync-i18n-shards.mjs --check` | 与上游一致（插件自有键 ribbon 98 / app 6 / panes 0） | 保持 |
 | docx 与 pin 的距离 | `node packages/docx/scripts/audit-upstream.mjs` | 上游 630 / fork 466：一致 **150** · 有差异 270 · 仅上游 **210**（`ai` 15 + `zotero` 2 不做） | 切片推进，先把「仅上游」压到 ≤150 |
-| docx 功能切片 | 本文 §3.5 | 已交付 **15 片**（选择窗格 / 图标库 / 拼音指南 / 中文版式-段落级 / 公式选项 / 样式管理器 / 目录索引引文 / AI 清理 / 写作视图 / 校对语言 + 边框画笔 / 制表位 / 字体替换 / 突出显示修订 / 表格↔文本 / 图形对象对齐·组合）；待做：比较文档（合并版）、手动断字（缺 `hyphen` 依赖）、多选拖拽跟随、内核批次 4 | 见 §8.2 |
+| docx 功能切片 | 本文 §3.5 | 已交付 **22 片**（前 15 片 + 多选拖拽跟随 / 自动图文集 glossary / 文字效果映像 / 表格样式库 / 完整题注 / 符号对话框 / 自动更正替换表）；待做：比较文档（合并版）、手动断字（缺 `hyphen` 依赖）、链接/域编辑、中文版式剩余（文档级排版选项/纵横混排/合并字符）、自定义快捷键对话框、表格属性修订回退（需 `revisions.ts` rebaseline）、表单域/控件、内核批次 4 | 见 §8.2 |
 | docx i18n 键集 | `node scripts/audit-genoffice-fork.mjs` | `i18n/app/zh` 本地 882 / 上游 870（缺 0，本地独有 12）· `i18n/ribbon/zh` 本地 1796 / 上游 1833（缺 0，本地独有 36）· `i18n/ai` 不做 | 已对齐；新入口照 `sync-i18n-shards.mjs` 重生成 |
 | xlsx 功能缺口 | `node packages/xlsx/scripts/audit-features.mjs` | ok 10 · 降级 2 · 缺 0（2 项降级等宿主） | 保持缺 0 |
 | pdf 未覆盖 | `node packages/pdf/scripts/audit-upstream-coverage.mjs` | 上游 137 / 同名已接 47 / 未覆盖 **90**（3 个 `index.ts` 为假匹配；renderer fork 已计入；证书签名不做） | 同名口径保持；可做项清零 |
-| 回归条数 | `node --test packages/<p>/tests/*.test.mjs` | docx **212** · pptx **112** · xlsx **52** · pdf **175**（合计 551） | 每个新入口 ≥1 条，保持全绿 |
-| 闸门 | `pnpm typecheck` + 各包 `verify` | tsc 0 · docx verify 12 命令 · pptx verify 19/8/8 · build 全绿 | 每批合并前全绿 |
+| 回归条数 | `node --test packages/<p>/tests/*.test.mjs` | docx **280** · pptx **120** · xlsx **63** · pdf **186**（合计 649） | 每个新入口 ≥1 条，保持全绿 |
+| 闸门 | `pnpm typecheck` + 各包 `verify` | tsc 0 · docx verify 12 命令 · pptx verify 20/8/8 · build 全绿 | 每批合并前全绿 |
 | 宿主工单 | 本文 §9 | 11 项，**已提交 0 项**（P3） | 先提 H1/H2 |
 
 ### 8.2 进度看板（每插件一行）
@@ -744,5 +775,5 @@ pnpm --filter @workstudio/plugin-pptx bench            # 涉及渲染时
 | ~~pptx SmartArt 深度编辑~~ | 已交付：`RibbonSmartArtTab` + `SmartArtTextPane` + `SmartArtInlineEdit` + `smartart-*` 五个模块 |
 | ~~pptx 备注页视图 / 替换字体 / 重用幻灯片 / 同义词库 / 选择窗格~~ | 已随 pin 跟随交付（`b0f3f26`）：`NotesPageView`/`ReplaceFontsDialog`/`ReuseSlidesPane`/`ThesaurusPane`/`SelectionPane` 都在 App 里渲染 |
 | pdf 打印拼版（书册/海报/多页合一）、证书签名、内容流真删 | 需 main 侧或宿主能力（H7 等）；页面侧编辑 / 便签回复 / 表单 / 页操作 / 对比 / 附件 / OCR 已交付 |
-| xlsx 剩余：R2 宿主 API + R3 手测 | `filterWorkbookRows`（大筛选）/ `refreshWorkbookConnection`（查询刷新）/ `duplex`（双面打印）在页面桥是**显式降级**，等宿主；手测清单见 `docs/xlsx-feature-status.md` |
+| xlsx 剩余：仅 R2 宿主 API（阻塞） | R3 真机手测 26 项全过（见 `docs/xlsx-feature-status.md`）；本地合并工作簿已实现并验收。`filterWorkbookRows`（大筛选）/ `refreshWorkbookConnection`（查询刷新）/ `duplex` / 打印与导出 PDF 在页面桥是**显式降级**（均有可读提示），等宿主 |
 | 宿主 11 项工单 | P3，另行提交 |
