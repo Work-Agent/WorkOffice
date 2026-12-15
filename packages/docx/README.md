@@ -86,7 +86,7 @@ docx.apply → 事件 → 页面 PM 事务 → docx.save
 
 | 约束 | 值 | 常量 |
 | --- | --- | --- |
-| 页面可加载的文档 | 16 MB | `MAX_PAGE_BYTES` |
+| 页面可加载 / 保存（`docx.save`）的文档 | 64 MB | `MAX_READ_BYTES` / `MAX_PAGE_BYTES` |
 | `docx.read` 可读的文档 | 64 MB | `MAX_READ_BYTES` |
 | 旧版 `.doc/.dot` 导入 | 256 MB | `MAX_LEGACY_BYTES` |
 | 一批 `apply` 命令 | 200 条 | 字面量 |
@@ -131,7 +131,7 @@ pnpm --filter @workstudio/plugin-docx verify
 | --- | --- | --- | --- |
 | 助手写入被拒 | `command.page-unavailable` | 该 ref 没有打开的文档页 | 先让宿主打开文件，确认 `attach` 成功再 `apply` |
 | 保存报冲突 | `command.stale` | 文件在编辑器外被改过（`baseHash` 变了） | 重开页面拿到新基线，不要重试同一条命令 |
-| 打开就失败 | `command.too-large` | 页面 >16 MB / read >64 MB / 一批 >200 条 | 大文档用 `read` 分页读，写拆分批次 |
+| 打开就失败 | `command.too-large` | 页面加载/保存 >64 MB / read >64 MB / 一批 >200 条 | 大文档用 `read` 分页读，写拆分批次 |
 | 改错位置 | `command.stale-index` | 引用了旧 block 索引 | 重新 `docx.read` 拿最新索引 |
 | op 报不存在 | `op.not-found` / `group.not-found` | op 名凭记忆写的 | 用 `docx.guide` 取 schema |
 | `.doc` 打开后多了副本 | — | 导入语义（见上） | 正常行为，编辑/保存都落在副本上 |

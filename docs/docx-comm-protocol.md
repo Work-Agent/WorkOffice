@@ -205,7 +205,7 @@ sequenceDiagram
             P->>M: invoke command('save', {ref, pageId, bytes, baseHash, type:'agent'})
             M->>E: run save
             E->>E: ensureLeaseForPage(ref,pageId)，pageId 必须一致
-            E->>E: 空字节 / >16MB / 非 DOCX 包 校验
+            E->>E: 空字节 / >64MB / 非 DOCX 包 校验
             E->>D: ctx.fs.read(ref) → sha256
             alt baseHash 不匹配
                 E-->>M: command.stale
@@ -267,7 +267,7 @@ sequenceDiagram
     P->>P: window.desktop.saveDocx(buffer) → host.ts commit()
     P->>M: invoke command('save', {ref,pageId,bytes,baseHash:write.hash,type:'page'})
     M->>E: run save
-    E->>E: ensureLeaseForPage / 空字节 / 16MB / DOCX 包校验
+    E->>E: ensureLeaseForPage / 空字节 / 64MB / DOCX 包校验
     E->>D: ctx.fs.read(ref) → sha256 与 baseHash 比对
     alt 不一致（文件被外部改过）
         E-->>M: command.stale

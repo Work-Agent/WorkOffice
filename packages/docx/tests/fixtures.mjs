@@ -38,6 +38,7 @@ const DOCUMENT_RELS = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 </Relationships>`;
 
 export function buildDocx(overrides = {}) {
+  // level: 0 = 不压缩（造大体积夹具时用，随机字节压缩也省不了多少，还慢）
   const entries = {
     '[Content_Types].xml': strToU8(CONTENT_TYPES),
     '_rels/.rels': strToU8(ROOT_RELS),
@@ -46,5 +47,5 @@ export function buildDocx(overrides = {}) {
     'word/styles.xml': strToU8(overrides.stylesXml ?? STYLES_XML),
     ...(overrides.extra ?? {}),
   };
-  return zipSync(entries, { level: 6 });
+  return zipSync(entries, { level: overrides.level ?? 6 });
 }

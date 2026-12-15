@@ -84,7 +84,7 @@
   → 引擎（每个 ref 一把写锁）
        1. requireLease(ref)
        2. bytes instanceof Uint8Array / data base64
-       3. 空字节 / >16MB / 非 DOCX 拒绝
+       3. 空字节 / >64MB / 非 DOCX 拒绝
        4. ctx.fs.read(ref) 当前字节 → sha256
        5. 与 baseHash 比较：不一致 → command.stale
        6. ctx.fs.write(ref, bytes)
@@ -214,7 +214,7 @@ scope.events.emit('request', { id, type })
 - **不订阅** `workspace`；外部修改只在保存时通过 `baseHash` 冲突暴露。
 - **不常驻** DOCX 模型；引擎只读投影、校验、入队、落盘。
 - **写只经页面**：页面打开才写；页面序列化是唯一字节来源。
-- **字节**：优先 `Uint8Array`（invoke structured clone），base64 兜底；单次 16 MB。
+- **字节**：优先 `Uint8Array`（invoke structured clone），base64 兜底；单次 64 MB（与 `docx.load` 对齐，能打开就能存回去）。
 - **命令批**：`commands` 是 JSON 字符串（现有 `ArgSpec` 没有对象数组）。
 - **新建**：`docx.create` 创建空白 seed 后，由宿主/用户打开页面；正文仍只经页面 `apply`。插件不为不存在的 ref 开页面。
 

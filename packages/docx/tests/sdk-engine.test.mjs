@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile, unlink, writeFile } from 'node:fs/promises'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { randomBytes } from 'node:crypto'
 import { buildDocx } from './fixtures.mjs'
 
 const { workstudio } = await import('../dist/engine.js')
@@ -189,6 +190,32 @@ test('接管后：旧页面领不到单、也不能替新页面回执（多标�
   )
   assert.equal(done.ok, true)
   assert.equal((await pending).hash, 'h2')
+})
+
+test('大文档：超过 16 MB 也能保存（页面保存上限与 load/read 对齐 64 MB）', async () => {
+  // 回归：带一个不可压缩附件的 17 MB 文档以前「能打开、存不回去」——
+  // docx.save 的 MAX_PAGE_BYTES 只有 16 MB，而 docx.load 允许 64 MB。
+  const bigFile = new URL('../.test-big.docx', import.meta.url)
+  const bigRef = pathToFileURL(fileURLToPath(bigFile)).href
+  const bigBytes = buildDocx({
+    extra: { 'word/media/big.bin': new Uint8Array(randomBytes(17 * 1024 * 1024)) },
+    level: 0,
+  })
+  assert.ok(bigBytes.byteLength > 16 * 1024 * 1024, '夹具必须真的超过 16 MB')
+  await writeFile(bigFile, bigBytes)
+  try {
+    await workstudio.commands['docx.attach'].run({ ref: bigRef, pageId: 'p-big' }, ctx)
+    const loaded = await workstudio.commands['docx.load'].run({ ref: bigRef }, ctx)
+    assert.equal(loaded.size, bigBytes.byteLength)
+    const saved = await workstudio.commands['docx.save'].run(
+      { ref: bigRef, pageId: 'p-big', bytes: loaded.bytes, baseHash: loaded.hash, type: 'page' },
+      ctx,
+    )
+    assert.equal(saved.size, bigBytes.byteLength)
+    assert.equal(saved.hash, loaded.hash)
+  } finally {
+    await unlink(bigFile).catch(() => {})
+  }
 })
 
 test('cleanup', async () => {

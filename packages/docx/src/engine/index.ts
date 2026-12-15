@@ -118,7 +118,9 @@ const READ_CLAIM_TIMEOUT_MS = 3_000
 const REQUEST_TIMEOUT_MS = 30_000
 const UNCLAIMED_READ = Symbol('unclaimed read')
 const SAVED_COPY_WARNING = '文档页面未响应，以下来自最近保存的文件，可能不包含未保存的修改。'
-const MAX_PAGE_BYTES = 16 * 1024 * 1024
+// 页面保存上限与加载/读取上限对齐：16–64 MB 的文档以前能打开、存不回去
+// （带一个几十 MB 的不可压缩附件的文档就是这样卡死的）。能打开就要能存回来。
+const MAX_PAGE_BYTES = 64 * 1024 * 1024
 const MAX_READ_BYTES = 64 * 1024 * 1024
 const MAX_BLOCKS = 500
 
@@ -551,7 +553,8 @@ const commands: Record<string, CommandDecl> = {
       const lease = ensureLeaseForPage(ref, pageId)
       const bytes = toBytes(input)
       if (bytes.byteLength === 0) fail('command.invalid', '空字节')
-      if (bytes.byteLength > MAX_PAGE_BYTES) fail('command.too-large', '文档超过 16 MB')
+      if (bytes.byteLength > MAX_PAGE_BYTES)
+        fail('command.too-large', `文档超过 ${MAX_PAGE_BYTES / 1024 / 1024} MB`)
       if (!isDocxPackage(bytes)) fail('command.invalid', '不是有效的 DOCX 包')
       // 旧版 .doc 的编辑落在 .docx 副本上；原文件保持不变。
       const target = storageRefOf(ref)
