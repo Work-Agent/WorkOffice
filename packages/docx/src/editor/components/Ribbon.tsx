@@ -133,6 +133,11 @@ import {
   IconTextDirection,
 } from './table-icons'
 import {
+  TABLE_STYLE_ENTRIES,
+  builtInTableStyleUpsert,
+  tableStyleCardPreview,
+} from '../table-style-catalog'
+import {
   TABLE_BORDER_MENU,
   setSelectionBorders,
   type TableBorderMode,
@@ -292,6 +297,8 @@ interface RibbonProps {
   recentListPresets?: Record<ListPresetKind, CustomNumberingLevel[][]>
   /** document character styles, from ParsedDoc.styles (type === 'character') */
   styles?: Map<string, StyleInfo>
+  /** 内置表格样式按主题解析出的显示信息（表格设计 ▸ 表格样式画廊的内置部分） */
+  builtInTableStyles?: Map<string, StyleInfo> | null
   /**
    * Queue a style definition for the save. A gallery card for a baseline style
    * the document does not define (body text, headings 1-4) writes its
@@ -825,6 +832,7 @@ function RibbonInner({
   onFind,
   onReplace,
   styles,
+  builtInTableStyles,
   docDefaults,
   onStyleDef,
   onSave,
@@ -2711,6 +2719,37 @@ function RibbonInner({
                       <span>{info.name}</span>
                     </button>
                   ))}
+                {(builtInTableStyles
+                  ? TABLE_STYLE_ENTRIES.filter(
+                      (entry) =>
+                        !styles?.has(entry.styleId) &&
+                        entry.styleId !== 'TableNormal' &&
+                        builtInTableStyles.has(entry.styleId),
+                    )
+                  : []
+                ).map((entry) => (
+                  <button
+                    key={entry.styleId}
+                    className={
+                      tableAttrs.tblStyleId === entry.styleId
+                        ? 'table-style-card active'
+                        : 'table-style-card'
+                    }
+                    data-tip={entry.name}
+                    data-table-style={entry.styleId}
+                    onClick={() => {
+                      const up = builtInTableStyleUpsert(entry.styleId)
+                      if (up) onStyleDef?.(up)
+                      chain().updateAttributes('docTable', { tblStyleId: entry.styleId }).run()
+                    }}
+                  >
+                    <span
+                      className="table-style-card-grid"
+                      style={tableStyleCardPreview(builtInTableStyles?.get(entry.styleId)?.tableDisplay)}
+                    />
+                    <span>{entry.name}</span>
+                  </button>
+                ))}
               </div>
               <div className="ribbon-group-label">{t('ribbonGroupTableStyles')}</div>
             </div>

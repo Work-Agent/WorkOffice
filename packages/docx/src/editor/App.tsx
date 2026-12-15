@@ -399,6 +399,7 @@ import {
   type Hyphenation,
 } from './hyphenation'
 import { sortScope, sortSelection, type SortOptions, type SortScope } from './editor/sort-paragraphs'
+import { loadBuiltInTableStyleInfos } from './table-style-catalog'
 import {
   DEFAULT_TEXT_EFFECTS,
   textEffectsAttrs,
@@ -6941,6 +6942,24 @@ export function App() {
     ),
   )
 
+  // 内置表格样式（表格设计 ▸ 内置样式画廊）：按文档主题解析一次，主题变了才重算
+  const [builtInTableStyles, setBuiltInTableStyles] = useState<Map<
+    string,
+    import('@genoffice/docx-engine').StyleInfo
+  > | null>(null)
+  const docThemeColors = doc?.parsed.themeColors ?? null
+  useEffect(() => {
+    let cancelled = false
+    void loadBuiltInTableStyleInfos(docThemeColors)
+      .then((infos) => {
+        if (!cancelled) setBuiltInTableStyles(infos)
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [docThemeColors])
+
   const ribbonStyles = useMemo(
     () =>
       doc
@@ -7829,6 +7848,7 @@ export function App() {
         }}
         blocks={doc?.parsed.blocks ?? EMPTY_BLOCKS}
         styles={ribbonStyles}
+        builtInTableStyles={builtInTableStyles}
         docDefaults={doc?.parsed.docDefaults}
         onStyleDef={upsertStyleDef}
         documentListPresets={documentLists}
