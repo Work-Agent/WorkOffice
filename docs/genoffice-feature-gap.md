@@ -50,7 +50,7 @@ docx 两行已由 `packages/docx/scripts/sync-i18n-shards.mjs` 整份重生成�
 | 2 | docx **样式管理器的「写回另一个文件」** | ✅ 已交付：`writeDocxStyles` + File System Access / 下载兜底；不再等 `organizerOpen/organizerSave` |
 | 3 | docx **多选拖拽跟随** | ✅ 已交付（`floatingObjectDragPlugin` 接上 `sharedDrawingDrag`/`objectDragFollower` 的 begin/move/drop） |
 | 4 | docx **比较文档**（并排/合并成修订文档）/ **内核批次 4** | 仍未做：合并版 L（需 `clean up` 与宿主 `openResultTab`）；内核批次 4 XL（需 golden 语料与开关） |
-| 6 | docx **链接/域编辑** / **纵横混排·合并字符** / **表格属性修订回退** / **比较文档合并版** / **表单域** / **内核批次 4** | 仍未做（见下表各行说明）；**自定义快捷键** 与 **中文版式文档级** 本轮已交付 |
+| 6 | docx **表格属性修订回退** / **比较文档合并版** / **表单域** / **内核批次 4** | 仍未做（见下表各行说明）；链接/域编辑、纵横混排·合并字符、自定义快捷键、中文版式文档级均本轮已交付 |
 | 5 | **H1 邮件合并数据源** / 宿主工单 **H2（本机字体索引）** | H1 ✅ 已交付（CSV/TSV/XLSX + 邮件选项卡）；H2 仍等宿主 |
 
 ---
@@ -170,7 +170,7 @@ AI 文案：`i18n/ai` 分片不动（本地 68 / 上游 203——缺的 135 条�
 | **文档属性**（`PropertiesDialog`、23 键：摘要/自定义） | 有 | **已交付**：`components/PropertiesDialog.tsx` + `doc-properties.ts`（摘要/自定义/统计三页；保存走引擎 `SaveOptions.properties`，缺 docProps 部件由引擎连 content-type/rels 一起补），9 条回归测试 | **已交付** |
 | **图标库**（`IconsDialog`、21 键、按类别分组） | 有 | **已交付**：物化上游 `icon-library/`（476 个 Fluent 图标，懒加载）+ `IconsDialog` + `insert-icons`（先栅格化再一次性插入），入口在插入▸插图；25 条文案取自上游 23 个语言包；4 条回归 | **已交付** |
 | **自定义快捷键**（`CustomizeKeyboardDialog`） | 有 | **已交付**：`editor/key-overrides.ts`（键位归一化 / 事件→键位 / 平台显示 / 覆盖存储 / `chordOwner` 冲突检测 / `runKeyOverride` 窗口分派，24 个可改绑命令）+ 快捷键对话框改绑（按下捕获、Backspace 清除、占用提示、全部重置）+ App 窗口 keydown 接线（改绑后旧键位让路）；7 条回归 | **已交付** |
-| **链接/域编辑**（`LinksDialog`、21 键：更新/断开/自动） | 有 | 0 键；i18n `ribbonLinks*` 键已随 shard 同步到位 | **仍缺**（需要宿主读写外部链接源 + 字段锁定/自动更新的模型面） |
+| **链接/域编辑**（`LinksDialog`、21 键：更新/断开/自动） | 有 | **已交付（本地部分）**：`editor/link-fields.ts`（收集 INCLUDETEXT/INCLUDEPICTURE/LINK 域与超链接、`w:fldLock` 锁定态；断开=unlinkFieldsXml / 去 mark；立即更新=标 `w:dirty`）+ `LinksDialog`，入口插入 ▸ 链接 ▸「链接…」；4 条回归。换源文件仍受宿主限制 | **已交付（不含换源）** |
 | **公式选项**（`Eq`、20 键：断行/对齐/分数线） | 有 | **已交付**：`components/EquationOptionsDialog.tsx`（取上游，从 `MenuDialogs` 抽出）+ `editor/math-defaults.ts`；读 `doc.parsed.mathPr`，改过的值经 `SaveOptions.mathPr` 落 `settings.xml` 的 `m:mathPr`（引擎只写变了的字段）；`mathDefaultsCss()` 管显示式公式的对齐/边距/字体，`setMathLimits()` 管 n 元算子上下限；入口在插入▸公式下拉；6 条回归 | **已交付** |
 | **排序**（`Sort`、20 键：按段落/表格排序） | 有 | **已交付**：`editor/sort-paragraphs.ts`（按上游移植，去掉修订分支）+ `components/SortDialog.tsx`（最多 3 键、类型/方向、标题行、分隔符、区分大小写），入口在开始▸段落与表格布局▸数据；7 条回归 | **已交付** |
 | **样式管理器**（`StyleOrganizerDialog`；本地有 StylesPane/32 键） | 有 | **已交付（部分能力）**：样式窗格里新增「样式管理器…」——重命名（仅自定义样式）、删除（先把用它的文字退回默认样式，再摘掉定义）、从文件导入（`<input type=file>` 读另一个 .docx/.dotx，经引擎 `styleCopyUpserts` 拷进本文档，同名按 Word 语义先确认覆盖、父样式一起带过来）；写回本文档走 `pending` → 保存时 `upsertStyleXml`。**写回另一个文件**已交付：`writeDocxStyles` 生成目标字节，用 File System Access 选保存位置（不可用时下载副本），不再依赖宿主 `organizerOpen/organizerSave`；5 条回归 | **已交付** |
