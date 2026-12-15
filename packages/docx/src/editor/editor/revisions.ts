@@ -10,6 +10,7 @@
  * so both accepting and rejecting remove it.
  */
 import { Extension, type Editor } from '@tiptap/core'
+import { gridColTwips, tblPrRestoreAttrs } from './prop-change-restore'
 import { Fragment, type Mark as PmMark, type Node as PmNode } from '@tiptap/pm/model'
 import { Plugin, PluginKey, TextSelection, type EditorState } from '@tiptap/pm/state'
 import {
@@ -41,6 +42,8 @@ export interface RevisionRange {
     | 'cellDel'
     | 'blockIns'
     | 'blockDel'
+    | 'tblPrChange'
+    | 'tblGridChange'
   author: string
   date?: string
   /** w:name shared by the source (moveFrom) and destination (moveTo) of one move */
@@ -285,6 +288,31 @@ export function collectRevisions(doc: PmNode): RevisionRange[] {
   // a moved paragraph with no run-level marks (empty, or the mark alone moved) is the revision itself
   for (const m of moveParas)
     if (!m.hasRuns) out.push({ from: m.from, to: m.to, kind: m.kind, author: '' })
+  // 表格属性修订（w:tblPrChange / w:tblGridChange）：记录挂在 docTable 的节点属性上
+  doc.descendants((node, pos) => {
+    if (node.type.name !== 'docTable') return
+    for (const [attr, kind] of [
+      ['tblPrChange', 'tblPrChange'],
+      ['tblGridChange', 'tblGridChange'],
+    ] as const) {
+      const raw = node.attrs?.[attr]
+      if (!raw) continue
+      let info: { author?: string; date?: string; resolved?: string } | null = null
+      try {
+        info = typeof raw === 'string' ? JSON.parse(raw) : (raw as typeof info)
+      } catch {
+        info = null
+      }
+      if (!info || info.resolved === 'accept') continue
+      tableRevs.push({
+        from: pos,
+        to: pos + 1,
+        kind,
+        author: info.author ?? '',
+        ...(info.date ? { date: info.date } : {}),
+      })
+    }
+  })
   out.push(...tableRevs)
   return out.sort((a, b) => a.from - b.from)
 }
@@ -362,6 +390,40 @@ export function applyRevisions(
         if (tr.doc.childCount > 1) tr.delete(nodePos, nodePos + node.nodeSize)
       } else {
         tr.setNodeMarkup(nodePos, undefined, { ...node.attrs, blockRevision: null })
+      }
+      continue
+    }
+
+    if (r.kind === 'tblPrChange' || r.kind === 'tblGridChange') {
+      const nodePos = tr.mapping.map(r.from, -1)
+      const node = tr.doc.nodeAt(nodePos)
+      if (!node || node.type.name !== 'docTable') continue
+      const attr = r.kind
+      const raw = node.attrs?.[attr]
+      if (!raw) continue
+      let info: { oldXml?: string; resolved?: string } & Record<string, unknown>
+      try {
+        info = typeof raw === 'string' ? JSON.parse(raw) : { ...(raw as object) }
+      } catch {
+        continue
+      }
+      if (mode === 'accept') {
+        tr.setNodeMarkup(nodePos, undefined, {
+          ...node.attrs,
+          [attr]: JSON.stringify({ ...info, resolved: 'accept' }),
+        })
+        continue
+      }
+      // reject：把记录里的旧属性落回节点（保存时引擎再按 oldXml 还原原字节）
+      const resolved = JSON.stringify({ ...info, resolved: 'reject' })
+      if (r.kind === 'tblPrChange') {
+        tr.setNodeMarkup(nodePos, undefined, {
+          ...node.attrs,
+          ...tblPrRestoreAttrs(String(info.oldXml ?? '')),
+          [attr]: resolved,
+        })
+      } else {
+        tr.setNodeMarkup(nodePos, undefined, { ...node.attrs, [attr]: resolved })
       }
       continue
     }

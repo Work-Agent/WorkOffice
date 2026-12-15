@@ -21,6 +21,8 @@ const KIND_LABEL: Record<RevisionRange['kind'], StringKey> = {
   del: 'editorDeletedBy',
   both: 'editorFormatRevision',
   pPrChange: 'editorRevFormatted',
+  tblPrChange: 'editorRevFormatted',
+  tblGridChange: 'editorRevFormatted',
   paraMarkDel: 'editorRevDeleted',
   paraMarkIns: 'editorInsertedBy',
   moveFrom: 'editorRevDeleted',

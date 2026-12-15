@@ -1127,6 +1127,8 @@ export function tableModelToPmNode(
         tblFloat && !(legacyIndent && marginHungFloat(model)) ? null : (model.indentTwips ?? null),
       tblStyleId: model.tblStyleId ?? null,
       tblLook: model.tableLook ?? null,
+      tblPrChange: model.tblPrChange ? JSON.stringify(model.tblPrChange) : null,
+      tblGridChange: model.tblGridChange ? JSON.stringify(model.tblGridChange) : null,
       tblLookEdited: false,
       bidiVisual: model.bidiVisual ?? false,
       tblCaption: model.caption ?? null,
@@ -1269,6 +1271,12 @@ export function tableStructureSignature(table: PmNode): string {
     tblFloatDistance: table.attrs?.tblFloatDistance ?? null,
     tblFloatEdited: table.attrs?.tblFloatEdited ?? false,
     tblLook: table.attrs?.tblLook ?? null,
+    ...(table.attrs?.tblPrChange
+      ? { tblPrChange: JSON.parse(String(table.attrs.tblPrChange)) as NonNullable<TableModel['tblPrChange']> }
+      : {}),
+    ...(table.attrs?.tblGridChange
+      ? { tblGridChange: JSON.parse(String(table.attrs.tblGridChange)) as NonNullable<TableModel['tblGridChange']> }
+      : {}),
     tblLookEdited: table.attrs?.tblLookEdited ?? false,
     tblCaption: table.attrs?.tblCaption ?? null,
     tblDescription: table.attrs?.tblDescription ?? null,

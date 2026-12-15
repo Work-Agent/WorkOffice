@@ -3663,6 +3663,9 @@ export const DocTable = Node.create({
       tblStyleId: { default: null as string | null },
       tblLook: { default: null as Record<string, boolean> | null },
       tblLookEdited: { default: false },
+      // 表格属性修订记录（w:tblPrChange / w:tblGridChange）：JSON 字符串，随模型往返
+      tblPrChange: { default: null as string | null },
+      tblGridChange: { default: null as string | null },
       /** SDT shell JSON when the table is a content-control member (chrome hit-testing) */
       sdtShell: { default: null as string | null },
       /** RTL table (tblPr w:bidiVisual): columns right to left */
