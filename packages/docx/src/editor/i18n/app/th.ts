@@ -919,6 +919,7 @@ export const th = {
   appEaTitle: 'Asian layout (combine / horizontal in vertical)',
   appEaVert: 'Horizontal in vertical',
   appEaVertFit: 'Compress to fit the line',
+  appLinksDialog: 'Links and Fields…',
   appPgNumAppliesTo: ' มีผลกับส่วนที่ {n}',
   appPgNumHintBlank: 'เว้นว่าง "เริ่มที่" เพื่อใส่หมายเลขต่อจากส่วนก่อนหน้า',
   appPrintRangeSelection: 'Selection',

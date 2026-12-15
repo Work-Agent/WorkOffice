@@ -949,6 +949,7 @@ export const ko = {
   appEaTitle: 'Asian layout (combine / horizontal in vertical)',
   appEaVert: 'Horizontal in vertical',
   appEaVertFit: 'Compress to fit the line',
+  appLinksDialog: 'Links and Fields…',
   appPgNumAppliesTo: '; {n}구역에 적용',
   appPgNumHintBlank: '시작 번호를 비워 두면 이전 구역에 이어서 매깁니다',
   appPrintRangeSelection: 'Selection',

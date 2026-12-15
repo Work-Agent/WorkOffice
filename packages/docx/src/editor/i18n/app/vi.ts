@@ -922,6 +922,7 @@ export const vi = {
   appEaTitle: 'Asian layout (combine / horizontal in vertical)',
   appEaVert: 'Horizontal in vertical',
   appEaVertFit: 'Compress to fit the line',
+  appLinksDialog: 'Links and Fields…',
   appPgNumAppliesTo: '; áp dụng cho phần {n}',
   appPgNumHintBlank: 'Để trống "Bắt đầu từ" để tiếp tục từ phần trước',
   appPrintRangeSelection: 'Selection',

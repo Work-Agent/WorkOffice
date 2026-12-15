@@ -905,6 +905,7 @@ export const zhTW = {
   appEaTitle: 'Asian layout (combine / horizontal in vertical)',
   appEaVert: 'Horizontal in vertical',
   appEaVertFit: 'Compress to fit the line',
+  appLinksDialog: 'Links and Fields…',
   appPgNumAppliesTo: ';作用於第 {n} 節',
   appPgNumHintBlank: '起始頁碼留空 = 接續前一節',
   appPrintRangeSelection: 'Selection',

@@ -911,6 +911,7 @@ export const he = {
   appEaTitle: 'Asian layout (combine / horizontal in vertical)',
   appEaVert: 'Horizontal in vertical',
   appEaVertFit: 'Compress to fit the line',
+  appLinksDialog: 'Links and Fields…',
   appPgNumAppliesTo: '; חל על מקטע {n}',
   appPgNumHintBlank: 'השאירו את "התחל ב" ריק כדי להמשיך מהמקטע הקודם',
   appPrintRangeSelection: 'Selection',

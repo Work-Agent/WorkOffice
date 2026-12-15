@@ -926,6 +926,7 @@ export const cs = {
   appEaTitle: 'Asian layout (combine / horizontal in vertical)',
   appEaVert: 'Horizontal in vertical',
   appEaVertFit: 'Compress to fit the line',
+  appLinksDialog: 'Links and Fields…',
   appPgNumAppliesTo: '; platí pro oddíl {n}',
   appPgNumHintBlank: 'Pole „Začít od“ nechte prázdné, chcete-li pokračovat z předchozího oddílu',
   appPrintRangeSelection: 'Selection',

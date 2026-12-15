@@ -936,6 +936,7 @@ export const hu = {
   appEaTitle: 'Asian layout (combine / horizontal in vertical)',
   appEaVert: 'Horizontal in vertical',
   appEaVertFit: 'Compress to fit the line',
+  appLinksDialog: 'Links and Fields…',
   appPgNumAppliesTo: '; a(z) {n}. szakaszra vonatkozik',
   appPgNumHintBlank: 'Hagyd üresen a „Kezdőérték” mezőt az előző szakasztól történő folytatáshoz',
   appPrintRangeSelection: 'Selection',

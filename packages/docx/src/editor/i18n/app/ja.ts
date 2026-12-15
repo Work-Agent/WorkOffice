@@ -954,6 +954,7 @@ export const ja = {
   appEaTitle: 'Asian layout (combine / horizontal in vertical)',
   appEaVert: 'Horizontal in vertical',
   appEaVertFit: 'Compress to fit the line',
+  appLinksDialog: 'Links and Fields…',
   appPgNumAppliesTo: '。セクション {n} に適用',
   appPgNumHintBlank: '開始番号を空欄にすると前のセクションから継続します',
   appPrintRangeSelection: 'Selection',

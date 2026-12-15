@@ -931,6 +931,7 @@ export const ms = {
   appEaTitle: 'Asian layout (combine / horizontal in vertical)',
   appEaVert: 'Horizontal in vertical',
   appEaVertFit: 'Compress to fit the line',
+  appLinksDialog: 'Links and Fields…',
   appPgNumAppliesTo: '; digunakan pada seksyen {n}',
   appPgNumHintBlank: 'Biarkan "Mula pada" kosong untuk meneruskan dari seksyen sebelumnya',
   appPrintRangeSelection: 'Selection',

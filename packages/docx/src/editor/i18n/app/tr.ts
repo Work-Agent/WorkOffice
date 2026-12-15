@@ -928,6 +928,7 @@ export const tr = {
   appEaTitle: 'Asian layout (combine / horizontal in vertical)',
   appEaVert: 'Horizontal in vertical',
   appEaVertFit: 'Compress to fit the line',
+  appLinksDialog: 'Links and Fields…',
   appPgNumAppliesTo: '; {n}. bölüme uygulanır',
   appPgNumHintBlank: 'Önceki bölümden devam etmek için "Başlangıç" alanını boş bırakın',
   appPrintRangeSelection: 'Selection',

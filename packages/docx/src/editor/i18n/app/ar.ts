@@ -916,6 +916,7 @@ export const ar = {
   appEaTitle: 'Asian layout (combine / horizontal in vertical)',
   appEaVert: 'Horizontal in vertical',
   appEaVertFit: 'Compress to fit the line',
+  appLinksDialog: 'Links and Fields…',
   appPgNumAppliesTo: '؛ يسري على المقطع {n}',
   appPgNumHintBlank: 'اترك "بدء الترقيم بـ" فارغًا للمتابعة من المقطع السابق',
   appPrintRangeSelection: 'Selection',

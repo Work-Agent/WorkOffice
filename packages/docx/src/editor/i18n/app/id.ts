@@ -929,6 +929,7 @@ export const id = {
   appEaTitle: 'Asian layout (combine / horizontal in vertical)',
   appEaVert: 'Horizontal in vertical',
   appEaVertFit: 'Compress to fit the line',
+  appLinksDialog: 'Links and Fields…',
   appPgNumAppliesTo: '; berlaku untuk bagian {n}',
   appPgNumHintBlank: 'Biarkan "Mulai dari" kosong untuk melanjutkan dari bagian sebelumnya',
   appPrintRangeSelection: 'Selection',

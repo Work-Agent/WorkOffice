@@ -931,6 +931,7 @@ export const zh = {
   appEaTitle: '中文版式（合并字符/纵横混排）',
   appEaVert: '纵横混排',
   appEaVertFit: '压缩以适应行高',
+  appLinksDialog: '链接与域…',
   appPgNumAppliesTo: ';作用于第 {n} 节',
   appPgNumHintBlank: '起始页码留空 = 续前节',
   appPrintRangeSelection: '当前选区',

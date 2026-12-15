@@ -925,6 +925,7 @@ export const hi = {
   appEaTitle: 'Asian layout (combine / horizontal in vertical)',
   appEaVert: 'Horizontal in vertical',
   appEaVertFit: 'Compress to fit the line',
+  appLinksDialog: 'Links and Fields…',
   appPgNumAppliesTo: '; अनुभाग {n} पर लागू',
   appPgNumHintBlank: 'पिछले अनुभाग से जारी रखने के लिए "यहाँ से शुरू करें" खाली छोड़ें',
   appPrintRangeSelection: 'Selection',

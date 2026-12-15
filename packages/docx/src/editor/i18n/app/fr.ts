@@ -945,6 +945,7 @@ export const fr = {
   appEaTitle: 'Asian layout (combine / horizontal in vertical)',
   appEaVert: 'Horizontal in vertical',
   appEaVertFit: 'Compress to fit the line',
+  appLinksDialog: 'Links and Fields…',
   appPgNumAppliesTo: " ; s'applique à la section {n}",
   appPgNumHintBlank:
     'Laissez « À partir de » vide pour continuer à partir de la section précédente',

@@ -1155,22 +1155,38 @@ export function InsertTab({
       <div className="ribbon-group">
         <div className="ribbon-group-items">
           <div className="rb-col">
-            <button
-              className="rb-small"
-              disabled={!hasDoc}
-              data-tip={t('ribbonLinkTip')}
-              onClick={() => setLinkOpen(true)}
-            >
-              <IconLink size={14} /> {t('ribbonLink')}
-            </button>
-            <button
-              className="rb-small"
-              disabled={!hasDoc}
-              data-tip={t('ribbonLinksTitle')}
-              onClick={() => setLinksOpen(true)}
-            >
-              <IconLink size={14} /> {t('ribbonLinksTitle')}…
-            </button>
+            <div className="rb-split-wrap">
+              <button
+                className="rb-small"
+                disabled={!hasDoc}
+                data-tip={t('ribbonLinkTip')}
+                onClick={() => setLinkOpen(true)}
+              >
+                <IconLink size={14} /> {t('ribbonLink')}
+              </button>
+              <button
+                className="rb-caret"
+                disabled={!hasDoc}
+                data-tip={t('appLinksDialog')}
+                aria-label={t('appLinksDialog')}
+                aria-expanded={dropdown === 'linkMenu'}
+                onClick={() => toggleDropdown(setDropdown, 'linkMenu')}
+              >
+                <IconCaret />
+              </button>
+              {dropdown === 'linkMenu' && (
+                <div data-rb-panel="" className="layout-menu">
+                  <button
+                    onClick={() => {
+                      setLinksOpen(true)
+                      setDropdown(() => null)
+                    }}
+                  >
+                    <b>{t('appLinksDialog')}</b>
+                  </button>
+                </div>
+              )}
+            </div>
             <button
               className="rb-small"
               disabled={!hasDoc}

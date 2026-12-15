@@ -930,6 +930,7 @@ export const pt = {
   appEaTitle: 'Asian layout (combine / horizontal in vertical)',
   appEaVert: 'Horizontal in vertical',
   appEaVertFit: 'Compress to fit the line',
+  appLinksDialog: 'Links and Fields…',
   appPgNumAppliesTo: '; aplica-se à seção {n}',
   appPgNumHintBlank: 'Deixe "Iniciar em" em branco para continuar da seção anterior',
   appPrintRangeSelection: 'Selection',

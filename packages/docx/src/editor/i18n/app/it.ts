@@ -935,6 +935,7 @@ export const it = {
   appEaTitle: 'Asian layout (combine / horizontal in vertical)',
   appEaVert: 'Horizontal in vertical',
   appEaVertFit: 'Compress to fit the line',
+  appLinksDialog: 'Links and Fields…',
   appPgNumAppliesTo: '; si applica alla sezione {n}',
   appPgNumHintBlank: 'Lascia vuoto "Comincia da" per continuare dalla sezione precedente',
   appPrintRangeSelection: 'Selection',
