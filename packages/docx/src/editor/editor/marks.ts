@@ -12,6 +12,7 @@ import { fillInk } from './shading-ink'
 import { textColorDecls } from './text-color'
 import type { RevisionDisplayMode } from './revision-view'
 import { parseTextOutlineAttr, textOutlineDecl } from './text-outline'
+import { eaLayoutDecls, parseEaLayoutAttr } from './asian-layout'
 import {
   charScaleXDecls,
   doubleStrikeDecl,
@@ -540,6 +541,7 @@ const CLIPBOARD_TEXT_STYLE_TYPES: Record<string, 'string' | 'number' | 'boolean'
   bdr: 'string',
   vertAlign: 'string',
   em: 'string',
+  eaLayout: 'string',
   boldOff: 'boolean',
   italicOff: 'boolean',
   caps: 'string',
@@ -663,6 +665,8 @@ export const TextStyleMark = Mark.create({
       vertAlign: { default: null as 'superscript' | 'subscript' | null },
       // East Asian emphasis mark (w:em val); saving is kept faithful by rawRPr
       em: { default: null as string | null },
+      // w:eastAsianLayout（合并字符 / 纵横混排）JSON；保存经 convert 写入 Run.eaLayout
+      eaLayout: { default: null as string | null },
       // run-level explicit off (w:b/w:i w:val="0"): counters style-inherited bold/italic CSS
       boldOff: { default: null as boolean | null },
       italicOff: { default: null as boolean | null },
@@ -784,6 +788,9 @@ export const TextStyleMark = Mark.create({
       styles.push(positionDecl(Number(mark.attrs.positionHalfPoints)))
     if (mark.attrs.charScaleX) styles.push(...charScaleXDecls(String(mark.attrs.charScaleX)))
     if (mark.attrs.bdr) styles.push(...runBorderDecls(String(mark.attrs.bdr)))
+    const eaLayout = parseEaLayoutAttr(mark.attrs.eaLayout)
+    if (eaLayout)
+      styles.push(...eaLayoutDecls(eaLayout, Number(mark.attrs.sizeHalfPoints) || null))
     if (mark.attrs.vertAlign === 'superscript') styles.push('vertical-align:super;font-size:0.75em')
     if (mark.attrs.vertAlign === 'subscript') styles.push('vertical-align:sub;font-size:0.75em')
     if (mark.attrs.em) {
@@ -814,6 +821,8 @@ export const TextStyleMark = Mark.create({
     }
     if (mark.attrs.styleId) attrs['data-style'] = String(mark.attrs.styleId)
     if (mark.attrs.noProof) attrs['spellcheck'] = 'false'
+    if (eaLayout?.combine && eaLayout.brackets) attrs['data-ea-brackets'] = eaLayout.brackets
+    if (eaLayout?.vert && !eaLayout.combine) attrs['data-ea-vert'] = '1'
     // cs-slot run: styles.css .doc-cs-mixed collapses its line box
     if (mark.attrs.csFont) attrs['data-cs'] = ''
     {

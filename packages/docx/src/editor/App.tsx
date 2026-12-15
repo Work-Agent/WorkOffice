@@ -394,6 +394,7 @@ import {
 import { RevealFormattingDialog, revealedStyleName } from './components/RevealFormattingDialog'
 import { HyphenationDialog } from './components/HyphenationDialog'
 import { AsianTypographyDialog } from './components/AsianTypographyDialog'
+import { AsianLayoutDialog } from './components/AsianLayoutDialog'
 import { DEFAULT_ASIAN_TYPOGRAPHY, type AsianTypography } from './asian-typography'
 import {
   DEFAULT_HYPHENATION,
@@ -1449,6 +1450,7 @@ export function App() {
   useEffect(() => setMathLimits(mathPr), [mathPr])
   const [showHyphDialog, setShowHyphDialog] = useState(false)
   const [showAsianDialog, setShowAsianDialog] = useState(false)
+  const [showAsianLayout, setShowAsianLayout] = useState(false)
   const [asianTypography, setAsianTypography] = useState<AsianTypography | null>(null)
   const [asianTypographyDirty, setAsianTypographyDirty] = useState(false)
   const [sortDialogScope, setSortDialogScope] = useState<SortScope | null>(null)
@@ -7409,6 +7411,7 @@ export function App() {
     },
     onHyphenationDialog: () => setShowHyphDialog(true),
     onAsianTypographyDialog: () => setShowAsianDialog(true),
+    onAsianLayoutDialog: () => setShowAsianLayout(true),
     onSortDialog: () => {
       const active = getActiveSubEditor() ?? editor
       if (!active) return
@@ -8755,6 +8758,9 @@ export function App() {
           }
           onClose={() => setShowBsDialog(false)}
         />
+      )}
+      {doc && editor && showAsianLayout && (
+        <AsianLayoutDialog editor={getActiveSubEditor() ?? editor} onClose={() => setShowAsianLayout(false)} />
       )}
       {doc && showAsianDialog && (
         <AsianTypographyDialog

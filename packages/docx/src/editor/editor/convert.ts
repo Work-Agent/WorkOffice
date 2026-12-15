@@ -74,6 +74,7 @@ import { isStraightLineKind } from './shape-svg'
 import { borderDrawnPx, borderTotalPt, collapsedEdgePx } from './border-metrics'
 import { parseRunBorderAttr } from './run-border'
 import { parseTextOutlineAttr } from './text-outline'
+import { twoLinesWidthEm, parseEaLayoutAttr } from './asian-layout'
 import {
   charScaleXAttr,
   parseFxOwnAttr,
@@ -1813,6 +1814,7 @@ function runMarks(run: Run): PmMark[] {
     run.glow ||
     run.textReflection ||
     run.fxOwn !== undefined ||
+    run.eaLayout !== undefined ||
     run.positionHalfPoints ||
     run.bdr ||
     run.vertAlign ||
@@ -1875,6 +1877,12 @@ function runMarks(run: Run): PmMark[] {
         glow: run.glow ? JSON.stringify(run.glow) : null,
         textReflection: run.textReflection ? JSON.stringify(run.textReflection) : null,
         fxOwn: run.fxOwn === undefined ? null : JSON.stringify(run.fxOwn),
+        eaLayout: run.eaLayout
+          ? JSON.stringify({
+              ...run.eaLayout,
+              ...(run.eaLayout.combine ? { w: twoLinesWidthEm(run.text) } : {}),
+            })
+          : null,
         positionHalfPoints: run.positionHalfPoints ?? null,
         bdr: run.bdr ? JSON.stringify(run.bdr) : null,
         vertAlign: run.vertAlign ?? null,
@@ -3649,6 +3657,16 @@ function runFromMarks(text: string, marks: PmMark[]): Run {
       // 清掉的效果写 null → 对应元素被删
       const fxOwn = parseFxOwnAttr(mark.attrs?.fxOwn)
       if (fxOwn) run.fxOwn = fxOwn as Run['fxOwn']
+      const eaLayout = parseEaLayoutAttr(mark.attrs?.eaLayout)
+      if (eaLayout) {
+        run.eaLayout = {
+          ...(eaLayout.combine ? { combine: true as const } : {}),
+          ...(eaLayout.combine && eaLayout.brackets ? { brackets: eaLayout.brackets } : {}),
+          ...(eaLayout.vert ? { vert: true as const } : {}),
+          ...(eaLayout.vert && eaLayout.vertCompress ? { vertCompress: true as const } : {}),
+          ...(eaLayout.id === undefined ? {} : { id: eaLayout.id }),
+        }
+      }
       if (mark.attrs?.positionHalfPoints)
         run.positionHalfPoints = Number(mark.attrs.positionHalfPoints)
       if (mark.attrs?.bdr) {
@@ -3748,6 +3766,7 @@ function runStyleKey(run: Run): string {
     run.textOutline ? JSON.stringify(run.textOutline) : null,
     run.textReflection ? JSON.stringify(run.textReflection) : null,
     run.fxOwn === undefined ? null : JSON.stringify(run.fxOwn),
+    run.eaLayout === undefined ? null : JSON.stringify(run.eaLayout),
     run.vertAlign ?? null,
     run.link?.href ?? null,
     run.link?.rId ?? null,

@@ -924,6 +924,13 @@ export const ru = {
   appCompareSameRun: '… одинаковых абзацев: {n} …',
   appCompareStats: ': добавлено абзацев — {added}, удалено — {removed}, изменено — {changed}',
   appCompareWithPrefix: 'По сравнению с ',
+  appEaBracketNone: 'None',
+  appEaBrackets: 'Brackets',
+  appEaCombine: 'Combine characters (two lines in one)',
+  appEaRemove: 'No layout',
+  appEaTitle: 'Asian layout (combine / horizontal in vertical)',
+  appEaVert: 'Horizontal in vertical',
+  appEaVertFit: 'Compress to fit the line',
   appPgNumAppliesTo: '; применяется к разделу {n}',
   appPgNumHintBlank:
     'Оставьте поле «Начать с» пустым, чтобы продолжить нумерацию предыдущего раздела',

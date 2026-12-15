@@ -157,6 +157,8 @@ interface LayoutTabProps extends TabProps {
   onHyphenationDialog?: () => void
   /** 中文版式 ▸ 排版选项…（settings.xml 标点压缩 / 禁则） */
   onAsianTypographyDialog?: () => void
+  /** 中文版式：合并字符 / 纵横混排 */
+  onAsianLayoutDialog?: () => void
 }
 
 export function LayoutTab({
@@ -175,6 +177,7 @@ export function LayoutTab({
   onHyphenation,
   onHyphenationDialog,
   onAsianTypographyDialog,
+  onAsianLayoutDialog,
 }: LayoutTabProps) {
   const { t } = useI18n()
   const { format } = useMeasurement()
@@ -649,6 +652,16 @@ export function LayoutTab({
                         }}
                       >
                         <b>{t('ribbonAsianLayout')}</b>
+                      </button>
+                    )}
+                    {onAsianLayoutDialog && (
+                      <button
+                        onClick={() => {
+                          onAsianLayoutDialog()
+                          setDropdown(() => null)
+                        }}
+                      >
+                        <b>{t('appEaTitle')}</b>
                       </button>
                     )}
                   </div>

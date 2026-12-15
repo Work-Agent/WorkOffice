@@ -938,6 +938,13 @@ export const fr = {
   appCompareSameRun: '… {n} paragraphes identiques …',
   appCompareStats: ' : {added} paragraphes ajoutés, {removed} supprimés, {changed} modifiés',
   appCompareWithPrefix: 'Comparé avec ',
+  appEaBracketNone: 'None',
+  appEaBrackets: 'Brackets',
+  appEaCombine: 'Combine characters (two lines in one)',
+  appEaRemove: 'No layout',
+  appEaTitle: 'Asian layout (combine / horizontal in vertical)',
+  appEaVert: 'Horizontal in vertical',
+  appEaVertFit: 'Compress to fit the line',
   appPgNumAppliesTo: " ; s'applique à la section {n}",
   appPgNumHintBlank:
     'Laissez « À partir de » vide pour continuer à partir de la section précédente',

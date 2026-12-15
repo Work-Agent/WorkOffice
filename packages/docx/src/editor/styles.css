@@ -16112,3 +16112,15 @@ tr > .page-gap-cut {
   font-size: 12px;
   color: rgb(185 28 28);
 }
+
+/* ---- 中文版式：合并字符（括号）/ 纵横混排 ---- */
+
+.ProseMirror [data-ea-brackets='round']::before { content: '('; }
+.ProseMirror [data-ea-brackets='round']::after { content: ')'; }
+.ProseMirror [data-ea-brackets='square']::before { content: '['; }
+.ProseMirror [data-ea-brackets='square']::after { content: ']'; }
+.ProseMirror [data-ea-brackets='angle']::before { content: '〈'; }
+.ProseMirror [data-ea-brackets='angle']::after { content: '〉'; }
+.ProseMirror [data-ea-brackets='curly']::before { content: '{'; }
+.ProseMirror [data-ea-brackets='curly']::after { content: '}'; }
+.ProseMirror [data-ea-vert] { text-combine-upright: all; }
