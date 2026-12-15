@@ -1823,6 +1823,7 @@ export const ru = {
   ribbonStyleSetSave: 'Сохранить как новый набор стилей…',
   // ── WorkStudio 插件自有文案（上游没有这些键）──
   ribbonApplyTableStyleTip: 'Применить стиль таблицы {name}',
+  ribbonAutoTextDocument: '文档中的自动图文集',
   ribbonBookmarkDeleteTip: 'Удалить закладку',
   ribbonBookmarkExists: 'Закладка с таким именем уже существует',
   ribbonBordersShading: 'Границы и заливка',

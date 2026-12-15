@@ -1802,6 +1802,7 @@ export const ar = {
   ribbonStyleSetSave: 'حفظ كمجموعة أنماط جديدة…',
   // ── WorkStudio 插件自有文案（上游没有这些键）──
   ribbonApplyTableStyleTip: 'تطبيق نمط الجدول {name}',
+  ribbonAutoTextDocument: '文档中的自动图文集',
   ribbonBookmarkDeleteTip: 'حذف الإشارة المرجعية',
   ribbonBookmarkExists: 'توجد إشارة مرجعية بهذا الاسم بالفعل',
   ribbonBordersShading: 'الحدود والتظليل',

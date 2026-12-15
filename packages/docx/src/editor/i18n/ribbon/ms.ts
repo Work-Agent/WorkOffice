@@ -1824,6 +1824,7 @@ export const ms = {
   ribbonStyleSetSave: 'Simpan sebagai Set Gaya Baharu…',
   // ── WorkStudio 插件自有文案（上游没有这些键）──
   ribbonApplyTableStyleTip: 'Gunakan gaya jadual {name}',
+  ribbonAutoTextDocument: '文档中的自动图文集',
   ribbonBookmarkDeleteTip: 'Padam penanda buku',
   ribbonBookmarkExists: 'Penanda buku dengan nama ini sudah wujud',
   ribbonBordersShading: 'Sempadan dan Lorekan',

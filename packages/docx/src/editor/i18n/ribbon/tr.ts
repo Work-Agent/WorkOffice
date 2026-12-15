@@ -1825,6 +1825,7 @@ export const tr = {
   ribbonStyleSetSave: 'Yeni Stil Kümesi Olarak Kaydet…',
   // ── WorkStudio 插件自有文案（上游没有这些键）──
   ribbonApplyTableStyleTip: '{name} tablo stilini uygula',
+  ribbonAutoTextDocument: '文档中的自动图文集',
   ribbonBookmarkDeleteTip: 'Yer işaretini sil',
   ribbonBookmarkExists: 'Bu ada sahip bir yer işareti zaten var',
   ribbonBordersShading: 'Kenarlıklar ve Gölgelendirme',

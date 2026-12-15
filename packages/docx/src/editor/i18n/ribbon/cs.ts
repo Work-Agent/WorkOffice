@@ -1815,6 +1815,7 @@ export const cs = {
   ribbonStyleSetSave: 'Uložit jako novou sadu stylů…',
   // ── WorkStudio 插件自有文案（上游没有这些键）──
   ribbonApplyTableStyleTip: 'Použít styl tabulky {name}',
+  ribbonAutoTextDocument: '文档中的自动图文集',
   ribbonBookmarkDeleteTip: 'Odstranit záložku',
   ribbonBookmarkExists: 'Záložka s tímto názvem již existuje',
   ribbonBordersShading: 'Ohraničení a stínování',

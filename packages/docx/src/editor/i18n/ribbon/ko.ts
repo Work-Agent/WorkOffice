@@ -1824,6 +1824,7 @@ export const ko = {
   ribbonStyleSetSave: '새 스타일 모음으로 저장…',
   // ── WorkStudio 插件自有文案（上游没有这些键）──
   ribbonApplyTableStyleTip: '표 스타일 {name} 적용',
+  ribbonAutoTextDocument: '文档中的自动图文集',
   ribbonBookmarkDeleteTip: '책갈피 삭제',
   ribbonBookmarkExists: '같은 이름의 책갈피가 이미 있습니다',
   ribbonBordersShading: '테두리 및 음영',

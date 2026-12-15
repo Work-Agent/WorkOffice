@@ -1799,6 +1799,7 @@ export const th = {
   ribbonStyleSetSave: 'บันทึกเป็นชุดสไตล์ใหม่…',
   // ── WorkStudio 插件自有文案（上游没有这些键）──
   ribbonApplyTableStyleTip: 'นำสไตล์ตาราง {name} ไปใช้',
+  ribbonAutoTextDocument: '文档中的自动图文集',
   ribbonBookmarkDeleteTip: 'ลบบุ๊กมาร์ก',
   ribbonBookmarkExists: 'มีบุ๊กมาร์กชื่อนี้อยู่แล้ว',
   ribbonBordersShading: 'เส้นขอบและการแรเงา',

@@ -1838,6 +1838,7 @@ export const es = {
   ribbonStyleSetSave: 'Guardar como un nuevo conjunto de estilos…',
   // ── WorkStudio 插件自有文案（上游没有这些键）──
   ribbonApplyTableStyleTip: 'Aplicar el estilo de tabla {name}',
+  ribbonAutoTextDocument: '文档中的自动图文集',
   ribbonBookmarkDeleteTip: 'Eliminar marcador',
   ribbonBookmarkExists: 'Ya existe un marcador con este nombre',
   ribbonBordersShading: 'Bordes y sombreado',

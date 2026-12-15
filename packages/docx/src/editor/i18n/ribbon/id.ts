@@ -1822,6 +1822,7 @@ export const id = {
   ribbonStyleSetSave: 'Simpan sebagai Kumpulan Gaya Baru…',
   // ── WorkStudio 插件自有文案（上游没有这些键）──
   ribbonApplyTableStyleTip: 'Terapkan gaya tabel {name}',
+  ribbonAutoTextDocument: '文档中的自动图文集',
   ribbonBookmarkDeleteTip: 'Hapus bookmark',
   ribbonBookmarkExists: 'Bookmark dengan nama ini sudah ada',
   ribbonBordersShading: 'Batas dan Bayangan',

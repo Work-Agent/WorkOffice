@@ -1813,6 +1813,7 @@ export const vi = {
   ribbonStyleSetSave: 'Lưu thành bộ kiểu mới…',
   // ── WorkStudio 插件自有文案（上游没有这些键）──
   ribbonApplyTableStyleTip: 'Áp dụng kiểu bảng {name}',
+  ribbonAutoTextDocument: '文档中的自动图文集',
   ribbonBookmarkDeleteTip: 'Xóa thẻ đánh dấu',
   ribbonBookmarkExists: 'Thẻ đánh dấu với tên này đã tồn tại',
   ribbonBordersShading: 'Đường viền và tô nền',

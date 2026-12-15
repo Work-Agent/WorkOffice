@@ -1832,6 +1832,7 @@ export const hu = {
   ribbonStyleSetSave: 'Mentés új stíluskészletként…',
   // ── WorkStudio 插件自有文案（上游没有这些键）──
   ribbonApplyTableStyleTip: 'Táblázatstílus alkalmazása: {name}',
+  ribbonAutoTextDocument: '文档中的自动图文集',
   ribbonBookmarkDeleteTip: 'Könyvjelző törlése',
   ribbonBookmarkExists: 'Ilyen nevű könyvjelző már létezik',
   ribbonBordersShading: 'Szegélyek és árnyékolás',

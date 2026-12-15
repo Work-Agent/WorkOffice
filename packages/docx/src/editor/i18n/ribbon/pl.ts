@@ -1826,6 +1826,7 @@ export const pl = {
   ribbonStyleSetSave: 'Zapisz jako nowy zestaw stylów…',
   // ── WorkStudio 插件自有文案（上游没有这些键）──
   ribbonApplyTableStyleTip: 'Zastosuj styl tabeli {name}',
+  ribbonAutoTextDocument: '文档中的自动图文集',
   ribbonBookmarkDeleteTip: 'Usuń zakładkę',
   ribbonBookmarkExists: 'Zakładka o tej nazwie już istnieje',
   ribbonBordersShading: 'Obramowanie i cieniowanie',

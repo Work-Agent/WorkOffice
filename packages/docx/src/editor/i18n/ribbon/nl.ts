@@ -1836,6 +1836,7 @@ export const nl = {
   ribbonStyleSetSave: 'Opslaan als nieuwe stijlset…',
   // ── WorkStudio 插件自有文案（上游没有这些键）──
   ribbonApplyTableStyleTip: 'Tabelstijl {name} toepassen',
+  ribbonAutoTextDocument: '文档中的自动图文集',
   ribbonBookmarkDeleteTip: 'Bladwijzer verwijderen',
   ribbonBookmarkExists: 'Er bestaat al een bladwijzer met deze naam',
   ribbonBordersShading: 'Randen en arcering',

@@ -381,13 +381,15 @@ import { applyRuby, rubyTargetOf, type RubyTarget } from './editor/phonetic-guid
 import { SortDialog } from './components/SortDialog'
 import { AutoTextDialog } from './components/AutoTextDialog'
 import {
+  documentAutoText,
   entryFromSelection,
   insertAutoText,
+  insertDocumentAutoText,
   loadAutoText,
   saveAutoText,
+  type AutoTextEntry,
   withEntry,
   withoutEntry,
-  type AutoTextEntry,
 } from './auto-text'
 import { RevealFormattingDialog, revealedStyleName } from './components/RevealFormattingDialog'
 import { HyphenationDialog } from './components/HyphenationDialog'
@@ -7255,6 +7257,17 @@ export function App() {
       }
       setAutoTextEntries(loadAutoText())
       setAutoTextDialog({ mode, suggestedName: picked })
+      // 文档自带的 glossary 条目（模板带出来的）一并列出，排在后面
+      const bytes = fileCtxRef.current.doc?.parsed.internal.originalBytes
+      if (bytes) {
+        void documentAutoText(bytes).then((extra) => {
+          if (extra.length === 0) return
+          setAutoTextEntries((current) => [
+            ...current.filter((e) => e.from !== 'document'),
+            ...extra,
+          ])
+        })
+      }
     },
     onHyphenation: (mode: 'none' | 'auto') => {
       setHyphenation({ ...(hyphenation ?? DEFAULT_HYPHENATION), auto: mode === 'auto' })
@@ -8633,7 +8646,13 @@ export function App() {
           }}
           onInsert={(entry) => {
             const active = getActiveSubEditor() ?? editor
-            if (active) insertAutoText(active, entry)
+            if (!active) return
+            if (entry.from === 'document') {
+              const bytes = fileCtxRef.current.doc?.parsed.internal.originalBytes
+              if (bytes) void insertDocumentAutoText(active, bytes, entry.name)
+              return
+            }
+            insertAutoText(active, entry)
           }}
           onDelete={(name) => {
             const next = withoutEntry(autoTextEntries, name)

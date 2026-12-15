@@ -1790,6 +1790,7 @@ export const he = {
   ribbonStyleSetSave: 'שמירה כערכת סגנונות חדשה…',
   // ── WorkStudio 插件自有文案（上游没有这些键）──
   ribbonApplyTableStyleTip: 'החל סגנון טבלה {name}',
+  ribbonAutoTextDocument: '文档中的自动图文集',
   ribbonBookmarkDeleteTip: 'מחק סימניה',
   ribbonBookmarkExists: 'סימניה בשם זה כבר קיימת',
   ribbonBordersShading: 'גבולות והצללה',

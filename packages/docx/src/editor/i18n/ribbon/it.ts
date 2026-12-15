@@ -1840,6 +1840,7 @@ export const it = {
   ribbonStyleSetSave: 'Salva come nuovo set di stili…',
   // ── WorkStudio 插件自有文案（上游没有这些键）──
   ribbonApplyTableStyleTip: 'Applica stile tabella {name}',
+  ribbonAutoTextDocument: '文档中的自动图文集',
   ribbonBookmarkDeleteTip: 'Elimina segnalibro',
   ribbonBookmarkExists: 'Esiste già un segnalibro con questo nome',
   ribbonBordersShading: 'Bordi e sfondo',

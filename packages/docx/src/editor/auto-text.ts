@@ -8,6 +8,9 @@
  */
 import type { Editor } from '@tiptap/core'
 import type { Node as PmNode } from '@tiptap/pm/model'
+import { docxAutoTextBody, docxAutoTextEntries, readSections } from '@genoffice/docx-engine'
+import { blocksToPmDoc, pmDocOptions, type PmNode as PmJsonNode } from './editor/convert'
+import { parseDocxModel } from './parse-model'
 
 export interface AutoTextEntry {
   name: string
@@ -17,6 +20,8 @@ export interface AutoTextEntry {
   text: string
   /** 最近一次写入的时间（毫秒） */
   savedAt: number
+  /** 'document' = 文档自带 glossary 部件里的条目（内容插入时现读，本地没有副本） */
+  from?: 'document'
 }
 
 const KEY = 'docx.autoText'
@@ -83,4 +88,48 @@ export function insertAutoText(editor: Editor, entry: AutoTextEntry): boolean {
     : ((entry.slice as { content?: PmNode[] } | null)?.content ?? null)
   if (!content || content.length === 0) return false
   return editor.chain().focus().insertContent(content).run()
+}
+
+/** 文档自带的自动图文集：glossary 部件（word/glossary/document.xml）里 autoTxt 画廊的条目 */
+export async function documentAutoText(bytes: Uint8Array): Promise<AutoTextEntry[]> {
+  try {
+    return (await docxAutoTextEntries(bytes)).map((e) => ({
+      name: e.name,
+      slice: [],
+      text: e.text,
+      savedAt: 0,
+      from: 'document' as const,
+    }))
+  } catch {
+    return []
+  }
+}
+
+/**
+ * 把文档 glossary 里的条目插到光标处（替换选区），带原格式：
+ * 单段条目按行内插，其余按块插。
+ */
+export async function insertDocumentAutoText(
+  editor: Editor,
+  bytes: Uint8Array,
+  name: string,
+): Promise<boolean> {
+  try {
+    const body = await docxAutoTextBody(bytes, name)
+    if (!body) return false
+    const parsed = await parseDocxModel(body.bytes)
+    const doc = blocksToPmDoc(parsed.blocks, readSections(parsed), pmDocOptions(parsed), new Map())
+    const blocks = (doc.content ?? []) as PmJsonNode[]
+    if (blocks.length === 0) return false
+    const single = blocks.length === 1 ? blocks[0] : null
+    const inline =
+      body.inline &&
+      single !== null &&
+      single.type === 'docParagraph' &&
+      Array.isArray(single.content)
+    const content = inline ? single!.content! : blocks
+    return editor.chain().focus().insertContent(content as never).run()
+  } catch {
+    return false
+  }
 }

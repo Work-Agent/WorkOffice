@@ -1796,6 +1796,7 @@ export const zh = {
   ribbonStyleSetSave: '另存为新样式集…',
   // ── WorkStudio 插件自有文案（上游没有这些键）──
   ribbonApplyTableStyleTip: '套用表格样式 {name}',
+  ribbonAutoTextDocument: '文档中的自动图文集',
   ribbonBookmarkDeleteTip: '删除书签',
   ribbonBookmarkExists: '同名书签已存在',
   ribbonBordersShading: '边框和底纹',

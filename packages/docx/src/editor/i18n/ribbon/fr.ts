@@ -1840,6 +1840,7 @@ export const fr = {
   ribbonStyleSetSave: 'Enregistrer comme nouveau jeu de styles…',
   // ── WorkStudio 插件自有文案（上游没有这些键）──
   ribbonApplyTableStyleTip: 'Appliquer le style de tableau {name}',
+  ribbonAutoTextDocument: '文档中的自动图文集',
   ribbonBookmarkDeleteTip: 'Supprimer le signet',
   ribbonBookmarkExists: 'Un signet portant ce nom existe déjà',
   ribbonBordersShading: 'Bordures et trames',

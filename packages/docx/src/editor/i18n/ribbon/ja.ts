@@ -1831,6 +1831,7 @@ export const ja = {
   ribbonStyleSetSave: '新しいスタイル セットとして保存…',
   // ── WorkStudio 插件自有文案（上游没有这些键）──
   ribbonApplyTableStyleTip: '表のスタイル {name} を適用',
+  ribbonAutoTextDocument: '文档中的自动图文集',
   ribbonBookmarkDeleteTip: 'ブックマークを削除',
   ribbonBookmarkExists: '同名のブックマークが既に存在します',
   ribbonBordersShading: '罫線と塗りつぶし',

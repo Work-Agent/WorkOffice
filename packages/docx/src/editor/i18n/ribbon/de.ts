@@ -1837,6 +1837,7 @@ export const de = {
   ribbonStyleSetSave: 'Als neuen Formatvorlagensatz speichern…',
   // ── WorkStudio 插件自有文案（上游没有这些键）──
   ribbonApplyTableStyleTip: 'Tabellenformatvorlage {name} anwenden',
+  ribbonAutoTextDocument: '文档中的自动图文集',
   ribbonBookmarkDeleteTip: 'Textmarke löschen',
   ribbonBookmarkExists: 'Eine Textmarke mit diesem Namen ist bereits vorhanden',
   ribbonBordersShading: 'Rahmen und Schattierung',

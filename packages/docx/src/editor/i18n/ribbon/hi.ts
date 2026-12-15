@@ -1823,6 +1823,7 @@ export const hi = {
   ribbonStyleSetSave: 'नए शैली सेट के रूप में सहेजें…',
   // ── WorkStudio 插件自有文案（上游没有这些键）──
   ribbonApplyTableStyleTip: 'तालिका शैली {name} लागू करें',
+  ribbonAutoTextDocument: '文档中的自动图文集',
   ribbonBookmarkDeleteTip: 'बुकमार्क हटाएँ',
   ribbonBookmarkExists: 'इस नाम का बुकमार्क पहले से मौजूद है',
   ribbonBordersShading: 'बॉर्डर और शेडिंग',

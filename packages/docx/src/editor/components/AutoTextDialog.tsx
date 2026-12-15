@@ -31,6 +31,9 @@ export function AutoTextDialog({
   // 按列表位置选：不同文档可能有同名条目
   const [picked, setPicked] = useState(0)
   const entry = entries[picked] ?? entries[0]
+  // 本机条目与文档自带的（glossary）“自动图文集”分开列出
+  const localEntries = entries.filter((e) => e.from !== 'document')
+  const docEntries = entries.filter((e) => e.from === 'document')
   const ready = mode === 'new' ? name.trim() !== '' : entry !== undefined
 
   return (
@@ -78,17 +81,26 @@ export function AutoTextDialog({
               onChange={(e) => setPicked(Number(e.target.value))}
               onDoubleClick={(e) => e.currentTarget.form?.requestSubmit()}
             >
-              {entries.map((item, index) => (
-                <option key={item.name} value={index}>
+              {localEntries.map((item) => (
+                <option key={`l-${item.name}`} value={entries.indexOf(item)}>
                   {item.name}
                 </option>
               ))}
+              {docEntries.length > 0 && (
+                <optgroup label={t('ribbonAutoTextDocument')}>
+                  {docEntries.map((item) => (
+                    <option key={`d-${item.name}`} value={entries.indexOf(item)}>
+                      {item.name}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
             </select>
             <p className="at-hint at-preview">{entry?.text.slice(0, 160)}</p>
           </>
         )}
         <div className="modal-actions">
-          {mode === 'insert' && entry ? (
+          {mode === 'insert' && entry && entry.from !== 'document' ? (
             <button type="button" onClick={() => onDelete(entry.name)}>
               {t('ribbonGroupDelete')}
             </button>
