@@ -158,6 +158,8 @@ P0 解阻断点 ────► P1 当前 pin 补功能 ────► P2 分�
 | 完整题注 | `caption.ts`（标签库/编号格式/章节号/排除标签/自动题注规则）+ 对话框重写 + 表格/公式插入走 `withAutoCaption` | ✅ 本轮（6 条回归） |
 | 符号对话框 | 上游 `SymbolDialog` + `editor/font-symbol.ts`（符号字体 w:sym）+「其他符号…」 | ✅ 本轮（5 条回归） |
 | 自动更正自定义替换表 | `autocorrect-pref` 存储 + `autocorrect` 的 `customReplace`/`customReplacementOf` + 对话框替换表区 | ✅ 本轮（5 条回归） |
+| 自定义快捷键 | `editor/key-overrides.ts` + 快捷键对话框改绑 + App 窗口 keydown 分派/让路 | ✅ 本轮（7 条回归） |
+| 中文版式（文档级） | `editor/asian-typography.ts`（settings.xml 标点压缩/严格禁则/自定义禁则表）+ `AsianTypographyDialog` | ✅ 本轮（6 条回归；纵横混排/合并字符仍需 `eaLayout`） |
 | 写作视图 | `editor/story-view.ts`（639 行，上游写作视图）+ `story-font.ts` + `StoryFontPicker` + App 底部写作条 | ✅ 本轮（13 条回归；Focus/打字机/写作字体/Esc 退出） |
 | 比较文档 | `CompareDocumentsDialog` + `compare-request`（仅上游有）；本地段落级 diff 已交付（`compare.ts` + `ComparePanel`） | 部分：侧栏 diff 已有；并排/合并成修订文档待做 |
 | 校对语言 | `LanguageDialog` + `proofing-language` + `language-detect`；引擎 pin 已有 `Run.lang`/`noProof` | ✅ 本轮（9 条回归；schema + convert 双向补齐） |
@@ -627,7 +629,7 @@ pnpm --filter @workstudio/plugin-pptx bench            # 涉及渲染时
 | pptx 镜像漂移 | `node packages/pptx/scripts/sync-upstream.mjs --check` | 干净（`DEFERRED_DRIFT` 已清空） | 保持 |
 | pptx i18n 分片 | `node packages/pptx/scripts/sync-i18n-shards.mjs --check` | 与上游一致（插件自有键 ribbon 98 / app 6 / panes 0） | 保持 |
 | docx 与 pin 的距离 | `node packages/docx/scripts/audit-upstream.mjs` | 上游 630 / fork 466：一致 **150** · 有差异 270 · 仅上游 **210**（`ai` 15 + `zotero` 2 不做） | 切片推进，先把「仅上游」压到 ≤150 |
-| docx 功能切片 | 本文 §3.5 | 已交付 **22 片**（前 15 片 + 多选拖拽跟随 / 自动图文集 glossary / 文字效果映像 / 表格样式库 / 完整题注 / 符号对话框 / 自动更正替换表）；待做：比较文档（合并版）、手动断字（缺 `hyphen` 依赖）、链接/域编辑、中文版式剩余（文档级排版选项/纵横混排/合并字符）、自定义快捷键对话框、表格属性修订回退（需 `revisions.ts` rebaseline）、表单域/控件、内核批次 4 | 见 §8.2 |
+| docx 功能切片 | 本文 §3.5 | 已交付 **24 片**（前 15 片 + 多选拖拽跟随 / 自动图文集 glossary / 文字效果映像 / 表格样式库 / 完整题注 / 符号对话框 / 自动更正替换表 / 自定义快捷键 / 中文版式文档级）；待做：比较文档（合并版）、手动断字（缺 `hyphen` 依赖）、链接/域编辑、纵横混排/合并字符（需 `eaLayout`）、表格属性修订回退（需 `revisions.ts` rebaseline）、表单域/控件、内核批次 4 | 见 §8.2 |
 | docx i18n 键集 | `node scripts/audit-genoffice-fork.mjs` | `i18n/app/zh` 本地 882 / 上游 870（缺 0，本地独有 12）· `i18n/ribbon/zh` 本地 1796 / 上游 1833（缺 0，本地独有 36）· `i18n/ai` 不做 | 已对齐；新入口照 `sync-i18n-shards.mjs` 重生成 |
 | xlsx 功能缺口 | `node packages/xlsx/scripts/audit-features.mjs` | ok 10 · 降级 2 · 缺 0（2 项降级等宿主） | 保持缺 0 |
 | pdf 未覆盖 | `node packages/pdf/scripts/audit-upstream-coverage.mjs` | 上游 137 / 同名已接 47 / 未覆盖 **90**（3 个 `index.ts` 为假匹配；renderer fork 已计入；证书签名不做） | 同名口径保持；可做项清零 |

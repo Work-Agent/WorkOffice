@@ -50,7 +50,7 @@ docx 两行已由 `packages/docx/scripts/sync-i18n-shards.mjs` 整份重生成�
 | 2 | docx **样式管理器的「写回另一个文件」** | ✅ 已交付：`writeDocxStyles` + File System Access / 下载兜底；不再等 `organizerOpen/organizerSave` |
 | 3 | docx **多选拖拽跟随** | ✅ 已交付（`floatingObjectDragPlugin` 接上 `sharedDrawingDrag`/`objectDragFollower` 的 begin/move/drop） |
 | 4 | docx **比较文档**（并排/合并成修订文档）/ **内核批次 4** | 仍未做：合并版 L（需 `clean up` 与宿主 `openResultTab`）；内核批次 4 XL（需 golden 语料与开关） |
-| 6 | docx **链接/域编辑** / **中文版式剩余** / **自定义快捷键** / **表格属性修订回退** / **表单域** | 仍未做（见下表各行说明） |
+| 6 | docx **链接/域编辑** / **纵横混排·合并字符** / **表格属性修订回退** / **比较文档合并版** / **表单域** / **内核批次 4** | 仍未做（见下表各行说明）；**自定义快捷键** 与 **中文版式文档级** 本轮已交付 |
 | 5 | **H1 邮件合并数据源** / 宿主工单 **H2（本机字体索引）** | H1 ✅ 已交付（CSV/TSV/XLSX + 邮件选项卡）；H2 仍等宿主 |
 
 ---
@@ -169,6 +169,7 @@ AI 文案：`i18n/ai` 分片不动（本地 68 / 上游 203——缺的 135 条�
 | **交叉引用**（`Crossref`、24 键） | 有 | **已交付**：`CrossRefModal`（插入▸交叉引用）+ `editor/cross-reference.ts`；引用类型/引用到/插入为超链接 | 已交付 |
 | **文档属性**（`PropertiesDialog`、23 键：摘要/自定义） | 有 | **已交付**：`components/PropertiesDialog.tsx` + `doc-properties.ts`（摘要/自定义/统计三页；保存走引擎 `SaveOptions.properties`，缺 docProps 部件由引擎连 content-type/rels 一起补），9 条回归测试 | **已交付** |
 | **图标库**（`IconsDialog`、21 键、按类别分组） | 有 | **已交付**：物化上游 `icon-library/`（476 个 Fluent 图标，懒加载）+ `IconsDialog` + `insert-icons`（先栅格化再一次性插入），入口在插入▸插图；25 条文案取自上游 23 个语言包；4 条回归 | **已交付** |
+| **自定义快捷键**（`CustomizeKeyboardDialog`） | 有 | **已交付**：`editor/key-overrides.ts`（键位归一化 / 事件→键位 / 平台显示 / 覆盖存储 / `chordOwner` 冲突检测 / `runKeyOverride` 窗口分派，24 个可改绑命令）+ 快捷键对话框改绑（按下捕获、Backspace 清除、占用提示、全部重置）+ App 窗口 keydown 接线（改绑后旧键位让路）；7 条回归 | **已交付** |
 | **链接/域编辑**（`LinksDialog`、21 键：更新/断开/自动） | 有 | 0 键；i18n `ribbonLinks*` 键已随 shard 同步到位 | **仍缺**（需要宿主读写外部链接源 + 字段锁定/自动更新的模型面） |
 | **公式选项**（`Eq`、20 键：断行/对齐/分数线） | 有 | **已交付**：`components/EquationOptionsDialog.tsx`（取上游，从 `MenuDialogs` 抽出）+ `editor/math-defaults.ts`；读 `doc.parsed.mathPr`，改过的值经 `SaveOptions.mathPr` 落 `settings.xml` 的 `m:mathPr`（引擎只写变了的字段）；`mathDefaultsCss()` 管显示式公式的对齐/边距/字体，`setMathLimits()` 管 n 元算子上下限；入口在插入▸公式下拉；6 条回归 | **已交付** |
 | **排序**（`Sort`、20 键：按段落/表格排序） | 有 | **已交付**：`editor/sort-paragraphs.ts`（按上游移植，去掉修订分支）+ `components/SortDialog.tsx`（最多 3 键、类型/方向、标题行、分隔符、区分大小写），入口在开始▸段落与表格布局▸数据；7 条回归 | **已交付** |
@@ -184,7 +185,7 @@ AI 文案：`i18n/ai` 分片不动（本地 68 / 上游 203——缺的 135 条�
 | **字体替换**（`FontSub`、11 键：永久转换） | 有 | **已交付（本轮）**：文件 ▸ 字体替换…（取上游 `FontSubstitutionDialog` + `font-substitutes.ts`）——本文档缺的字体逐个选替身（本机记住，注册成缺字体名下的 FontFace）、「永久替换」把文档里的字体名换成替身；编辑器持有的 run 立即换，样式/页眉/脚注/编号/主题在保存时按字节换（引擎 `writeFontConversions`），撤销/重做跟着历史步骤走（`FontConversionStep`）；6 条回归 | **已交付** |
 | **断字**（`Hyph`、11 键：自动断字/区域） | 有 | **已交付**：`hyphenation.ts`（settings.xml 四项：`w:autoHyphenation`/`consecutiveHyphenLimit`/`hyphenationZone`/`doNotHyphenateCaps`，屏幕用 CSS 近似）+ `components/HyphenationDialog.tsx`，入口在布局▸页面设置▸断字；6 条回归 | **已交付** |
 | **对象对齐/排列**（`Obj`、`Arrange*` 共 26 键：旋转/组合/对齐对象） | 有 | **已交付**：`imageDropPages` + 拖拽注册点、`obstacle-plan.ts`（分组带边界）、上游 `object-align.ts`/`object-group.ts`/`arrange-target.ts`；UI：对齐 8 种 + 三基准、组合/取消组合；**多选拖拽跟随**（`floatingObjectDragPlugin` 按下/移动/松手三处接 `sharedDrawingDrag`/`objectDragFollower`，3 条回归）| **已交付** |
-| **中文版式**（`AsianLayoutDialogs`、`ribbonAsian*`） | 有 | **部分交付**：段落级——`docParagraph` 加 `kinsoku`/`topLinePunct`/`textAlignment` 三个属性 + convert 三处往返，段落对话框新增「中文版式」页（禁则/允许西文断词/标点悬挂/行首标点压缩/中西文与数字间距/文字对齐），4 条回归。缺：文档级「排版选项…」（settings.xml `characterSpacingControl` + 自定义禁则表）、纵横混排/合并字符 | **部分（本轮交付段落级）** |
+| **中文版式**（`AsianLayoutDialogs`、`ribbonAsian*`） | 有 | **已交付段落级 + 文档级**：段落三种属性（禁则/标点悬挂/文字对齐）+ 段落对话框「中文版式」页；**文档级「排版选项…」**（`editor/asian-typography.ts`：settings.xml `characterSpacingControl`（含假名压缩）/ `strictFirstAndLastChars` / `noLineBreaksBefore/After` 自定义禁则表；`AsianTypographyDialog`，布局 ▸ 断字 ▾ 入口；6 条回归）。仍缺：纵横混排 / 合并字符（需 `eaLayout` mark 模型） | **部分（文档级已交付）** |
 | **选择窗格**（`SelectionPane`） | 有 | **已交付**：物化上游 `page-objects`/`object-multi-select`/`SelectionPane`，入口在开始▸样式组（本地上游组件放在 Arrange 组，我们那组还没有）；点一项即选中，4 条回归 | **已交付** |
 | **符号插入**（`SymbolDialog`） | 有 | **已交付**：上游 `SymbolDialog` + `editor/font-symbol.ts`（Symbol/Wingdings 1-3 五个符号字体，w:sym 的 F0xx 字符，`docSym` mark 往返已有）；插入▸符号 快捷网格 +「其他符号…」；对话框含字体下拉/字符网格/字符代码/特殊字符页；5 条回归 | **已交付** |
 | **自动图文集**（`AutoTextDialog`） | 有 | **已交付**：本机条目（localStorage 存 PM fragment）+ **文档内 glossary**（引擎 `docxAutoTextEntries`/`docxAutoTextBody`）：`documentAutoText`/`insertDocumentAutoText`（单段行内插、多段按块插，保留原格式），对话框分组列出、文档条目不可删；9 条回归 | **已交付** |
