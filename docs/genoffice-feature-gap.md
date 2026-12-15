@@ -6,15 +6,15 @@
 
 ---
 
-## 迁移进度快照（2026-12-13）
+## 迁移进度快照（2026-12-15 同步）
 
 一句话：**pin 已经跟上 `f444c55a`**（xlsx + pptx 整树、pdf renderer fork + 页面层），剩下的是 docx 的 fork 深度。
 
 | 插件 | 目标态 | 现在在哪 | 距离 | 闸门 / 证据（可复跑） |
 | --- | --- | --- | --- | --- |
-| **xlsx** | 物化整树跟 pin + 新功能验收 | ✅ 已跟 pin（wasm 重锚 `bc3d5dd`，R3 审计完成） | **0** 项缺口 | `node packages/xlsx/scripts/audit-features.mjs` → ok 10 · 降级 2 · 缺 0；`docs/xlsx-feature-status.md`；51 tests |
+| **xlsx** | 物化整树跟 pin + 新功能验收 | ✅ 已跟 pin（wasm 重锚 `bc3d5dd`，R3 审计完成） | **0** 项缺口 | `node packages/xlsx/scripts/audit-features.mjs` → ok 10 · 降级 2 · 缺 0；`docs/xlsx-feature-status.md`；63 tests |
 | **pptx** | 页面层跟 pin，AI 全不做 | ✅ 已跟 pin（`b0f3f26`），AI 已拆除（`f1bd04b`）；剩余兜底桩已清零（见优化方案 §4.1.2） | **0** 个缺的宿主成员 | `node packages/pptx/scripts/audit-host-surface.mjs` → 上游 281 / 实现 316 / 缺 0（真实现 286 · 兜底桩 30 = 21 AI + 9 宿主/shell）；`sync-upstream --check` 干净；`check-i18n`、`sync-i18n-shards --check` ok；120 tests |
-| **docx** | 按功能切片跟 pin（不整树 rebaseline） | 🚧 已交付 **15 个功能入口 + 8 个 pin 切片**（入口逐个核过：组件文件在，且 App/Ribbon 里有渲染点） | 上游 630 文件 / 本地 466：一致 **150** · **有差异 270**（多为老 fork）· **仅上游 210**（`ai` 15 + `zotero` 2 不做 → 实际 193） | `node packages/docx/scripts/audit-upstream.mjs`（加 `--list` 看清单）；183 tests · verify（12 命令） |
+| **docx** | 按功能切片跟 pin（不整树 rebaseline） | 🚧 已交付 **15 个功能入口 + 28 个 pin 切片**（入口逐个核过：组件文件在，且 App/Ribbon 里有渲染点）；最新一批：链接与域、纵横混排·合并字符、自定义快捷键、中文版式-文档级、表格/行/单元格属性修订（`tblPrChange`/`tblGridChange`/`trPrChange`/`tcPrChange` 收集 + 接受/拒绝回退） | 上游 630 文件 / 本地 506：一致 **172** · **有差异 278**（多为老 fork）· **仅上游 180**（`ai` 15 + `zotero` 2 不做 → 实际 163） | `node packages/docx/scripts/audit-upstream.mjs`（加 `--list` 看清单）；332 tests · verify（12 命令） |
 | **pdf** | 查看器 + GenOffice renderer fork + 页面侧编辑；证书签名 / AI 不做 | ✅ P1 六项 + 编辑层 + renderer fork Phase 0/1（标注/便签回复/表单/页操作/对比/附件/基础打印/OCR） | 上游 137 文件 / 同名已接 **47** / **未覆盖 90**（同名口径；3 个 `index.ts` 为假匹配；`src/editor/App.tsx`、`ocr-layer.tsx` 与引擎 wasm-path shim 已 fork，见 §6） | `node packages/pdf/scripts/audit-upstream-coverage.mjs`；186 tests |
 | **壳（宿主）** | 11 项工单，先提 H1/H2 | ⏸ 工单未提交（等本仓功能面收口） | 11 项全未提 | 本文 §7；优化方案 §9 |
 
@@ -22,7 +22,7 @@
 
 ```text
 pnpm typecheck                          0 错误
-docx 280 · pptx 120 · xlsx 63 · pdf 186  全部通过（合计 649）
+docx 332 · pptx 120 · xlsx 63 · pdf 186  全部通过（合计 701）
 docx verify（12 命令）· pptx verify（20 命令 / 8 agent / 8 page）· build 全绿
 docx：sync-i18n-shards --check（i18n 分片 = 上游文案 + 插件自有键）
 pptx：check-i18n / sync-i18n-shards --check / sync-upstream --check 三闸门干净
@@ -32,8 +32,8 @@ pptx：check-i18n / sync-i18n-shards --check / sync-upstream --check 三闸门�
 
 | 范围 | 本地 | 上游 | 差 |
 | --- | ---: | ---: | --- |
-| docx Ribbon | 1796 | 1760 | 多 36（插件自有键）· 缺 0 |
-| docx app | 882 | 870 | 多 12（插件自有键）· 缺 0 |
+| docx Ribbon | 1798（运行时 1871） | 1833 | 缺 0 · 本地独有 38（插件自有键） |
+| docx app | 902 | 870 | 缺 0 · 本地独有 32（插件自有键） |
 | pptx Ribbon | 1719 | 1621 | 多 98（插件自有键） |
 | pptx app | 443 | 437 | 多 6（插件自有键） |
 | pptx panes | 341 | 341 | 0 |
@@ -50,8 +50,9 @@ docx 两行已由 `packages/docx/scripts/sync-i18n-shards.mjs` 整份重生成�
 | 2 | docx **样式管理器的「写回另一个文件」** | ✅ 已交付：`writeDocxStyles` + File System Access / 下载兜底；不再等 `organizerOpen/organizerSave` |
 | 3 | docx **多选拖拽跟随** | ✅ 已交付（`floatingObjectDragPlugin` 接上 `sharedDrawingDrag`/`objectDragFollower` 的 begin/move/drop） |
 | 4 | docx **比较文档**（并排/合并成修订文档）/ **内核批次 4** | 仍未做：合并版 L（需 `clean up` 与宿主 `openResultTab`）；内核批次 4 XL（需 golden 语料与开关） |
-| 6 | docx **表格属性修订回退** / **比较文档合并版** / **表单域** / **内核批次 4** | 仍未做（见下表各行说明）；链接/域编辑、纵横混排·合并字符、自定义快捷键、中文版式文档级均本轮已交付 |
-| 5 | **H1 邮件合并数据源** / 宿主工单 **H2（本机字体索引）** | H1 ✅ 已交付（CSV/TSV/XLSX + 邮件选项卡）；H2 仍等宿主 |
+| 5 | docx **表格属性修订回退**（`tblPrChange`/`tblGridChange`/`trPrChange`/`tcPrChange`） | ✅ 已交付：物化上游 `prop-change-restore.ts` + `revisions.ts` 收集/接受/拒绝（拒绝回退旧属性，接受只标 resolved），6 条回归（`tests/tbl-prop-revisions.test.mjs` + 4 条前置映射） |
+| 6 | docx **表单域** / **比较文档合并版** / **内核批次 4** | 仍未做（见下表各行说明）；链接/域编辑、纵横混排·合并字符、自定义快捷键、中文版式文档级、表格属性修订回退均已交付 |
+| 7 | **H1 邮件合并数据源** / 宿主工单 **H2（本机字体索引）** | H1 ✅ 已交付（CSV/TSV/XLSX + 邮件选项卡）；H2 仍等宿主 |
 
 ---
 
@@ -100,8 +101,8 @@ for (const [shard,up] of [['ribbon','vendor/genoffice/apps/docs/src/renderer/i18
 
 | 范围 | 本地文案键 | 上游文案键 | 差 |
 | --- | ---: | ---: | ---: |
-| docx — Ribbon | 1796 | 1760 | **多 36**（插件自有键）· 缺 0 |
-| docx — 对话框/提示（app） | 882 | 870 | **多 12**（插件自有键）· 缺 0 |
+| docx — Ribbon | 1798（运行时 1871） | 1833 | 缺 0 · **本地独有 38**（插件自有键） |
+| docx — 对话框/提示（app） | 902 | 870 | 缺 0 · **本地独有 32**（插件自有键） |
 | pptx — Ribbon | 1719 | 1621 | **多 98**（插件自有键，见下） |
 | pptx — 对话框/提示（app） | 443 | 437 | **多 6**（插件自有键） |
 | pptx — panes | 341 | 341 | 0 |
@@ -165,7 +166,7 @@ AI 文案：`i18n/ai` 分片不动（本地 68 / 上游 203——缺的 135 条�
 | --- | --- | --- | --- |
 | **边框和底纹**（`BordersShadingDialog`、`ribbonBs*` 19 键、边框画笔） | 有 | **段落 + 单元格 + 画笔均已实现**：段落用 `components/BordersShadingDialog.tsx` + `borders-shading.ts`；单元格用 `components/CellBordersShadingDialog.tsx` + `cell-borders-shading.ts`（逐边开关、线型/线宽/颜色、底纹、预览；表格设计选项卡与开始▸边框都按选区自动选范围），另 7 条回归；**边框画笔**本轮接线（取上游 `table-border-painter.ts` + `table-border-pens.tsx`：表格设计▸边框▸画笔，点/拖在离指针最近的边上画，两侧单元格同一条边，Esc/选区离开表格关闭），7 条回归；仍缺「应用于：表格」 | **已交付** |
 | **项目符号和编号**（`BulletsNumberingDialog`、13 键） | 有 | **已有等价实现**：3 个库下拉（项目符号/编号/多级）+ 5 个对话框（定义新项目符号/编号格式/多级列表、设置编号值、调整缩进）+ 继续/重新开始编号；只缺 Word 那种**统一对话框** | **已有（不是缺）** |
-| **比较文档**（`CompareDocumentsDialog`、24 键：浏览/字符级/合并） | 有 | 0 键 | 确认缺 |
+| **比较文档**（`CompareDocumentsDialog`、24 键：浏览/字符级/合并） | 有 | **部分**：本地段落级 diff 已交付（`editor/compare.ts` + `components/ComparePanel.tsx`，审阅侧栏）；Word 式「并排 + 合并成修订文档」未做 | **部分** |
 | **交叉引用**（`Crossref`、24 键） | 有 | **已交付**：`CrossRefModal`（插入▸交叉引用）+ `editor/cross-reference.ts`；引用类型/引用到/插入为超链接 | 已交付 |
 | **文档属性**（`PropertiesDialog`、23 键：摘要/自定义） | 有 | **已交付**：`components/PropertiesDialog.tsx` + `doc-properties.ts`（摘要/自定义/统计三页；保存走引擎 `SaveOptions.properties`，缺 docProps 部件由引擎连 content-type/rels 一起补），9 条回归测试 | **已交付** |
 | **图标库**（`IconsDialog`、21 键、按类别分组） | 有 | **已交付**：物化上游 `icon-library/`（476 个 Fluent 图标，懒加载）+ `IconsDialog` + `insert-icons`（先栅格化再一次性插入），入口在插入▸插图；25 条文案取自上游 23 个语言包；4 条回归 | **已交付** |
@@ -194,12 +195,12 @@ AI 文案：`i18n/ai` 分片不动（本地 68 / 上游 203——缺的 135 条�
 | **写作视图 / 故事视图**（`StoryFontPicker`、写作视图在 `feat(docs): the story view becomes a writing view`） | 有 | **已交付（本轮接线）**：物化上游 `editor/story-view.ts`（262→639 行：Focus、打字机滚动、Esc）与 `story-font.ts`、`components/StoryFontPicker.tsx`；App 里接回底部写作条（粗体/斜体/链接/列表/写作字体/修订开关/Focus/字数/Leave Story）、`story-chrome` 与 `.story-bar`/`.story-font-*`/`.story-dim` 样式、Esc 退出并回到进入前的视图；13 条回归（`tests/story-view.test.mjs`） | **已交付** |
 | **垂直标尺**（`VerticalRuler`） | 有 | **已实现**（`components/VerticalRuler.tsx`：固定左侧条，跟随光标页，上下边距可拖拽/键盘调整；3 个新 app 键） | **已交付**（本轮） |
 | **拼写检查对话框**（`SpellingDialog`） | 有 | 0 键（有 Preferences 里的开关） | 确认缺 |
-| **自定义键盘/快捷键**（`CustomizeKeyboardDialog`） | 有 | 0 键 | 确认缺 |
 | **页码对话框**（`PageNumbersDialog`） | 有 | **已交付**：取上游 `PageNumbersDialog`，插入▸页码菜单打开；位置/对齐/首页显示接现有页眉页脚动作 | **已交付** |
-| **语言/校对语言**（`LanguageDialog`、隐藏文字） | 有 | **已交付（本轮）**：取上游 `LanguageDialog` + `editor/proofing-language.ts` + `editor/language-detect.ts`；schema 的 `docTextStyle` 补 `lang`（JSON `{val,eastAsia,bidi}`）/`noProof` 两个属性，convert 双向读写 `Run.lang`/`w:noProof`（顺带修掉「只有语言/noProof 的 run 拿不到 docTextStyle mark、保存时语言静默丢失」）；`LanguageDetectExtension` 已注册（自动检测是偏好开关，默认关）；入口在审阅▸校对▸语言；9 条回归 | **已交付** |
+| **语言/校对语言**（`LanguageDialog`、隐藏文字） | 有 | **已交付（本轮）**：取上游 `LanguageDialog` + `editor/proofing-language.ts` + `editor/language-detect.ts`；schema 的 `docTextStyle` 补 `lang`（JSON `{val,eastAsia,bidi}`）/`noProof` 两个属性，convert 双向读写 `Run.lang`/`w:noProof`（顺带修掉「只有语言/noProof 的 run 拿不到 docTextStyle mark、保存时语言静默丢失」）；`LanguageDetectExtension` 已注册（自动检测是偏好开关，默认关）；入口在审阅▸校对▸语言；9 条回归。隐藏文字：`FontDialog` 已有 `appHiddenText` 勾选（`vanish`/`vanishOwn`），无 Ribbon 独立开关 | **已交付** |
 | **显示格式**（`RevealFormattingDialog`） | 有 | **已交付**：`components/RevealFormattingDialog.tsx`（读 `RibbonFormatState`，字体/段落两组），入口在开始▸样式组；5 条回归 | **已交付** |
 | **表格 ↔ 文本互转**（`ConvertTableToTextDialog` / `ConvertTextToTableDialog`） | 有 | **已交付（本轮）**：取上游 `editor/table-convert.ts`（文本按分隔符切格、超出栏数续行；表格按分隔符/段落标记转回文本）+ 两个对话框（取上游同文件，去掉同文件的 Formula 对话框）；入口在表格工具 ▸ 布局 ▸ 数据；7 条回归 | **已交付** |
 | **表格样式库**（`table-style-gallery`、Word 内置表格样式解析） | 有 | **已交付**：`editor/table-style-catalog.ts`（引擎 `BUILT_IN_TABLE_STYLES` 105 个 / 三组目录、`builtInTableStyleUpsert` 写回 `w:style` 原文、`loadBuiltInTableStyleInfos` 主题预览、`tableStyleCardPreview`）；画廊追加内置样式卡片，选中先写 styles.xml 再套 `tblStyleId`；5 条回归 | **已交付** |
+| **表格属性修订回退**（`tblPrChange`/`tblGridChange`/`trPrChange`/`tcPrChange`） | 有 | **已交付**：物化上游 `editor/editor/prop-change-restore.ts`（`tblPrRestoreAttrs`/`trPrRestoreAttrs`/`tcPrRestoreAttrs`/`gridColTwips`）+ `extensions.ts`/`convert.ts` 双向属性 + `revisions.ts` 收集与接受/拒绝（拒绝把旧属性写回节点，接受只标 `resolved`；三张 `Record<kind,…>` 表补齐）；6 条回归 + 4 条前置映射（`tests/tbl-prop-revisions.test.mjs` / `tests/prop-change-restore.test.mjs`） | **已交付** |
 | **Zotero**（`ribbon-zotero-tab`、`ZoteroLibraryPane`、`ZoteroQuickCite`、`CitationsPane`） | 有 | 3 键（只有 Zotero 基础） | **部分**：缺快速引注/库面板/刷新 |
 
 ---
