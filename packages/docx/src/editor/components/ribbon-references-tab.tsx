@@ -1,11 +1,37 @@
 import { useState } from 'react'
 import type { Editor } from '@tiptap/core'
+import { NodeSelection } from '@tiptap/pm/state'
 import type { ZoteroCommand } from '../../shared/ipc'
 import {
-  generateCaptionXml,
+  formatSeqNumber,
   generateIndexFieldXml,
+  SEQ_NUMBER_FORMATS,
   type Block,
+  type SeqNumberFormat,
 } from '@genoffice/docx-engine'
+import {
+  AUTO_CAPTION_KINDS,
+  CHAPTER_SEPARATOR_OPTIONS,
+  addCaptionLabel,
+  allCaptionLabels,
+  autoCaptionRules,
+  captionDisplayText,
+  captionInsertSpec,
+  customCaptionLabels,
+  deleteCaptionLabel,
+  labelNumberingOf,
+  nextCaptionNumber,
+  saveAutoCaptionRules,
+  type AutoCaptionKind,
+  type AutoCaptionRule,
+  type AutoCaptionRules,
+  type CaptionSpec,
+} from '../caption'
+import { captionLabels } from '../commands/reference-commands'
+import {
+  numberingContextOf,
+  unreliableSeqLabelsOf,
+} from '../editor/field-results'
 import { bibliographyLine, citationText, type BibliographySource } from '../bibliography'
 import { Dropdown } from '@genoffice/ui'
 import { PromptModal } from './PromptModal'
@@ -38,7 +64,7 @@ const CAPTION_LABEL_KEYS = [
   'ribbonCaptionEquation',
 ] as const
 
-/** Caption dialog: label + optional description, numbered by existing SEQ fields */
+/** 题注对话框：标签（含自定义/文档已有）+ 编号格式 + 章节号 + 位置 + 自动插入题注 */
 function CaptionModal({
   editor,
   blocks,
@@ -49,63 +75,260 @@ function CaptionModal({
   onClose: () => void
 }) {
   const { t } = useI18n()
-  const CAPTION_LABELS = CAPTION_LABEL_KEYS.map((k) => t(k))
-  const [label, setLabel] = useState<string>(() => t(CAPTION_LABEL_KEYS[0]))
+  const used = captionLabels(editor, blocks)
+  const [labels, setLabels] = useState<string[]>(() => allCaptionLabels(used))
+  const [label, setLabel] = useState<string>(() => labels[0] ?? t('ribbonCaptionFigure'))
   const [text, setText] = useState('')
+  const [format, setFormat] = useState<SeqNumberFormat>('ARABIC')
+  const [excludeLabel, setExcludeLabel] = useState(false)
+  const [chapterOn, setChapterOn] = useState(false)
+  const [chapterLevel, setChapterLevel] = useState(1)
+  const [chapterSep, setChapterSep] = useState('hyphen')
+  const [position, setPosition] = useState<'above' | 'below'>('below')
+  const [newLabel, setNewLabel] = useState<string | null>(null)
+  const [autoOpen, setAutoOpen] = useState(false)
+  const [rules, setRules] = useState<AutoCaptionRules>(() => autoCaptionRules())
 
-  const nextNumber = (lbl: string): number => {
-    let count = 0
-    const re = new RegExp(`SEQ\\s+${lbl}[\\s\\\\]`)
-    editor.state.doc.forEach((node) => {
-      if (node.type.name !== 'docProtected') return
-      if (re.test(xmlOfNode(node as never, blocks))) count += 1
-    })
-    return count + 1
+  const spec: CaptionSpec = {
+    label,
+    text,
+    format,
+    excludeLabel,
+    chapter: chapterOn ? { style: chapterLevel, sep: chapterSep } : null,
+  }
+  const number = nextCaptionNumber(editor, blocks, label)
+
+  const pickLabel = (next: string): void => {
+    setLabel(next)
+    // 同标签的题注编号方式一致：沿用现有题注的格式/章节号
+    const existing = labelNumberingOf(editor, blocks, next)
+    if (existing) {
+      setFormat(existing.format)
+      setChapterOn(!!existing.chapter)
+      if (existing.chapter) {
+        setChapterLevel(existing.chapter.style)
+        setChapterSep(existing.chapter.sep)
+      }
+    }
   }
 
-  const insert = () => {
-    const number = nextNumber(label)
-    const xml = generateCaptionXml(label, number, text.trim())
-    const display = `${label} ${number}${text.trim() ? ` ${text.trim()}` : ''}`
-    editor
-      .chain()
-      .focus()
-      .insertContent({
-        type: 'docProtected',
-        attrs: {
-          docxIndex: null,
-          blockType: 'passthrough',
-          label: t('ribbonCaption'),
-          genXml: xml,
-          fieldDisplay: { kind: 'text', left: display },
-        },
-      } as never)
-      .run()
+  const addLabel = (): void => {
+    if (newLabel === null) return
+    const next = newLabel.trim()
+    if (!next) return
+    addCaptionLabel(next)
+    setLabels(allCaptionLabels(used))
+    pickLabel(next)
+    setNewLabel(null)
+  }
+
+  const removeLabel = (): void => {
+    deleteCaptionLabel(label)
+    const nextLabels = allCaptionLabels(used)
+    setLabels(nextLabels)
+    setLabel(nextLabels[0] ?? t('ribbonCaptionFigure'))
+  }
+
+  const updateRule = (kind: AutoCaptionKind, patch: Partial<AutoCaptionRule>): void => {
+    setRules((current) => {
+      const next: AutoCaptionRules = {
+        table: { ...current.table },
+        equation: { ...current.equation },
+      }
+      next[kind] = { ...current[kind], ...patch }
+      saveAutoCaptionRules(next)
+      return next
+    })
+  }
+
+  const insert = (): void => {
+    const dirty = unreliableSeqLabelsOf(blocks, editor.schema, numberingContextOf(editor)).has(label)
+    const { xml, display } = captionInsertSpec(spec, number, dirty)
+    const node = {
+      type: 'docProtected',
+      attrs: {
+        docxIndex: null,
+        blockType: 'passthrough',
+        label: t('ribbonCaption'),
+        genXml: xml,
+        fieldDisplay: { kind: 'text', left: display },
+      },
+    }
+    const selection = editor.state.selection
+    if (selection instanceof NodeSelection) {
+      const at = position === 'above' ? selection.from : selection.to
+      editor.chain().focus().insertContentAt(at, node as never).run()
+    } else {
+      editor.chain().focus().insertContent(node as never).run()
+    }
     onClose()
   }
 
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal">
+      <div className="modal caption-dialog">
         <h2>{t('ribbonCaptionInsertTitle')}</h2>
         <label>
           {t('ribbonCaptionLabel')}
           <Dropdown
             value={label}
             ariaLabel={t('ribbonCaptionLabel')}
-            options={CAPTION_LABELS.map((l) => ({ value: l, label: l }))}
-            onPick={setLabel}
+            options={labels.map((l) => ({ value: l, label: l }))}
+            onPick={pickLabel}
           />
         </label>
+        <div className="caption-label-actions">
+          <button type="button" className="btn-ghost" onClick={() => setNewLabel('')}>
+            {t('ribbonCaptionNewLabel')}
+          </button>
+          {customCaptionLabels().includes(label) && (
+            <button type="button" className="btn-ghost" onClick={removeLabel}>
+              {t('ribbonCaptionDeleteLabel')}
+            </button>
+          )}
+          {newLabel !== null && (
+            <span className="caption-new-label">
+              <input
+                value={newLabel}
+                autoFocus
+                onChange={(e) => setNewLabel(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault()
+                    addLabel()
+                  }
+                }}
+              />
+              <button type="button" className="btn-primary" onClick={addLabel}>
+                {t('ribbonOk')}
+              </button>
+              <button type="button" className="btn-ghost" onClick={() => setNewLabel(null)}>
+                {t('ribbonCancel')}
+              </button>
+            </span>
+          )}
+        </div>
         <label>
           {t('ribbonCaption')}
           <input
             value={text}
             onChange={(e) => setText(e.target.value)}
-            placeholder={t('ribbonCaptionPh', { label, n: nextNumber(label) })}
+            placeholder={t('ribbonCaptionPh', { label, n: number })}
             onKeyDown={(e) => e.key === 'Enter' && insert()}
           />
         </label>
+        <div className="caption-options">
+          <label>
+            {t('ribbonCaptionNumberingTitle')}
+            <select
+              value={format}
+              onChange={(e) => setFormat(e.target.value as SeqNumberFormat)}
+            >
+              {SEQ_NUMBER_FORMATS.map((f) => (
+                <option key={f} value={f}>
+                  {formatSeqNumber(1, f)} ({formatSeqNumber(2, f)})
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="tco-check">
+            <input
+              type="checkbox"
+              checked={excludeLabel}
+              onChange={(e) => setExcludeLabel(e.target.checked)}
+            />
+            {t('ribbonCaptionExcludeLabel')}
+          </label>
+          <label className="tco-check">
+            <input
+              type="checkbox"
+              checked={chapterOn}
+              onChange={(e) => setChapterOn(e.target.checked)}
+            />
+            {t('ribbonCaptionNoChapterHeading')}
+          </label>
+          {chapterOn && (
+            <span className="caption-chapter">
+              <select value={String(chapterLevel)} onChange={(e) => setChapterLevel(Number(e.target.value))}>
+                {[1, 2, 3, 4, 5, 6].map((lvl) => (
+                  <option key={lvl} value={String(lvl)}>
+                    {lvl}
+                  </option>
+                ))}
+              </select>
+              <select value={chapterSep} onChange={(e) => setChapterSep(e.target.value)}>
+                {CHAPTER_SEPARATOR_OPTIONS.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+            </span>
+          )}
+          <span className="caption-position">
+            {(
+              [
+                ['above', 'ribbonCaptionAbove'],
+                ['below', 'ribbonCaptionBelow'],
+              ] as Array<['above' | 'below', StringKey]>
+            ).map(([value, key]) => (
+              <label key={value} className="tco-check">
+                <input
+                  type="radio"
+                  name="caption-position"
+                  checked={position === value}
+                  onChange={() => setPosition(value)}
+                />
+                {t(key)}
+              </label>
+            ))}
+          </span>
+        </div>
+        <p className="caption-preview" aria-hidden="true">
+          {captionDisplayText(spec, number)}
+        </p>
+        <button type="button" className="btn-ghost" onClick={() => setAutoOpen((v) => !v)}>
+          {t('ribbonCaptionAuto')}
+        </button>
+        {autoOpen && (
+          <div className="caption-auto">
+            <h3>{t('ribbonAutoCaptionTitle')}</h3>
+            <p>{t('ribbonAutoCaptionWhen')}</p>
+            {AUTO_CAPTION_KINDS.map((kind) => (
+              <div key={kind} className="caption-auto-row">
+                <label className="tco-check">
+                  <input
+                    type="checkbox"
+                    checked={rules[kind].on}
+                    onChange={(e) => updateRule(kind, { on: e.target.checked })}
+                  />
+                  {t(kind === 'table' ? 'ribbonCaptionTable' : 'ribbonCaptionEquation')}
+                </label>
+                <label>
+                  {t('ribbonAutoCaptionUseLabel')}
+                  <Dropdown
+                    value={rules[kind].label}
+                    ariaLabel={t('ribbonAutoCaptionUseLabel')}
+                    options={labels.map((l) => ({ value: l, label: l }))}
+                    onPick={(v) => updateRule(kind, { label: v })}
+                  />
+                </label>
+                <label>
+                  {t('ribbonCaptionNumberingTitle')}
+                  <Dropdown
+                    value={rules[kind].position}
+                    ariaLabel={t('ribbonCaptionNumberingTitle')}
+                    options={[
+                      { value: 'above', label: t('ribbonCaptionAbove') },
+                      { value: 'below', label: t('ribbonCaptionBelow') },
+                    ]}
+                    onPick={(v) => updateRule(kind, { position: v as 'above' | 'below' })}
+                  />
+                </label>
+              </div>
+            ))}
+          </div>
+        )}
         <div className="modal-actions">
           <button className="btn-ghost" onClick={onClose}>
             {t('ribbonCancel')}

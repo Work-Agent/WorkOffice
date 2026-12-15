@@ -400,6 +400,7 @@ import {
 } from './hyphenation'
 import { sortScope, sortSelection, type SortOptions, type SortScope } from './editor/sort-paragraphs'
 import { loadBuiltInTableStyleInfos } from './table-style-catalog'
+import { setAutoCaptionBlocks } from './caption'
 import {
   DEFAULT_TEXT_EFFECTS,
   textEffectsAttrs,
@@ -6959,6 +6960,11 @@ export function App() {
       cancelled = true
     }
   }, [docThemeColors])
+
+  // 自动插入题注：题注要从原 XML 读 SEQ 字段，这里接上当前文档的 blocks 来源
+  useEffect(() => {
+    setAutoCaptionBlocks(() => fileCtxRef.current.doc?.parsed.blocks ?? [])
+  }, [])
 
   const ribbonStyles = useMemo(
     () =>

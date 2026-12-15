@@ -3,6 +3,7 @@ import type { Editor } from '@tiptap/core'
 import { latexToOmml, ommlToMathML } from '@genoffice/docx-engine'
 import { t, useI18n, type StringKey } from '../i18n/locale'
 import { equationBlockJson, inlineEquationNodeJson } from '../editor/equation'
+import { withAutoCaption } from '../caption'
 import { useModalKeys } from './modal-keys'
 
 /** Built-in equation library (the common preset set for the "Insert Equation" dropdown) */
@@ -109,7 +110,7 @@ export function EquationModal({
     } else if (inline) {
       insertInlineEquationFromLatex(editor, latex)
     } else {
-      insertEquationFromLatex(editor, latex)
+      withAutoCaption(editor, 'equation', () => insertEquationFromLatex(editor, latex))
     }
     onClose()
   }
@@ -184,7 +185,7 @@ export function EquationGallery({
             className="equation-gallery-item"
             data-tip={t(eq.nameKey)}
             onClick={() => {
-              insertEquationFromLatex(editor, eq.latex)
+              withAutoCaption(editor, 'equation', () => insertEquationFromLatex(editor, eq.latex))
               onPick()
             }}
           >

@@ -6,6 +6,7 @@ import { ShapePreview, WORDART_PRESETS, wordArtStrokePx } from '@genoffice/ui'
 import type { ChartDisplay, HeaderFooter, NewChart } from '@genoffice/docx-engine'
 import { hfHasPageField, hfWithoutPageMarks } from '../editor/hf-dom'
 import { EquationGallery, EquationModal } from './EquationModal'
+import { withAutoCaption } from '../caption'
 import {
   COVER_PRESETS,
   coverPageRange,
@@ -447,7 +448,7 @@ export function TableInsertModal({
 
   const insert = () => {
     if (!editor.isEditable) return
-    insertTableAt(editor, rows, cols)
+    withAutoCaption(editor, 'table', () => insertTableAt(editor, rows, cols))
     onInserted?.()
     onClose()
   }
@@ -710,7 +711,7 @@ export function InsertTab({
   const [iconsOpen, setIconsOpen] = useState(false)
 
   const insertTable = (rows: number, cols: number) => {
-    insertTableAt(editor, rows, cols)
+    withAutoCaption(editor, 'table', () => insertTableAt(editor, rows, cols))
     setDropdown(() => null)
     onTableInserted()
   }
