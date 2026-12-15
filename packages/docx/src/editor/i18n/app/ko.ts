@@ -937,5 +937,9 @@ export const ko = {
   appPgNumAppliesTo: '; {n}구역에 적용',
   appPgNumHintBlank: '시작 번호를 비워 두면 이전 구역에 이어서 매깁니다',
   appPrintRangeSelection: 'Selection',
+  appScConflict: 'That chord is already used by "{name}"',
+  appScNeedModifier: 'A custom shortcut needs Ctrl / Alt / Shift / ⌘ (F-keys excepted)',
+  appScPressKey: 'Press new shortcut…',
+  appScResetAll: 'Reset all',
   appTranslateTo: '{lang}(으)로 번역',
 } satisfies Record<keyof typeof zh, string>

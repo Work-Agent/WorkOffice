@@ -893,5 +893,9 @@ export const zhTW = {
   appPgNumAppliesTo: ';作用於第 {n} 節',
   appPgNumHintBlank: '起始頁碼留空 = 接續前一節',
   appPrintRangeSelection: 'Selection',
+  appScConflict: 'That chord is already used by "{name}"',
+  appScNeedModifier: 'A custom shortcut needs Ctrl / Alt / Shift / ⌘ (F-keys excepted)',
+  appScPressKey: 'Press new shortcut…',
+  appScResetAll: 'Reset all',
   appTranslateTo: '翻譯成{lang}',
 } satisfies Record<keyof typeof zh, string>

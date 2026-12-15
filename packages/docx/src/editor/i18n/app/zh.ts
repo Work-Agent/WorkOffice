@@ -919,5 +919,9 @@ export const zh = {
   appPgNumAppliesTo: ';作用于第 {n} 节',
   appPgNumHintBlank: '起始页码留空 = 续前节',
   appPrintRangeSelection: '当前选区',
+  appScConflict: '该键位已被「{name}」占用',
+  appScNeedModifier: '自定义快捷键需要 Ctrl / Alt / Shift / ⌘ 之一（F 键除外）',
+  appScPressKey: '按下新快捷键…',
+  appScResetAll: '全部重置',
   appTranslateTo: '翻译成{lang}',
 }

@@ -907,5 +907,9 @@ export const en = {
   appPgNumAppliesTo: '; applies to section {n}',
   appPgNumHintBlank: 'Leave "Start at" blank to continue from the previous section',
   appPrintRangeSelection: 'Selection',
+  appScConflict: 'That chord is already used by "{name}"',
+  appScNeedModifier: 'A custom shortcut needs Ctrl / Alt / Shift / ⌘ (F-keys excepted)',
+  appScPressKey: 'Press new shortcut…',
+  appScResetAll: 'Reset all',
   appTranslateTo: 'Translate to {lang}',
 } satisfies Record<keyof typeof zh, string>

@@ -924,5 +924,9 @@ export const hu = {
   appPgNumAppliesTo: '; a(z) {n}. szakaszra vonatkozik',
   appPgNumHintBlank: 'Hagyd üresen a „Kezdőérték” mezőt az előző szakasztól történő folytatáshoz',
   appPrintRangeSelection: 'Selection',
+  appScConflict: 'That chord is already used by "{name}"',
+  appScNeedModifier: 'A custom shortcut needs Ctrl / Alt / Shift / ⌘ (F-keys excepted)',
+  appScPressKey: 'Press new shortcut…',
+  appScResetAll: 'Reset all',
   appTranslateTo: 'Fordítás erre: {lang}',
 } satisfies Record<keyof typeof zh, string>

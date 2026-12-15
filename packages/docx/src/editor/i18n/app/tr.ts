@@ -916,5 +916,9 @@ export const tr = {
   appPgNumAppliesTo: '; {n}. bölüme uygulanır',
   appPgNumHintBlank: 'Önceki bölümden devam etmek için "Başlangıç" alanını boş bırakın',
   appPrintRangeSelection: 'Selection',
+  appScConflict: 'That chord is already used by "{name}"',
+  appScNeedModifier: 'A custom shortcut needs Ctrl / Alt / Shift / ⌘ (F-keys excepted)',
+  appScPressKey: 'Press new shortcut…',
+  appScResetAll: 'Reset all',
   appTranslateTo: '{lang} diline çevir',
 } satisfies Record<keyof typeof zh, string>

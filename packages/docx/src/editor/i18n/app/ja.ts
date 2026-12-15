@@ -942,5 +942,9 @@ export const ja = {
   appPgNumAppliesTo: '。セクション {n} に適用',
   appPgNumHintBlank: '開始番号を空欄にすると前のセクションから継続します',
   appPrintRangeSelection: 'Selection',
+  appScConflict: 'That chord is already used by "{name}"',
+  appScNeedModifier: 'A custom shortcut needs Ctrl / Alt / Shift / ⌘ (F-keys excepted)',
+  appScPressKey: 'Press new shortcut…',
+  appScResetAll: 'Reset all',
   appTranslateTo: '{lang}に翻訳',
 } satisfies Record<keyof typeof zh, string>

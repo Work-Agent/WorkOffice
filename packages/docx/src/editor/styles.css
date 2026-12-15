@@ -16088,3 +16088,27 @@ tr > .page-gap-cut {
   gap: 3px;
   font-size: 12px;
 }
+
+/* ---- 自定义键盘（快捷键对话框里的改绑） ---- */
+
+.sc-keys-custom {
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.sc-capture {
+  width: 110px;
+  padding: 2px 6px;
+  font-size: 12px;
+  text-align: center;
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--accent);
+}
+
+.sc-message {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: rgb(185 28 28);
+}

@@ -904,5 +904,9 @@ export const ar = {
   appPgNumAppliesTo: '؛ يسري على المقطع {n}',
   appPgNumHintBlank: 'اترك "بدء الترقيم بـ" فارغًا للمتابعة من المقطع السابق',
   appPrintRangeSelection: 'Selection',
+  appScConflict: 'That chord is already used by "{name}"',
+  appScNeedModifier: 'A custom shortcut needs Ctrl / Alt / Shift / ⌘ (F-keys excepted)',
+  appScPressKey: 'Press new shortcut…',
+  appScResetAll: 'Reset all',
   appTranslateTo: 'ترجمة إلى {lang}',
 } satisfies Record<keyof typeof zh, string>

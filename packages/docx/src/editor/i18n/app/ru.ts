@@ -920,5 +920,9 @@ export const ru = {
   appPgNumHintBlank:
     'Оставьте поле «Начать с» пустым, чтобы продолжить нумерацию предыдущего раздела',
   appPrintRangeSelection: 'Selection',
+  appScConflict: 'That chord is already used by "{name}"',
+  appScNeedModifier: 'A custom shortcut needs Ctrl / Alt / Shift / ⌘ (F-keys excepted)',
+  appScPressKey: 'Press new shortcut…',
+  appScResetAll: 'Reset all',
   appTranslateTo: 'Перевести на {lang}',
 } satisfies Record<keyof typeof zh, string>

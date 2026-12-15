@@ -910,5 +910,9 @@ export const vi = {
   appPgNumAppliesTo: '; áp dụng cho phần {n}',
   appPgNumHintBlank: 'Để trống "Bắt đầu từ" để tiếp tục từ phần trước',
   appPrintRangeSelection: 'Selection',
+  appScConflict: 'That chord is already used by "{name}"',
+  appScNeedModifier: 'A custom shortcut needs Ctrl / Alt / Shift / ⌘ (F-keys excepted)',
+  appScPressKey: 'Press new shortcut…',
+  appScResetAll: 'Reset all',
   appTranslateTo: 'Dịch sang {lang}',
 } satisfies Record<keyof typeof zh, string>

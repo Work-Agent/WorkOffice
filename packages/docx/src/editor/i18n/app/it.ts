@@ -923,5 +923,9 @@ export const it = {
   appPgNumAppliesTo: '; si applica alla sezione {n}',
   appPgNumHintBlank: 'Lascia vuoto "Comincia da" per continuare dalla sezione precedente',
   appPrintRangeSelection: 'Selection',
+  appScConflict: 'That chord is already used by "{name}"',
+  appScNeedModifier: 'A custom shortcut needs Ctrl / Alt / Shift / ⌘ (F-keys excepted)',
+  appScPressKey: 'Press new shortcut…',
+  appScResetAll: 'Reset all',
   appTranslateTo: 'Traduci in {lang}',
 } satisfies Record<keyof typeof zh, string>

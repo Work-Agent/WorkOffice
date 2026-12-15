@@ -927,5 +927,9 @@ export const nl = {
   appPgNumAppliesTo: '; geldt voor sectie {n}',
   appPgNumHintBlank: 'Laat "Beginnen bij" leeg om door te gaan vanaf de vorige sectie',
   appPrintRangeSelection: 'Selection',
+  appScConflict: 'That chord is already used by "{name}"',
+  appScNeedModifier: 'A custom shortcut needs Ctrl / Alt / Shift / ⌘ (F-keys excepted)',
+  appScPressKey: 'Press new shortcut…',
+  appScResetAll: 'Reset all',
   appTranslateTo: 'Vertalen naar {lang}',
 } satisfies Record<keyof typeof zh, string>

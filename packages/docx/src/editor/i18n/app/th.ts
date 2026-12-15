@@ -907,5 +907,9 @@ export const th = {
   appPgNumAppliesTo: ' มีผลกับส่วนที่ {n}',
   appPgNumHintBlank: 'เว้นว่าง "เริ่มที่" เพื่อใส่หมายเลขต่อจากส่วนก่อนหน้า',
   appPrintRangeSelection: 'Selection',
+  appScConflict: 'That chord is already used by "{name}"',
+  appScNeedModifier: 'A custom shortcut needs Ctrl / Alt / Shift / ⌘ (F-keys excepted)',
+  appScPressKey: 'Press new shortcut…',
+  appScResetAll: 'Reset all',
   appTranslateTo: 'แปลเป็น{lang}',
 } satisfies Record<keyof typeof zh, string>

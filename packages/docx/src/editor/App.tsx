@@ -401,6 +401,7 @@ import {
 import { sortScope, sortSelection, type SortOptions, type SortScope } from './editor/sort-paragraphs'
 import { loadBuiltInTableStyleInfos } from './table-style-catalog'
 import { setAutoCaptionBlocks } from './caption'
+import { keyOverrides, runKeyOverride } from './key-overrides'
 import {
   DEFAULT_TEXT_EFFECTS,
   textEffectsAttrs,
@@ -6243,11 +6244,105 @@ export function App() {
     }
     const handler = (e: KeyboardEvent) => {
       const canEdit = !!editor?.isEditable && focusInEditor()
-      if ((e.metaKey || e.ctrlKey) && isCommandLetter(e, 's')) {
+      // 自定义键盘：按下的键命中改绑的键位就执行对应命令（内置分支对已改绑的 id 让路）
+      const O = keyOverrides()
+      const sub = getActiveSubEditor() ?? editor
+      if (
+        runKeyOverride(e, O, {
+          save: () => void save(false),
+          find: () => {
+            if (!doc) return
+            setShowFind(true)
+            setFindFocusInput((n) => n + 1)
+          },
+          replace: () => {
+            if (!doc) return
+            setShowFind(true)
+            setFindFocusReplace((n) => n + 1)
+          },
+          goto: () => {
+            if (!doc) return
+            setShowFind(true)
+            setFindFocusGoTo((n) => n + 1)
+          },
+          'font-dialog': () => {
+            if (doc && canEdit) setShowFontDialog(true)
+          },
+          'paragraph-dialog': () => {
+            if (doc && canEdit) setShowParaDialog(true)
+          },
+          link: () => {
+            if (doc && canEdit) setShowLinkModal(true)
+          },
+          'formatting-marks': () => {
+            if (doc) setShowMarks((v) => !v)
+          },
+          'track-changes': () => {
+            if (doc && !trackChangesForced) setTrackChanges((v) => !v)
+          },
+          'word-count': () => {
+            if (doc) openStats()
+          },
+          'update-fields': () => {
+            if (editor?.isEditable) updateFields()
+          },
+          'toggle-field-codes': () => {
+            if (doc && editor) toggleAllFieldCodes(editor.view)
+          },
+          comment: () => {
+            if (doc && canEdit) {
+              setShowComments(true)
+              startNewComment()
+            }
+          },
+          'align-left': () => {
+            if (editor && canEdit && sub) setSelectionAlign(sub, 'left')
+          },
+          'align-center': () => {
+            if (editor && canEdit && sub) setSelectionAlign(sub, 'center')
+          },
+          'align-right': () => {
+            if (editor && canEdit && sub) setSelectionAlign(sub, 'right')
+          },
+          'align-justify': () => {
+            if (editor && canEdit && sub) setSelectionAlign(sub, 'justify')
+          },
+          'spacing-1': () => {
+            if (editor && canEdit && sub)
+              setParaAttrs(sub, { lineSpacing: 1, lineRule: null, lineRawTwips: null })
+          },
+          'spacing-15': () => {
+            if (editor && canEdit && sub)
+              setParaAttrs(sub, { lineSpacing: 1.5, lineRule: null, lineRawTwips: null })
+          },
+          'spacing-2': () => {
+            if (editor && canEdit && sub)
+              setParaAttrs(sub, { lineSpacing: 2, lineRule: null, lineRawTwips: null })
+          },
+          'style-normal': () => {
+            if (editor && canEdit && !getActiveSubEditor())
+              applyParagraphStyle(editor, 'p', ribbonStylesRef.current)
+          },
+          'style-h1': () => {
+            if (editor && canEdit && !getActiveSubEditor())
+              applyParagraphStyle(editor, 'h1', ribbonStylesRef.current)
+          },
+          'style-h2': () => {
+            if (editor && canEdit && !getActiveSubEditor())
+              applyParagraphStyle(editor, 'h2', ribbonStylesRef.current)
+          },
+          'style-h3': () => {
+            if (editor && canEdit && !getActiveSubEditor())
+              applyParagraphStyle(editor, 'h3', ribbonStylesRef.current)
+          },
+        })
+      )
+        return
+      if (!O.save && (e.metaKey || e.ctrlKey) && isCommandLetter(e, 's')) {
         e.preventDefault()
         void save(false)
       }
-      if ((e.metaKey || e.ctrlKey) && isCommandLetter(e, 'f')) {
+      if (!O.find && (e.metaKey || e.ctrlKey) && isCommandLetter(e, 'f')) {
         e.preventDefault()
         if (doc) {
           // bump even when the panel is already open: focus returns to the find box
@@ -6257,7 +6352,7 @@ export function App() {
       }
       // Word's replace: Ctrl+H everywhere (macOS Cmd+H is the system hide role,
       // which never reaches the renderer, so this branch is Ctrl+H there too)
-      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && isCommandLetter(e, 'h')) {
+      if (!O.replace && (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && isCommandLetter(e, 'h')) {
         e.preventDefault()
         if (doc) {
           setShowFind(true)
@@ -6266,6 +6361,7 @@ export function App() {
       }
       // Go To: ⌥⌘G on the Mac (Word for Mac), Ctrl+G elsewhere (⇧⌘G stays Word Count)
       if (
+        !O.goto &&
         (e.metaKey || e.ctrlKey) &&
         !e.shiftKey &&
         e.altKey === IS_MAC &&
@@ -6278,6 +6374,7 @@ export function App() {
       }
       // Word dialog shortcuts: Font ⌘D / Paragraph ⌥⌘M / Hyperlink ⌘K
       if (
+        !O['font-dialog'] &&
         (e.metaKey || e.ctrlKey) &&
         !e.shiftKey &&
         !e.altKey &&
@@ -6288,18 +6385,18 @@ export function App() {
         e.preventDefault()
         setShowFontDialog(true)
       }
-      if ((e.metaKey || e.ctrlKey) && e.altKey && e.code === 'KeyM' && doc && canEdit) {
+      if (!O['paragraph-dialog'] && (e.metaKey || e.ctrlKey) && e.altKey && e.code === 'KeyM' && doc && canEdit) {
         e.preventDefault()
         setShowParaDialog(true)
       }
-      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && isCommandLetter(e, 'k') && doc && canEdit) {
+      if (!O.link && (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && isCommandLetter(e, 'k') && doc && canEdit) {
         e.preventDefault()
         setShowLinkModal(true)
       }
-      if (e.key === 'F9' && e.altKey && doc && editor) {
+      if (!O['toggle-field-codes'] && e.key === 'F9' && e.altKey && doc && editor) {
         e.preventDefault()
         toggleAllFieldCodes(editor.view)
-      } else if (e.key === 'F9' && doc && editor?.isEditable) {
+      } else if (!O['update-fields'] && e.key === 'F9' && doc && editor?.isEditable) {
         e.preventDefault()
         updateFields()
       }
@@ -6311,6 +6408,7 @@ export function App() {
         j: 'justify',
       }
       if (
+        !(O['align-left'] || O['align-center'] || O['align-right'] || O['align-justify']) &&
         (e.metaKey || e.ctrlKey) &&
         !e.shiftKey &&
         !e.altKey &&
@@ -6327,6 +6425,7 @@ export function App() {
       // layouts (AZERTY) make e.key unreliable
       const SPACING_KEYS: Record<string, number> = { Digit1: 1, Digit2: 2, Digit5: 1.5 }
       if (
+        !(O['spacing-1'] || O['spacing-15'] || O['spacing-2']) &&
         (e.metaKey || e.ctrlKey) &&
         !e.shiftKey &&
         !e.altKey &&
@@ -6346,6 +6445,7 @@ export function App() {
         Digit3: 'h3',
       }
       if (
+        !(O['style-normal'] || O['style-h1'] || O['style-h2'] || O['style-h3']) &&
         (e.metaKey || e.ctrlKey) &&
         e.altKey &&
         !e.shiftKey &&
@@ -6432,23 +6532,23 @@ export function App() {
         if (editor && !getActiveSubEditor()) clearParagraphFormatting(editor)
       }
       // Formatting marks: ⌘8 in Word for Mac, Ctrl+Shift+8 on Windows
-      if ((e.metaKey || e.ctrlKey) && !e.altKey && e.code === 'Digit8' && doc) {
+      if (!O['formatting-marks'] && (e.metaKey || e.ctrlKey) && !e.altKey && e.code === 'Digit8' && doc) {
         e.preventDefault()
         setShowMarks((v) => !v)
       }
       // Track changes ⇧⌘E; forced by an editing restriction it cannot be turned off
-      if ((e.metaKey || e.ctrlKey) && e.shiftKey && !e.altKey && e.code === 'KeyE' && doc) {
+      if (!O['track-changes'] && (e.metaKey || e.ctrlKey) && e.shiftKey && !e.altKey && e.code === 'KeyE' && doc) {
         e.preventDefault()
         if (!trackChangesForced) setTrackChanges((v) => !v)
       }
       // Word count ⇧⌘G
-      if ((e.metaKey || e.ctrlKey) && e.shiftKey && !e.altKey && e.code === 'KeyG' && doc) {
+      if (!O['word-count'] && (e.metaKey || e.ctrlKey) && e.shiftKey && !e.altKey && e.code === 'KeyG' && doc) {
         e.preventDefault()
         openStats()
       }
       // New comment ⌥⌘A (Word for Mac; Windows Word's Ctrl+Alt+M stays on the
       // Paragraph dialog here)
-      if ((e.metaKey || e.ctrlKey) && e.altKey && e.code === 'KeyA' && doc && canEdit) {
+      if (!O.comment && (e.metaKey || e.ctrlKey) && e.altKey && e.code === 'KeyA' && doc && canEdit) {
         e.preventDefault()
         setShowComments(true)
         startNewComment()

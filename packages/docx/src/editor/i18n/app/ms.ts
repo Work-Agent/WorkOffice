@@ -919,5 +919,9 @@ export const ms = {
   appPgNumAppliesTo: '; digunakan pada seksyen {n}',
   appPgNumHintBlank: 'Biarkan "Mula pada" kosong untuk meneruskan dari seksyen sebelumnya',
   appPrintRangeSelection: 'Selection',
+  appScConflict: 'That chord is already used by "{name}"',
+  appScNeedModifier: 'A custom shortcut needs Ctrl / Alt / Shift / ⌘ (F-keys excepted)',
+  appScPressKey: 'Press new shortcut…',
+  appScResetAll: 'Reset all',
   appTranslateTo: 'Terjemah ke {lang}',
 } satisfies Record<keyof typeof zh, string>

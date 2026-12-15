@@ -917,5 +917,9 @@ export const id = {
   appPgNumAppliesTo: '; berlaku untuk bagian {n}',
   appPgNumHintBlank: 'Biarkan "Mulai dari" kosong untuk melanjutkan dari bagian sebelumnya',
   appPrintRangeSelection: 'Selection',
+  appScConflict: 'That chord is already used by "{name}"',
+  appScNeedModifier: 'A custom shortcut needs Ctrl / Alt / Shift / ⌘ (F-keys excepted)',
+  appScPressKey: 'Press new shortcut…',
+  appScResetAll: 'Reset all',
   appTranslateTo: 'Terjemahkan ke {lang}',
 } satisfies Record<keyof typeof zh, string>

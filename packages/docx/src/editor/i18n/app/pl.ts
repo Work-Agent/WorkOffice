@@ -921,5 +921,9 @@ export const pl = {
   appPgNumAppliesTo: '; dotyczy sekcji {n}',
   appPgNumHintBlank: 'Pozostaw „Rozpocznij od” puste, aby kontynuować od poprzedniej sekcji',
   appPrintRangeSelection: 'Selection',
+  appScConflict: 'That chord is already used by "{name}"',
+  appScNeedModifier: 'A custom shortcut needs Ctrl / Alt / Shift / ⌘ (F-keys excepted)',
+  appScPressKey: 'Press new shortcut…',
+  appScResetAll: 'Reset all',
   appTranslateTo: 'Przetłumacz na {lang}',
 } satisfies Record<keyof typeof zh, string>

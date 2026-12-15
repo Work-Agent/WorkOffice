@@ -913,5 +913,9 @@ export const hi = {
   appPgNumAppliesTo: '; अनुभाग {n} पर लागू',
   appPgNumHintBlank: 'पिछले अनुभाग से जारी रखने के लिए "यहाँ से शुरू करें" खाली छोड़ें',
   appPrintRangeSelection: 'Selection',
+  appScConflict: 'That chord is already used by "{name}"',
+  appScNeedModifier: 'A custom shortcut needs Ctrl / Alt / Shift / ⌘ (F-keys excepted)',
+  appScPressKey: 'Press new shortcut…',
+  appScResetAll: 'Reset all',
   appTranslateTo: '{lang} में अनुवाद करें',
 } satisfies Record<keyof typeof zh, string>

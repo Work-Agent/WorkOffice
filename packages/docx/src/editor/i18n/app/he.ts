@@ -899,5 +899,9 @@ export const he = {
   appPgNumAppliesTo: '; חל על מקטע {n}',
   appPgNumHintBlank: 'השאירו את "התחל ב" ריק כדי להמשיך מהמקטע הקודם',
   appPrintRangeSelection: 'Selection',
+  appScConflict: 'That chord is already used by "{name}"',
+  appScNeedModifier: 'A custom shortcut needs Ctrl / Alt / Shift / ⌘ (F-keys excepted)',
+  appScPressKey: 'Press new shortcut…',
+  appScResetAll: 'Reset all',
   appTranslateTo: 'תרגום ל{lang}',
 } satisfies Record<keyof typeof zh, string>

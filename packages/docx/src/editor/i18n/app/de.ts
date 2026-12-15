@@ -933,5 +933,9 @@ export const de = {
   appPgNumAppliesTo: '; gilt für Abschnitt {n}',
   appPgNumHintBlank: '„Beginnen bei“ leer lassen, um vom vorherigen Abschnitt fortzusetzen',
   appPrintRangeSelection: 'Selection',
+  appScConflict: 'That chord is already used by "{name}"',
+  appScNeedModifier: 'A custom shortcut needs Ctrl / Alt / Shift / ⌘ (F-keys excepted)',
+  appScPressKey: 'Press new shortcut…',
+  appScResetAll: 'Reset all',
   appTranslateTo: 'In {lang} übersetzen',
 } satisfies Record<keyof typeof zh, string>
