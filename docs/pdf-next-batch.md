@@ -15,7 +15,7 @@
 
 - 页面侧编辑层已交付：标注、表单填写、页操作、文档属性、Bates、自动脱敏、手写签名、图片插入、测量、评论侧栏、附件管理、链接编辑、文档对比、已有注释读取。
 - 助手命令：`pdf.read`（含 `what:"forms"`）、`pdf.apply`、`pdf.load` / `pdf.chunk` / `pdf.saveCopy`；页面文字编辑新增内部 `pdf.editText`（pdfium 真内容流）。
-- 回归：`pnpm --filter @workstudio/plugin-pdf test` → **175 tests**；`typecheck` / `build` / `verify` 全绿。
+- 回归：`pnpm --filter @workstudio/plugin-pdf test` → **186 tests**；`typecheck` / `build` / `verify` 全绿。
 - GenOffice renderer fork Phase 0/1：已作为默认入口，能打开 / 渲染 / 标注 / 真实便签回复 / 表单字段 / 对比 / 附件 / 基础打印 / 另存副本；`src/editor` + `build/pdf/src` 物化链路已接，旧 viewer 已移除。
 - 页面只写副本；助手写回只走 `pdf.apply`。加密 PDF 可读，编辑需先另存未加密副本。
 
@@ -61,7 +61,7 @@
 
 ### PDF-N4 已有注释的读取（✅ 已交付 2026-12-14）
 
-> 已落点：`shared/edit/saved-annotations.ts`（PDF.js annotations 规约）、CommentsPanel「文件中的注释」分组；删除/修改已有注释仍需 main。
+> 已落点：`shared/edit/saved-annotations.ts`、CommentsPanel「文件中的注释」分组；已有注释删除 / 修改由 `annotDeletes` + `noteUpdates` 写回。
 
 | 项 | 内容 |
 | --- | --- |
@@ -71,7 +71,7 @@
 | 依赖 | PDF.js `page.getAnnotations()`；删除已有注释需 main（先只读显示） |
 | 验收 | 打开带批注的 PDF 能列出；点击跳转；导出文本包含已有评论 |
 
-### PDF-N5 评论线程 / 页边批注（部分交付）
+### PDF-N5 评论线程 / 页边批注（✅ 已交付 2026-12-14）
 
 > GenOffice renderer fork 已带 `NoteMargin` / `note-threads` 页边卡片；保存时便签与回复写成真实 `/Text` 注释（`/IRT` 保留线程），已有注释的编辑 / 删除按 rect + old contents 匹配。旧 viewer 已移除。
 
@@ -83,9 +83,9 @@
 | 依赖 | PDF annot `/IRT`（回复）解析；便签保留注释字典，普通标注仍扁平化 |
 | 验收 | 一条便签可回复多条；页边卡片位置随页面/缩放；导出保留线程顺序 |
 
-### PDF-N6 OCR 结果写回（部分交付）
+### PDF-N6 OCR 结果写回（✅ 已交付 2026-12-14）
 
-> 已落点：`shared/edit/ocr-bake.ts` + 保存时不可见文本；新 renderer 的 `pdfApi.ocrPage` 已接 Tesseract，拉丁字符可搜索，CJK 行跳过并 warning。
+> 已落点：`pdfApi.ocrPage` 接 Tesseract；保存请求的 `textInserts` 走引擎 `pdf.editTextInserts` + pdfium + hb-subset，拉丁 / CJK 不可见文本均可写回。
 
 | 项 | 内容 |
 | --- | --- |
@@ -95,9 +95,9 @@
 | 依赖 | pdf-lib 绘制透明文字或低层 render mode 3；复用现有 OCR word 框 |
 | 验收 | 保存后重开 `pdf.read text` 能读到 OCR 文本；页面视觉无变化；不重复烘焙 |
 
-### PDF-N7 图片替换 / 裁剪 / 抠图 / 导出（部分交付）
+### PDF-N7 图片替换 / 裁剪 / 抠图 / 导出（✅ 已交付 2026-12-14）
 
-> 已落点：插入图片可勾选「先覆盖目标区域」做视觉替换；新 renderer 已接 `insertImage`。裁剪 / 抠图 / transform / 真替换图片对象仍缺。
+> 已落点：`pdf.editImages` 走 vendor `main/image-edit` + pdfium，支持 insert / transform / replace / delete；`listPageImages` / `pageImagePng` / `pagePreview` 用于编辑预览；`replaceImage` 承载裁剪 / 抠图后的替换图。
 
 | 项 | 内容 |
 | --- | --- |
@@ -107,9 +107,9 @@
 | 依赖 | 替换已有图片对象需内容流编辑（可能走 main）；裁剪/抠图可先做“覆盖 + 新图” |
 | 验收 | 替换后旧图不残留；裁剪边界正确；抠图透明；导出 PNG/JPEG |
 
-### PDF-N8 表单设计（✅ 已交付基础字段 + 常用属性 2026-12-14）
+### PDF-N8 表单设计（✅ 已交付 2026-12-14）
 
-> 已落点：`shared/edit/form-design.ts`（pdf-lib 创建字段）、`FormDesignDialog` + `formfield` 拖框工具；文本/复选/下拉/单选已通，日期/签名域/校验规则仍缺。
+> 已落点：文本 / 复选 / 下拉 / 单选 / 日期（文本写回）/ 签名字段（`/FT /Sig`）已通；必填 / 多行 / 最大长度 / 字号 / 对齐已落到 AcroForm 属性；已有字段移动 / 必填 / 删除由 `formWidgetEdits` 写回。
 
 | 项 | 内容 |
 | --- | --- |
@@ -119,9 +119,9 @@
 | 依赖 | pdf-lib `createTextField` / `createCheckBox` / `createRadioGroup` / `createDropdown` 等 |
 | 验收 | 新建字段可填写、保存后重开仍可填；删除字段；与现有填写面板不冲突 |
 
-### PDF-N9 打印拼版（部分交付：2/4 页合一 + 新 renderer 系统打印；书册/海报仍缺）
+### PDF-N9 打印拼版（部分交付：栅格拼版已接；向量 / 系统任务仍等 H7）
 
-> 已落点：`shared/print.ts` 的 `planSheets` 支持 `layout:"nup"` + `perSheet`，`PrintDialog` 已接 2/4 页合一；书册/海报与向量打印仍等 H7。
+> 已落点：引擎 `pdf.imposePrint` 复用 vendor `main/print-imposition.ts`，支持多页合一 / 书册 / 海报栅格拼版；普通打印走系统对话框；向量 / 命名打印机仍等 H7。
 
 | 项 | 内容 |
 | --- | --- |
@@ -131,13 +131,13 @@
 | 依赖 | 栅格拼版可页面侧做；向量 / 系统打印任务需宿主 H7 |
 | 验收 | 2×2、书册小册子、海报分块预览正确；打印页数与顺序正确 |
 
-### PDF-N10 小件（部分交付：批量导出已交付；空白 PDF / 压缩仍缺）
+### PDF-N10 小件（✅ 已交付 2026-12-14）
 
 | 项 | 上游参照 | 说明 |
 | --- | --- | --- |
 | 导出页面图片 | `main/export-images.ts` | **已交付**：当前页/全部页、PNG/JPEG、1–3× 栅格 |
-| 空白 PDF | `main/blank-pdf.ts` | 新建空白文档；当前只有“插入空白页” |
-| PDF 压缩 | `main/pdf-shrink.ts` | 重存 + 图片降采样；压缩率与画质取舍 |
+| 空白 PDF | `main/blank-pdf.ts` | **已交付**：引擎 `pdf.blank` 生成 A4 空白 PDF，host 另存副本（新标签页仍需宿主页面 / ref） |
+| PDF 压缩 | `main/pdf-shrink.ts` | **已交付**：引擎 `pdf.shrink` 重压 Flate 流 + 大图降采样，host `reduceFileSize` 另存副本 |
 | 自动保存 | `useAutosave.ts` | 与“只写副本”边界冲突，先不做；如要做需宿主 save token |
 
 ---
@@ -149,7 +149,7 @@
 | 证书签名 / 验签 / 签名域 | `CertSignDialog`、`SignaturesDialog`、`SignDropOverlay`、`signature-field`、`main/pdf-sign*`、`system-certificates`、`forge-native` | 证书、系统密钥链、主进程签名 |
 | 加密 / 权限保护 | `ProtectionDialog`、`protection-gate`、`main/pdf-crypt` | pdf-lib 不支持加密写回 |
 | 真正的脱敏删除 | `main/redaction` | 需重写内容流，确保文字真正移除；当前黑框只是视觉覆盖 |
-| 保持原字体的文本编辑 | `text-edit-preview`、`text-block`、`text-line`、`doc-font`、`main/font-*`、`main/text-edit` | 已接 `pdf.editText` → vendor `main/text-edit` + pdfium；拉丁 / 已覆盖字形可写，CJK 新字形仍缺 `hb-subset` |
+| 保持原字体的文本编辑 | `text-edit-preview`、`text-block`、`text-line`、`doc-font`、`main/font-*`、`main/text-edit` | 已接 `pdf.editText` → vendor `main/text-edit` + pdfium + `hb-subset.wasm`；CJK 新字形可写回（极复杂字体仍可能退化） |
 | 向量打印 / 系统打印任务 | `main/print-imposition`、`usePrintJob`、`PageSetupDialog` | 宿主打印能力（H7） |
 | 图片对象真替换 | `main/image-edit` | 需定位并移除内容流里的旧图片对象 |
 

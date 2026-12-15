@@ -52,8 +52,12 @@ function genofficeSource() {
         return null
       })
       build.onResolve({ filter: /\/wasm-path$/ }, (args) => {
-        if (!args.importer.includes('/apps/pdf/src/main/')) return null
+        if (!/apps[\\/]pdf[\\/]src[\\/]main/.test(args.importer)) return null
         return { path: join(pkgRoot, 'src/engine/wasm-path.ts') }
+      })
+      build.onResolve({ filter: /^electron$/ }, (args) => {
+        if (!/apps[\\/]pdf[\\/]src[\\/]main/.test(args.importer)) return null
+        return { path: join(pkgRoot, 'src/engine/electron-shim.ts') }
       })
       build.onResolve({ filter: /^@genoffice\// }, (args) => {
         const rest = args.path.slice('@genoffice/'.length)
@@ -227,6 +231,7 @@ async function buildShared() {
     'form-detect': 'src/shared/edit/form-detect.ts',
     'static-form-fill': 'src/shared/edit/static-form-fill.ts',
     'page-ops': 'src/shared/edit/page-ops.ts',
+    'page-layout': 'src/shared/edit/page-layout.ts',
     'edit-apply': 'src/shared/edit/edit-apply.ts',
     'image-bake': 'src/shared/edit/image-bake.ts',
     bates: 'src/shared/edit/bates.ts',

@@ -7,6 +7,7 @@ import { markdownTable } from '../shared/format'
 // 该文件在宿主主进程求值：允许 Node 内置模块；不得 import viewer / React。
 
 import { writeFile } from 'node:fs/promises'
+import { pathToFileURL } from 'node:url'
 import {
   definePlugin,
   type PluginCommand,
@@ -16,13 +17,25 @@ import {
 import type { PdfDoc, PdfPageMeta } from '../shared/pdf-types'
 import { MAX_SCAN_PAGES, type ExtractResult } from '../shared/text-types'
 import { applyPdfEdits } from '../shared/edit/edit-apply'
-import { applyTextEdits } from '@pdf/main/text-edit'
+import { applyTextEdits, applyTextInserts, validateTextEdits } from '@pdf/main/text-edit'
+import {
+  applyImageEdits,
+  listPageImages as listPageImagesOf,
+  renderImagePng,
+  renderPagePreviewPng,
+} from '@pdf/main/image-edit'
+import { shrinkDocument } from '@pdf/main/pdf-shrink'
+import { blankPdfBuffer } from '@pdf/main/blank-pdf'
+import { imposePrintPdf } from '@pdf/main/print-imposition'
 import { readFormFields } from '../shared/edit/form-detect'
 import type { FormValue } from '../shared/edit/edit-state'
 import type { PageOp } from '../shared/edit/page-ops'
 import { DEFAULT_BATES, type BatesOptions } from '../shared/edit/bates'
 import type { DocMetadata } from '../shared/edit/metadata'
+import { PDFDocument } from 'pdf-lib'
 import { extname } from 'node:path'
+import { PdfLoadError } from '@genoffice/pdf2docx'
+import { convertPdfBytes, type PdfConvertTarget } from './convert'
 import { bytesCache } from './cache'
 import { loadDoc } from './load'
 import { summaryOf } from './meta'
@@ -505,6 +518,85 @@ async function applyPdf(input: Record<string, unknown>, ctx: PluginContext): Pro
   }
 }
 
+/** 把 PDF 导出为 Office 文件（docx / pptx / xlsx），写到 target 或同目录同名文件。 */
+async function convertPdf(input: Record<string, unknown>, ctx: PluginContext): Promise<unknown> {
+  const ref = refOf(input)
+  const requested = strOf(input['to']) || 'docx'
+  if (requested !== 'docx' && requested !== 'pptx' && requested !== 'xlsx') {
+    fail('command.invalid', `to 必须是 docx / pptx / xlsx：${requested}`)
+  }
+  const target: PdfConvertTarget = requested
+  const file = await assertPdfFile(ref)
+  const bytes = await ctx.fs.read(ref)
+  if (bytes.byteLength === 0) fail('command.invalid', 'PDF 文件为空')
+  const password = strOf(input['password']) || undefined
+  let result
+  try {
+    result = await convertPdfBytes(bytes, target, password)
+  } catch (error) {
+    if (error instanceof PdfLoadError) {
+      if (error.code === 'password-required') {
+        fail('pdf.encrypted', 'PDF 受密码保护：请在 pdf.convert 带 password 重试')
+      }
+      fail('pdf.corrupt', error.message)
+    }
+    const message = messageOf(error)
+    if (/^(command|pdf)\./.test(message)) throw error
+    fail('command.failed', message)
+  }
+  const sourcePath = pathOf(ref)
+  const targetInput = strOf(input['target']).trim()
+  const targetPath = targetInput
+    ? pathOf(targetInput)
+    : sourcePath.replace(/\.pdf$/i, `.${target}`)
+  const targetRef = targetInput || pathToFileURL(targetPath).href
+  if (pathOf(targetRef) === sourcePath) {
+    fail('command.invalid', '导出目标不能覆盖原 PDF：请给另一个 target')
+  }
+  if (extname(targetRef).toLowerCase() !== `.${target}`) {
+    fail('command.invalid', `target 必须是 .${target} 文件：${targetRef}`)
+  }
+  if (result.bytes.byteLength > MAX_SAVE_BYTES) {
+    fail(
+      'command.too-large',
+      `导出产物 ${result.bytes.byteLength} 字节超过 ${MAX_SAVE_BYTES / 1024 / 1024} MB 上限`,
+    )
+  }
+  await ctx.fs.write(targetRef, result.bytes)
+  ctx.changed(targetRef, 'structure')
+  return {
+    ref,
+    target: targetRef,
+    format: target,
+    name: file.name,
+    pages: result.pages,
+    size: result.bytes.byteLength,
+    hash: sha256Hex(result.bytes),
+    warnings: result.warnings,
+    scannedDocument: result.scannedDocument,
+    pageResults: result.pageResults,
+  }
+}
+
+
+function decodeBase64Bytes(input: unknown, label = 'base64'): Uint8Array {
+  const text = strOf(input).trim()
+  if (!text) fail('command.invalid', `缺少 ${label}`)
+  const bytes = new Uint8Array(Buffer.from(text, 'base64'))
+  if (bytes.byteLength === 0) fail('command.invalid', `${label} 解码为空`)
+  return bytes
+}
+
+function parseJsonArray(input: unknown, label: string): unknown[] {
+  try {
+    const parsed = JSON.parse(strOf(input))
+    if (Array.isArray(parsed)) return parsed
+  } catch {
+    /* fallthrough */
+  }
+  fail('command.invalid', `${label} 必须是 JSON 数组`)
+}
+
 // ─── 页面命令 ───────────────────────────────────────────────────────
 
 const commands: Record<string, PluginCommand> = {
@@ -534,6 +626,20 @@ const commands: Record<string, PluginCommand> = {
     },
     expose: { agent: true },
     run: (input, ctx) => readPdf(input as Record<string, unknown>, ctx),
+  },
+
+  'pdf.convert': {
+    summary:
+      '把 PDF 导出为 Office 文件：to = docx / pptx / xlsx；target 省略时写在同目录同名文件。' +
+      '本地 pdf2docx 管线（pdfium 抽取 + 版面重建）；加密 PDF 用 password；扫描页会保留为整页图片并在 warnings 标注。',
+    args: {
+      ref: { type: 'string', required: true },
+      to: { enum: ['docx', 'pptx', 'xlsx'] },
+      target: { type: 'string' },
+      password: { type: 'string' },
+    },
+    expose: { agent: true },
+    run: (input, ctx) => convertPdf(input as Record<string, unknown>, ctx),
   },
 
   'pdf.load': {
@@ -664,6 +770,144 @@ const commands: Record<string, PluginCommand> = {
       }
     },
   },
+
+
+  'pdf.validateTextEdits': {
+    summary: '文字编辑预检：返回每条匹配结果 / bounds / reason。',
+    args: { base64: { type: 'string', required: true }, edits: { type: 'string', required: true } },
+    expose: { agent: false },
+    run: async (input) => ({
+      results: await validateTextEdits(
+        decodeBase64Bytes(input['base64']),
+        parseJsonArray(input['edits'], 'edits'),
+      ),
+    }),
+  },
+
+  'pdf.editImages': {
+    summary: '页面图片编辑：pdfium 内容流增删/替换/变换图片；只返回新字节。',
+    args: { base64: { type: 'string', required: true }, edits: { type: 'string', required: true } },
+    expose: { agent: false },
+    run: async (input) => {
+      const bytes = decodeBase64Bytes(input['base64'])
+      const edits = parseJsonArray(input['edits'], 'edits')
+      const result = await applyImageEdits(bytes, edits)
+      return { bytes: Buffer.from(result.bytes).toString('base64'), skipped: result.skipped }
+    },
+  },
+
+  'pdf.editTextInserts': {
+    summary: '页面插入文本 / OCR 写回：pdfium 内容流 + 字体子集；只返回新字节。',
+    args: { base64: { type: 'string', required: true }, inserts: { type: 'string', required: true } },
+    expose: { agent: false },
+    run: async (input) => {
+      const bytes = decodeBase64Bytes(input['base64'])
+      const inserts = parseJsonArray(input['inserts'], 'inserts')
+      const result = await applyTextInserts(bytes, inserts)
+      return { bytes: Buffer.from(result.bytes).toString('base64'), skipped: result.skipped }
+    },
+  },
+
+  'pdf.listPageImages': {
+    summary: '列出一页内的内容流图片（图片编辑模式用）。',
+    args: { base64: { type: 'string', required: true } },
+    expose: { agent: false },
+    run: async (input) => ({ images: await listPageImagesOf(decodeBase64Bytes(input['base64'])) }),
+  },
+
+  'pdf.pageImagePng': {
+    summary: '把一个已有图片对象渲染成 PNG（图片编辑 ghost 预览）。',
+    args: {
+      base64: { type: 'string', required: true },
+      pageIndex: { type: 'number', required: true },
+      rect: { type: 'string', required: true },
+      scale: { type: 'number' },
+    },
+    expose: { agent: false },
+    run: async (input) => {
+      const rect = parseJsonArray(input['rect'], 'rect')
+      const png = await renderImagePng(
+        decodeBase64Bytes(input['base64']),
+        Number(input['pageIndex']) || 0,
+        rect as [number, number, number, number],
+        Number(input['scale']) || 1,
+      )
+      return { png }
+    },
+  },
+
+  'pdf.pagePreview': {
+    summary: '渲染去掉指定图片 / 文字的页面区域预览（图片编辑覆盖层用）。',
+    args: { base64: { type: 'string', required: true }, request: { type: 'string', required: true } },
+    expose: { agent: false },
+    run: async (input) => {
+      let request: Record<string, unknown> = {}
+      try {
+        const parsed = JSON.parse(strOf(input['request']))
+        if (parsed && typeof parsed === 'object') request = parsed as Record<string, unknown>
+      } catch {
+        fail('command.invalid', 'request 必须是 JSON 对象')
+      }
+      delete request['path']
+      return { result: await renderPagePreviewPng(decodeBase64Bytes(input['base64']), request) }
+    },
+  },
+
+  'pdf.shrink': {
+    summary: '压缩 PDF：Flate 流重压 + 大图降采样；只返回新字节与统计。',
+    args: { base64: { type: 'string', required: true } },
+    expose: { agent: false },
+    run: async (input) => {
+      const bytes = decodeBase64Bytes(input['base64'])
+      const doc = await PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false })
+      const stats = shrinkDocument(doc)
+      const out = new Uint8Array(await doc.save({ useObjectStreams: true }))
+      return {
+        bytes: Buffer.from(out).toString('base64'),
+        bytesBefore: bytes.byteLength,
+        bytesAfter: out.byteLength,
+        ...stats,
+      }
+    },
+  },
+
+  'pdf.blank': {
+    summary: '新建空白 A4 PDF，返回字节。',
+    args: {},
+    expose: { agent: false },
+    run: async () => ({ bytes: (await blankPdfBuffer()).toString('base64') }),
+  },
+
+  'pdf.imposePrint': {
+    summary: '按打印版式拼版（书册 / 海报 / 多页合一），返回矢量 PDF 字节。',
+    args: {
+      base64: { type: 'string', required: true },
+      pages: { type: 'string' },
+      layout: { type: 'string', required: true },
+    },
+    expose: { agent: false },
+    run: async (input) => {
+      const bytes = decodeBase64Bytes(input['base64'])
+      let pages: number[] | undefined
+      if (strOf(input['pages'])) {
+        try {
+          const parsed = JSON.parse(strOf(input['pages']))
+          if (Array.isArray(parsed)) pages = parsed.map((n) => Number(n))
+        } catch {
+          /* ignore */
+        }
+      }
+      let layout: Record<string, unknown> = {}
+      try {
+        const parsed = JSON.parse(strOf(input['layout']))
+        if (parsed && typeof parsed === 'object') layout = parsed as Record<string, unknown>
+      } catch {
+        fail('command.invalid', 'layout 必须是 JSON 对象')
+      }
+      const out = await imposePrintPdf(bytes, pages, layout)
+      return { bytes: Buffer.from(out).toString('base64') }
+    },
+  },
   'pdf.apply': {
     summary:
       '修改 PDF（页操作 / 表单 / Bates / 文档属性），默认写回 ref，给 target 则另存。' +
@@ -698,7 +942,7 @@ export const workstudio = definePlugin({
   lifecycle: {
     activate(value: PluginScope): void {
       scope = value
-      value.log.info('pdf: read-only, 5 commands')
+      value.log.info('pdf: 7 commands')
     },
     deactivate(): void {
       scope = null

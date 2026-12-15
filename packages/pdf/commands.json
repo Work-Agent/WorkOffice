@@ -67,6 +67,29 @@
       }
     },
     {
+      "name": "pdf.convert",
+      "summary": "把 PDF 导出为 Office 文件：to = docx / pptx / xlsx；target 省略时写在同目录同名文件。本地 pdf2docx 管线（pdfium 抽取 + 版面重建）；加密 PDF 用 password；扫描页会保留为整页图片并在 warnings 标注。",
+      "args": {
+        "ref": {
+          "type": "string",
+          "required": true
+        },
+        "to": {
+          "enum": [
+            "docx",
+            "pptx",
+            "xlsx"
+          ]
+        },
+        "target": {
+          "type": "string"
+        },
+        "password": {
+          "type": "string"
+        }
+      }
+    },
+    {
       "name": "pdf.load",
       "summary": "页面加载：元数据 + hash；≤16 MB 直接带字节",
       "args": {
@@ -129,6 +152,125 @@
           "required": true
         },
         "edits": {
+          "type": "string",
+          "required": true
+        }
+      }
+    },
+    {
+      "name": "pdf.validateTextEdits",
+      "summary": "文字编辑预检：返回每条匹配结果 / bounds / reason。",
+      "args": {
+        "base64": {
+          "type": "string",
+          "required": true
+        },
+        "edits": {
+          "type": "string",
+          "required": true
+        }
+      }
+    },
+    {
+      "name": "pdf.editImages",
+      "summary": "页面图片编辑：pdfium 内容流增删/替换/变换图片；只返回新字节。",
+      "args": {
+        "base64": {
+          "type": "string",
+          "required": true
+        },
+        "edits": {
+          "type": "string",
+          "required": true
+        }
+      }
+    },
+    {
+      "name": "pdf.editTextInserts",
+      "summary": "页面插入文本 / OCR 写回：pdfium 内容流 + 字体子集；只返回新字节。",
+      "args": {
+        "base64": {
+          "type": "string",
+          "required": true
+        },
+        "inserts": {
+          "type": "string",
+          "required": true
+        }
+      }
+    },
+    {
+      "name": "pdf.listPageImages",
+      "summary": "列出一页内的内容流图片（图片编辑模式用）。",
+      "args": {
+        "base64": {
+          "type": "string",
+          "required": true
+        }
+      }
+    },
+    {
+      "name": "pdf.pageImagePng",
+      "summary": "把一个已有图片对象渲染成 PNG（图片编辑 ghost 预览）。",
+      "args": {
+        "base64": {
+          "type": "string",
+          "required": true
+        },
+        "pageIndex": {
+          "type": "number",
+          "required": true
+        },
+        "rect": {
+          "type": "string",
+          "required": true
+        },
+        "scale": {
+          "type": "number"
+        }
+      }
+    },
+    {
+      "name": "pdf.pagePreview",
+      "summary": "渲染去掉指定图片 / 文字的页面区域预览（图片编辑覆盖层用）。",
+      "args": {
+        "base64": {
+          "type": "string",
+          "required": true
+        },
+        "request": {
+          "type": "string",
+          "required": true
+        }
+      }
+    },
+    {
+      "name": "pdf.shrink",
+      "summary": "压缩 PDF：Flate 流重压 + 大图降采样；只返回新字节与统计。",
+      "args": {
+        "base64": {
+          "type": "string",
+          "required": true
+        }
+      }
+    },
+    {
+      "name": "pdf.blank",
+      "summary": "新建空白 A4 PDF，返回字节。",
+      "args": {}
+    },
+    {
+      "name": "pdf.imposePrint",
+      "summary": "按打印版式拼版（书册 / 海报 / 多页合一），返回矢量 PDF 字节。",
+      "args": {
+        "base64": {
+          "type": "string",
+          "required": true
+        },
+        "pages": {
+          "type": "string"
+        },
+        "layout": {
           "type": "string",
           "required": true
         }

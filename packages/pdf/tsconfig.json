@@ -5,6 +5,60 @@
     "paths": {
       "@genoffice/ui/find-text": [
         "../../vendor/genoffice/packages/ui/src/find-text.ts"
+      ],
+      "@genoffice/pdf2docx": [
+        "../../vendor/genoffice/packages/pdf2docx/src/index.ts"
+      ],
+      "@genoffice/docx-engine": [
+        "../../vendor/genoffice/packages/docx-engine/src/index.ts"
+      ],
+      "@genoffice/pptx-engine": [
+        "../../vendor/genoffice/packages/pptx-engine/src/index.ts"
+      ],
+      "@genoffice/pptx-engine/chart-workbook": [
+        "../../vendor/genoffice/packages/pptx-engine/src/chart-workbook.ts"
+      ],
+      "@genoffice/pptx-engine/chartex-build": [
+        "../../vendor/genoffice/packages/pptx-engine/src/chartex-build.ts"
+      ],
+      "@genoffice/pptx-engine/custgeom": [
+        "../../vendor/genoffice/packages/pptx-engine/src/custgeom.ts"
+      ],
+      "@genoffice/agent-core": [
+        "../../vendor/genoffice/packages/agent-core/src/index.ts"
+      ],
+      "@genoffice/agent-core/redact-core": [
+        "../../vendor/genoffice/packages/agent-core/src/redact-core.ts"
+      ],
+      "@genoffice/agent-core/redact-range": [
+        "../../vendor/genoffice/packages/agent-core/src/redact-range.ts"
+      ],
+      "@genoffice/font-metrics": [
+        "../../vendor/genoffice/packages/font-metrics/src/index.ts"
+      ],
+      "@genoffice/font-metrics/*": [
+        "../../vendor/genoffice/packages/font-metrics/src/*"
+      ],
+      "@genoffice/compound-file": [
+        "../../vendor/genoffice/packages/compound-file/src/index.ts"
+      ],
+      "@genoffice/ui": [
+        "../../vendor/genoffice/packages/ui/src/index.ts"
+      ],
+      "@genoffice/ui/*": [
+        "../../vendor/genoffice/packages/ui/src/*"
+      ],
+      "@genoffice/i18n": [
+        "../../vendor/genoffice/packages/i18n/src/index.ts"
+      ],
+      "@genoffice/i18n/*": [
+        "../../vendor/genoffice/packages/i18n/src/*"
+      ],
+      "@genoffice/zip-gate": [
+        "../../vendor/genoffice/packages/zip-gate/src/index.ts"
+      ],
+      "@genoffice/zip-gate/*": [
+        "../../vendor/genoffice/packages/zip-gate/src/*"
       ]
     }
   },

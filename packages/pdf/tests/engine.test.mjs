@@ -91,16 +91,26 @@ test('engine exposes the read + apply SDK contract', () => {
   const commands = engine.workstudio.commands ?? {}
   assert.deepEqual(Object.keys(commands).sort(), [
     'pdf.apply',
+    'pdf.blank',
     'pdf.chunk',
+    'pdf.convert',
+    'pdf.editImages',
     'pdf.editText',
+    'pdf.editTextInserts',
+    'pdf.imposePrint',
+    'pdf.listPageImages',
     'pdf.load',
+    'pdf.pageImagePng',
+    'pdf.pagePreview',
     'pdf.read',
     'pdf.saveCopy',
+    'pdf.shrink',
+    'pdf.validateTextEdits',
   ])
-  for (const name of ['pdf.read', 'pdf.apply']) {
+  for (const name of ['pdf.read', 'pdf.convert', 'pdf.apply']) {
     assert.equal(commands[name].expose?.agent, true)
   }
-  for (const name of ['pdf.load', 'pdf.chunk', 'pdf.saveCopy', 'pdf.editText']) {
+  for (const name of ['pdf.load', 'pdf.chunk', 'pdf.saveCopy', 'pdf.editText', 'pdf.editTextInserts', 'pdf.editImages', 'pdf.listPageImages', 'pdf.pageImagePng', 'pdf.pagePreview', 'pdf.shrink', 'pdf.blank', 'pdf.imposePrint', 'pdf.validateTextEdits']) {
     assert.notEqual(commands[name].expose?.agent, true)
   }
   assert.ok(engine.workstudio.resources?.pdf)
@@ -430,6 +440,46 @@ test('pdf.apply updates forms / page ops / metadata and supports target + dryRun
       /页码|超出范围|不能删除/,
     )
     assert.deepEqual(new Uint8Array(await readFile(path)), new Uint8Array(snapshot))
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('engine exposes blank / shrink / impose / image / insert helpers', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'pdf-helpers-'))
+  try {
+    const { bytes } = await makePdf(dir)
+    const commands = engine.workstudio.commands
+    const base64 = Buffer.from(bytes).toString('base64')
+
+    const blank = await commands['pdf.blank'].run({})
+    assert.ok(Buffer.from(blank.bytes, 'base64').toString('latin1').startsWith('%PDF'))
+
+    const shrunk = await commands['pdf.shrink'].run({ base64 })
+    assert.ok(shrunk.bytesAfter > 0)
+    assert.ok(Buffer.from(shrunk.bytes, 'base64').toString('latin1').startsWith('%PDF'))
+
+    const layout = {
+      mode: 'multiple', sizing: 'fit', customScale: 100, perSheet: 2,
+      order: 'horizontal', pageBorder: false, bookletSubset: 'both', binding: 'left',
+      orientation: 'auto', paper: 'document', reverse: false, markups: true,
+      posterScale: 200, posterOverlap: 0, posterCutMarks: false, posterLabels: false,
+    }
+    const imposed = await commands['pdf.imposePrint'].run({
+      base64, layout: JSON.stringify(layout),
+    })
+    assert.ok(Buffer.from(imposed.bytes, 'base64').toString('latin1').startsWith('%PDF'))
+
+    const images = await commands['pdf.listPageImages'].run({ base64 })
+    assert.deepEqual(images.images, [])
+
+    const inserted = await commands['pdf.editTextInserts'].run({
+      base64,
+      inserts: JSON.stringify([
+        { pageIndex: 0, origin: [60, 700], text: 'OCR 中文', fontSize: 12, color: [0, 0, 0], invisible: true },
+      ]),
+    })
+    assert.deepEqual(inserted.skipped, [])
   } finally {
     await rm(dir, { recursive: true, force: true })
   }

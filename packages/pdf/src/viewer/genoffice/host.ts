@@ -15,6 +15,13 @@ import { rasterizeText } from '../edit/rasterize'
 import { recognizeImageBase64 } from '../ocr'
 import { loadPdf } from '../pdf-document'
 import { mapSaveRequest } from './save-map'
+import {
+  cropPagesBytes,
+  mergePagesBytes,
+  replacePagesBytes,
+  setPageSizeBytes,
+  splitPagesBytes,
+} from '../../shared/edit/page-layout'
 
 type AnyApi = Record<PropertyKey, unknown>
 type Theme = 'light' | 'dark'
@@ -90,6 +97,15 @@ function downloadBase64(base64: string, name: string, mime: string): void {
 export function createPdfHost(boot: PdfBoot): AnyApi {
   let pendingConsumed = false
   let currentBytes = boot.bytes
+  const virtualFiles = new Map<string, Uint8Array>()
+
+  const callEngine = async <T>(action: string, input: Record<string, unknown>): Promise<T> => {
+    const response = await window.workStudio.command<T>('pdf', 'pdf', action, input)
+    if (response.ok !== true) {
+      throw new Error(response.error?.message ?? `pdf.${action} failed`)
+    }
+    return response.data
+  }
 
   const applyAndSave = async (
     options: Record<string, unknown>,
@@ -127,15 +143,21 @@ export function createPdfHost(boot: PdfBoot): AnyApi {
       return `${VIRTUAL_PATH}/${boot.ref}`
     },
     openSourcePath: async (): Promise<void> => undefined,
-    readFile: async (): Promise<ArrayBuffer> => currentBytes.slice().buffer,
+    readFile: async (path?: string): Promise<ArrayBuffer> => {
+      const bytes = (path && virtualFiles.get(path)) || currentBytes
+      return bytes.slice().buffer
+    },
     readFileChunk: async (
-      _path: string,
+      path: string,
       start: number,
       end: number,
-    ): Promise<{ data: Uint8Array; fileSize: number }> => ({
-      data: currentBytes.subarray(start, Math.min(end, currentBytes.length)),
-      fileSize: currentBytes.length,
-    }),
+    ): Promise<{ data: Uint8Array; fileSize: number }> => {
+      const bytes = (path && virtualFiles.get(path)) || currentBytes
+      return {
+        data: bytes.subarray(start, Math.min(end, bytes.length)),
+        fileSize: bytes.length,
+      }
+    },
     decryptPdf: async (bytes: Uint8Array) => ({
       ok: true as const,
       bytes,
@@ -177,6 +199,36 @@ export function createPdfHost(boot: PdfBoot): AnyApi {
               ok: false as const,
               error: `文字编辑有 ${response.data.skipped.length} 处无法匹配，未写入`,
             }
+          }
+          workingBytes = base64ToBytes(response.data.bytes)
+        }
+        if (mapped.textInserts && mapped.textInserts.length > 0) {
+          const response = await window.workStudio.command<{ bytes: string; skipped?: unknown[] }>(
+            'pdf', 'pdf', 'editTextInserts', {
+              base64: bytesToBase64(workingBytes),
+              inserts: JSON.stringify(mapped.textInserts),
+            },
+          )
+          if (response.ok !== true) {
+            return { ok: false as const, error: response.error?.message ?? '插入文本失败' }
+          }
+          if (response.data.skipped && response.data.skipped.length > 0) {
+            return { ok: false as const, error: `插入文本有 ${response.data.skipped.length} 处未写入` }
+          }
+          workingBytes = base64ToBytes(response.data.bytes)
+        }
+        if (mapped.imageEdits && mapped.imageEdits.length > 0) {
+          const response = await window.workStudio.command<{ bytes: string; skipped?: unknown[] }>(
+            'pdf', 'pdf', 'editImages', {
+              base64: bytesToBase64(workingBytes),
+              edits: JSON.stringify(mapped.imageEdits),
+            },
+          )
+          if (response.ok !== true) {
+            return { ok: false as const, error: response.error?.message ?? '图片编辑失败' }
+          }
+          if (response.data.skipped && response.data.skipped.length > 0) {
+            return { ok: false as const, error: `图片编辑有 ${response.data.skipped.length} 处未写入` }
           }
           workingBytes = base64ToBytes(response.data.bytes)
         }
@@ -249,7 +301,17 @@ export function createPdfHost(boot: PdfBoot): AnyApi {
     listEditFonts: async (): Promise<string[]> => [],
     listFontFamilies: async (): Promise<string[]> => [],
     canDrawText: async (): Promise<boolean> => true,
-    validateTextEdits: async (): Promise<unknown[]> => [],
+    validateTextEdits: async (request: Record<string, unknown>): Promise<unknown[]> => {
+      try {
+        const data = await callEngine<{ results: unknown[] }>('validateTextEdits', {
+          base64: bytesToBase64(currentBytes),
+          edits: JSON.stringify(request['edits'] ?? []),
+        })
+        return data.results
+      } catch {
+        return []
+      }
+    },
 
     // 对比：用 PDF.js 抽取两侧文本，关闭文件后仍只读当前字节。
     compareReadPdf: async () => {
@@ -284,7 +346,16 @@ export function createPdfHost(boot: PdfBoot): AnyApi {
       downloadBase64(bytesBase64, name, 'application/octet-stream')
       return { ok: true as const, targetPath: name }
     },
-    listPageImages: async (): Promise<unknown[]> => [],
+    listPageImages: async (): Promise<unknown[]> => {
+      try {
+        const data = await callEngine<{ images: unknown[] }>('listPageImages', {
+          base64: bytesToBase64(currentBytes),
+        })
+        return data.images
+      } catch {
+        return []
+      }
+    },
     listStaticFormFills: async (): Promise<unknown[]> => [],
     ocrPage: async (png: string) => {
       try {
@@ -301,8 +372,30 @@ export function createPdfHost(boot: PdfBoot): AnyApi {
         return null
       }
     },
-    pageImagePng: async (): Promise<null> => null,
-    pagePreviewPng: async (): Promise<null> => null,
+    pageImagePng: async (request: Record<string, unknown>) => {
+      try {
+        const data = await callEngine<{ png: string | null }>('pageImagePng', {
+          base64: bytesToBase64(currentBytes),
+          pageIndex: Number(request['pageIndex']) || 0,
+          rect: JSON.stringify(request['rect'] ?? []),
+          scale: Number(request['scale']) || 1,
+        })
+        return data.png
+      } catch {
+        return null
+      }
+    },
+    pagePreviewPng: async (request: Record<string, unknown>) => {
+      try {
+        const data = await callEngine<{ result: unknown }>('pagePreview', {
+          base64: bytesToBase64(currentBytes),
+          request: JSON.stringify(request),
+        })
+        return data.result
+      } catch {
+        return null
+      }
+    },
     extractPages: async (request: Record<string, unknown>) => {
       const pages = Array.isArray(request['pages']) ? request['pages'].map((page) => Number(page)) : []
       if (pages.length === 0) return { ok: false as const, error: '没有选择页面' }
@@ -344,6 +437,34 @@ export function createPdfHost(boot: PdfBoot): AnyApi {
       }
     },
     splitPdf: async () => ({ ok: false as const, error: '批量拆分需要宿主多文件写入' }),
+    replacePages: async (request: Record<string, unknown>) => {
+      const pages = Array.isArray(request['pages']) ? request['pages'].map((p) => Number(p)) : []
+      const file = await readFileInput('.pdf,application/pdf')
+      if (!file) return { ok: true as const, canceled: true as const }
+      try {
+        const result = await replacePagesBytes(currentBytes, new Uint8Array(await file.arrayBuffer()), pages)
+        const saved = await boot.saveCopy(result.merged)
+        if (!saved) return { ok: true as const, canceled: true as const }
+        currentBytes = result.merged
+        return { ok: true as const, removed: result.removed, inserted: result.inserted }
+      } catch (error) {
+        return { ok: false as const, error: error instanceof Error ? error.message : String(error) }
+      }
+    },
+    setPageSize: async (request: Record<string, unknown>) => {
+      const width = Number(request['width'])
+      const height = Number(request['height'])
+      if (!(width > 0 && height > 0)) return { ok: false as const, error: '页面尺寸无效' }
+      try {
+        const next = await setPageSizeBytes(currentBytes, width, height)
+        const saved = await boot.saveCopy(next)
+        if (!saved) return { ok: false as const, error: '已取消' }
+        currentBytes = next
+        return { ok: true as const }
+      } catch (error) {
+        return { ok: false as const, error: error instanceof Error ? error.message : String(error) }
+      }
+    },
     mergePdf: async (request: Record<string, unknown>) => {
       const file = await readFileInput('.pdf,application/pdf')
       if (!file) return { ok: true as const, canceled: true as const }
@@ -358,11 +479,55 @@ export function createPdfHost(boot: PdfBoot): AnyApi {
         return { ok: false as const, error: error instanceof Error ? error.message : String(error) }
       }
     },
-    mergePages: async () => ({ ok: false as const, error: 'N-up 拼版需要宿主 print-to-pdf' }),
-    replacePages: async () => ({ ok: false as const, error: '替换页需要内容流级页面复制' }),
-    setPageSize: async () => ({ ok: false as const, error: '改纸张尺寸尚未接入' }),
-    splitPages: async () => ({ ok: false as const, error: '拆页需要宿主多文件写入' }),
-    cropPages: async () => ({ ok: false as const, error: '裁剪尚未接入' }),
+    mergePages: async (request: Record<string, unknown>) => {
+      try {
+        const next = await mergePagesBytes(currentBytes, {
+          perSheet: Number(request['perSheet']) || 2,
+          direction: request['direction'] === 'vertical' ? 'vertical' : 'horizontal',
+          separator: request['separator'] === true,
+        })
+        const saved = await boot.saveCopy(next)
+        if (!saved) return { ok: true as const, canceled: true as const }
+        currentBytes = next
+        return { ok: true as const, savedPath: String(request['suggestedName'] ?? boot.data.name) }
+      } catch (error) {
+        return { ok: false as const, error: error instanceof Error ? error.message : String(error) }
+      }
+    },
+    splitPages: async (request: Record<string, unknown>) => {
+      try {
+        const perPage = Number(request['perPage'])
+        const next = await splitPagesBytes(
+          currentBytes,
+          perPage === 4 || perPage === 9 ? perPage : 2,
+        )
+        const saved = await boot.saveCopy(next)
+        if (!saved) return { ok: false as const, error: '已取消' }
+        currentBytes = next
+        return { ok: true as const, savedPath: String(request['suggestedName'] ?? boot.data.name) }
+      } catch (error) {
+        return { ok: false as const, error: error instanceof Error ? error.message : String(error) }
+      }
+    },
+    cropPages: async (request: Record<string, unknown>) => {
+      const pages = Array.isArray(request['pages']) ? request['pages'].map((p) => Number(p)) : []
+      const rect = request['rect'] as { l?: number; t?: number; r?: number; b?: number } | undefined
+      if (!rect) return { ok: false as const, error: '缺少裁剪区域' }
+      try {
+        const next = await cropPagesBytes(currentBytes, pages, {
+          l: Number(rect.l),
+          t: Number(rect.t),
+          r: Number(rect.r),
+          b: Number(rect.b),
+        })
+        const saved = await boot.saveCopy(next)
+        if (!saved) return { ok: false as const, error: '已取消' }
+        currentBytes = next
+        return { ok: true as const }
+      } catch (error) {
+        return { ok: false as const, error: error instanceof Error ? error.message : String(error) }
+      }
+    },
     restoreFile: async (request: Record<string, unknown>) => {
       const bytes = request['bytes']
       if (bytes instanceof ArrayBuffer) {
@@ -384,9 +549,44 @@ export function createPdfHost(boot: PdfBoot): AnyApi {
       }
       return { ok: true as const, savedDir: '下载', count: images.length }
     },
-    reduceFileSize: async () => ({ ok: false as const, canceled: true as const }),
+    reduceFileSize: async () => {
+      try {
+        const data = await callEngine<{
+          bytes: string
+          bytesBefore: number
+          bytesAfter: number
+          streamsRecompressed: number
+          imagesDownsampled: number
+        }>('shrink', { base64: bytesToBase64(currentBytes) })
+        const next = base64ToBytes(data.bytes)
+        const saved = await boot.saveCopy(next)
+        if (!saved) return { ok: false as const, canceled: true as const }
+        currentBytes = next
+        return {
+          ok: true as const,
+          targetPath: boot.data.name,
+          bytesBefore: data.bytesBefore,
+          bytesAfter: data.bytesAfter,
+          streamsRecompressed: data.streamsRecompressed,
+          imagesDownsampled: data.imagesDownsampled,
+        }
+      } catch (error) {
+        return { ok: false as const, reason: error instanceof Error ? error.message : String(error) }
+      }
+    },
     convertOffice: async (): Promise<void> => undefined,
-    createDocument: async () => ({ ok: false as const, error: '暂未接入' }),
+    createDocument: async (request: Record<string, unknown>) => {
+      try {
+        const data = await callEngine<{ bytes: string }>('blank', {})
+        const next = base64ToBytes(data.bytes)
+        const saved = await boot.saveCopy(next)
+        if (!saved) return { ok: false as const, error: '已取消' }
+        currentBytes = next
+        return { ok: true as const, path: String(request['title'] ?? boot.data.name) }
+      } catch (error) {
+        return { ok: false as const, error: error instanceof Error ? error.message : String(error) }
+      }
+    },
 
     // 证书签名：本插件明确不做
     listDigitalSignatures: async (): Promise<unknown[]> => [],
@@ -413,8 +613,35 @@ export function createPdfHost(boot: PdfBoot): AnyApi {
     },
     printFile: async () => ({ ok: false as const, error: '命名打印机 / 原文件矢量打印暂未接入' }),
     printImposed: async () => ({ ok: false as const, error: '拼版打印需要宿主 print-to-pdf' }),
-    imposePrint: async () => ({ ok: false as const, error: '拼版打印需要宿主 print-to-pdf' }),
-    saveImposedPdf: async () => ({ ok: false as const, error: '拼版 PDF 需要宿主 print-to-pdf' }),
+    imposePrint: async (request: Record<string, unknown>) => {
+      try {
+        const data = await callEngine<{ bytes: string }>('imposePrint', {
+          base64: bytesToBase64(currentBytes),
+          pages: request['pages'] ? JSON.stringify(request['pages']) : '',
+          layout: JSON.stringify(request['layout'] ?? {}),
+        })
+        const path = `workstudio://imposed/${Date.now()}-${Math.random().toString(36).slice(2)}\.pdf`
+        virtualFiles.set(path, base64ToBytes(data.bytes))
+        return { ok: true as const, path }
+      } catch (error) {
+        return { ok: false as const, error: error instanceof Error ? error.message : String(error) }
+      }
+    },
+    saveImposedPdf: async (request: Record<string, unknown>) => {
+      try {
+        const data = await callEngine<{ bytes: string }>('imposePrint', {
+          base64: bytesToBase64(currentBytes),
+          pages: request['pages'] ? JSON.stringify(request['pages']) : '',
+          layout: JSON.stringify(request['layout'] ?? {}),
+        })
+        const next = base64ToBytes(data.bytes)
+        const saved = await boot.saveCopy(next)
+        if (!saved) return { ok: false as const, error: '已取消' }
+        return { ok: true as const, savedPath: String(request['suggestedName'] ?? boot.data.name) }
+      } catch (error) {
+        return { ok: false as const, error: error instanceof Error ? error.message : String(error) }
+      }
+    },
     paperSizes: async () => ({ sizes: [] }),
     printerDuplex: async (): Promise<null> => null,
     listPrinters: async (): Promise<unknown[]> => [],

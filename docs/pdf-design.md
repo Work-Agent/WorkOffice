@@ -391,8 +391,8 @@ PDF 页面层从本阶段起与 docx / pptx / xlsx 共用「renderer fork + host
 当前 fork 覆盖 `App.tsx` 与 `ocr-layer.tsx`（后者去掉 sparse vendor 里缺失的
 `pdf2docx` 相对 import）。页边批注、表单设计、对比、打印都已随上游 UI 接入；
 保存时便签 / 回复写成真实 `/Text` + `/IRT`，已有注释的改 / 删按 rect + contents 匹配。
-仍未接的硬缺口：CJK / 新字体子集化的文本重排、图片 transform/replace、静态表单填充、书签保存、
-证书/加密、拼版打印、空白 PDF/压缩/Office 转换。
+仍未接的硬缺口：静态表单填充记录、书签保存、证书/加密/权限、向量/命名打印机（H7）。
+CJK / 新字体的文本替换已接 pdfium + hb-subset；复杂字体仍可能退化。
 
 ### 4.5 资源适配器
 

@@ -71,6 +71,28 @@
       }
     },
     {
+      "name": "pdf.convert",
+      "args": {
+        "ref": {
+          "type": "string",
+          "required": true
+        },
+        "to": {
+          "enum": [
+            "docx",
+            "pptx",
+            "xlsx"
+          ]
+        },
+        "target": {
+          "type": "string"
+        },
+        "password": {
+          "type": "string"
+        }
+      }
+    },
+    {
       "name": "pdf.load",
       "args": {
         "ref": {
@@ -129,6 +151,116 @@
           "required": true
         },
         "edits": {
+          "type": "string",
+          "required": true
+        }
+      }
+    },
+    {
+      "name": "pdf.validateTextEdits",
+      "args": {
+        "base64": {
+          "type": "string",
+          "required": true
+        },
+        "edits": {
+          "type": "string",
+          "required": true
+        }
+      }
+    },
+    {
+      "name": "pdf.editImages",
+      "args": {
+        "base64": {
+          "type": "string",
+          "required": true
+        },
+        "edits": {
+          "type": "string",
+          "required": true
+        }
+      }
+    },
+    {
+      "name": "pdf.editTextInserts",
+      "args": {
+        "base64": {
+          "type": "string",
+          "required": true
+        },
+        "inserts": {
+          "type": "string",
+          "required": true
+        }
+      }
+    },
+    {
+      "name": "pdf.listPageImages",
+      "args": {
+        "base64": {
+          "type": "string",
+          "required": true
+        }
+      }
+    },
+    {
+      "name": "pdf.pageImagePng",
+      "args": {
+        "base64": {
+          "type": "string",
+          "required": true
+        },
+        "pageIndex": {
+          "type": "number",
+          "required": true
+        },
+        "rect": {
+          "type": "string",
+          "required": true
+        },
+        "scale": {
+          "type": "number"
+        }
+      }
+    },
+    {
+      "name": "pdf.pagePreview",
+      "args": {
+        "base64": {
+          "type": "string",
+          "required": true
+        },
+        "request": {
+          "type": "string",
+          "required": true
+        }
+      }
+    },
+    {
+      "name": "pdf.shrink",
+      "args": {
+        "base64": {
+          "type": "string",
+          "required": true
+        }
+      }
+    },
+    {
+      "name": "pdf.blank",
+      "args": {}
+    },
+    {
+      "name": "pdf.imposePrint",
+      "args": {
+        "base64": {
+          "type": "string",
+          "required": true
+        },
+        "pages": {
+          "type": "string"
+        },
+        "layout": {
           "type": "string",
           "required": true
         }

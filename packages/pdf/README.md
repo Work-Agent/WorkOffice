@@ -36,16 +36,26 @@
 - 安装方式见主 [`README.md`](../../README.md#开发)；zip 自包含，装完**重启 WorkStudio**。
 - OCR 的三级引擎里，`tesseract-wasm` 与语言模型随包分发；外部命令 / 系统 tesseract 需要本机自备。
 
-## 命令（6 条）
+## 命令（16 条）
 
 | 命令 | 通道 | 作用 |
 | --- | --- | --- |
 | `pdf.read` | 助手 | `context / outline / pages / text / blocks / tables / forms / find`；`blocks/tables` 默认 JSON（`format:"md"` 换 Markdown）；扫描件 `ocr:true` 走离线 OCR；找编号用 `mode:"field"` |
+| `pdf.convert` | 助手 | PDF → Office：`to: docx / pptx / xlsx`；`target` 省略时写同目录同名文件；本地 pdf2docx 管线（pdfium 抽取 + 版面重建）；加密 PDF 带 `password`；扫描页保留为整页图片并在 `warnings` / `pageResults` 标注 |
 | `pdf.apply` | 助手 | 改 PDF：页操作 / 表单 / Bates / 文档属性；`ops` `merge` `form` `metadata` `bates` 都是 JSON 字符串；`target` 另存、`baseHash` 防冲突、`dryRun` 只报告 |
 | `pdf.load` | 页面 | 元数据 + hash；≤16 MB 直接把字节一起给 |
 | `pdf.chunk` | 页面 | 大文件按范围读（4 MB/块、预取 3 块、一次性预分配拼装，避免 2× 峰值） |
 | `pdf.saveCopy` | 页面 | 另存副本：宿主 `saveFile` 签 token + 页面当前字节 |
 | `pdf.editText` | 页面 | 文字编辑：`bytes + edits` 交给引擎 pdfium 重写内容流，返回新字节（不落盘） |
+| `pdf.validateTextEdits` | 页面 | 文字编辑预检：返回匹配结果 / bounds / reason |
+| `pdf.editTextInserts` | 页面 | 插入文本 / OCR 不可见文本：pdfium + hb-subset，返回新字节 |
+| `pdf.editImages` | 页面 | 图片内容流编辑：insert / transform / replace / delete |
+| `pdf.listPageImages` | 页面 | 列出页面内的图片对象（图片编辑模式） |
+| `pdf.pageImagePng` | 页面 | 把已有图片对象渲染成 PNG（ghost 预览） |
+| `pdf.pagePreview` | 页面 | 渲染去掉指定图片 / 文字的页面区域（图片编辑覆盖层） |
+| `pdf.shrink` | 页面 | 压缩 PDF：Flate 重压 + 大图降采样，返回新字节与统计 |
+| `pdf.blank` | 页面 | 生成 A4 空白 PDF 字节 |
+| `pdf.imposePrint` | 页面 | 按打印版式生成拼版 PDF（多页 / 书册 / 海报） |
 
 资源层 `resources.pdf`：`ls / find` 恒为空（没有目录与集合）；`read` 只给这一个文件的元数据
 （页面打开时订阅 `workspace/<ref>`，snapshot 就是 `read`，所以不能在这里抽全文）；`grep` 走文本检索；
@@ -55,7 +65,7 @@
 
 - 页面侧保证：页面不写 `ref`；`verify.mjs` 断言 `events !== true`（不需要页面队列）且 `claims` 只有 `pdf`。
 - 页面唯一的写是 `pdf.saveCopy`，且目标必须在工作区内，需要宿主签发的 `saveFile` token。
-- 助手写入只走 `pdf.apply`：`ctx.fs.write` + `ctx.changed`，`baseHash` 不一致即拒写；页操作与标注在写盘前一次性应用。
+- 助手写入只走 `pdf.apply`（改 PDF）与 `pdf.convert`（导出到新的 Office 文件）：`ctx.fs.write` + `ctx.changed`，`baseHash` 不一致即拒写；页操作与标注在写盘前一次性应用。
 - 加密 PDF：`pdf.read` 可带 `password`；页面打开时由查看器收口令，**不落盘**。
 - 上限（源码常量）：
 
@@ -139,8 +149,8 @@ markup / note / text / stamp / ink 注释（只读，点击跳转）。
 
 ```text
 src/
-├─ engine/index.ts      definePlugin：5 命令 + resources.pdf
-├─ engine/{load,meta,ref,resource,text,text-client,cache}.ts
+├─ engine/index.ts      definePlugin：7 命令 + resources.pdf
+├─ engine/{load,meta,ref,resource,text,text-client,cache,convert}.ts
 ├─ engine/ocr/          OCR 三级引擎与模型资产
 ├─ page/{main,channel}.ts      页面入口与命令通道
 ├─ editor/              GenOffice PDF renderer fork（App.tsx / ocr-layer.tsx 等覆盖文件）
@@ -179,7 +189,7 @@ Phase 1 已接：markups、drawings、便签 / `/IRT` 回复、已有注释改�
 表单字段设计 / 已有字段移动删除、文本内容流编辑（`pdf.editText` / pdfium）、可见文本插入、拉丁 OCR 不可见文本、
 旋转 / 删除 / 重排 / 空白页、附件、元数据、图片插入、文本对比、基础系统打印。
 仍未接：CJK / 新字体子集化的文本重排、图片 transform / replace、静态表单填充记录、书签保存、
-证书 / 加密 / 权限、拼版 / 书册打印、空白 PDF 创建、压缩与 Office 转换；这些会明确报错或继续由旧查看器承担。
+证书 / 加密 / 权限、拼版 / 书册打印、空白 PDF 创建、压缩；Office 转换已由 `pdf.convert`（pdf2docx / pdf2pptx / pdf2xlsx）接入。
 
 ## 构建 / 测试
 
@@ -193,11 +203,13 @@ pnpm --filter @workstudio/plugin-pdf audit:upstream  # 上游覆盖审计（写 
 
 ## 限制与已知缺口
 
-- 上游 `apps/pdf` 是完整 PDF 编辑器（pin `f444c55a` 137 个 TS 文件）。GenOffice renderer fork 已接标注 / 便签回复 / 表单 / 页操作 / 对比 / 附件 / 基础打印 / OCR；旧查看器已移除，页面只有 GenOffice renderer。文字编辑已走引擎 pdfium 真内容流（拉丁 / 已覆盖字形）；CJK 新字形仍需字体子集化。证书签名、图片 transform/replace、拼版打印、空白 PDF/压缩/Office 转换仍缺。
+- 上游 `apps/pdf` 是完整 PDF 编辑器（pin `f444c55a` 137 个 TS 文件）。GenOffice renderer fork 已接标注 / 便签回复 / 表单 / 页操作 / 对比 / 附件 / 基础打印 / OCR；旧查看器已移除，页面只有 GenOffice renderer。文字编辑 / 图片编辑 / OCR 写回已走引擎 pdfium 真内容流（含 hb-subset）。证书签名、加密/权限、向量/命名打印机仍缺。
   逐组对照见 [`docs/genoffice-feature-gap.md`](../../docs/genoffice-feature-gap.md) §6；上游同名审计按文件名计（`src/editor/App.tsx`、`ocr-layer.tsx` fork 已计入；本地换名实现仍不计）。
   明确不做：证书/数字签名、CJK 新字形的完整重排（已有 pdfium 内容流编辑 + hb-subset，仍不保证复杂字体）、可逆脱敏（黑框覆盖后不可还原）。上游 AI 面板已从 fork UI 删除。多语言 UI 仍只有 zh / en（其余按 en 回落）。
 - 打印是页面栅格（150–200 DPI），支持 2 / 4 页合一；书册 / 海报与原文件向量打印
   需要宿主 `print-to-pdf`（工单 H7）。
+- `pdf.convert` 输出上限 64 MB；扫描页没有平台 OCR 引擎时按整页图片保留（`scannedDocument` / `warnings` 会标注）；
+  导出是生成新文件，不写回原 PDF。
 - 「页面规则」只用于导出时校正表格列边界，不在界面上画表格线。
 - 编辑保存会**扁平化普通标注**（写进页面内容流），不生成可再编辑的注释字典；
   便签 / 回复例外：写成真实 `/Text` 注释并保留 `/IRT` 线程。表单可保留可填或勾选「扁平化表单」。
@@ -223,5 +235,6 @@ pnpm --filter @workstudio/plugin-pdf audit:upstream  # 上游覆盖审计（写 
 ## 依赖与许可
 
 PDF.js（Apache-2.0）、`tesseract-wasm` 与 OCR 语言模型随包分发，第三方声明见
-`scripts/ocr-NOTICE.txt` / `scripts/ocr-core-third-party.txt`；页面层版面重建来自 GenOffice
-（Apache-2.0，见 `NOTICE` 与 `vendor/genoffice/LICENSE`）。插件代码 Apache-2.0。
+`scripts/ocr-NOTICE.txt` / `scripts/ocr-core-third-party.txt`；页面层版面重建与 `pdf.convert` 转换器来自
+GenOffice（`pdf2docx` / `docx-engine` / `pptx-engine` / `font-metrics`，Apache-2.0，见 `NOTICE` 与
+`vendor/genoffice/LICENSE`）。插件代码 Apache-2.0。

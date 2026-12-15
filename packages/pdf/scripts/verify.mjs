@@ -88,17 +88,17 @@ else {
     if (!(name in dynamic)) fail(`静态命令没有实现：${name}`)
   }
 
-  const expected = ['pdf.read', 'pdf.load', 'pdf.chunk', 'pdf.saveCopy', 'pdf.editText', 'pdf.apply']
+  const expected = ['pdf.apply','pdf.blank','pdf.chunk','pdf.convert','pdf.editImages','pdf.editText','pdf.editTextInserts','pdf.imposePrint','pdf.listPageImages','pdf.load','pdf.pageImagePng','pdf.pagePreview','pdf.read','pdf.saveCopy','pdf.shrink','pdf.validateTextEdits']
   for (const name of expected) {
     if (!(name in dynamic)) fail(`缺少命令 ${name}`)
   }
   if (Object.keys(dynamic).length !== expected.length) {
     fail(`命令数应为 ${expected.length}（当前 ${Object.keys(dynamic).length}）`)
   }
-  for (const name of ['pdf.read', 'pdf.apply']) {
+  for (const name of ['pdf.read', 'pdf.convert', 'pdf.apply']) {
     if (dynamic[name]?.expose?.agent !== true) fail(`${name} 必须暴露给助手`)
   }
-  for (const name of ['pdf.load', 'pdf.chunk', 'pdf.saveCopy', 'pdf.editText']) {
+  for (const name of ['pdf.load', 'pdf.chunk', 'pdf.saveCopy', 'pdf.editText', 'pdf.editTextInserts', 'pdf.editImages', 'pdf.listPageImages', 'pdf.pageImagePng', 'pdf.pagePreview', 'pdf.shrink', 'pdf.blank', 'pdf.imposePrint', 'pdf.validateTextEdits']) {
     if (dynamic[name]?.expose?.agent === true) fail(`${name} 不得暴露给助手`)
   }
   if (!contribution.resources?.pdf) fail('缺少 resources.pdf')

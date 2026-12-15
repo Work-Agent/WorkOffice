@@ -137,3 +137,15 @@ test('existing widget can be moved / marked required / removed', async () => {
   const removedDoc = await PDFDocument.load(removed.bytes)
   assert.equal(removedDoc.getForm().getFields().length, 0)
 })
+
+test('creates a real signature field widget', async () => {
+  const base = await basePdf()
+  const { bytes, report } = await applyPdfEdits(base, {
+    edits: [field({ fieldType: 'signature', name: 'approver', required: true })],
+  })
+  assert.equal(report.formDesign.warnings.length, 0)
+  const doc = await PDFDocument.load(bytes)
+  const assigned = doc.getForm().getFields().map((f) => [f.getName(), f.constructor.name])
+  assert.deepEqual(assigned, [['approver', 'PDFSignature']])
+  assert.equal(doc.getPage(0).node.Annots()?.size(), 1)
+})

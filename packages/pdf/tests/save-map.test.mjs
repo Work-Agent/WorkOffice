@@ -126,6 +126,43 @@ test('maps designed form fields and keeps field options', () => {
   assert.equal(choice.spec.defaultValue, 'B')
 })
 
+test('maps replaceImage (crop / cutout / replace) as a covering image edit', () => {
+  const mapped = mapSaveRequest({
+    imageEdits: [
+      {
+        kind: 'replaceImage',
+        pageIndex: 0,
+        oldRect: [0, 0, 100, 100],
+        rect: [10, 10, 90, 90],
+        image: 'aGVsbG8=',
+      },
+    ],
+  })
+  assert.deepEqual(mapped.unsupported, [])
+  assert.equal(mapped.edits.length, 0)
+  assert.equal(mapped.imageEdits.length, 1)
+  assert.equal(mapped.imageEdits[0].kind, 'replaceImage')
+  assert.deepEqual(mapped.imageEdits[0].rect, [10, 10, 90, 90])
+})
+
+test('maps date form fields as text instead of refusing the save', () => {
+  const mapped = mapSaveRequest({
+    formFields: [
+      {
+        name: 'dueDate',
+        kind: 'text',
+        pageIndex: 0,
+        rect: [10, 20, 120, 40],
+        dateFormat: 'yyyy-mm-dd',
+      },
+    ],
+  })
+  assert.deepEqual(mapped.unsupported, [])
+  const field = mapped.edits.find((edit) => edit.spec?.name === 'dueDate')
+  assert.equal(field.kind, 'formfield')
+  assert.equal(field.spec.fieldType, 'text')
+})
+
 test('maps rotations / deletions / page order / blanks to PageOps', () => {
   const mapped = mapSaveRequest({
     rotations: [{ pageIndex: 1, delta: 90 }],
@@ -182,9 +219,28 @@ test('maps text edits / visible inserts / invisible OCR inserts / image inserts'
   assert.equal(mapped.textEdits.length, 1)
   assert.equal(mapped.textEdits[0].oldText, 'old')
   assert.equal(mapped.edits.some((edit) => edit.text === 'new'), false)
-  const visible = mapped.edits.find((edit) => edit.kind === 'text' && edit.text === 'visible')
-  assert.ok(visible)
-  assert.equal(mapped.ocrTexts.length, 1)
-  assert.equal(mapped.ocrTexts[0].text, 'hidden')
-  assert.equal(mapped.edits.find((edit) => edit.kind === 'image').dataUrl.endsWith('AAAA'), true)
+  assert.equal(mapped.textInserts.length, 2)
+  assert.equal(mapped.textInserts[1].invisible, true)
+  assert.equal(mapped.imageEdits.length, 1)
+  assert.equal(mapped.imageEdits[0].kind, 'insertImage')
+  assert.equal(mapped.edits.some((edit) => edit.kind === 'text' || edit.kind === 'image'), false)
+})
+
+test('date fields are mapped as plain text instead of rejected', () => {
+  const mapped = mapSaveRequest({
+    formFields: [
+      {
+        name: 'due',
+        kind: 'text',
+        pageIndex: 0,
+        rect: [10, 20, 120, 40],
+        dateFormat: 'yyyy-mm-dd',
+        value: '2026-12-14',
+      },
+    ],
+  })
+  assert.deepEqual(mapped.unsupported, [])
+  const due = mapped.edits.find((edit) => edit.spec?.name === 'due')
+  assert.equal(due.spec.fieldType, 'text')
+  assert.equal(due.spec.defaultValue, '2026-12-14')
 })

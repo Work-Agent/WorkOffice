@@ -40,6 +40,8 @@ export interface SaveMapping {
   ocrTexts?: OcrBakeLine[]
   /** True content-stream text edits; sent to the Node engine (pdf.editText). */
   textEdits?: unknown[]
+  textInserts?: unknown[]
+  imageEdits?: unknown[]
   unsupported: string[]
 }
 
@@ -313,60 +315,10 @@ export function mapSaveRequest(request: AnyRecord, now = Date.now()): SaveMappin
     }
   }
 
-  for (const raw of Array.isArray(request['imageEdits']) ? request['imageEdits'] : []) {
-    if (!isRecord(raw) || raw['kind'] !== 'insertImage') {
-      if (isRecord(raw)) unsupported.push(`imageEdits.${String(raw['kind'])}`)
-      continue
-    }
-    const page = Number(raw['pageIndex'])
-    const rect = rectOfQuad(raw['rect'])
-    if (!Number.isInteger(page) || !rect || typeof raw['image'] !== 'string') continue
-    edits.push({
-      id: `genoffice-image-edit-${order++}`,
-      kind: 'image',
-      page: page + 1,
-      author,
-      createdAt: nextTime(),
-      style: styleOf([0, 0, 0], 1, 1),
-      rect,
-      dataUrl: `data:image/png;base64,${raw['image']}`,
-    })
-  }
-
   const rawTextEdits = Array.isArray(request['textEdits']) ? request['textEdits'] : []
+  const rawImageEdits = Array.isArray(request['imageEdits']) ? request['imageEdits'] : []
 
-  for (const raw of Array.isArray(request['textInserts']) ? request['textInserts'] : []) {
-    if (!isRecord(raw)) continue
-    const page = Number(raw['pageIndex'])
-    const origin = pathOf(raw['origin'])
-    const text = typeof raw['text'] === 'string' ? raw['text'] : ''
-    const size = Number(raw['fontSize']) || 12
-    if (!Number.isInteger(page) || origin.length === 0 || !text) continue
-    const [x, y] = origin[0]!
-    const width = Math.max(size, Math.min(600, text.length * size * 0.6))
-    if (raw['invisible'] === true) {
-      ocrTexts.push({ page: page + 1, text, rect: [x, y, x + width, y + size * 1.4], fontSize: size })
-      continue
-    }
-    edits.push({
-      id: `genoffice-text-insert-${order++}`,
-      kind: 'text',
-      page: page + 1,
-      author,
-      createdAt: nextTime(),
-      style: {
-        color: Array.isArray(raw['color'])
-          ? (raw['color'].slice(0, 3).map((item) => Number(item)) as Rgb)
-          : [0.1, 0.1, 0.1],
-        opacity: 1,
-        strokeWidth: 1,
-        fontSize: size,
-      },
-      rect: [x, y, x + width, y + size * 1.5],
-      text,
-      align: raw['align'] === 'center' || raw['align'] === 'right' ? raw['align'] : 'left',
-    })
-  }
+  const rawTextInserts = Array.isArray(request['textInserts']) ? request['textInserts'] : []
 
   const rawAttachments = request['attachments']
   if (isRecord(rawAttachments)) {
@@ -422,10 +374,8 @@ export function mapSaveRequest(request: AnyRecord, now = Date.now()): SaveMappin
       unsupported.push('formFields.signature')
       continue
     }
-    if (typeof raw['dateFormat'] === 'string' && raw['dateFormat']) {
-      unsupported.push('formFields.dateFormat')
-      continue
-    }
+    // Date fields are text fields with a hint format; pdf-lib has no
+    // date-format property, so keep the typed/format hint as plain text.
     const fieldType =
       kind === 'checkbox' || kind === 'radio' || kind === 'choice' ? kind : 'text'
     const options = Array.isArray(raw['options'])
@@ -565,6 +515,8 @@ export function mapSaveRequest(request: AnyRecord, now = Date.now()): SaveMappin
     ...(formWidgetEdits.length > 0 ? { formWidgetEdits } : {}),
     ...(ocrTexts.length > 0 ? { ocrTexts } : {}),
     ...(rawTextEdits.length > 0 ? { textEdits: rawTextEdits } : {}),
+    ...(rawTextInserts.length > 0 ? { textInserts: rawTextInserts } : {}),
+    ...(rawImageEdits.length > 0 ? { imageEdits: rawImageEdits } : {}),
     unsupported: [...new Set(unsupported)],
   }
 }

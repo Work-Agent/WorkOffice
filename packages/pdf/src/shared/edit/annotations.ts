@@ -133,7 +133,7 @@ export interface LinkEdit extends EditBase {
   destPage?: number
 }
 
-export type FormFieldKind = 'text' | 'checkbox' | 'dropdown' | 'radio'
+export type FormFieldKind = 'text' | 'checkbox' | 'dropdown' | 'radio' | 'signature'
 
 export interface FormFieldSpec {
   fieldType: FormFieldKind

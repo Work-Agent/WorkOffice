@@ -7,7 +7,9 @@ import {
   PDFCheckBox,
   PDFDocument,
   PDFDropdown,
+  PDFName,
   PDFRadioGroup,
+  PDFString,
   PDFTextField,
   TextAlignment,
   type PDFPage,
@@ -67,6 +69,23 @@ function addField(
     field.addOptions(options)
     if (spec.defaultValue && options.includes(spec.defaultValue)) field.select(spec.defaultValue)
     field.addToPage(page, { ...box, borderWidth: 1 })
+  } else if (spec.fieldType === 'signature') {
+    const form = doc.getForm()
+    const widget = doc.context.obj({
+      Type: 'Annot',
+      Subtype: 'Widget',
+      FT: 'Sig',
+      T: PDFString.of(name),
+      Rect: [box.x, box.y, box.x + box.width, box.y + box.height],
+      F: 4,
+      P: page.ref,
+      ...(spec.required ? { Ff: 2 } : {}),
+    })
+    const ref = doc.context.register(widget)
+    const annots = page.node.Annots()
+    if (annots) annots.push(ref)
+    else page.node.set(PDFName.of('Annots'), doc.context.obj([ref]))
+    form.acroForm.Fields()?.push(ref)
   } else {
     const options = cleanOptions(spec)
     if (options.length === 0) throw new Error('radio needs at least one option')
