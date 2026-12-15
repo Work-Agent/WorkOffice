@@ -96,6 +96,7 @@ pnpm build          # 插件的 engine + 页面 bundle
 pnpm test           # 各包 tests/
 pnpm verify         # 清单 / 产物 / 静态命令 / 旧面残留
 pnpm verify:readme  # 各包 README 与 commands.json / package.json 不漂移
+pnpm gates          # 上面五步按 CI 的顺序连跑（推 main / PR 跑的就是这五步）
 ```
 
 单独构建、验证与测试：
@@ -191,8 +192,28 @@ node scripts/write-registry-entry.mjs            # 可加 --only docx,xlsx
 
 安装入口归 WorkStudio 管理；本仓库只负责产出自包含的插件 zip、校验值与注册表条目。
 
-仓库只有一条 workflow（`.github/workflows/release.yml`）：推 tag 才跑，普通分支/PR 不跑 CI。
-本地提交前请自行跑 `pnpm typecheck && pnpm test && pnpm verify && pnpm verify:readme && pnpm pack:plugins`。
+仓库只有一条 workflow（`.github/workflows/release.yml`）：
+
+- 推 `main` / PR / 手动触发：只跑闸门（typecheck / build / verify / verify:readme / test），
+  环境和发版是同一条 `ubuntu-latest`，环境问题在合并前就暴露，不再等到打 tag 才发现；
+- 推 tag：闸门跑过之后再校验 tag、打包、发 Release、写 PluginRegistry。
+
+本地提交前请自行跑 `pnpm gates`（和 CI 同序），需要发布包时再加 `pnpm pack:plugins`。
+
+### CI 环境约定
+
+CI 跑在 `ubuntu-latest`，本机开发大概率是 Windows/macOS —— 两边差异（系统字体、
+路径形态、盘符、本机工具）是本仓库最常见的“本地绿、CI 红”。所以：
+
+- 测试不要隐式依赖宿主的资源。需要字体/外部工具的用例先探测环境，有能力时做严格断言，
+  没有时报明确的 skip 原因（例：`packages/pdf/tests/engine.test.mjs` 的文本插入用例，
+  要嵌入一个覆盖插入文字的字体，PDF 插件在运行期解析系统字体）。
+- 确实需要装东西才能覆盖的（现在是 DejaVu + Noto CJK 字体，给 PDF 文本插入测试用），
+  就写进 workflow 的安装步骤，不要只靠 runner 镜像自带。
+- 不要在测试/脚本里写死本机绝对路径；路径一律用 `node:path` / `pathToFileURL` 拼，
+  不要用字符串前缀猜 `file://` 的形态（Windows 的盘符 URL 和 POSIX 不同）。
+- 改完等 `main` 上的 CI 绿了再打 tag。上一次发版的失败（v0.3.11 的 Windows 绝对路径，
+  v0.3.14 的 PDF 字体）都是这一类，最终都靠“CI 上也跑一遍”才被抓住。
 
 ## 运行时约束
 

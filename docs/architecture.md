@@ -644,9 +644,10 @@ WorkStudio 的插件装载是新机制：
 - 本地目录原地加载，不复制，适合开发；
 - 安装后重启 WorkStudio 才装载；安装时不执行 npm install。
 
-发布由 `.github/workflows/release.yml` 完成：推送 `v*` tag 后，在
-GitHub Actions 中校验版本、构建、打包、生成 sha256，创建 GitHub Release，并把
-`plugins/<id>.json` 写进 WorkStudio PluginRegistry 开 PR。仓库不跑分支/PR 的 CI。
+发布由 `.github/workflows/release.yml` 完成：推 `main` / PR 时在 `ubuntu-latest` 上跑闸门
+（typecheck / build / verify / verify:readme / test，与发版同一环境，环境问题在合并前暴露）；
+推送 `v*` tag 时闸门之后再校验版本、打包、生成 sha256，创建 GitHub Release，并把
+`plugins/<id>.json` 写进 WorkStudio PluginRegistry 开 PR。
 
 运行态最低验收：
 
