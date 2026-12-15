@@ -479,7 +479,16 @@ test('engine exposes blank / shrink / impose / image / insert helpers', async ()
         { pageIndex: 0, origin: [60, 700], text: 'OCR 中文', fontSize: 12, color: [0, 0, 0], invisible: true },
       ]),
     })
-    assert.deepEqual(inserted.skipped, [])
+    if (inserted.skipped.length === 0) {
+      assert.ok(Buffer.from(inserted.bytes, 'base64').toString('latin1').startsWith('%PDF'))
+    } else {
+      // Inserting text embeds a face installed on the machine that covers every
+      // character. Windows/macOS desktops have CJK faces; a bare Linux runner
+      // may not. A missing face is reported as a skip with a reason, not a throw.
+      assert.equal(inserted.skipped.length, 1)
+      assert.equal(inserted.skipped[0].editIndex, 0)
+      assert.match(String(inserted.skipped[0].reason), /no available font can draw/)
+    }
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
