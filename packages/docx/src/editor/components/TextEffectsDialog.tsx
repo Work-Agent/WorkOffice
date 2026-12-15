@@ -3,6 +3,9 @@ import { useI18n, type StringKey } from '../i18n/locale'
 import { SWATCHES } from '../borders-shading'
 import {
   LEGACY_TEXT_EFFECTS,
+  REFLECTION_PRESETS,
+  reflectionDecl,
+  sameReflection,
   type TextEffectsValue,
 } from '../editor/text-effects'
 import { useModalKeys } from './modal-keys'
@@ -24,6 +27,12 @@ const EFFECT_LABEL: Record<string, StringKey> = {
   imprint: 'ribbonTfxImprint',
   glow: 'ribbonTfxGlow',
   reflection: 'ribbonTfxReflection',
+}
+
+const REFLECT_LABEL: Record<string, StringKey> = {
+  tight: 'ribbonTfxReflectTight',
+  half: 'ribbonTfxReflectHalf',
+  full: 'ribbonTfxReflectFull',
 }
 
 const ALPHAS = [1, 0.75, 0.5, 0.25]
@@ -106,6 +115,14 @@ export function TextEffectsDialog({
               textShadow: value.glow.on
                 ? `0 0 ${value.glow.radiusPt / 2}pt #${value.glow.color}, 0 0 ${value.glow.radiusPt}pt #${value.glow.color}`
                 : undefined,
+              WebkitBoxReflect: value.reflection.on
+                ? reflectionDecl({
+                    startAlpha: value.reflection.startAlpha,
+                    endPos: value.reflection.endPos,
+                    blurPt: value.reflection.blurPt,
+                    distPt: value.reflection.distPt,
+                  }).replace(/^-webkit-box-reflect:/, '')
+                : undefined,
               opacity: 1,
             }}
           >
@@ -187,6 +204,38 @@ export function TextEffectsDialog({
           <div className="txe-field">
             <span>{t('ribbonWatermarkTransparency')}</span>
             {alphaRow(value.glow.alpha, (alpha) => patch({ glow: { ...value.glow, alpha } }), 'glow-alpha')}
+          </div>
+        </fieldset>
+
+        <fieldset className="txe-group">
+          <legend>{t('ribbonTfxReflection')}</legend>
+          <div className="txe-effects">
+            <label className="tco-check">
+              <input
+                type="radio"
+                name="reflection"
+                value="none"
+                checked={!value.reflection.on}
+                onChange={() => patch({ reflection: { ...value.reflection, on: false } })}
+              />
+              {t('ribbonNone')}
+            </label>
+            {REFLECTION_PRESETS.map((preset) => (
+              <label key={preset.id} className="tco-check">
+                <input
+                  type="radio"
+                  name="reflection"
+                  value={preset.id}
+                  checked={
+                    value.reflection.on && sameReflection(value.reflection, preset.reflection)
+                  }
+                  onChange={() =>
+                    patch({ reflection: { on: true, ...preset.reflection } })
+                  }
+                />
+                {t(REFLECT_LABEL[preset.id])}
+              </label>
+            ))}
           </div>
         </fieldset>
 

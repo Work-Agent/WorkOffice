@@ -74,7 +74,13 @@ import { isStraightLineKind } from './shape-svg'
 import { borderDrawnPx, borderTotalPt, collapsedEdgePx } from './border-metrics'
 import { parseRunBorderAttr } from './run-border'
 import { parseTextOutlineAttr } from './text-outline'
-import { charScaleXAttr, parseGlowAttr, parseTextEffectAttr } from './text-effects'
+import {
+  charScaleXAttr,
+  parseFxOwnAttr,
+  parseGlowAttr,
+  parseReflectionAttr,
+  parseTextEffectAttr,
+} from './text-effects'
 import { SHAPE_INLINE_WRAP, shapeWrapOf } from './floating-z-order'
 
 /** minimal ProseMirror JSON shapes */
@@ -1805,6 +1811,8 @@ function runMarks(run: Run): PmMark[] {
     run.textEffect ||
     run.dstrike ||
     run.glow ||
+    run.textReflection ||
+    run.fxOwn !== undefined ||
     run.positionHalfPoints ||
     run.bdr ||
     run.vertAlign ||
@@ -1865,6 +1873,8 @@ function runMarks(run: Run): PmMark[] {
         textEffect: run.textEffect ?? null,
         dstrike: run.dstrike ?? null,
         glow: run.glow ? JSON.stringify(run.glow) : null,
+        textReflection: run.textReflection ? JSON.stringify(run.textReflection) : null,
+        fxOwn: run.fxOwn === undefined ? null : JSON.stringify(run.fxOwn),
         positionHalfPoints: run.positionHalfPoints ?? null,
         bdr: run.bdr ? JSON.stringify(run.bdr) : null,
         vertAlign: run.vertAlign ?? null,
@@ -3631,6 +3641,14 @@ function runFromMarks(text: string, marks: PmMark[]): Run {
         const glow = parseGlowAttr(String(mark.attrs.glow))
         if (glow) run.glow = glow
       }
+      if (mark.attrs?.textReflection) {
+        const reflection = parseReflectionAttr(String(mark.attrs.textReflection))
+        if (reflection) run.textReflection = reflection
+      }
+      // 编辑者设定的效果（fxOwn）：引擎按它写 w14:glow/textOutline/reflection，
+      // 清掉的效果写 null → 对应元素被删
+      const fxOwn = parseFxOwnAttr(mark.attrs?.fxOwn)
+      if (fxOwn) run.fxOwn = fxOwn as Run['fxOwn']
       if (mark.attrs?.positionHalfPoints)
         run.positionHalfPoints = Number(mark.attrs.positionHalfPoints)
       if (mark.attrs?.bdr) {
@@ -3728,6 +3746,8 @@ function runStyleKey(run: Run): string {
     run.shading ?? null,
     ...charFormatKey(run),
     run.textOutline ? JSON.stringify(run.textOutline) : null,
+    run.textReflection ? JSON.stringify(run.textReflection) : null,
+    run.fxOwn === undefined ? null : JSON.stringify(run.fxOwn),
     run.vertAlign ?? null,
     run.link?.href ?? null,
     run.link?.rId ?? null,

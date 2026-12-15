@@ -18,8 +18,10 @@ import {
   glowDecl,
   paperColorEffect,
   parseGlowAttr,
+  parseReflectionAttr,
   parseTextEffectAttr,
   positionDecl,
+  reflectionDecl,
   textEffectDecls,
 } from './text-effects'
 import { symbolGlyph, symbolPuaChar } from '@genoffice/docx-engine'
@@ -532,6 +534,8 @@ const CLIPBOARD_TEXT_STYLE_TYPES: Record<string, 'string' | 'number' | 'boolean'
   textEffect: 'string',
   dstrike: 'boolean',
   glow: 'string',
+  textReflection: 'string',
+  fxOwn: 'string',
   positionHalfPoints: 'number',
   bdr: 'string',
   vertAlign: 'string',
@@ -648,6 +652,10 @@ export const TextStyleMark = Mark.create({
       dstrike: { default: null as boolean | null },
       // w14:glow as JSON {color,radiusPt,alpha}; saving is kept faithful by rawRPr
       glow: { default: null as string | null },
+      // w14:reflection as JSON {startAlpha,endPos,blurPt,distPt}
+      textReflection: { default: null as string | null },
+      // 编辑者设定的 w14 效果（Run.fxOwn）：保存时只有它会被写进 w:rPr
+      fxOwn: { default: null as string | null, rendered: false },
       // w:position baseline shift (half-points)
       positionHalfPoints: { default: null as number | null },
       // character border (w:bdr) as JSON {val,sz,color,space}; saving is kept faithful by rawRPr
@@ -767,6 +775,10 @@ export const TextStyleMark = Mark.create({
     if (mark.attrs.glow) {
       const glow = parseGlowAttr(String(mark.attrs.glow))
       if (glow) styles.push(glowDecl(glow))
+    }
+    if (mark.attrs.textReflection) {
+      const reflection = parseReflectionAttr(String(mark.attrs.textReflection))
+      if (reflection) styles.push(reflectionDecl(reflection))
     }
     if (mark.attrs.positionHalfPoints)
       styles.push(positionDecl(Number(mark.attrs.positionHalfPoints)))
