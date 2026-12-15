@@ -688,6 +688,7 @@ export function InsertTab({
   footer,
   onFooter,
   onPageNumFormat,
+  onPageNumbers,
   onInsertField,
   onHfEdit,
   canComment,
@@ -1312,6 +1313,14 @@ export function InsertTab({
                     {label}
                   </button>
                 ))}
+                <button
+                  onClick={() => {
+                    onPageNumbers?.()
+                    setDropdown(() => null)
+                  }}
+                >
+                  {t('ribbonPnDialogTitle')}…
+                </button>
                 <button
                   onClick={() => {
                     onPageNumFormat()

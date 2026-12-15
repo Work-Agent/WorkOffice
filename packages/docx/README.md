@@ -1,4 +1,4 @@
-# docx（Word · `.docx` / `.docm` / `.dotx` / `.doc` / `.dot`）
+# docx（Word · `.docx` / `.docm` / `.dotx` / `.doc` / `.dot` / `.odt` / `.ott` / `.hwp` / `.hwpx`）
 
 `docx` 只做一件事：**给定一个已存在的 `.docx` ref，打开文档页并读写这个文档**。
 
@@ -26,18 +26,19 @@
       "content": "dist/page/index.html",
       "settings": "dist/page/settings/index.html"
     },
-    "claims": [{ "extensions": ["docx", "docm", "dotx", "doc", "dot"], "priority": 100 }],
+    "claims": [{ "extensions": ["docx", "docm", "dotx", "doc", "dot", "odt", "ott", "hwp", "hwpx"], "priority": 100 }],
     "skills": ["skills/docx"]
   }
 }
 ```
 
-- 认领 `docx docm dotx doc dot`，priority 100；**同一扩展名只能有一个插件生效**。
+- 认领 `docx docm dotx doc dot odt ott hwp hwpx`，priority 100；**同一扩展名只能有一个插件生效**。
 - zip 安装 / 本地目录原地加载 / `pnpm install:plugins` 三条路见主 [`README.md`](../../README.md#开发)；
   zip 自包含（只有 `package.json` + `dist/`），不跑 `npm install`。
 - 装完**必须重启 WorkStudio** 才会装载。
-- `.doc` / `.dot` 是导入不是编辑：打开时转换到源文件旁的 `.docx` 副本（同名副本已存在则复用，
-  被占用则改名 `名称.imported.docx`），之后只写副本，原文件永不被覆盖。
+- `.doc/.dot`（doc2docx）、`.odt/.ott`（odf2ooxml）、`.hwp/.hwpx`（hwp2docx，二进制 `.hwp` 经 rhwp）是导入不是编辑：
+  打开时转换到源文件旁的 `.docx` 副本（同名副本已存在则复用，被占用则改名 `名称.imported.docx`），
+  之后只写副本，原文件永不被覆盖；`docx.load` 的 `format` 分别为 `legacy-doc` / `odt` / `hwp`。
 
 ## 命令（12 条）
 
@@ -88,7 +89,7 @@ docx.apply → 事件 → 页面 PM 事务 → docx.save
 | --- | --- | --- |
 | 页面可加载 / 保存（`docx.save`）的文档 | 64 MB | `MAX_READ_BYTES` / `MAX_PAGE_BYTES` |
 | `docx.read` 可读的文档 | 64 MB | `MAX_READ_BYTES` |
-| 旧版 `.doc/.dot` 导入 | 256 MB | `MAX_LEGACY_BYTES` |
+| 非 DOCX 导入（.doc/.dot/.odt/.ott/.hwp/.hwpx） | 256 MB | `MAX_LEGACY_BYTES` |
 | 一批 `apply` 命令 | 200 条 | 字面量 |
 | 单次读回 blocks | 500 条 | `MAX_BLOCKS` |
 | 单次读回文本 | 200 000 字符 | `MAX_READ_TEXT` |
@@ -135,9 +136,10 @@ pnpm --filter @workstudio/plugin-docx verify
 | 改错位置 | `command.stale-index` | 引用了旧 block 索引 | 重新 `docx.read` 拿最新索引 |
 | op 报不存在 | `op.not-found` / `group.not-found` | op 名凭记忆写的 | 用 `docx.guide` 取 schema |
 | `.doc` 打开后多了副本 | — | 导入语义（见上） | 正常行为，编辑/保存都落在副本上 |
-| 旧文档打不开 | — | 转换失败 / 副本被占用 / 超 256 MB | 关掉占用程序；确认源文件旁的 `.docx` 副本 |
+| 旧文档 / ODF / HWP 打不开 | — | 转换失败 / 副本被占用 / 超 256 MB | 关掉占用程序；确认源文件旁的 `.docx` 副本 |
 
 ## 依赖与许可
 
-引擎 bundle 只带 `fflate` 与 SDK 等价入口；页面层复用 GenOffice Docs（Apache-2.0，见 `NOTICE` 与
-`vendor/genoffice/LICENSE`）。插件代码 Apache-2.0。
+引擎 bundle 带 `fflate`、SDK 等价入口与旧格式转换器（vendor 的 `doc2docx` / `odf2ooxml` / `hwp2docx`）；
+`.hwp` 二进制的 rhwp wasm（MIT，见 `NOTICE`）随 `dist/node_modules/@rhwp/core/` 分发。
+页面层复用 GenOffice Docs（Apache-2.0，见 `NOTICE` 与 `vendor/genoffice/LICENSE`）。插件代码 Apache-2.0。

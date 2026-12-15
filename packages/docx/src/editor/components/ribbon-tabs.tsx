@@ -776,6 +776,8 @@ export interface InsertTabProps extends TabProps {
   onFooter: (next: HeaderFooter) => void
   /** Open the "Page Number Format" dialog (number format / start-at, writes sectPr w:pgNumType) */
   onPageNumFormat: () => void
+  /** Open Insert > Page Number dialog (place / alignment / first-page) */
+  onPageNumbers?: () => void
   /** Insert an inline field (DATE/TIME/PAGE/NUMPAGES/FILENAME) */
   onInsertField: (instr: string) => void
   /** Header/Footer ▾ Edit: open the strip editor (the Different-page toggles live on the contextual tab) */

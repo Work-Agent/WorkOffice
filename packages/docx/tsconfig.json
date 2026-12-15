@@ -27,6 +27,12 @@
       "@genoffice/doc2docx": [
         "../../vendor/genoffice/packages/doc2docx/src/index.ts"
       ],
+      "@genoffice/hwp2docx": [
+        "../../vendor/genoffice/packages/hwp2docx/src/index.ts"
+      ],
+      "@genoffice/odf2ooxml": [
+        "../../vendor/genoffice/packages/odf2ooxml/src/index.ts"
+      ],
       "@genoffice/docx-engine": [
         "../../vendor/genoffice/packages/docx-engine/src/index.ts"
       ],

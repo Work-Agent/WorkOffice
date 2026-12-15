@@ -49,8 +49,8 @@ export interface LoadResult {
   tier: 'normal' | 'lite' | 'readOnly' | 'refused'
   bytes?: Uint8Array
   data?: string
-  /** `legacy-doc`：来源是 Word 97-2003 二进制，字节已转换为 DOCX。 */
-  format?: 'docx' | 'legacy-doc'
+  /** 导入来源：legacy-doc = Word 97-2003；odt = ODF 文本；hwp = 韩文 HWP。 */
+  format?: 'docx' | 'legacy-doc' | 'odt' | 'hwp'
   /** 旧版来源的实际落盘副本（通常在源文件旁边）。 */
   importRef?: string
   /** 副本是否成功写入磁盘；false 时只在内存中打开。 */

@@ -3,11 +3,13 @@
 import { statSync } from 'node:fs'
 import { build } from 'esbuild'
 import { copyFile, mkdir, rm } from 'node:fs/promises'
+import { createRequire } from 'node:module'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { writeBuildInfo } from '../../../scripts/build-info.mjs'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+const require = createRequire(import.meta.url)
 const vendor = resolve(root, '../../vendor/genoffice')
 const argv = process.argv.slice(2)
 const engineOnly = argv.includes('--engine-only')
@@ -67,6 +69,18 @@ async function buildEngine() {
     outfile: join(root, 'dist/engine.js'),
   })
   await copyFile(join(root, 'assets/seed.docx'), join(root, 'dist/seed.docx'))
+  // HWP 二进制（.hwp）经 @rhwp/core 的 wasm 转换：运行时 hwp2docx 用
+  // createRequire(import.meta.url).resolve('@rhwp/core/rhwp_bg.wasm') 找它，
+  // 插件 zip 不带 node_modules，所以把 wasm + package.json 放进 dist 下随包分发。
+  try {
+    const rhwpRoot = dirname(require.resolve('@rhwp/core/package.json'))
+    const outDir = join(root, 'dist/node_modules/@rhwp/core')
+    await mkdir(outDir, { recursive: true })
+    await copyFile(join(rhwpRoot, 'rhwp_bg.wasm'), join(outDir, 'rhwp_bg.wasm'))
+    await copyFile(join(rhwpRoot, 'package.json'), join(outDir, 'package.json'))
+  } catch {
+    console.warn('docx: @rhwp/core 未安装，.hwp 二进制导入不可用（.hwpx 不受影响）')
+  }
   console.log('built dist/engine.js + seed.docx')
   const generator = await import(pathToFileURL(join(root, 'scripts/gen-commands.mjs')).href)
   void generator

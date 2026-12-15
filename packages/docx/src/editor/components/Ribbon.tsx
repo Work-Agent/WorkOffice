@@ -449,6 +449,8 @@ interface RibbonProps {
   onCompare: () => void
   /** 邮件 ▸ 邮件合并 */
   onMailMerge?: () => void
+  /** 插入 ▸ 页码… */
+  onPageNumbers?: () => void
   /** 审阅 ▸ 语言：设置选区的校对语言 */
   onProofingLanguage?: () => void
   /** 文件 ▸ 字体替换…（本文档缺少的字体 + 替身） */
@@ -915,6 +917,7 @@ function RibbonInner({
   onProtectDoc,
   onCompare,
   onMailMerge,
+  onPageNumbers,
   onProofingLanguage,
   onFontSubstitution,
   onHighlightChanges,
@@ -4342,6 +4345,7 @@ function RibbonInner({
             header={header}
             onHeader={onHeader}
             onPageNumFormat={onPageNumFormat}
+            onPageNumbers={onPageNumbers}
             onInsertField={onInsertField}
             footer={footer}
             onFooter={onFooter}

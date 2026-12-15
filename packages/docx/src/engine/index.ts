@@ -210,7 +210,7 @@ async function readItems(ref: string, options?: SearchProjectionOptions): Promis
     blockCount: visible.length,
     tableCount: visible.filter((block) => block.kind === 'tbl').length,
     tier: tierFor(parsed.weight),
-    format: loaded.legacy ? 'legacy-doc' : 'docx',
+    format: loaded.format,
     ...(loaded.legacy ? { importRef: loaded.ref, importName: nameOf(loaded.ref) } : {}),
     ...(loaded.warnings.length > 0 ? { warnings: loaded.warnings } : {}),
   }
@@ -414,7 +414,7 @@ const commands: Record<string, CommandDecl> = {
       if (params.what === 'find') return {
         source: 'disk',
         hash,
-        ...(loaded.legacy ? { format: 'legacy-doc', importRef: loaded.ref } : {}),
+        ...(loaded.legacy ? { format: loaded.format, importRef: loaded.ref } : {}),
         ...(warning ? { warning } : {}),
         ...findDocxBlocks(loaded.bytes, ref, params.query),
       }
@@ -483,7 +483,7 @@ const commands: Record<string, CommandDecl> = {
       if (!isNativeWordRef(ref)) {
         fail(
           'command.invalid',
-          `只能新建 .docx / .docm / .dotx：${ref}（旧版 .doc/.dot 打开时会自动生成 .docx 副本）`,
+          `只能新建 .docx / .docm / .dotx：${ref}（.doc/.dot/.odt/.ott/.hwp/.hwpx 打开时会自动生成 .docx 副本）`,
         )
       }
       let exists = false
@@ -524,7 +524,7 @@ const commands: Record<string, CommandDecl> = {
         size: bytes.byteLength,
         hash: hashOf(bytes),
         tier: parseTier(bytes),
-        format: loaded.legacy ? 'legacy-doc' : 'docx',
+        format: loaded.format,
         ...(loaded.legacy
           ? { importRef: loaded.ref, persisted: loaded.persisted }
           : {}),

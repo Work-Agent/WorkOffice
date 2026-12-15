@@ -1,7 +1,7 @@
 {
   "name": "@workstudio/plugin-docx",
   "version": "0.3.13",
-  "description": "Word 文档（.docx/.doc）：WorkStudio SDK 文档页插件。旧版 .doc/.dot 导入为 .docx 副本；页面打开才写，Agent 写经页面队列。",
+  "description": "Word 文档（.docx/.doc/.odt/.hwp）：WorkStudio SDK 文档页插件。旧版 .doc/.dot、ODF .odt/.ott、HWP .hwp/.hwpx 导入为 .docx 副本；页面打开才写，Agent 写经页面队列。",
   "author": "work-studio",
   "license": "Apache-2.0",
   "private": true,
@@ -24,7 +24,11 @@
           "docm",
           "dotx",
           "doc",
-          "dot"
+          "dot",
+          "odt",
+          "ott",
+          "hwp",
+          "hwpx"
         ],
         "priority": 100
       }
@@ -45,6 +49,7 @@
     "test": "node --test tests/*.test.mjs"
   },
   "dependencies": {
+    "@rhwp/core": "0.8.7",
     "fflate": "^0.8.2"
   },
   "devDependencies": {

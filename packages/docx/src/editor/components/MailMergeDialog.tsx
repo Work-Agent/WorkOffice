@@ -5,7 +5,14 @@ import type { MergeDataSource, MergeOutputMode } from '../../shared/ipc'
 import type { PmNode } from '../editor/convert'
 import { csvToDataSource } from '../mail-merge/csv-source'
 import { xlsxToDataSource } from '../mail-merge/xlsx-source'
-import { documentText, substituteMergeFields } from '../mail-merge/template'
+import { documentText, previewDocument } from '../mail-merge/template'
+import { activeRecords, EMPTY_RECIPIENT_QUERY, type RecipientQuery } from '../mail-merge/recipients'
+import { MERGE_RULES, type MergeRule } from '../mail-merge/rules'
+import {
+  FilterRecipientsDialog,
+  RecipientsDialog,
+  RuleDialog,
+} from './RecipientDialogs'
 import {
   AVERY_5160,
   clampGridCount,
@@ -40,6 +47,11 @@ export function MailMergeDialog({
   const keys = useModalKeys(onClose)
   const fileRef = useRef<HTMLInputElement>(null)
   const [source, setSource] = useState<MergeDataSource | null>(null)
+  const [excluded, setExcluded] = useState<Set<number>>(new Set())
+  const [query, setQuery] = useState<RecipientQuery>(EMPTY_RECIPIENT_QUERY)
+  const [showRecipients, setShowRecipients] = useState(false)
+  const [showFilter, setShowFilter] = useState(false)
+  const [rule, setRule] = useState<MergeRule | null>(null)
   const [recordIndex, setRecordIndex] = useState(0)
   const [mode, setMode] = useState<MergeOutputMode>('single')
   const [namePattern, setNamePattern] = useState('')
@@ -52,12 +64,16 @@ export function MailMergeDialog({
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
 
-  const records = source?.records ?? []
-  const record = records[recordIndex]
+  const records = useMemo(
+    () => (source ? activeRecords(source.records, excluded, query) : []),
+    [source, excluded, query],
+  )
+  const safeIndex = Math.min(recordIndex, Math.max(0, records.length - 1))
+  const record = records[safeIndex]
   const preview = useMemo(() => {
     if (!editor || !record) return ''
-    return documentText(substituteMergeFields(editor.getJSON() as PmNode, record))
-  }, [editor, record])
+    return documentText(previewDocument(editor.getJSON() as PmNode, records, safeIndex))
+  }, [editor, record, records, safeIndex])
 
   const layoutOf = (): MergePageLayout | undefined => {
     if (mode === 'labels') {
@@ -81,6 +97,8 @@ export function MailMergeDialog({
         return
       }
       setSource(parsed.source)
+      setExcluded(new Set())
+      setQuery(EMPTY_RECIPIENT_QUERY)
       setRecordIndex(0)
     } catch {
       setError(t('ribbonMailingsMergeFailed'))
@@ -114,6 +132,7 @@ export function MailMergeDialog({
   }
 
   return (
+    <>
     <div
       className="modal-backdrop"
       ref={keys.ref}
@@ -145,6 +164,44 @@ export function MailMergeDialog({
           </div>
         </div>
 
+        {source && (
+          <div className="mailmerge-section">
+            <div className="mailmerge-label">{t('ribbonMailingsFields')}</div>
+            <div className="modal-row">
+              <button type="button" onClick={() => setShowRecipients(true)}>
+                {t('ribbonEditRecipientList')}
+              </button>
+              <button type="button" onClick={() => setShowFilter(true)}>
+                {t('ribbonFilterRecipients')}
+              </button>
+              <select
+                aria-label={t('ribbonRules')}
+                value={rule ?? ''}
+                onChange={(e) => setRule((e.target.value || null) as MergeRule | null)}
+              >
+                <option value="">{t('ribbonRules')}…</option>
+                {MERGE_RULES.map((name) => (
+                  <option key={name} value={name}>
+                    {t(
+                      name === 'if'
+                        ? 'ribbonRulesIf'
+                        : name === 'skipIf'
+                          ? 'ribbonRulesSkipIf'
+                          : name === 'nextIf'
+                            ? 'ribbonRulesNextIf'
+                            : name === 'set'
+                              ? 'ribbonRulesSet'
+                              : name === 'ask'
+                                ? 'ribbonRulesAsk'
+                                : 'ribbonRulesFillIn',
+                    )}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        )}
+
         <div className="mailmerge-section">
           <div className="mailmerge-label">{t('ribbonMailingsFields')}</div>
           {source && source.fields.length > 0 ? (
@@ -172,18 +229,18 @@ export function MailMergeDialog({
             <div className="modal-row">
               <button
                 type="button"
-                disabled={recordIndex <= 0}
-                onClick={() => setRecordIndex((n) => Math.max(0, n - 1))}
+                disabled={safeIndex <= 0}
+                onClick={() => setRecordIndex(Math.max(0, safeIndex - 1))}
               >
                 {t('ribbonMailingsPrev')}
               </button>
               <span className="mailmerge-counter">
-                {t('ribbonMailingsRecord', { n: recordIndex + 1, total: records.length })}
+                {t('ribbonMailingsRecord', { n: safeIndex + 1, total: records.length })}
               </span>
               <button
                 type="button"
-                disabled={recordIndex >= records.length - 1}
-                onClick={() => setRecordIndex((n) => Math.min(records.length - 1, n + 1))}
+                disabled={safeIndex >= records.length - 1}
+                onClick={() => setRecordIndex(Math.min(records.length - 1, safeIndex + 1))}
               >
                 {t('ribbonMailingsNext')}
               </button>
@@ -315,5 +372,39 @@ export function MailMergeDialog({
         </div>
       </div>
     </div>
+    {showRecipients && source && (
+      <RecipientsDialog
+        source={source}
+        excluded={excluded}
+        onApply={(next) => {
+          setExcluded(next)
+          setShowRecipients(false)
+        }}
+        onClose={() => setShowRecipients(false)}
+      />
+    )}
+    {showFilter && source && (
+      <FilterRecipientsDialog
+        fields={source.fields}
+        query={query}
+        onApply={(next) => {
+          setQuery(next)
+          setShowFilter(false)
+        }}
+        onClose={() => setShowFilter(false)}
+      />
+    )}
+    {rule && (
+      <RuleDialog
+        rule={rule}
+        fields={source?.fields ?? []}
+        onInsert={(instr) => {
+          onInsertField(instr)
+          setRule(null)
+        }}
+        onClose={() => setRule(null)}
+      />
+    )}
+    </>
   )
 }

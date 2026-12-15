@@ -83,6 +83,21 @@
 
 ---
 
+### 0.3 本轮额外交付（可执行清单第一批）
+
+| 项 | 状态 | 落点 |
+| --- | --- | --- |
+| docx 邮件合并规则 + 收件人/筛选/排序 | ✅ 已交付 | `mail-merge/rules.ts`、`recipients.ts`、`range.ts`、`RecipientDialogs.tsx`、`MailMergeDialog` |
+| pptx 动作/声音/放映设置读取 | ✅ 已交付 | `getActions`、`setActions`、`getSlideActions`、`getActionSoundUrl`、`getTransitionSoundUrl`、`pickSoundFile`、`pickActionFile`、`getShowSetup`、`getCustomShows`、`handoutSetup` |
+| pptx 替代文字 / 插入对象 | ✅ 已交付 | `getAltText`、`setAltText`、`pickObjectFile`、`insertObject`（OLE 图标/空对象） |
+| docx 页码对话框 | ✅ 已交付 | `PageNumbersDialog` + 插入▸页码菜单入口 |
+| pdf 日期表单域写回 | ✅ 已交付 | `save-map.ts` 不再把 `formFields.dateFormat` 标成 unsupported；按 text field 写回 |
+| pdf 页面几何操作 | ✅ 已交付 | `shared/edit/page-layout.ts`：改纸张尺寸、裁剪、N-up 拼版、网格拆页、替换页；host 接 `setPageSize/cropPages/mergePages/splitPages/replacePages` |
+| pdf 图片替换落盘 | ✅ 已交付 | `save-map.ts` 支持 `imageEdits.replaceImage`，裁剪/抠图/视觉替换按覆盖图写入 |
+| pptx 文档属性 / 只读标记 | ✅ 已交付 | `getProperties`、`setProperties`、`getReadOnly`、`setReadOnlyRecommended` |
+
+---
+
 ## 1. 硬阻塞总表
 
 | ID | 优先级 | 阻塞项 | 主要影响 | 卡点 | 现有兜底 |

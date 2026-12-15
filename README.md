@@ -45,13 +45,13 @@
 
 | 包 | id | 页面 | 说明 |
 | --- | --- | --- | --- |
-| `@workstudio/plugin-docx` | `docx` | GenOffice Docs 编辑器 fork | 完整编辑器 + 块命令引擎：12 个命令（`guide` / `read` / `locate` / `create` / `apply` / `load` / `save` + 租约 `attach` / `pending` / `report` / `detach` / `ack`）、54 条 op（含批注 / 脚注 / 页眉页脚 / 页面设置 / 样式 / 水印）；有页面走编辑器事务，无页面走块级 XML 切片；打开旧版 `.doc/.dot` 时经 `doc2docx` 转为同名 `.docx` 副本，编辑只写副本 |
-| `@workstudio/plugin-xlsx` | `xlsx` | GenOffice Sheets 页面层 + `__xlsxPlus` 桥 | 单工作簿、命令 + 租约令牌；wasm 流式打开，保存/另存/自动保存/恢复副本，agent 读与写 |
-| `@workstudio/plugin-pptx` | `pptx` | GenOffice Slides 编辑器 fork | 20 个命令（11 助手 + 8 页面通道 + 1 广播）、63 条 op（7 组，上游 75 条注册里暴露 62 条 + `editChart`）；打开一次 `load`（>8 MB 走分片）、保存一次 `save`，助手写经页面队列（无页面即拒，只 `create` 例外）；`assets → create → render → review` 构成"先看再修"状态机 |
-| `@workstudio/plugin-pdf` | `pdf` | PDF.js 查看器 + GenOffice 版面重建 + 页面侧编辑 | `pdf.read`（context / outline / pages / text / blocks / tables / forms / find，可选 `ocr:true`）、`pdf.apply`（页操作 / 表单 / Bates / 属性）、`pdf.load` / `pdf.chunk` / `pdf.saveCopy`；标注 / 表单 / 页操作 / 属性 / 脱敏编辑并另存副本；渲染、大纲、搜索、打印、文本导出；查看器内置中英文离线 OCR |
+| `@workstudio/plugin-docx` | `docx` | GenOffice Docs 编辑器 fork | 完整编辑器 + 块命令引擎：12 个命令（`guide` / `read` / `locate` / `create` / `apply` / `load` / `save` + 租约 `attach` / `pending` / `report` / `detach` / `ack`）、54 条 op（含批注 / 脚注 / 页眉页脚 / 页面设置 / 样式 / 水印）；有页面走编辑器事务，无页面走块级 XML 切片；打开 `.doc/.dot` / `.odt/.ott` / `.hwp/.hwpx` 时分别经 `doc2docx` / `odf2ooxml` / `hwp2docx` 转为同名 `.docx` 副本，编辑只写副本 |
+| `@workstudio/plugin-xlsx` | `xlsx` | GenOffice Sheets 页面层 + `__xlsxPlus` 桥 | 单工作簿、命令 + 租约令牌；wasm 流式打开，保存/另存/自动保存/恢复副本，agent 读与写；`.xls/.xlsb/.ods/.ots` 经 wasm `convert_workbook` 导入为同名 `.xlsx` 副本 |
+| `@workstudio/plugin-pptx` | `pptx` | GenOffice Slides 编辑器 fork | 20 个命令（11 助手 + 8 页面通道 + 1 广播）、63 条 op（7 组，上游 75 条注册里暴露 62 条 + `editChart`）；打开一次 `load`（>8 MB 走分片）、保存一次 `save`，助手写经页面队列（无页面即拒，只 `create` 例外）；`.ppt` / `.odp/.otp` 经 `ppt2pptx` / `odf2ooxml` 导入为 `.pptx` 副本；`assets → create → render → review` 构成"先看再修"状态机 |
+| `@workstudio/plugin-pdf` | `pdf` | PDF.js 查看器 + GenOffice 版面重建 + 页面侧编辑 | `pdf.read`（context / outline / pages / text / blocks / tables / forms / find，可选 `ocr:true`）、`pdf.convert`（PDF → docx / pptx / xlsx，pdf2docx 管线）、`pdf.apply`（页操作 / 表单 / Bates / 属性）、`pdf.load` / `pdf.chunk` / `pdf.saveCopy`；标注 / 表单 / 页操作 / 属性 / 脱敏编辑并另存副本；渲染、大纲、搜索、打印、文本导出；查看器内置中英文离线 OCR |
 
-> 四个插件都用 `claims` 认领扩展名并设 `priority: 100`：`docx/docm/dotx/doc/dot`、`xlsx/xlsm/xltx`、
-> `pptx/pptm/potx`、`pdf`。同一扩展名只能有一个插件生效。
+> 四个插件都用 `claims` 认领扩展名并设 `priority: 100`：`docx/docm/dotx/doc/dot/odt/ott/hwp/hwpx`、
+> `xlsx/xlsm/xltx/xls/xlsb/ods/ots`（另有一条 priority 90 的 `csv/tsv`）、`pptx/pptm/potx/ppt/odp/otp`、`pdf`。同一扩展名只能有一个插件生效。
 
 配套的 `search` 插件通过 WorkStudio 的「搜索文件内容」检索普通文本和四种 Office 格式。
 首次搜索构建本地内存索引，后续只重新读取变化的文件。结果使用已保存内容，点击可定位原文。
@@ -226,15 +226,16 @@ node scripts/write-registry-entry.mjs            # 可加 --only docx,xlsx
 ## 已知边界
 
 - DOCX 仍需定期同步 GenOffice Docs 上游，并补齐部分 WorkStudio 系统命令；
-- DOCX 旧版 `.doc/.dot` 是导入而不是直接编辑：打开时转换到源文件旁的 `.docx` 副本
+- DOCX 旧版 `.doc/.dot`、ODF `.odt/.ott`、HWP `.hwp/.hwpx` 是导入而不是直接编辑：打开时转换到源文件旁的 `.docx` 副本
   （同名副本已存在则直接使用；被占用时改名为 `名称.imported.docx`），后续保存只写副本，
-  原 `.doc/.dot` 永不被覆盖；也没有 `.docx → .doc` 导出；
+  原文件永不被覆盖；也没有 `.docx → .doc` 导出；
 - PPTX 观众窗口是独立的 Document PiP 窗口，可手动拖到第二显示器；自动全屏/交换显示器需要宿主提供 screen API；
 - XLSX：`xlsx` 走 wasm 流式打开（`meta + range`），无 wasm 时回退整份字节（≤64 MB）；页面关闭不弹保存确认，依赖自动保存与恢复副本。
-  认领 `xlsx / xlsm / xltx`，以及独立一条 priority 90 的 `csv / tsv`：`.csv` 可双击打开、编辑、保存回同一个文件
+  认领 `xlsx / xlsm / xltx / xls / xlsb / ods / ots`（旧格式导入为同目录 `.xlsx` 副本），以及独立一条 priority 90 的 `csv / tsv`：`.csv` 可双击打开、编辑、保存回同一个文件
   （引擎把 CSV 物化成临时 XLSX 基线，保存时按源方言写回文本：分隔符 / 行尾 / BOM 原样保留）；
   不支持多表、格式、合并、对象——这类 op 整批拒绝并提示另存为 `.xlsx`。
-- PDF：查看器和助手均支持离线 OCR。`pdf.read {ocr:true, what:"find"}` 返回可打开并高亮的原文位置。
+- PDF：查看器和助手均支持离线 OCR。`pdf.read {ocr:true, what:"find"}` 返回可打开并高亮的原文位置；
+  `pdf.convert` 把 PDF 导出为 docx / pptx / xlsx（本地 pdf2docx 管线）。
 
 ## 文档维护
 

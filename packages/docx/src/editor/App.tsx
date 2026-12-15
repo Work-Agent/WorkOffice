@@ -339,6 +339,7 @@ import {
 } from './components/ribbon-tabs'
 import { ComparePanel } from './components/ComparePanel'
 import { MailMergeDialog } from './components/MailMergeDialog'
+import { PageNumbersDialog } from './components/PageNumbersDialog'
 import {
   bordersShadingAttrs,
   bordersShadingFromAttrs,
@@ -1207,6 +1208,7 @@ export function App() {
   const [showComments, setShowComments] = useState(false)
   const [showStylesPane, setShowStylesPane] = useState(false)
   const [showMailMerge, setShowMailMerge] = useState(false)
+  const [showPageNumbers, setShowPageNumbers] = useState(false)
   const [showSelectionPane, setShowSelectionPane] = useState(false)
   // 侧栏宽度可拖拽（Word 的窗格宽度记忆），落 localStorage
   const commentsPane = usePaneWidth('aidocs.commentsPaneWidth', 264, 200, 560)
@@ -7224,6 +7226,7 @@ export function App() {
     onTableConvert: (mode: 'tableToText' | 'textToTable') => setTableConvert(mode),
     onCompare: () => void compareWithFile(),
     onMailMerge: () => setShowMailMerge(true),
+    onPageNumbers: () => setShowPageNumbers(true),
     onViewMode: setViewMode,
     onReadMode: setReadMode,
     onShowGrid: setShowGrid,
@@ -8377,6 +8380,23 @@ export function App() {
                 onInsertField={insertField}
                 onMerge={mergeMail}
                 onClose={() => setShowMailMerge(false)}
+              />
+            )}
+            {doc && showPageNumbers && (
+              <PageNumbersDialog
+                showOnFirst={!titlePg}
+                firstLocked={sections.length > 1}
+                onApply={(place, align, showOnFirst) => {
+                  const side: 'left' | 'center' | 'right' =
+                    align === 'inside' ? 'left' : align === 'outside' ? 'right' : align
+                  onHfAction({ type: 'pageNumber', kind: place, align: side })
+                  if (showOnFirst === titlePg) toggleTitlePg(!showOnFirst)
+                }}
+                onFormat={() => {
+                  setShowPageNumbers(false)
+                  openPgNumModal()
+                }}
+                onClose={() => setShowPageNumbers(false)}
               />
             )}
           </div>

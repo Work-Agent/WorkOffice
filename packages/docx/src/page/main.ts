@@ -193,7 +193,7 @@ async function boot(): Promise<void> {
 
     await import('../editor/main')
     await waitForEditor()
-    if (loaded.format === 'legacy-doc') {
+    if (loaded.format && loaded.format !== 'docx') {
       showLegacyImportNotice({
         sourceName: loaded.sourceName ?? name,
         name: loaded.name || name,

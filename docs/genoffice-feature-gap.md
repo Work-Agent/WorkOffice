@@ -135,16 +135,18 @@ AI 文案：`i18n/ai` 分片不动（本地 68 / 上游 203——缺的 135 条�
 | 上游能力 | 规模 | 我们的情况 | 判断 |
 | --- | ---: | --- | --- |
 | `apps/whiteboard`（白板） | 14 个 TS 文件 | 无插件、`claims` 里也没有 | **确认缺**（上游 pin 之后新加的应用） |
-| `apps/html`（HTML 文档） | 119 个 TS 文件 | 只取 `html2docx` 转换，没有 HTML 文档插件 | 确认缺（pin 时就存在） |
+| `apps/html`（HTML 文档） | 119 个 TS 文件 | 没有 HTML 文档插件；`html2docx` 已进 vendor 但需浏览器 DOM driver，尚未接线 | 确认缺（转换包未接） |
 | `apps/markdown`（Markdown） | 106 个 TS 文件 | 无 | 确认缺（pin 时就存在） |
-| `packages/hwp2docx`（韩文 `.hwp`） | — | vendor 没取，插件不认 `.hwp` | 确认缺 |
-| `packages/odf2ooxml`（`.odt/.ods/.odp`） | — | vendor 没取 | 确认缺 |
-| `packages/pdf2docx`（PDF→DOCX） | — | vendor 没取 | 确认缺 |
-| `packages/ppt2pptx`（`.ppt`→`.pptx`） | — | vendor 没取 | 确认缺 |
-| `packages/html2docx` | — | vendor 没取 | 确认缺 |
-| `packages/doc2docx`（`.doc`→`.docx`） | — | **已用**（docx 插件打开旧版时转换） | 已有 |
+| `packages/hwp2docx`（韩文 `.hwp/.hwpx`） | — | **已接**：docx 插件认领 `.hwp/.hwpx`，导入为 `.docx` 副本 | 已有 |
+| `packages/odf2ooxml`（`.odt/.ott`→docx、`.odp/.otp`→pptx） | — | **已接**：docx / pptx 插件各自认领并导入为 OOXML 副本（`.ods/.ots` 走 xlsx wasm 转换） | 已有 |
+| `packages/pdf2docx`（PDF→DOCX/PPTX/XLSX） | — | **已接**：pdf 插件 `pdf.convert` 导出 docx/pptx/xlsx | 已有 |
+| `packages/ppt2pptx`（`.ppt`→`.pptx`） | — | **已接**：pptx 插件认领 `.ppt`，导入为 `.pptx` 副本 | 已有 |
+| `packages/html2docx` | — | vendor 已取；转换需要隐藏浏览器窗口（DOM 抽取），插件宿主未提供 driver | 确认缺（宿主阻塞） |
+| `packages/doc2docx`（`.doc/.dot`→`.docx`） | — | **已接**（docx 插件打开旧版时转换） | 已有 |
+| xlsx wasm `convert_workbook`（`.xls/.xlsb/.ods/.ots`→`.xlsx`） | — | **已接**：xlsx 插件认领并导入为 `.xlsx` 副本 | 已有 |
 
-`scripts/setup-genoffice.mjs` 的 `SPARSE_PATHS` 只取了 16 个包 + 4 个 apps，上面这些包根本没进 vendor。
+`scripts/setup-genoffice.mjs` 的 `SPARSE_PATHS` 现取 28 个路径（含上述转换包与 file-parse 夹具）；
+`apps/html` / `apps/markdown` / `apps/whiteboard` 与 CLI 仍不进 vendor。
 
 ---
 
@@ -175,7 +177,7 @@ AI 文案：`i18n/ai` 分片不动（本地 68 / 上游 203——缺的 135 条�
 | **脚注/尾注选项**（`FootnoteDialog`、17 键：位置/编号/应用于） | 有 | **已交付（文档级）**：`components/FootnoteOptionsDialog.tsx` + `note-props.ts`（位置/编号格式/起始编号/编号方式写入 `word/settings.xml` 的 `w:footnotePr`/`w:endnotePr`；应用后重排正文上标编号），入口在引用▸脚注组；8 条回归。缺「应用于：本节」与脚注↔尾注转换 | **部分（本轮交付）** |
 | **筛选**（`Filter`、16 键） | 有 | 0 键 | 确认缺 |
 | **绘图网格**（`DrawingGridDialog`、15 键：显示网格线/间距） | 有 | **已实现**（`components/DrawingGridDialog.tsx` + `drawing-grid.ts`：读写 `word/settings.xml` 六项 `w:drawingGrid*`，视图网格按间距/每 n 条/原点绘制；15 键 23 语言） | **已交付**（本轮） |
-| **邮件合并规则**（`Rules`、15 键：询问/一次/填充） + 收件人对话框 | 有 | 0 键（面板也缺，见迁移清单 §2.2） | 确认缺 |
+| **邮件合并规则**（`Rules`、15 键：询问/一次/填充） + 收件人对话框 | 有 | **已交付**：`MailMergeDialog` 接上 `mail-merge/rules.ts`、`recipients.ts`、`RecipientDialogs.tsx`（编辑收件人 / 筛选排序 / ASK·FILLIN·IF·SKIPIF·NEXTIF·SET），预览用 `previewDocument`；数据源支持 CSV/TSV/XLSX | **已交付** |
 | **引文目录 / 索引表**（`Toa`、`It` 共 53 键：标记索引项、引文类别） | 有 | **已交付**：`引用 › 目录` 新增「索引和目录…」——一个对话框四个页签（**目录 / 图表目录 / 索引 / 引文目录**），各自的格式选项（条目样式、制表符前导符、列数、类别、标题、排序）与生成/重建都在里面；「标记引文」（TA）与「标记索引项」（XE）的对话框也接上了，concordance 文件自动标记改用 `<input type=file>`（宿主没有 `pickDocx`）。此外「标记索引项」（本地内联输入框）与「插入索引」本来就有；本轮把 pin 的前置模块物化进来并跑绿（`toc-update` 重建基线 226→547 行、`index-tables`/`index-entry`/`table-formats`/`citations`）。**缺**：选项对话框（格式、列数、制表符前导符、样式）、图表目录（figures）、引文目录（TOA 标记）、concordance 自动标记。前置①②已就位（`toc-update` 重建基线；`reference-commands` + 8 个依赖物化，tsc 0）；**schema 卡点已解**：`docXeMark` 换成上游属性集（`switches`/`ta`/`taRuns`/`tc`/`linkBegin`/`linkEnd`/`locked`）+ `linkMarkPairing` 插件，convert 读写与 `.doc-ta-mark`/`.doc-tc-mark`/`.doc-link-mark` 的显示规则也补齐（顺带修好一处数据丢失：带开关的 XE、TA/TC 标记以前保存时会被丢掉）。UI 也接上了（本轮） | **已交付** |
 | **题注**（`InsertCaption`、`Caption` 共 16 键） | 有 | 7 键 | 部分 |
 | **字体替换**（`FontSub`、11 键：永久转换） | 有 | **已交付（本轮）**：文件 ▸ 字体替换…（取上游 `FontSubstitutionDialog` + `font-substitutes.ts`）——本文档缺的字体逐个选替身（本机记住，注册成缺字体名下的 FontFace）、「永久替换」把文档里的字体名换成替身；编辑器持有的 run 立即换，样式/页眉/脚注/编号/主题在保存时按字节换（引擎 `writeFontConversions`），撤销/重做跟着历史步骤走（`FontConversionStep`）；6 条回归 | **已交付** |
@@ -191,7 +193,7 @@ AI 文案：`i18n/ai` 分片不动（本地 68 / 上游 203——缺的 135 条�
 | **垂直标尺**（`VerticalRuler`） | 有 | **已实现**（`components/VerticalRuler.tsx`：固定左侧条，跟随光标页，上下边距可拖拽/键盘调整；3 个新 app 键） | **已交付**（本轮） |
 | **拼写检查对话框**（`SpellingDialog`） | 有 | 0 键（有 Preferences 里的开关） | 确认缺 |
 | **自定义键盘/快捷键**（`CustomizeKeyboardDialog`） | 有 | 0 键 | 确认缺 |
-| **页码对话框**（`PageNumbersDialog`） | 有 | 部分（页眉页脚区里有） | 部分 |
+| **页码对话框**（`PageNumbersDialog`） | 有 | **已交付**：取上游 `PageNumbersDialog`，插入▸页码菜单打开；位置/对齐/首页显示接现有页眉页脚动作 | **已交付** |
 | **语言/校对语言**（`LanguageDialog`、隐藏文字） | 有 | **已交付（本轮）**：取上游 `LanguageDialog` + `editor/proofing-language.ts` + `editor/language-detect.ts`；schema 的 `docTextStyle` 补 `lang`（JSON `{val,eastAsia,bidi}`）/`noProof` 两个属性，convert 双向读写 `Run.lang`/`w:noProof`（顺带修掉「只有语言/noProof 的 run 拿不到 docTextStyle mark、保存时语言静默丢失」）；`LanguageDetectExtension` 已注册（自动检测是偏好开关，默认关）；入口在审阅▸校对▸语言；9 条回归 | **已交付** |
 | **显示格式**（`RevealFormattingDialog`） | 有 | **已交付**：`components/RevealFormattingDialog.tsx`（读 `RibbonFormatState`，字体/段落两组），入口在开始▸样式组；5 条回归 | **已交付** |
 | **表格 ↔ 文本互转**（`ConvertTableToTextDialog` / `ConvertTextToTableDialog`） | 有 | **已交付（本轮）**：取上游 `editor/table-convert.ts`（文本按分隔符切格、超出栏数续行；表格按分隔符/段落标记转回文本）+ 两个对话框（取上游同文件，去掉同文件的 Formula 对话框）；入口在表格工具 ▸ 布局 ▸ 数据；7 条回归 | **已交付** |
@@ -297,11 +299,11 @@ xlsx 是「物化整棵上游树」，所以缺的就是 **pin 之后上游加�
 | **打印套件**：书册/海报/多页合一/打印预览/页面设置/手动双面 | `PrintDialog` `PrintPreview` `PageSetupDialog` `ManualDuplexDialog` `print-imposition.ts`（#3090） | **部分**：打印对话框 + 预览 + 纸张/方向/缩放/逆序/灰度 + 奇偶页/手动双面 + **2/4 页合一（栅格）**；书册/海报与向量拼版仍缺（等 H7） |
 | **标注 / 评论 / 墨迹 / 印章 / 测量** | `annotations` `CommentsPanel` `DrawLayer` `StampDialog` `MeasureScaleDialog` | **已交付（本地重写）**：高亮/下划线/删除线/波浪线、墨迹、矩形/椭圆/箭头、白块、黑框脱敏、便签 + 评论侧栏（导出 md/txt）、图章、测量（含比例换算）；保存时扁平化到页面内容流 |
 | **表单填写** | `FormLayer` `form-detect` `static-form-fill` | **已交付**：AcroForm 字段读取 + 页面内输入 + 保存写回，可选扁平化；扫描件/扁平表单用文本框盖写 |
-| **表单设计** | `FormDesignLayer` `form-catalog` `form-mark-target`（上游） + `shared/edit/form-design.ts` | **已交付（基础字段）**：文本 / 复选 / 下拉 / 单选；拖框放置，保存副本时创建 AcroForm 字段；日期/签名域/校验规则仍缺 |
+| **表单设计** | `FormDesignLayer` `form-catalog` `form-mark-target`（上游） + `shared/edit/form-design.ts` | **已交付（基础字段 + 日期）**：文本 / 复选 / 下拉 / 单选 / 日期（按文本框写回，格式提示暂不写入 PDF 属性）；拖框放置，保存副本时创建 AcroForm 字段；签名域/校验规则仍缺 |
 | **签名 / 证书** | `SignatureDialog` `CertSignDialog` `SignaturesDialog` | **部分**：手写/键入签名（作为页面内容）已交付；证书签名 / 数字时间戳不做（宿主能力） |
 | **脱敏 / 保护** | `RedactionLayer` `redact-patterns` `ProtectionDialog` | **部分**：不透明黑框 + 邮箱/手机/身份证/银行卡/IP/Token 自动扫描已交付；加密 / 权限保护 / 内容流真删不做 |
 | **文本编辑（按框选/移动/缩放并保持原样）** | `text-edit-preview` `seed-looks` `shape-hit` `useFontFamilies`（#3124） | **部分（已接引擎）**：`pdf.editText` → vendor `main/text-edit` + pdfium 真内容流；拉丁 / 已覆盖字形可用，CJK 新字形仍需 `hb-subset` 字体子集 |
-| **页面操作**：旋转 / 删除 / 重排 / 插入空白页 / 抽取 / 合并 | `blank-pdf` `annot-delete`（main） | **已交付（页面侧）**：在内存里重建工作文档并重映射标注；抽取=另存所选页；合并=追加 PDF。页对象保留，书签指向仍有效 |
+| **页面操作**：旋转 / 删除 / 重排 / 插入空白页 / 抽取 / 合并 / 改尺寸 / 裁剪 / N-up / 拆页 / 替换页 | `blank-pdf` `annot-delete`（main） | **已交付（页面侧）**：在内存里重建工作文档并重映射标注；抽取=另存所选页；合并=追加 PDF；改尺寸 / 裁剪 / N-up 拼版 / 网格拆页 / 替换页由 `shared/edit/page-layout.ts` + pdf-lib 完成 |
 | **文档属性 / Bates 编号** | `PropertiesDialog` `BatesDialog` `bates.ts` | **已交付**：标题/作者/主题/关键词/创建者；Bates 前缀/起始号/位数/位置/边距/页范围 |
 | **图片插入** | `ImageDialogs` `ImageEditLayer` `image-bake` | **已交付**：PNG/JPEG 插入（保持比例、可移动缩放）；替换已有图片对象不做 |
 | **链接编辑** | `LinkDialog`（上游同名） + `applyPdfEdits` Link annotation | **已交付**：拖框后填 URL 或页内页码；保存为可点击链接 |
@@ -310,11 +312,12 @@ xlsx 是「物化整棵上游树」，所以缺的就是 **pin 之后上游加�
 | **已有注释读取** | `annotation-catalog` / `note-threads`（上游） + `shared/edit/saved-annotations.ts` | **部分**：评论侧栏列出文件自带 markup / note / text / stamp / ink 并跳转；删除/修改已有注释仍需 main |
 | **评论线程 / 页边批注** | `note-threads` / `NoteMargin`（上游） | **部分**：本次便签回复、保存注释按 `/IRT` 缩进；页边卡片与真正的 PDF 回复写入仍缺 |
 | **OCR 写回** | `ocr-bake` / `ocr-layer`（上游） | **部分**：OCR 结果可写成不可见可搜索文本（拉丁字符）；CJK 需字体子集，当前跳过并提示 |
-| **图片编辑** | `ImageEditLayer` / `ImageDialogs`（上游） | **部分**：插入图片可先覆盖目标区域（视觉替换）；裁剪 / 抠图 / 真替换图片对象仍缺 |
+| **图片编辑** | `ImageEditLayer` / `ImageDialogs`（上游） | **部分**：插入图片可覆盖目标区域；裁剪 / 抠图 / 视觉替换已由 `replaceImage` 落盘；真正的旧图片对象移除仍缺 |
 | **导出页面图片** | `main/export-images` | **部分**：当前页/全部页、PNG/JPEG、1–3× 栅格已交付；空白 PDF / 压缩仍缺 |
 | **AI 选区 / 区域选择** | `AiRegionLayer` `region.ts` `selection-scope.ts`（#3164） | 不做 GenOffice AI 面板；拖框选区已具备 |
 | **夜间模式 / 手形拖动偏好** | `night-mode-pref.ts` `hand-pan.ts` `draw-prefs.ts` | **已交付**（工具栏三态夜间 + 手型拖动；偏好进插件设置） |
 | **页面规则 / 未读字符提示**（缺字形） | `page-rules.ts` `shared/unread-chars.ts` | **已交付**：表格线提取校正导出列边界；复制/导出提示无法解码字符数 |
+| **PDF → Office 转换** | `packages/pdf2docx`（`convertPdfToDocx/Pptx/Xlsx`） | **已交付（引擎命令）**：`pdf.convert` 导出 docx / pptx / xlsx，本地 pdfium 抽取 + 版面重建；加密 PDF 带 `password`；扫描页保留整页图片并标注 warnings |
 | **双页（spread）视图 / 标题式大纲** | `spread.ts` `heading-outline.ts` | **已交付**（双页按行翻页；无书签时用字号启发式生成大纲） |
 
 > 本轮另外对齐了查看器的三处基础体验：键位表复用上游 `keyNav.ts`（空格/PageUp/PageDown 整屏滚动、←→ 按页步进、缩略图内 ↑↓ 按页）；阅读位置按「行内比例」还原（`view-state` 语义，换窗口/缩放仍回到原处）；CJK 部首/笔画码位折叠（`radicals` 表，搜索与复制都按页面实际汉字）。手动双面从提示条改为翻面步骤对话框（`ManualDuplexDialog`）。
@@ -426,7 +429,7 @@ pipelines 51、xlsx-gateway 28。`fix(docs)` 41 个、`fix(sheets)` 20 个、`fi
 | P1 | 就地补功能（docx / pptx / pdf） | ✅ docx：边框和底纹（段落+单元格）、文档属性、脚注/尾注选项、文字效果、排序、显示格式、断字、压缩图片、绘图网格、垂直标尺、**选择窗格**、**图标库**、**拼音指南**、**中文版式-段落级**、**AI 残留清理**；pptx：符号库、图片格式-校正/重新着色/重设、表格布局组、网格选项、录制音频；pdf 六项（打印对话框+预览+页面设置/手动双面、双页、标题式大纲、夜间+手形、表格线校正、缺字形提示） |
 | P2 | 分批升 pin（xlsx → pptx → docx） | ✅ **xlsx**（`bc3d5dd` wasm 重锚；R3 审计 ok 10 · degraded 2）· ✅ **pptx**（`b0f3f26` 页面层对齐 + `f1bd04b` AI 拆除）· **docx 改走功能切片**（§3.5：按依赖闭包物化会炸 680 条 tsc 错误；已交付 4 片） |
 | P3 | 宿主工单（11 项，优先 4） | 待提交 |
-| P4 | 明确不做（证书签名 / 三个新应用 / 转换包 / pptx 布尔与 OLE） | 已确认；pdf 页面侧编辑 / 附件 / 链接 / 对比已改到 P1 交付 |
+| P4 | 明确不做（证书签名 / 三个新应用 / pptx 布尔与 OLE）；转换包原列不做，**本轮已补接** doc2docx / odf2ooxml / ppt2pptx / hwp2docx / pdf2docx / xlsx convert_workbook，html2docx 仍缺浏览器 driver | 除 html2docx 外已接；pdf 页面侧编辑 / 附件 / 链接 / 对比已改到 P1 交付 |
 
 分层原则不变：**能在当前 pin 上做的先做**（引擎已支持、只缺 UI），**必须升 pin 的单独成批**，
 **需要宿主的只提工单**。分层依据（pin 的引擎到底支不支持）见优化方案的 §0 与 §3.1/§4.1/§5/§6。

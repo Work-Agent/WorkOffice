@@ -19,3 +19,8 @@ The PPTX plugin (`packages/pptx`) bundles the following third-party software:
 
 - mp4-muxer, Copyright Vanilagy, licensed under the MIT License
   (https://github.com/Vanilagy/mp4-muxer).
+
+The DOCX plugin (`packages/docx`) bundles the following third-party software:
+
+- rhwp (@rhwp/core), Copyright Edward Kim, licensed under the MIT License
+  (https://github.com/edwardkim/rhwp), used for legacy binary .hwp import.

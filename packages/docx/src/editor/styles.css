@@ -15862,3 +15862,89 @@ tr > .page-gap-cut {
   font-size: 13px;
   color: var(--color-text-primary);
 }
+
+/* Mailings → Edit Recipient List / Filter / Rule dialogs */
+.recipients-table {
+  max-height: 320px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+
+.recipients-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.recipients-table th,
+.recipients-table td {
+  padding: 4px 8px;
+  text-align: start;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--border);
+}
+
+.recipients-table th {
+  position: sticky;
+  top: 0;
+  background: var(--surface);
+  color: var(--text-dim);
+  font-weight: 600;
+}
+
+.recipients-dialog td input {
+  width: auto;
+  height: auto;
+  margin: 0;
+}
+
+.recipients-dialog .recipients-count {
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.recipients-dialog th:first-child,
+.recipients-dialog td:first-child {
+  width: 1%;
+}
+
+.rule-dialog .tco-check input {
+  width: auto;
+}
+
+.tco-dialog.hlc-dialog.filter-recipients-dialog {
+  width: min(620px, calc(100vw - 48px));
+}
+
+.sort-key {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.tco-dialog .sort-key select {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  margin-top: 0;
+}
+
+.sort-order {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.tco-dialog .sort-order .tco-check,
+.tco-dialog .sort-choices .tco-check {
+  margin: 0;
+}
+
+.sort-choices {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  margin-bottom: 6px;
+}

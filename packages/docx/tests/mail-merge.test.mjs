@@ -13,6 +13,8 @@ const csv = await bundleEntry('src/editor/mail-merge/csv-source.ts', 'csv-source
 const template = await bundleEntry('src/editor/mail-merge/template.ts', 'merge-template')
 const layout = await bundleEntry('src/editor/mail-merge/layout.ts', 'merge-layout')
 const xlsx = await bundleEntry('src/editor/mail-merge/xlsx-source.ts', 'merge-xlsx')
+const recipients = await bundleEntry('src/editor/mail-merge/recipients.ts', 'merge-recipients')
+const rules = await bundleEntry('src/editor/mail-merge/rules.ts', 'merge-rules')
 const { Editor } = renderer
 
 const { csvToDataSource, detectCsvDelimiter, parseCsv, uniqueFieldNames } = csv
@@ -145,6 +147,42 @@ test('mergeAllRecords 把每条记录各排一遍', () => {
   const text = documentText(out)
   assert.ok(text.includes('Ada'), text)
   assert.ok(text.includes('Bob'), text)
+})
+
+test('收件人筛选/排序：排除行 + 条件 + 排序', () => {
+  const source = [
+    { Name: 'Bob', City: 'Paris' },
+    { Name: 'Ada', City: 'Paris' },
+    { Name: 'Cid', City: 'Rome' },
+  ]
+  const active = recipients.activeRecords(source, new Set([0]), {
+    conditions: [{ field: 'City', op: 'equals', value: 'paris', join: 'and' }],
+    sort: [{ field: 'Name', descending: false }],
+  })
+  assert.deepEqual(active.map((r) => r.Name), ['Ada'])
+})
+
+test('规则指令：IF / SKIPIF / ASK 文本生成', () => {
+  assert.equal(rules.ifInstruction('City', '=', 'Paris', 'yes', 'no'), 'IF «City» = "Paris" "yes" "no"')
+  assert.equal(rules.skipIfInstruction('City', '<>', 'Paris'), 'SKIPIF «City» <> "Paris"')
+  assert.ok(rules.askInstruction('Greeting', 'Say hi', 'Hello', true).includes(' \\o'))
+})
+
+test('预览：SKIPIF 跳过的记录不产生文档，previewDocument 仍按当前记录显示', () => {
+  editor.destroy()
+  editor = makeEditor([
+    fieldText(' ', 'SKIPIF «Amount» > 100'),
+    fieldText('«Name»', 'MERGEFIELD "Name"'),
+  ])
+  const records = [
+    { Name: 'Ada', Amount: '50' },
+    { Name: 'Bob', Amount: '200' },
+  ]
+  const merged = template.mergeAllRecords(editor.getJSON(), records)
+  const text = documentText(merged)
+  assert.ok(text.includes('Ada'), text)
+  assert.ok(!text.includes('Bob'), text)
+  assert.ok(documentText(template.previewDocument(editor.getJSON(), records, 1)).includes('Bob'))
 })
 
 test('标签纸版面：Avery 5160 的网格与纸张尺寸', () => {
