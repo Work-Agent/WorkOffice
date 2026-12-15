@@ -1,22 +1,30 @@
-name: Release plugins
+# 一条 workflow 同时承担两件事：
+#   - 推 main / PR / 手动：只跑闸门（typecheck / build / verify / verify:readme / test），
+#     和发版同一个 Ubuntu 环境，环境问题在合并前就暴露，不再等到打 tag 才发现；
+#   - 推 tag：闸门之后再打包、发 Release、写 PluginRegistry。
+name: Plugins CI and release
 
 on:
   push:
+    branches: [main]
     tags:
       - 'v[0-9]*'
       - '[0-9]*'
+  pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: write
   pull-requests: write
 
 concurrency:
-  group: release-${{ github.ref }}
-  cancel-in-progress: false
+  group: plugins-${{ github.ref }}
+  # tag 发布不允许被后来的推送取消；分支 / PR 上后一次推送取消前一次。
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 jobs:
   release:
-    name: Build and publish plugin zips
+    name: Gates, then publish plugin zips on tags
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -31,6 +39,7 @@ jobs:
           fetch-depth: 0
 
       - name: Check PluginRegistry App secrets
+        if: startsWith(github.ref, 'refs/tags/')
         env:
           APP_CLIENT_ID: ${{ secrets.REGISTRY_APP_CLIENT_ID || vars.REGISTRY_APP_CLIENT_ID }}
           APP_PRIVATE_KEY: ${{ secrets.REGISTRY_APP_PRIVATE_KEY }}
@@ -41,6 +50,7 @@ jobs:
           fi
 
       - name: Create PluginRegistry app token
+        if: startsWith(github.ref, 'refs/tags/')
         id: registry-app
         uses: actions/create-github-app-token@v3
         with:
@@ -124,6 +134,7 @@ jobs:
 
       # 插件共用同一个 tag：版本必须全部一致，否则一个 Release 里会混版本。
       - name: Validate release tag
+        if: startsWith(github.ref, 'refs/tags/')
         working-directory: plugin
         run: |
           set -euo pipefail
@@ -155,11 +166,19 @@ jobs:
         working-directory: plugin
         run: pnpm verify:readme
 
+      # PDF 的文本插入要嵌入一个覆盖所插字符的系统字体；runner 镜像只带
+      # 彩色 emoji 字体（不能当 PDF 文本嵌入），不装字体的话这条用例会走 skip 分支。
+      - name: Install fonts for PDF text tests
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends fonts-dejavu-core fonts-noto-cjk
+
       - name: Test plugins
         working-directory: plugin
         run: pnpm test
 
       - name: Pack plugin zips
+        if: startsWith(github.ref, 'refs/tags/')
         working-directory: plugin
         run: |
           set -euo pipefail
@@ -169,10 +188,12 @@ jobs:
       # 校验发布包：条目齐全 / 清单正确 / sha256 内容比对（脚本用 node 读 zip，
       # 不再用 `unzip -l | grep -q`——那在 `set -o pipefail` 下会因 SIGPIPE(141) 假失败）。
       - name: Verify plugin zips
+        if: startsWith(github.ref, 'refs/tags/')
         working-directory: plugin
         run: node scripts/verify-zips.mjs
 
       - name: Collect release metadata
+        if: startsWith(github.ref, 'refs/tags/')
         id: meta
         working-directory: plugin
         run: |
@@ -195,6 +216,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v3
         with:
           generate_release_notes: true
@@ -203,6 +225,7 @@ jobs:
             plugin/release/*.sha256
 
       - name: Checkout plugin registry
+        if: startsWith(github.ref, 'refs/tags/')
         uses: actions/checkout@v7
         with:
           repository: Work-Agent/PluginRegistry
@@ -211,6 +234,7 @@ jobs:
           fetch-depth: 0
 
       - name: Write plugin registry entries
+        if: startsWith(github.ref, 'refs/tags/')
         working-directory: plugin
         env:
           REGISTRY_DIR: ${{ github.workspace }}/PluginRegistry
@@ -219,10 +243,12 @@ jobs:
         run: node scripts/write-registry-entry.mjs
 
       - name: Validate plugin registry
+        if: startsWith(github.ref, 'refs/tags/')
         working-directory: PluginRegistry
         run: npm run validate
 
       - name: Open PluginRegistry pull request
+        if: startsWith(github.ref, 'refs/tags/')
         uses: peter-evans/create-pull-request@v8
         with:
           token: ${{ steps.registry-app.outputs.token }}

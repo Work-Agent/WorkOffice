@@ -25,6 +25,7 @@
     "verify:pptx": "pnpm --filter @workstudio/plugin-pptx verify",
     "verify:pdf": "pnpm --filter @workstudio/plugin-pdf verify",
     "verify:readme": "node scripts/check-readme.mjs",
+    "gates": "pnpm typecheck && pnpm build && pnpm verify && pnpm verify:readme && pnpm test",
     "clean": "pnpm --filter \"./packages/*\" run clean",
     "pack:plugins": "node scripts/pack.mjs",
     "pack:docx": "node scripts/pack.mjs --only docx",
