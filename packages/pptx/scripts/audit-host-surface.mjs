@@ -48,13 +48,23 @@ for (const file of walk(vendorRenderer)) {
 }
 
 const hostText = readFileSync(join(root, 'src/page/host.ts'), 'utf8')
-// 真实现（直接挂到 api）与兜底桩（先挂到 stubs，块尾 fill 只补空位）分开统计：
+// 真实现（直接挂到 api，或写在 `const api: any = { … }` 字面量里）与兜底桩（先挂到 stubs，
+// 块尾 fill 只补空位）分开统计：
 // 桩不许盖掉真实现 —— 盖掉过一次：newBlank/openPptx/save/undo 变成拒绝桩，页面卡在「正在打开…」。
-const real = new Set([...hostText.matchAll(/^\s*api\.(\w+)\s*=/gm)].map((match) => match[1]))
+const assigned = new Set([...hostText.matchAll(/^\s*api\.(\w+)\s*=/gm)].map((match) => match[1]))
+const literalText = hostText.slice(hostText.indexOf('const api: any = {'))
+const literalEnd = literalText.search(/\r?\n {2}\}\r?\n/)
+const literal = new Set(
+  [...literalText.slice(0, literalEnd).matchAll(/^ {4}([A-Za-z_$][\w$]*)\s*[:,]/gm)].map(
+    (match) => match[1],
+  ),
+)
+const real = new Set([...assigned, ...literal])
 const stubbed = new Set([...hostText.matchAll(/^\s*stubs\.(\w+)\s*=/gm)].map((match) => match[1]))
 const provided = new Set([...real, ...stubbed])
 /** 有真实现却又写了桩（只应出现在有意用 op 实现升级的几个成员上）。 */
 const shadowed = [...stubbed].filter((name) => real.has(name)).sort()
+const pureStubs = [...stubbed].filter((name) => !real.has(name))
 
 const missing = [...used].filter((name) => !provided.has(name)).sort()
 const groups = { page: [], host: [], shell: [], ai: [] }
@@ -73,6 +83,7 @@ if (process.argv.includes('--json')) {
         provided: provided.size,
         real: real.size,
         stubbed: stubbed.size,
+        pureStubs: pureStubs.length,
         shadowed,
         missing: missing.length,
         groups,
@@ -86,9 +97,12 @@ if (process.argv.includes('--json')) {
     `上游 renderer 用到 slidesApi ${used.size} 个成员；我们的 page/host.ts 实现 ${provided.size}；缺 ${missing.length}`,
   )
   console.log(
-    `  真实现 ${real.size} · 兜底桩 ${[...stubbed].filter((name) => !real.has(name)).length}` +
-      (shadowed.length ? ` · 桩被真实现覆盖 ${shadowed.length}（${shadowed.join(' ')}）` : ''),
+    `  真实现 ${real.size} · 兜底桩 ${pureStubs.length}` +
+      (shadowed.length
+        ? ` · 桩被真实现覆盖 ${shadowed.length}（${shadowed.slice(0, 8).join(' ')}${shadowed.length > 8 ? ' …' : ''}）`
+        : ''),
   )
+  if (pureStubs.length) console.log(`  剩余兜底桩：${pureStubs.sort().join(' ')}`)
   console.log(
     `  页面侧要补 ${groups.page.length} · 宿主能力 ${groups.host.length} · 宿主事件 ${groups.shell.length} · AI（不做）${groups.ai.length}`,
   )

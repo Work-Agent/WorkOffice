@@ -17,9 +17,55 @@ import { Buffer } from 'buffer'
 import {
   EMU_PER_PT,
   copyElementData,
+  elementDurableId,
+  elementNvProps,
   elementSpid,
+  blankOlePackage,
+  elementAltText,
+  ensurePageMaster,
+  findGroupMember,
+  findOleObject,
+  firstSlideNumber,
+  getElementActions,
   getElementLink,
+  getSlideNotesEquations,
+  getSlideComments,
+  getSlideTransitionOptions,
+  groupMemberRows,
+  guideColour,
+  guideColourXml,
+  guidePartKind,
+  isOlePackageExt,
+  isAspectLockedXml,
+  isSupportedImageExt,
   getRunLinks,
+  getSlideActions,
+  listReplaceableFonts,
+  matchesElementRef,
+  notesPageFrames,
+  defaultNotesPageFrames,
+  notesPageSize,
+  notesPageTexts,
+  notesPathForSlide,
+  pageMasterPath,
+  parsePartGuides,
+  patchSlideXml,
+  pictureEffectBase,
+  readActionSoundBytes,
+  readCustomShows,
+  readHandoutSetup,
+  readOlePackage,
+  readPageHeaderFooter,
+  readReadOnlyRecommended,
+  readShowSetup,
+  readSlideTransitionSoundBytes,
+  readSlideTransitionSoundXml,
+  readThemeScheme,
+  readViewSettings,
+  realDiagramLayout,
+  reparseDeck,
+  setPackageKind,
+  themePalette,
   getSections,
   getSlideAnimations,
   getSlideAdvanceTime,
@@ -31,16 +77,28 @@ import {
   materializeSlide,
   commitSaved,
   copySlide,
+  handoutPageTexts,
   openPptx,
   parseMasterPart,
   savePptx,
   patchedElementXml,
   readHeaderFooter,
+  type GroupElement,
   type OpenedPptx,
   type SlideBundle,
+  type SlideElement,
 } from '@genoffice/pptx-engine'
-import { buildRenderSlide, EMU_PER_PX_96, type RenderSlide } from '@genoffice/pptx-render'
-import { runTxn } from '@genoffice/pptx-ops'
+import { buildRenderSlide, EMU_PER_PX_96, formatDateField, imageDpiFromBytes, type RenderSlide } from '@genoffice/pptx-render'
+import { equationLatex, readDeckProperties, runTxn } from '@genoffice/pptx-ops'
+import {
+  OUTLINE_EXTENSIONS,
+  MAX_OUTLINE_SLIDES,
+  outlineKindFor,
+  parseOutline,
+} from '../shared/outline-import'
+import { docxOutlineText } from '../shared/outline-docx'
+import { insertOutlineSlides } from '../shared/outline-slides'
+import { compressOps } from '../shared/picture-compress'
 import { deckSummary, summarizeElement, summarizeSlide } from '../shared/deck'
 import { buildPrintDocumentHtml } from '../shared/print-html'
 import { callHost } from '../shared/host-bridge'
@@ -197,6 +255,72 @@ export interface SlidesHost {
   applyRemoteOps(ops: unknown[]): void
 }
 
+/** DeckGuide (EMU) → ViewGuide (fraction 0..1), as the guides UI edits them. */
+function toViewGuide(g: any, size: { cx: number; cy: number }) {
+  const colour = guideColour(g.inner)
+  return {
+    axis: g.orient === 'vert' ? 'v' : 'h',
+    pos: g.pos / (g.orient === 'vert' ? size.cx : size.cy),
+    ...(g.inner ? { inner: g.inner } : {}),
+    ...(colour ? { color: `#${colour}` } : {}),
+    ...(g.userDrawn === false ? { userDrawn: false } : {}),
+  }
+}
+
+/** ViewGuide (0..1) → DeckGuide (EMU); a colour the user picked replaces the XML's. */
+function toDeckGuide(g: any, size: { cx: number; cy: number }) {
+  const picked =
+    g.color && /^#[0-9a-f]{6}$/i.test(g.color) && g.color.slice(1).toUpperCase() !== guideColour(g.inner)
+      ? guideColourXml(g.color)
+      : g.inner
+  return {
+    orient: g.axis === 'v' ? 'vert' : 'horz',
+    pos: Math.min(1, Math.max(0, g.pos)) * (g.axis === 'v' ? size.cx : size.cy),
+    ...(picked ? { inner: picked } : {}),
+    ...(g.userDrawn === false ? { userDrawn: false } : {}),
+  }
+}
+
+/** Magic bytes → raster extension (headers lie; only real image bytes pass). */
+function rasterExtOf(bytes: Uint8Array): string | null {
+  if (bytes.length >= 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47)
+    return 'png'
+  if (bytes.length >= 2 && bytes[0] === 0xff && bytes[1] === 0xd8) return 'jpg'
+  if (bytes.length >= 3 && bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46) return 'gif'
+  return null
+}
+
+/** Natural pixel size of an encoded image (browser decoder). */
+async function imageSizeOf(bytes: Uint8Array): Promise<{ width: number; height: number } | null> {
+  try {
+    const bmp = await createImageBitmap(new Blob([bytes as unknown as BlobPart]))
+    const size = bmp.width > 0 && bmp.height > 0 ? { width: bmp.width, height: bmp.height } : null
+    bmp.close?.()
+    return size
+  } catch {
+    return null
+  }
+}
+
+/** Crop fractions that make an image fill a frame without distorting it (object-fit: cover). */
+function coverCropFractions(
+  imageW: number,
+  imageH: number,
+  frameW: number,
+  frameH: number,
+): { l: number; t: number; r: number; b: number } | null {
+  if (!(imageW > 0) || !(imageH > 0) || !(frameW > 0) || !(frameH > 0)) return null
+  const ia = imageW / imageH
+  const fa = frameW / frameH
+  if (Math.abs(ia - fa) / Math.max(ia, fa) < 0.01) return null
+  if (ia > fa) {
+    const crop = 1 - fa / ia
+    return { l: crop / 2, t: 0, r: crop / 2, b: 0 }
+  }
+  const crop = 1 - ia / fa
+  return { l: 0, t: crop / 2, r: 0, b: crop / 2 }
+}
+
 /** 一批命令的执行结果（页面队列用它填 ack）。 */
 export interface ApplyBatchResult {
   ok: boolean
@@ -338,10 +462,16 @@ export function installWorkStudioSlidesHost(options: HostOptions): SlidesHost {
     return result
   }
   let elementClipboard: any[] | null = null
+  let slideClipboard: { bundles: SlideBundle[]; pngs?: string[] } | null = null
+  let lastSlidePaste: { afterIndex: number; undoLen: number; changed: number[] } | null = null
+  let linkedPending: { opened: OpenedPptx; path: string; fitWidthPx: number; slides: RenderSlide[] } | null = null
+  let linkedActive: { opened: OpenedPptx; path: string; fitWidthPx: number; slides: RenderSlide[] } | null = null
   let masterPath: string | null = null
   let masterSlide: any = null
   let masterItems: any[] = []
   const masterParsed = new Map<string, any>()
+  let masterPage: { kind: 'notes' | 'handout'; size: { cx: number; cy: number } } | null = null
+  let masterFitWidth = FIT_WIDTH
   let pipWindow: any = null
   let pipDeck: string[] = []
   let pipState: any = null
@@ -506,12 +636,15 @@ export function installWorkStudioSlidesHost(options: HostOptions): SlidesHost {
     return undefined
   }
 
-  const toEmu = (px: number, fitWidthPx: number): number => {
-    const baseWidthPx = opened.deck.size.cx / EMU_PER_PX_96
+  const toEmu = (px: number, fitWidthPx: number, size = opened.deck.size): number => {
+    const baseWidthPx = size.cx / EMU_PER_PX_96
     const scale = (fitWidthPx || FIT_WIDTH) / baseWidthPx
     return Math.round((px / scale) * EMU_PER_PX_96)
   }
   const toEmuWith = (fitWidthPx: number, px: number): number => toEmu(px, fitWidthPx)
+  /** 主版/版式编辑的坐标换算：页面主版的尺寸是 notesPageSize，不是 deck.size */
+  const masterToEmu = (px: number, fitWidthPx: number): number =>
+    toEmu(px, fitWidthPx, masterPage?.size ?? opened.deck.size)
 
   const transformOp = (op: any, item: any) => ({
     op: 'setTransform',
@@ -1950,6 +2083,188 @@ export function installWorkStudioSlidesHost(options: HostOptions): SlidesHost {
     return { ...updateOf(next), index: after + 1, count: bundles.length }
   }
 
+  // Actions: sound / hyperlink settings and slideshow projections.
+  api.getActions = async (slideIndex: number, sourceId: string, groupId?: string) => {
+    await ensureOpened()
+    return getElementActions(opened, slideIndex, sourceId, groupId)
+  }
+  api.setActions = async (op: any) => {
+    const rendered = await runEdit([
+      {
+        op: 'setAction',
+        target: { slide: op.slideIndex, el: op.sourceId },
+        ...(op.groupId ? { group: op.groupId } : {}),
+        ...(op.click !== undefined ? { click: op.click } : {}),
+        ...(op.hover !== undefined ? { hover: op.hover } : {}),
+      },
+    ])
+    if (!rendered) return null
+    return {
+      slide: rendered,
+      sourceId: op.sourceId,
+      ...(op.groupId ? { groupId: op.groupId } : {}),
+    }
+  }
+  api.getSlideActions = async (slideIndex: number) => {
+    await ensureOpened()
+    return getSlideActions(opened, slideIndex).map(({ elementId, ...actions }) => ({
+      sourceId: elementId,
+      ...actions,
+    }))
+  }
+  api.getActionSoundUrl = async (slideIndex: number, rId: string) => {
+    await ensureOpened()
+    const source = linkedActive?.opened ?? opened
+    const bytes = readActionSoundBytes(source, slideIndex, rId)
+    return bytes ? `data:audio/wav;base64,${Buffer.from(bytes).toString('base64')}` : null
+  }
+  api.getTransitionSoundUrl = async (slideIndex: number) => {
+    await ensureOpened()
+    const source = linkedActive?.opened ?? opened
+    const bytes = readSlideTransitionSoundBytes(source, slideIndex)
+    return bytes ? `data:audio/wav;base64,${Buffer.from(bytes).toString('base64')}` : null
+  }
+  api.pickSoundFile = async (title: string) => {
+    const picked = await pickFile('.wav,audio/wav')
+    return picked ? { name: picked.name, wavBase64: picked.base64 } : null
+  }
+  const pickedObjects = new Map<string, { name: string; ext: string; bytes: Uint8Array }>()
+  const objectSeq = () => `obj-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
+
+  api.getAltText = async (op: { slideIndex: number; sourceId: string }) => {
+    await ensureOpened()
+    const slide = opened.deck.slides[op.slideIndex]
+    const el = slide?.elements.find((item: any) => item.id === op.sourceId)
+    return el ? elementAltText(el) : ''
+  }
+  api.setAltText = async (op: { slideIndex: number; sourceId: string; text: string }) => {
+    const before = new Set((slides[op.slideIndex]?.nodes ?? []).map((n) => n.sourceId))
+    const rendered = await runEdit(
+      [
+        {
+          op: 'setElementAltText',
+          target: { slide: op.slideIndex, el: op.sourceId },
+          text: op.text,
+        },
+      ],
+      op.slideIndex,
+    )
+    if (!rendered) return null
+    const sourceId =
+      rendered.nodes.find((node) => !before.has(node.sourceId))?.sourceId ?? op.sourceId
+    return { slide: rendered, sourceId }
+  }
+  api.pickObjectFile = async () => {
+    const picked = await pickFile('')
+    if (!picked) return null
+    const blocked = new Set(['exe', 'com', 'bat', 'cmd', 'ps1', 'vbs', 'js', 'jse', 'scr', 'msi', 'dll'])
+    if (blocked.has(picked.ext)) return { blocked: true as const }
+    const token = objectSeq()
+    pickedObjects.set(token, {
+      name: picked.name,
+      ext: isOlePackageExt(picked.ext) ? picked.ext : 'bin',
+      bytes: picked.bytes,
+    })
+    return { token, name: picked.name, ext: picked.ext }
+  }
+  api.insertObject = async (op: any) => {
+    const slideIndex = Number(op.slideIndex)
+    const before = new Set((slides[slideIndex]?.nodes ?? []).map((n) => n.sourceId))
+    let bytes: Uint8Array
+    let ext: string
+    if (op.create) {
+      ext = String(op.create)
+      bytes = await blankOlePackage(ext as any)
+    } else {
+      const picked = pickedObjects.get(String(op.token ?? ''))
+      if (!picked) return null
+      pickedObjects.delete(String(op.token))
+      bytes = picked.bytes
+      ext = picked.ext
+    }
+    const icon = new Uint8Array(Buffer.from(String(op.iconBase64 ?? ''), 'base64'))
+    const deck = opened.deck.size
+    const scale = Number(op.fitWidthPx) / (deck.cx / EMU_PER_PX_96)
+    const cx = Math.max(1, Math.round((Number(op.wPx) / scale) * EMU_PER_PX_96))
+    const cy = Math.max(1, Math.round((Number(op.hPx) / scale) * EMU_PER_PX_96))
+    const rendered = await runEdit(
+      [
+        {
+          op: 'addOleObject',
+          target: { slide: slideIndex },
+          bytes,
+          ext,
+          icon,
+          offset: {
+            x: Math.round((deck.cx - cx) / 2),
+            y: Math.round((deck.cy - cy) / 2),
+            cx,
+            cy,
+          },
+        },
+      ],
+      slideIndex,
+    )
+    if (!rendered) return null
+    const sourceId =
+      rendered.nodes.find((node) => !before.has(node.sourceId))?.sourceId ?? ''
+    return { slide: rendered, slideIndex, sourceId, asContent: false }
+  }
+
+  api.getProperties = async () => {
+    await ensureOpened()
+    return { ...readDeckProperties(opened), file: null }
+  }
+  api.setProperties = async (changes: Record<string, unknown>) => {
+    const next = await runDeckEdit([{ op: 'setProperties', ...changes }])
+    return next !== null
+  }
+  api.getReadOnly = async () => {
+    await ensureOpened()
+    return {
+      recommended: readReadOnlyRecommended(opened),
+      readOnly: false,
+      asked: true,
+    }
+  }
+  api.setReadOnlyRecommended = async (on: boolean) => {
+    const next = await runDeckEdit([{ op: 'setReadOnlyRecommended', on: Boolean(on) }])
+    return next !== null
+  }
+  api.setReadOnly = async () => {}
+
+  api.getShowSetup = async () => {
+    await ensureOpened()
+    return readShowSetup(opened)
+  }
+  api.getCustomShows = async () => {
+    await ensureOpened()
+    return readCustomShows(opened)
+  }
+  api.handoutSetup = async () => {
+    await ensureOpened()
+    return readHandoutSetup(opened)
+  }
+  api.pickActionFile = async (kind: 'file' | 'presentation') =>
+    new Promise<{ target: string; name: string } | null>((resolve) => {
+      const input = document.createElement('input')
+      input.type = 'file'
+      input.accept = kind === 'presentation' ? '.pptx,.pptm,.potx' : ''
+      input.onchange = () => {
+        const file = input.files?.[0]
+        if (!file) return resolve(null)
+        const raw =
+          (window as unknown as { workStudio?: { localPathOf?: (file: File) => string } }).workStudio?.localPathOf?.(
+            file,
+          ) || file.name
+        const target = /^[a-z][a-z0-9+.-]*:/i.test(raw)
+          ? raw
+          : `file:///${raw.replaceAll('\\', '/').replace(/^\/+/, '')}`
+        resolve({ target, name: file.name })
+      }
+      input.click()
+    })
+
   api.pickExportPdfPath = async (defaultName: string) => defaultName || 'slides.pdf'
 
   /**
@@ -2705,9 +3020,9 @@ export function installWorkStudioSlidesHost(options: HostOptions): SlidesHost {
   api.localGeneratePage = async () => null
   api.landGeneratedPages = async () => null
 
-  const renderMasterPart = (slide: any): RenderSlide =>
-    buildRenderSlide(slide, opened.deck.size, {
-      fitWidthPx: FIT_WIDTH,
+  const renderMasterPart = (slide: any, size = masterPage?.size ?? opened.deck.size): RenderSlide =>
+    buildRenderSlide(slide, size, {
+      fitWidthPx: masterFitWidth,
       media: (ref: string) => {
         const path = ref.replace(/^\/+/, '')
         const file = opened.archive.readBytes(path)
@@ -2734,8 +3049,26 @@ export function installWorkStudioSlidesHost(options: HostOptions): SlidesHost {
     return rendered
   }
 
-  api.masterEnter = async () => {
+  api.masterEnter = async (fitWidthPx?: number, view: 'slide' | 'notes' | 'handout' = 'slide') => {
     await ensureOpened()
+    masterFitWidth = fitWidthPx || FIT_WIDTH
+    masterPage = null
+    if (view !== 'slide') {
+      // page masters (notes / handout): a deck without one shows PowerPoint's default,
+      // its parts are written on entry (not marked dirty, so an untouched view never saves them)
+      const archive = opened.archive
+      const partPath = ensurePageMaster(archive, view)
+      const parsed = partPath ? parseMasterPart(archive, partPath) : null
+      if (!partPath || !parsed) return null
+      masterPath = partPath
+      masterSlide = parsed
+      masterParsed.clear()
+      masterParsed.set(partPath, parsed)
+      masterPage = { kind: view, size: notesPageSize(archive) }
+      const rendered = renderMasterPart(parsed)
+      masterItems = [{ partPath, kind: 'master', name: '', slide: rendered }]
+      return { view, items: masterItems }
+    }
     const parts = listMasterParts(opened.archive)
     masterParsed.clear()
     masterItems = parts.flatMap((info) => {
@@ -2747,16 +3080,18 @@ export function installWorkStudioSlidesHost(options: HostOptions): SlidesHost {
     const first = masterItems[0]
     masterPath = first?.partPath ?? null
     masterSlide = masterPath ? masterParsed.get(masterPath) : null
-    return { items: masterItems }
+    return { view: 'slide', items: masterItems }
   }
 
   api.masterOpen = async (partPath: string) => {
     await ensureOpened()
+    if (masterPage && masterPath === partPath && masterSlide) return renderMasterPart(masterSlide)
     const parsed = parseMasterPart(opened.archive, partPath)
     if (!parsed) return null
     masterPath = partPath
     masterSlide = parsed
     masterParsed.set(partPath, parsed)
+    masterPage = null
     return renderMasterPart(parsed)
   }
 
@@ -2766,6 +3101,7 @@ export function installWorkStudioSlidesHost(options: HostOptions): SlidesHost {
     masterSlide = null
     masterItems = []
     masterParsed.clear()
+    masterPage = null
     rebuildAllSlides()
     notifyDeck()
     return slides
@@ -2784,10 +3120,10 @@ export function installWorkStudioSlidesHost(options: HostOptions): SlidesHost {
         target: { part: masterPath },
         kind: op.kind,
         offset: {
-          x: toEmu(op.xPx, op.fitWidthPx),
-          y: toEmu(op.yPx, op.fitWidthPx),
-          cx: toEmu(op.wPx, op.fitWidthPx),
-          cy: toEmu(op.hPx, op.fitWidthPx),
+          x: masterToEmu(op.xPx, op.fitWidthPx),
+          y: masterToEmu(op.yPx, op.fitWidthPx),
+          cx: masterToEmu(op.wPx, op.fitWidthPx),
+          cy: masterToEmu(op.hPx, op.fitWidthPx),
         },
         ...(op.paragraphs?.length ? { paragraphs: op.paragraphs } : {}),
         ...(op.fillColor ? { fill: op.fillColor } : {}),
@@ -2816,10 +3152,10 @@ export function installWorkStudioSlidesHost(options: HostOptions): SlidesHost {
         op: 'setTransform',
         target: { part: masterPath, el: op.sourceId },
         box: {
-          x: toEmu(op.xPx, op.fitWidthPx),
-          y: toEmu(op.yPx, op.fitWidthPx),
-          cx: toEmu(op.wPx, op.fitWidthPx),
-          cy: toEmu(op.hPx, op.fitWidthPx),
+          x: masterToEmu(op.xPx, op.fitWidthPx),
+          y: masterToEmu(op.yPx, op.fitWidthPx),
+          cx: masterToEmu(op.wPx, op.fitWidthPx),
+          cy: masterToEmu(op.hPx, op.fitWidthPx),
         },
         rotDeg: op.rotationDeg,
       },
@@ -2950,6 +3286,1486 @@ export function installWorkStudioSlidesHost(options: HostOptions): SlidesHost {
           indexes.map((index) => ({ op: 'clearNarration', target: { slide: index } })),
         )
       : null
+
+  // ─── 剩下的页面侧真实现（pin 兜底桩清零）：只读投影 / 局部写 / 剪贴板 / 大纲导入 ───
+
+  /** 单步事务序列：成功才入 undo，失败回滚到 before；整个序列一个 undo 步。 */
+  const runSteps = (
+    steps: Array<() => any[] | null>,
+    opts: { slideIndex?: number; ops?: any[][] } = {},
+  ): RenderSlide | null => {
+    const snap = takeSnapshot()
+    const applied: any[] = []
+    let count = 0
+    for (const step of steps) {
+      const ops = step()
+      if (!ops || ops.length === 0) continue
+      const r = runTxn(opened, { ops })
+      if (!r.applied) {
+        console.warn('[pptx] step rejected', JSON.stringify(r.failures))
+        restoreSnapshot(snap)
+        rebuildAllSlides()
+        return null
+      }
+      applied.push(...ops)
+      count += 1
+    }
+    if (!count) return null
+    history.push(snap)
+    trimHistory()
+    redoHistory.length = 0
+    dirty = true
+    docRev += 1
+    syncHistoryFlags()
+    options.broadcast?.(applied)
+    notifyDirty(true)
+    notifyHistory()
+    if (opts.slideIndex !== undefined) {
+      const rendered = rebuildSlide(opts.slideIndex)
+      notifyDeck()
+      return rendered
+    }
+    rebuildAllSlides()
+    notifyDeck()
+    return null
+  }
+
+  const dateTextFn = () => {
+    const now = new Date()
+    return (type: string, lang: string | undefined) => formatDateField(type, now, lang)
+  }
+
+  // 只读投影
+  api.getPageHeaderFooter = async () => {
+    await ensureOpened()
+    return readPageHeaderFooter(opened.archive)
+  }
+  api.getThemeColors = async () => {
+    await ensureOpened()
+    return readThemeScheme(opened)
+  }
+  api.getThemePalette = async (slideIndex: number) => {
+    await ensureOpened()
+    const slide = opened.deck.slides[slideIndex]
+    if (!slide) return null
+    try {
+      return themePalette(opened.archive, slide)
+    } catch {
+      return null
+    }
+  }
+  api.getTransitionInfo = async (slideIndex: number, show?: true) => {
+    await ensureOpened()
+    const source = show && linkedActive ? linkedActive.opened : opened
+    const slide = source.deck.slides[slideIndex]
+    if (!slide)
+      return {
+        kind: 'none',
+        variant: null,
+        durationMs: null,
+        advanceOnClick: true,
+        advanceMs: null,
+      }
+    const sound = readSlideTransitionSoundXml(slide.bodySuffix)
+    return {
+      kind: getSlideTransition(slide),
+      ...getSlideTransitionOptions(slide),
+      advanceMs: getSlideAdvanceTime(slide),
+      ...(sound.kind === 'none'
+        ? {}
+        : {
+            sound:
+              sound.kind === 'file'
+                ? { kind: 'file', name: sound.name, loop: sound.loop }
+                : { kind: 'stop' },
+          }),
+    }
+  }
+  api.getNotesEquations = async (slideIndex: number) => {
+    await ensureOpened()
+    const slide = opened.deck.slides[slideIndex]
+    return slide ? getSlideNotesEquations(opened.archive, slide.path) : []
+  }
+  api.getComments = async (slideIndex: number) => {
+    await ensureOpened()
+    const slide = opened.deck.slides[slideIndex]
+    return slide ? getSlideComments(opened.archive, slide.path) : []
+  }
+  api.notesPageTexts = async (slideIndexes: number[]) => {
+    await ensureOpened()
+    const { archive, deck } = opened
+    const first = firstSlideNumber(archive)
+    const dateText = dateTextFn()
+    return slideIndexes.map((i) => {
+      const slide = deck.slides[i]
+      return slide
+        ? notesPageTexts(archive, notesPathForSlide(archive, slide.path), first + i, dateText)
+        : []
+    })
+  }
+  api.handoutPageTexts = async (pages: number) => {
+    await ensureOpened()
+    const { archive } = opened
+    const dateText = dateTextFn()
+    return {
+      page: notesPageSize(archive),
+      pages: Array.from({ length: Math.max(0, Math.min(pages, 5000)) }, (_, i) =>
+        handoutPageTexts(archive, i + 1, dateText),
+      ),
+    }
+  }
+  api.notesPageFrames = async () => {
+    await ensureOpened()
+    const own = notesPageFrames(opened.archive)
+    return { frames: own ?? defaultNotesPageFrames(opened.archive), fromMaster: !!own }
+  }
+  api.listObjects = async (slideIndex: number) => {
+    await ensureOpened()
+    const slide = opened.deck.slides[slideIndex]
+    if (!slide) return []
+    const rowsOf = (list: any[], models: any[]): any[] =>
+      [...list].reverse().map((m) => {
+        const model = models.find((c) => String(c.nvId ?? '') === m.nvId)
+        return {
+          sourceId: model?.id ?? `nv:${m.nvId}`,
+          nvId: m.nvId,
+          kind: model?.type ?? m.kind,
+          name: m.name,
+          hidden: m.hidden,
+          locked: m.locked,
+          ...(m.children
+            ? {
+                children: rowsOf(
+                  m.children,
+                  model?.type === 'group' ? (model as GroupElement).children : [],
+                ),
+              }
+            : {}),
+        }
+      })
+    const members = (el: SlideElement): any[] | undefined =>
+      el.type === 'group'
+        ? rowsOf(groupMemberRows((el as GroupElement).anchor.originalXml), (el as GroupElement).children)
+        : undefined
+    return [...slide.elements].reverse().map((el) => {
+      const children = members(el)
+      const key = elementDurableId(el)
+      return {
+        sourceId: el.id,
+        kind: el.type,
+        ...elementNvProps(el),
+        ...(key ? { key } : {}),
+        ...(children ? { children } : {}),
+      }
+    })
+  }
+  api.listReplaceableFonts = async () => {
+    await ensureOpened()
+    return listReplaceableFonts(opened, opened.deck.slides.map(patchSlideXml))
+  }
+  api.pictureEffectSource = async (op: any) => {
+    await ensureOpened()
+    const slide = opened.deck.slides[op.slideIndex]
+    if (!slide) return null
+    const el = op.groupId
+      ? findGroupMember(slide, op.groupId, op.sourceId)?.chain.at(-1)
+      : slide.elements.find((x) => x.id === op.sourceId)
+    if (!el || el.type !== 'picture') return null
+    const base = pictureEffectBase(el as any)
+    const bytes = opened.archive.readBytes(base.path)
+    const ext = base.path.split('.').pop()!.toLowerCase()
+    if (!bytes || !isSupportedImageExt(ext)) return null
+    return {
+      base64: Buffer.from(bytes).toString('base64'),
+      ext,
+      effects: base.burnIn ? null : ((el as any).imgEffects ?? null),
+    }
+  }
+  api.imageThumbs = async (urls: string[]) => {
+    const list = Array.isArray(urls) ? urls.slice(0, 8) : []
+    return Promise.all(
+      list.map(async (url) => {
+        try {
+          if (!/^https?:/i.test(String(url))) return null
+          const resp = await fetch(String(url))
+          if (!resp.ok) return null
+          const blob = await resp.blob()
+          if (blob.size > 16 * 1024 * 1024) return null
+          const bmp = await createImageBitmap(blob)
+          const scale = Math.min(1, 512 / Math.max(bmp.width, bmp.height))
+          const w = Math.max(1, Math.round(bmp.width * scale))
+          const h = Math.max(1, Math.round(bmp.height * scale))
+          const canvas = document.createElement('canvas')
+          canvas.width = w
+          canvas.height = h
+          const cx = canvas.getContext('2d')
+          if (!cx) return null
+          cx.drawImage(bmp, 0, 0, w, h)
+          const data = canvas.toDataURL('image/jpeg', 0.75)
+          return { base64: data.slice(data.indexOf(',') + 1), mime: 'image/jpeg' }
+        } catch {
+          return null
+        }
+      }),
+    )
+  }
+
+  api.clipboardContents = async () => {
+    const source = slideClipboard ? 'slide' : elementClipboard?.length ? 'elements' : 'external'
+    let image = source !== 'external'
+    let text = false
+    try {
+      const items = await navigator.clipboard.read()
+      image = image || items.some((i) => i.types.includes('image/png'))
+      text = items.some((i) => i.types.includes('text/plain'))
+    } catch {
+      try {
+        text = (await navigator.clipboard.readText()).trim().length > 0
+      } catch {
+        /* permission denied */
+      }
+    }
+    return { source, image, text }
+  }
+  api.setSpellLanguages = async (langs: string[] | null) => {
+    try {
+      if (langs && langs.length) localStorage.setItem('workstudio.pptx.spell-languages', JSON.stringify(langs))
+      else localStorage.removeItem('workstudio.pptx.spell-languages')
+    } catch {
+      /* storage unavailable */
+    }
+  }
+
+  // 样式模板 / 草稿 sidecar：页面本地存储（同一台机器同一个浏览器）
+  const STYLE_TPL_KEY = 'workstudio.pptx.style-templates'
+  const readTemplates = (): Record<string, any> => {
+    try {
+      return JSON.parse(localStorage.getItem(STYLE_TPL_KEY) || '{}')
+    } catch {
+      return {}
+    }
+  }
+  const writeTemplates = (data: Record<string, any>) => {
+    try {
+      localStorage.setItem(STYLE_TPL_KEY, JSON.stringify(data))
+    } catch {
+      /* quota */
+    }
+  }
+  const safeTemplateName = (name: string) => String(name).replace(/[/\\:*?"<>|]/g, '_').slice(0, 64)
+  api.listStyleTemplates = async () =>
+    Object.entries(readTemplates()).map(([name, v]: [string, any]) => ({
+      name,
+      topic: v?.topic ?? '',
+      createdAt: v?.createdAt ?? '',
+    }))
+  api.saveStyleTemplate = async (name: string, data: any) => {
+    const safe = safeTemplateName(name)
+    if (!safe) return { ok: false, error: 'invalid name' }
+    const all = readTemplates()
+    all[safe] = { ...data, name: safe }
+    writeTemplates(all)
+    return { ok: true }
+  }
+  api.loadStyleTemplate = async (name: string) => {
+    const safe = safeTemplateName(name)
+    const raw = readTemplates()[safe]
+    if (!raw) return { ok: false, error: 'missing' }
+    if (!raw.styleSkill) return { ok: false, error: 'no style skill' }
+    return {
+      ok: true,
+      styleSkill: raw.styleSkill,
+      topic: raw.topic ?? '',
+      ...(raw.layout !== undefined && raw.layout !== null ? { layout: raw.layout } : {}),
+    }
+  }
+  api.saveStyleSidecar = async (data: any) => {
+    try {
+      localStorage.setItem(`workstudio.pptx.sidecar:${options.ref}`, JSON.stringify(data))
+      return { ok: true }
+    } catch {
+      return { ok: false }
+    }
+  }
+  api.loadStyleSidecar = async () => {
+    try {
+      const raw = JSON.parse(localStorage.getItem(`workstudio.pptx.sidecar:${options.ref}`) || 'null')
+      if (!raw || typeof raw.styleSkill !== 'string' || !raw.styleSkill.trim()) return null
+      return {
+        styleSkill: raw.styleSkill,
+        ...(typeof raw.topic === 'string' ? { topic: raw.topic } : {}),
+        ...(typeof raw.coreHook === 'string' ? { coreHook: raw.coreHook } : {}),
+      }
+    } catch {
+      return null
+    }
+  }
+  // 参考线与视图设置
+  const partGuidesOf = (partPath: string | undefined | null) => {
+    const kind = partPath ? guidePartKind(partPath) : null
+    const xml = partPath && kind ? opened.archive.readText(partPath) : null
+    if (!partPath || !kind || !xml) return []
+    return parsePartGuides(xml, kind).map((g: any) => toViewGuide(g, opened.deck.size))
+  }
+  api.masterGuides = async () => {
+    await ensureOpened()
+    return masterPath && !masterPage ? partGuidesOf(masterPath) : []
+  }
+  api.masterSetGuides = async (guides: any[]) => {
+    await ensureOpened()
+    if (!masterPath || masterPage || !Array.isArray(guides)) return false
+    const rendered = await runMasterEdit([
+      {
+        op: 'setPartGuides',
+        part: masterPath,
+        guides: guides.map((g) => toDeckGuide(g, opened.deck.size)),
+      },
+    ])
+    if (!rendered) return false
+    masterItems = masterItems.map((item) =>
+      item.partPath === masterPath ? { ...item, slide: rendered } : item,
+    )
+    return true
+  }
+  api.inheritedGuides = async (of: number | string) => {
+    await ensureOpened()
+    if (typeof of === 'string') {
+      if (guidePartKind(of) !== 'layout') return { layout: [], master: [] }
+      const open = masterPath === of ? masterSlide : null
+      const master = (open ?? parseMasterPart(opened.archive, of))?.masterPath
+      return { layout: [], master: partGuidesOf(master) }
+    }
+    const slide = opened.deck.slides[of]
+    return {
+      layout: partGuidesOf(slide?.layoutPath),
+      master: partGuidesOf(slide?.masterPath),
+    }
+  }
+  api.getViewSettings = async () => {
+    await ensureOpened()
+    const { cx, cy } = opened.deck.size
+    const view = readViewSettings(opened)
+    return {
+      showGuides: view.showGuides,
+      snapToGrid: view.snapToGrid,
+      gridSpacing: view.gridSpacing / cx,
+      gridSpacingEmu: view.gridSpacing,
+      guides: view.guides?.map((g: any) => toViewGuide(g, { cx, cy })) ?? null,
+    }
+  }
+  api.setViewSettings = async (op: any) => {
+    await ensureOpened()
+    const { cx, cy } = opened.deck.size
+    const payload: any = { op: 'setViewSettings' }
+    if (typeof op?.snapToGrid === 'boolean') payload.snapToGrid = op.snapToGrid
+    if (typeof op?.gridSpacingEmu === 'number') payload.gridSpacing = op.gridSpacingEmu
+    if (Array.isArray(op?.guides))
+      payload.guides = op.guides.map((g: any) => toDeckGuide(g, { cx, cy }))
+    if (payload.snapToGrid === undefined && payload.gridSpacing === undefined && payload.guides === undefined)
+      return false
+    const result = runPageTxn({ ops: [payload] })
+    if (!result.applied) return false
+    // 视图设置不入撤销栈（vendor 同语义）
+    history.pop()
+    syncHistoryFlags()
+    notifyHistory()
+    notifyDirty(true)
+    return true
+  }
+
+  // 主版页（notes / handout）与占位符
+  api.masterSetHandoutSetup = async (op: any) => {
+    await ensureOpened()
+    if (!masterPage || !masterPath) return null
+    const kind = masterPage.kind
+    const result = runPageTxn({ ops: [{ op: 'setHandoutSetup', orientation: op?.orientation }] })
+    if (!result.applied) return null
+    const parsed = parseMasterPart(opened.archive, masterPath)
+    if (!parsed) return null
+    masterSlide = parsed
+    masterParsed.set(masterPath, parsed)
+    masterPage = { kind, size: notesPageSize(opened.archive) }
+    const rendered = renderMasterPart(parsed)
+    masterItems = [{ partPath: masterPath, kind: 'master', name: '', slide: rendered }]
+    notifyDirty(true)
+    return rendered
+  }
+  api.masterSetPlaceholder = async (op: any) => {
+    await ensureOpened()
+    if (!masterPage || !masterPath) return null
+    const result = runPageTxn({
+      ops: [
+        {
+          op: 'setMasterPlaceholder',
+          master: masterPage.kind,
+          placeholder: op?.placeholder,
+          visible: !!op?.visible,
+        },
+      ],
+    })
+    if (!result.applied) return null
+    const parsed = parseMasterPart(opened.archive, masterPath)
+    if (!parsed) return null
+    masterSlide = parsed
+    masterParsed.set(masterPath, parsed)
+    const rendered = renderMasterPart(parsed)
+    masterItems = [{ partPath: masterPath, kind: 'master', name: '', slide: rendered }]
+    notifyDirty(true)
+    return rendered
+  }
+
+  // 整份 deck 级设置
+  api.setShowSetup = async (setup: any) => {
+    await ensureOpened()
+    return runDeckEdit([{ op: 'setShowSetup', setup }]) !== null
+  }
+  api.setCustomShows = async (shows: any[]) => {
+    await ensureOpened()
+    return runDeckEdit([{ op: 'setCustomShows', shows }]) !== null
+  }
+  api.applyTransitionToAll = async (slideIndex: number) => {
+    await ensureOpened()
+    if (!opened.deck.slides[slideIndex] || opened.deck.slides.length < 2) return false
+    const ops = opened.deck.slides.flatMap((_, i) =>
+      i === slideIndex ? [] : [{ op: 'copyTransition', target: { slide: i }, from: slideIndex }],
+    )
+    return runDeckEdit(ops) !== null
+  }
+  api.applyPageHeaderFooter = async (settings: any) => {
+    await ensureOpened()
+    const result = runPageTxn({ ops: [{ op: 'applyPageHeaderFooter', settings }] })
+    if (!result.applied) return false
+    notifyDirty(true)
+    return true
+  }
+
+  // 局部写接口
+  const inkPictureOp = (slideIndex: number, fitWidthPx: number, ink: any, seq: number) => ({
+    op: 'addPicture',
+    target: { slide: slideIndex },
+    bytes: new Uint8Array(Buffer.from(ink.base64, 'base64')),
+    ext: 'png',
+    offset: {
+      x: toEmuWith(fitWidthPx, ink.xPx),
+      y: toEmuWith(fitWidthPx, ink.yPx),
+      cx: Math.max(1, toEmuWith(fitWidthPx, ink.wPx)),
+      cy: Math.max(1, toEmuWith(fitWidthPx, ink.hPx)),
+    },
+    name: `aislides-ink ${Date.now().toString(36)}${seq.toString(36)}`,
+    descr: ink.payload,
+  })
+  const inkStrokeOp = (slideIndex: number, fitWidthPx: number, ink: any) => {
+    const scale = fitWidthPx / (opened.deck.size.cx / EMU_PER_PX_96)
+    return {
+      op: 'addInk',
+      target: { slide: slideIndex },
+      points: ink.points.map((px: number) => Math.round((px / scale) * EMU_PER_PX_96)),
+      color: ink.color,
+      tool: ink.tool,
+      ...(ink.brush ? { brush: ink.brush } : {}),
+      picture: new Uint8Array(Buffer.from(ink.base64, 'base64')),
+    }
+  }
+  const inkPartOp = (
+    slideIndex: number,
+    fitWidthPx: number,
+    ink: any,
+    deckSize: { cx: number; cy: number } = opened.deck.size,
+  ) => {
+    const scale = fitWidthPx / (deckSize.cx / EMU_PER_PX_96)
+    return {
+      op: 'addInk',
+      target: { slide: slideIndex },
+      strokes: ink.strokes.map((s: any) => ({
+        ...s,
+        points: s.points.map((px: number) => Math.round((px / scale) * EMU_PER_PX_96)),
+      })),
+      picture: new Uint8Array(Buffer.from(ink.base64, 'base64')),
+    }
+  }
+  api.deleteInk = async (targets: any[]) => {
+    await ensureOpened()
+    const ops = (targets ?? []).flatMap((t: any) =>
+      (t.sourceIds ?? []).map((id: string) => ({
+        op: 'deleteElement',
+        target: { slide: t.slideIndex, el: id },
+      })),
+    )
+    return ops.length ? runDeckEdit(ops) : null
+  }
+  api.replaceInk = async (op: any) => {
+    await ensureOpened()
+    if (!opened.deck.slides[op.slideIndex] || !op.remove?.length) return null
+    const ops = [
+      ...op.remove.map((id: string) => ({
+        op: 'deleteElement',
+        target: { slide: op.slideIndex, el: id },
+      })),
+      ...(op.add ?? []).map((ink: any, i: number) => inkPictureOp(op.slideIndex, op.fitWidthPx, ink, i)),
+      ...(op.strokes ?? []).map((ink: any) => inkStrokeOp(op.slideIndex, op.fitWidthPx, ink)),
+    ]
+    return runEdit(ops, op.slideIndex)
+  }
+  api.addInkToSlides = async (op: any) => {
+    await ensureOpened()
+    const ops = (op.slides ?? [])
+      .filter((s: any) => opened.deck.slides[s.slideIndex] && s.ink?.strokes?.length)
+      .map((s: any) => inkPartOp(s.slideIndex, op.fitWidthPx, s.ink))
+    return ops.length ? runDeckEdit(ops) : null
+  }
+
+  api.editGroupMember = async (op: any) => {
+    await ensureOpened()
+    const edit = op.edit ?? {}
+    const kind =
+      typeof edit.name === 'string'
+        ? { op: 'setElementName', name: edit.name }
+        : typeof edit.hidden === 'boolean'
+          ? { op: 'setElementHidden', hidden: edit.hidden }
+          : typeof edit.locked === 'boolean'
+            ? { op: 'setElementLocked', locked: edit.locked }
+            : typeof edit.to === 'number'
+              ? { op: 'reorderElement', to: edit.to }
+              : null
+    const elements = () => opened.deck.slides[op.slideIndex]?.elements ?? []
+    const top = elements().find((x) => matchesElementRef(x, op.groupId))
+    if (!kind || !top || !Array.isArray(op.members) || !op.members.length) return null
+    const group = elementDurableId(top) ?? op.groupId
+    const nvIdOf = (el: any, id: string): string | undefined => {
+      for (const child of el.children ?? []) {
+        const found = child.id === id ? child.nvId : nvIdOf(child, id)
+        if (found != null) return String(found)
+      }
+      return undefined
+    }
+    const ops = op.members.map((member: string) => ({
+      ...kind,
+      target: { slide: op.slideIndex, el: nvIdOf(top, member) ?? member },
+      group,
+    }))
+    const rendered = await runEdit(ops, op.slideIndex)
+    if (!rendered) return null
+    const after = elements().find((x) => matchesElementRef(x, group))
+    return after ? { slide: rendered, groupId: after.id } : null
+  }
+
+  api.setTableCellMargins = async (op: any) =>
+    runEdit(
+      [
+        {
+          op: 'setTableCellMargins',
+          target: { slide: op.slideIndex, el: op.sourceId },
+          cells: op.cells,
+          margins: op.margins,
+        },
+      ],
+      op.slideIndex,
+    )
+  api.setTableCellVert = async (op: any) =>
+    runEdit(
+      [
+        {
+          op: 'setTableCellTextDirection',
+          target: { slide: op.slideIndex, el: op.sourceId },
+          cells: op.cells,
+          vert: op.vert,
+        },
+      ],
+      op.slideIndex,
+    )
+
+  api.setTextEffects = async (op: any) => {
+    await ensureOpened()
+    const { shadow, glow, reflection, warp, camera, bevel, extrusion } = op.effects ?? {}
+    const font = { shadow, glow, reflection }
+    const runs = shadow !== undefined || glow !== undefined || reflection !== undefined
+    const props = {
+      ...(warp !== undefined ? { warp } : {}),
+      ...(camera !== undefined || bevel !== undefined || extrusion !== undefined
+        ? {
+            text3d: {
+              ...(camera !== undefined ? { camera } : {}),
+              ...(bevel !== undefined ? { bevel } : {}),
+              ...(extrusion !== undefined ? { extrusion } : {}),
+            },
+          }
+        : {}),
+    }
+    const body = Object.keys(props).length > 0
+    const ops = (op.targets ?? []).flatMap((t: any) => {
+      const at = {
+        target: { slide: op.slideIndex, el: t.sourceId },
+        ...(t.groupId ? { group: t.groupId } : {}),
+      }
+      return [
+        ...(runs ? [{ op: 'setFont', ...at, font }] : []),
+        ...(body ? [{ op: 'setTextBodyProps', ...at, props }] : []),
+      ]
+    })
+    if (!ops.length) return null
+    return runEdit(ops, op.slideIndex)
+  }
+
+  /** 整份重解析的事务（主题 / 替换字体）：写完后从 archive 重新解析 deck */
+  const runReparseOp = (ops: any[]): RenderSlide[] | null => {
+    const plan = runTxn(opened, { ops, dryRun: true })
+    if (plan.failures?.length) return null
+    const snap = takeSnapshot()
+    const result = runTxn(opened, { ops })
+    if (!result.applied) {
+      restoreSnapshot(snap)
+      return null
+    }
+    history.push(snap)
+    trimHistory()
+    redoHistory.length = 0
+    dirty = true
+    docRev += 1
+    syncHistoryFlags()
+    options.broadcast?.(ops)
+    opened = reparseDeck(opened)
+    notifyDirty(true)
+    notifyHistory()
+    rebuildAllSlides()
+    notifyDeck()
+    return slides
+  }
+  api.setThemeColors = async (op: any) => {
+    await ensureOpened()
+    const payload = { op: 'setThemeColors', name: op.name, colors: op.colors }
+    return runReparseOp([payload])
+  }
+  api.replaceFont = async (op: any) => {
+    await ensureOpened()
+    const payload = { op: 'replaceFont', from: op.from, to: op.to }
+    const plan = runTxn(opened, { ops: [payload], dryRun: true })
+    if (plan.failures?.length) return { error: plan.failures[0]!.error }
+    return runReparseOp([payload]) ?? { error: 'replaceFont failed' }
+  }
+
+  api.setTransitionOptions = async (op: any) => {
+    await ensureOpened()
+    if (!opened.deck.slides[op.slideIndex]) return false
+    const target = { slide: op.slideIndex }
+    const ops: any[] = []
+    if (op.variant !== undefined || op.durationMs !== undefined || op.advanceOnClick !== undefined)
+      ops.push({
+        op: 'setTransitionOptions',
+        target,
+        ...(op.variant !== undefined ? { variant: op.variant } : {}),
+        ...(op.durationMs !== undefined ? { durationMs: op.durationMs } : {}),
+        ...(op.advanceOnClick !== undefined ? { advanceOnClick: op.advanceOnClick } : {}),
+      })
+    if (op.advanceMs !== undefined)
+      ops.push({ op: 'setAdvanceTime', target, ms: op.advanceMs })
+    if (!ops.length) return false
+    return runDeckEdit(ops) !== null
+  }
+  api.setTransitionSound = async (op: any) => {
+    await ensureOpened()
+    if (!opened.deck.slides[op.slideIndex]) return false
+    return (
+      runDeckEdit([
+        {
+          op: 'setTransitionSound',
+          target: { slide: op.slideIndex },
+          ...(op.sound !== undefined ? { sound: op.sound } : { loop: op.loop }),
+        },
+      ]) !== null
+    )
+  }
+
+  api.setObjectsHidden = async (op: any) => {
+    await ensureOpened()
+    const elements = opened.deck.slides[op.slideIndex]?.elements
+    if (!elements) return null
+    const positions = (op.sourceIds ?? [])
+      .map((id: string) => elements.findIndex((el) => el.id === id))
+      .filter((at: number) => at >= 0 && elementNvProps(elements[at]!).hidden !== op.hidden)
+    if (!positions.length) return null
+    return runSteps(
+      positions.map((at: number) => () => {
+        const el = opened.deck.slides[op.slideIndex]?.elements[at]
+        return el
+          ? [{ op: 'setElementHidden', target: { slide: op.slideIndex, el: el.id }, hidden: op.hidden }]
+          : null
+      }),
+      { slideIndex: op.slideIndex },
+    )
+  }
+  api.setObjectsLocked = async (op: any) => {
+    await ensureOpened()
+    const elements = opened.deck.slides[op.slideIndex]?.elements
+    if (!elements) return null
+    const positions = (op.sourceIds ?? [])
+      .map((id: string) => elements.findIndex((el) => el.id === id))
+      .filter((at: number) => {
+        if (at < 0) return false
+        const now = op.aspect
+          ? isAspectLockedXml((elements[at] as any).anchor.originalXml)
+          : elementNvProps(elements[at]!).locked
+        return now !== op.locked
+      })
+    if (!positions.length) return null
+    return runSteps(
+      positions.map((at: number) => () => {
+        const el = opened.deck.slides[op.slideIndex]?.elements[at]
+        return el
+          ? [
+              {
+                op: op.aspect ? 'setElementAspectLock' : 'setElementLocked',
+                target: { slide: op.slideIndex, el: el.id },
+                locked: op.locked,
+              },
+            ]
+          : null
+      }),
+      { slideIndex: op.slideIndex },
+    )
+  }
+  const orderOps = (slideIndex: number, from: readonly string[], to: readonly string[]) => {
+    const order = [...from]
+    const ops: any[] = []
+    to.forEach((id, want) => {
+      const at = order.indexOf(id)
+      for (let i = at; i > want; i--)
+        ops.push({ op: 'reorderElement', target: { slide: slideIndex, el: id }, dir: 'backward' })
+      order.splice(at, 1)
+      order.splice(want, 0, id)
+    })
+    return ops
+  }
+  const reorderTo = async (slideIndex: number, to: string[]) => {
+    const elements = opened.deck.slides[slideIndex]?.elements
+    if (!elements) return null
+    const from = elements.map((el) => el.id)
+    if (to.length !== from.length || !from.every((id) => to.includes(id))) return null
+    const ops = orderOps(slideIndex, from, to)
+    if (!ops.length) return null
+    return runEdit(ops, slideIndex)
+  }
+  api.setObjectOrder = async (op: any) => {
+    await ensureOpened()
+    return reorderTo(op.slideIndex, op.sourceIds)
+  }
+  api.moveObject = async (op: any) => {
+    await ensureOpened()
+    const elements = opened.deck.slides[op.slideIndex]?.elements
+    if (!elements) return null
+    const to = elements.map((el) => el.id).filter((id) => id !== op.sourceId)
+    if (to.length === elements.length) return null
+    to.splice(Math.max(0, Math.min(to.length, op.toIndex)), 0, op.sourceId)
+    return reorderTo(op.slideIndex, to)
+  }
+  api.renameObject = async (op: any) => {
+    await ensureOpened()
+    const result = runPageTxn({
+      ops: [{ op: 'setElementName', target: { slide: op.slideIndex, el: op.sourceId }, name: op.name }],
+    })
+    if (!result.applied) return null
+    dirty = true
+    notifyDirty(true)
+    notifyHistory()
+    const rendered = rebuildSlide(op.slideIndex)
+    notifyDeck()
+    const after = (result.records?.[0]?.after as { elementId?: string } | undefined)?.elementId
+    return rendered ? { slide: rendered, sourceId: after ?? op.sourceId } : null
+  }
+
+  api.distributeTable = async (op: any) => {
+    await ensureOpened()
+    const slide = opened.deck.slides[op.slideIndex]
+    const el: any = slide?.elements.find((x) => matchesElementRef(x, op.sourceId))
+    if (!slide || el?.type !== 'table') return null
+    const part: number[] = (op.axis === 'rows' ? el.rowHeights : el.colWidths).slice(op.from, op.to + 1)
+    if (part.length < 2) return null
+    const each = part.reduce((a, b) => a + b, 0) / part.length
+    const target = { slide: op.slideIndex, el: op.sourceId }
+    const ops = part.map((_size, i) =>
+      op.axis === 'rows'
+        ? { op: 'setTableRowHeight', target, row: op.from + i, hEmu: each }
+        : { op: 'setTableColWidth', target, col: op.from + i, wEmu: each },
+    )
+    return runEdit(ops, op.slideIndex)
+  }
+  api.editPictureOpacity = async (op: any) =>
+    runEdit(
+      [
+        {
+          op: 'setPictureOpacity',
+          target: { slide: op.slideIndex, el: op.sourceId },
+          opacity: op.opacity,
+        },
+      ],
+      op.slideIndex,
+    )
+  api.editPictureSrcRects = async (op: any) => {
+    await ensureOpened()
+    if (!Array.isArray(op?.items) || op.items.length === 0) return null
+    const ops = op.items.flatMap((item: any) => {
+      const target = { slide: op.slideIndex, el: item.sourceId }
+      const box =
+        item.boxPx && op.fitWidthPx
+          ? {
+              x: toEmuWith(op.fitWidthPx, item.boxPx.x),
+              y: toEmuWith(op.fitWidthPx, item.boxPx.y),
+              cx: toEmuWith(op.fitWidthPx, item.boxPx.w),
+              cy: toEmuWith(op.fitWidthPx, item.boxPx.h),
+            }
+          : null
+      if (!item.groupId)
+        return [{ op: 'setPictureSrcRect', target, srcRect: item.srcRect, ...(box ? { box } : {}) }]
+      return [
+        {
+          op: 'setPictureSrcRect',
+          target,
+          group: item.groupId,
+          srcRect: item.srcRect,
+          ...(item.frame ? { frame: item.frame } : {}),
+        },
+      ]
+    })
+    return runEdit(ops, op.slideIndex)
+  }
+  api.formatPicture = async (op: any) => {
+    await ensureOpened()
+    let patch = { ...(op.patch ?? {}) }
+    if (op.sizeFromImage && patch.size) {
+      const el: any = opened.deck.slides[op.slideIndex]?.elements.find((x) => x.id === op.sourceId)
+      if (el?.type === 'picture') {
+        const bytes = opened.archive.readBytes(el.mediaRef)
+        const natural = bytes ? await imageSizeOf(bytes) : null
+        if (natural)
+          patch = {
+            ...patch,
+            size: { cx: patch.size.cx, cy: Math.round((patch.size.cx * natural.height) / natural.width) },
+          }
+      }
+    }
+    const targets = op.targets ?? [{ sourceId: op.sourceId }]
+    const result = runPageTxn({
+      ops: [
+        {
+          op: 'formatPicture',
+          target: { slide: op.slideIndex, el: targets[0]!.sourceId },
+          targets: targets.map((t: any) => ({
+            el: t.sourceId,
+            ...(t.groupId ? { group: t.groupId } : {}),
+            ...(t.baked ? { baked: t.baked } : {}),
+            ...(t.imageEffects !== undefined ? { imageEffects: t.imageEffects } : {}),
+          })),
+          patch,
+        },
+      ],
+    })
+    if (!result.applied) return null
+    dirty = true
+    notifyDirty(true)
+    notifyHistory()
+    const rendered = rebuildSlide(op.slideIndex)
+    notifyDeck()
+    if (!rendered) return null
+    const after = result.records?.[0]?.after as
+      | { elementId?: string; targets?: Array<{ elementId?: string; groupId?: string }> }
+      | undefined
+    return {
+      slide: rendered,
+      sourceId: after?.elementId ?? op.sourceId,
+      targets: (after?.targets ?? []).map((t) => ({
+        sourceId: t.elementId,
+        ...(t.groupId ? { groupId: t.groupId } : {}),
+      })),
+    }
+  }
+
+  api.mergeShapes = async (op: any) => {
+    await ensureOpened()
+    return runEdit(
+      [{ op: 'mergeShapes', target: { slide: op.slideIndex }, ids: op.ids, mode: op.mode }],
+      op.slideIndex,
+    )
+  }
+  api.convertToSmartArt = async (op: any) => {
+    await ensureOpened()
+    const result = runPageTxn({
+      ops: [
+        {
+          op: 'convertToSmartArt',
+          target: { slide: op.slideIndex, el: op.sourceId },
+          layout: op.layout,
+          ...(realDiagramLayout(op.layout) ? { real: true } : {}),
+        },
+      ],
+    })
+    const created = result.records?.[0]?.created?.[0]
+    if (!result.applied || !created) return null
+    dirty = true
+    notifyDirty(true)
+    notifyHistory()
+    const rendered = rebuildSlide(op.slideIndex)
+    notifyDeck()
+    return rendered ? { slide: rendered, sourceId: created } : null
+  }
+  api.smartArtEdit = async (op: any) => {
+    await ensureOpened()
+    const target = { slide: op.slideIndex, el: op.sourceId }
+    const edit = op.edit ?? {}
+    const payload =
+      edit.kind === 'node'
+        ? {
+            op: 'editSmartArtNode',
+            target,
+            action: edit.action,
+            node: edit.node,
+            ...(edit.id ? { id: edit.id } : {}),
+            ...(edit.text !== undefined ? { text: edit.text } : {}),
+            ...(edit.keepChildren ? { keepChildren: true } : {}),
+          }
+        : edit.kind === 'layout'
+          ? { op: 'setSmartArtLayout', target, layout: edit.layout }
+          : edit.kind === 'colors'
+            ? { op: 'setSmartArtColors', target, colors: edit.colors }
+            : edit.kind === 'recolorPictures'
+              ? { op: 'setSmartArtColors', target, recolorPictures: edit.on }
+              : edit.kind === 'style'
+                ? { op: 'setSmartArtStyle', target, style: edit.style }
+                : edit.kind === 'direction'
+                  ? { op: 'setSmartArtDirection', target, rtl: edit.rtl }
+                  : edit.kind === 'branch'
+                    ? { op: 'setSmartArtBranch', target, node: edit.node, branch: edit.branch }
+                    : edit.kind === 'reset'
+                      ? { op: 'resetSmartArt', target }
+                      : edit.kind === 'picture'
+                        ? {
+                            op: 'setSmartArtPicture',
+                            target,
+                            ...(edit.node ? { node: edit.node } : {}),
+                            ...(edit.remove
+                              ? { remove: true }
+                              : {
+                                  bytes: new Uint8Array(Buffer.from(edit.base64 ?? '', 'base64')),
+                                  ext: edit.ext,
+                                }),
+                          }
+                        : { op: 'convertSmartArt', target, to: edit.to }
+    const result = runPageTxn({ ops: [payload] })
+    if (!result.applied) return null
+    const record = result.records?.[0]
+    const after = record?.after as { elementId?: string; node?: number[] } | undefined
+    const sourceId = record?.created?.[0] ?? after?.elementId
+    if (!sourceId) return null
+    dirty = true
+    notifyDirty(true)
+    notifyHistory()
+    const rendered = rebuildSlide(op.slideIndex)
+    notifyDeck()
+    return rendered
+      ? { slide: rendered, sourceId, ...(after?.node ? { node: after.node } : {}) }
+      : null
+  }
+  api.rerouteConnectors = async (op: any) => {
+    await ensureOpened()
+    const targets = op.targets ?? []
+    if (!targets.length) return null
+    const ops = targets.map((t: any) => ({
+      op: 'rerouteConnectors',
+      target: { slide: op.slideIndex, el: t.sourceId },
+      ...(t.groupId ? { group: t.groupId } : {}),
+    }))
+    return runEdit(ops, op.slideIndex)
+  }
+
+  api.equationLatex = async (
+    slideIndex: number,
+    sourceId: string,
+    para: number,
+    run: number,
+    where?: any,
+  ) => {
+    await ensureOpened()
+    const slide = opened.deck.slides[slideIndex]
+    if (!slide) return null
+    let text: any
+    if (where?.cell) {
+      const table: any = slide.elements.find((el) => matchesElementRef(el, sourceId))
+      if (table?.type === 'table') text = table.rows[where.cell.row]?.[where.cell.col]?.text
+    } else if (where?.groupId) {
+      const member = findGroupMember(slide, where.groupId, sourceId)?.chain.at(-1)
+      text = (member as any)?.text
+    } else {
+      const el: any =
+        slide.elements.find((x) => x.id === sourceId) ??
+        slide.elements.find((x) => matchesElementRef(x, sourceId))
+      text = el?.text
+    }
+    const found = text?.paragraphs?.[para]?.runs?.[run]
+    return found?.rawXml ? equationLatex(found) : null
+  }
+  api.insertEquation = async (op: any) => {
+    await ensureOpened()
+    const before = new Set((slides[op.slideIndex]?.nodes ?? []).map((n) => n.sourceId))
+    const rendered = await runEdit(
+      [
+        {
+          op: 'insertEquation',
+          target: { slide: op.slideIndex },
+          latex: op.latex,
+          box: {
+            x: toEmuWith(op.fitWidthPx, op.xPx),
+            y: toEmuWith(op.fitWidthPx, op.yPx),
+            cx: Math.max(1, toEmuWith(op.fitWidthPx, op.wPx)),
+            cy: Math.max(1, toEmuWith(op.fitWidthPx, op.hPx)),
+          },
+        },
+      ],
+      op.slideIndex,
+    )
+    const sourceId = newSourceId(op.slideIndex, before, rendered)
+    return rendered && sourceId ? { slide: rendered, sourceId } : null
+  }
+
+  const fetchImageBytes = async (op: any): Promise<{ bytes: Uint8Array; ext: string } | null> => {
+    if (op.base64 != null) {
+      const ext = String(op.ext ?? '').toLowerCase()
+      if (!isSupportedImageExt(ext)) return null
+      return { bytes: new Uint8Array(Buffer.from(op.base64, 'base64')), ext }
+    }
+    try {
+      const resp = await fetch(String(op.url))
+      if (!resp.ok) return null
+      const bytes = new Uint8Array(await resp.arrayBuffer())
+      if (bytes.byteLength > 24 * 1024 * 1024) return null
+      const ext = rasterExtOf(bytes)
+      if (!ext) return null
+      return { bytes, ext }
+    } catch {
+      return null
+    }
+  }
+  api.insertImageUrl = async (op: any) => {
+    await ensureOpened()
+    if (!opened.deck.slides[op.slideIndex]) return null
+    const img = await fetchImageBytes(op)
+    if (!img) return null
+    const added = await api.addImageBytes({
+      slideIndex: op.slideIndex,
+      fitWidthPx: op.fitWidthPx,
+      base64: Buffer.from(img.bytes).toString('base64'),
+      ext: img.ext,
+      xPx: op.xPx,
+      yPx: op.yPx,
+      wPx: op.wPx,
+      hPx: op.hPx,
+    })
+    if (!added?.sourceId) return null
+    const natural = await imageSizeOf(img.bytes)
+    if (natural) {
+      const crop = coverCropFractions(
+        natural.width,
+        natural.height,
+        toEmuWith(op.fitWidthPx, op.wPx),
+        toEmuWith(op.fitWidthPx, op.hPx),
+      )
+      if (crop)
+        await runEdit(
+          [
+            {
+              op: 'setPictureSrcRect',
+              target: { slide: op.slideIndex, el: added.sourceId },
+              srcRect: crop,
+            },
+          ],
+          op.slideIndex,
+        )
+    }
+    return { slide: slides[op.slideIndex] ?? added.slide, sourceId: added.sourceId }
+  }
+  api.replacePictureUrl = async (op: any) => {
+    await ensureOpened()
+    const slide = opened.deck.slides[op.slideIndex]
+    if (!slide) return null
+    const img = await fetchImageBytes(op)
+    if (!img) return null
+    const el: any =
+      slide.elements.find((x) => x.id === op.sourceId) ??
+      slide.elements.find((x) => matchesElementRef(x, String(op.sourceId)))
+    const targetId = el?.id ?? String(op.sourceId)
+    const rendered = await runEdit(
+      [
+        {
+          op: 'replacePicture',
+          target: { slide: op.slideIndex, el: targetId },
+          bytes: img.bytes,
+          ext: img.ext,
+          ...(op.keepSrcRect ? { keepSrcRect: true } : {}),
+        },
+      ],
+      op.slideIndex,
+    )
+    if (!rendered) return null
+    if (!op.keepSrcRect) {
+      const pic: any = opened.deck.slides[op.slideIndex]?.elements.find(
+        (x) => x.type === 'picture' && matchesElementRef(x, targetId),
+      )
+      const natural = await imageSizeOf(img.bytes)
+      const frame = pic?.transform?.offset
+      if (pic && natural && frame) {
+        const crop = coverCropFractions(natural.width, natural.height, frame.cx, frame.cy)
+        if (crop)
+          return runEdit(
+            [
+              {
+                op: 'setPictureSrcRect',
+                target: { slide: op.slideIndex, el: pic.id },
+                srcRect: crop,
+              },
+            ],
+            op.slideIndex,
+          )
+      }
+    }
+    return rendered
+  }
+
+  // 大纲导入（选文件 → 解析 → 一页页插入）
+  api.importOutline = async (op: any) => {
+    await ensureOpened()
+    const picked = await pickFile(OUTLINE_EXTENSIONS.map((e) => '.' + e).join(','))
+    if (!picked) return null
+    const ext = picked.ext.toLowerCase()
+    if (!(OUTLINE_EXTENSIONS as readonly string[]).includes(ext)) return { error: 'unreadable' }
+    if (picked.bytes.byteLength > 20 * 1024 * 1024) return { error: 'unreadable' }
+    let outline: any[]
+    try {
+      const text =
+        ext === 'docx'
+          ? docxOutlineText(picked.bytes)
+          : new TextDecoder(ext === 'rtf' ? 'latin1' : 'utf-8').decode(picked.bytes)
+      outline = parseOutline(text, outlineKindFor(ext)).slice(0, MAX_OUTLINE_SLIDES)
+    } catch {
+      return { error: 'unreadable' }
+    }
+    if (outline.length === 0) return { error: 'empty' }
+    const beforePaths = opened.deck.slides.map((s) => s.path)
+    const first = Math.min(Math.max(Number(op?.afterIndex) || 0, 0), beforePaths.length - 1) + 1
+    const snap = takeSnapshot()
+    const applied: any[] = []
+    const done = insertOutlineSlides(opened, first, outline, (ops) => {
+      const r = runTxn(opened, { ops })
+      if (r.applied) applied.push(...ops)
+      return r.applied
+    })
+    if (done !== 'ok') {
+      restoreSnapshot(snap)
+      rebuildAllSlides()
+      return { error: 'unreadable' }
+    }
+    history.push(snap)
+    trimHistory()
+    redoHistory.length = 0
+    dirty = true
+    docRev += 1
+    syncHistoryFlags()
+    options.broadcast?.(applied)
+    notifyDirty(true)
+    notifyHistory()
+    rebuildAllSlides()
+    notifyDeck()
+    return {
+      order: slides.map((s) => s.partPath),
+      slides,
+      index: first,
+      count: outline.length,
+    }
+  }
+
+  // 幻灯片剪贴板（页内，同一页面会话）
+  const performSlidePaste = (op: any, clip = slideClipboard): any => {
+    if (!clip) return null
+    const picture = op.mode === 'picture'
+    if (picture && !clip.pngs) return null
+    const ops = clip.bundles.map((bundle, j) => ({
+      op: 'pasteSlide',
+      afterIndex: picture ? op.afterIndex : op.afterIndex + j,
+      mode: op.mode,
+      ...(picture ? { png: clip.pngs![j] } : { bundle }),
+    }))
+    if (!ops.length) return null
+    const snap = takeSnapshot()
+    const result = runTxn(opened, { ops })
+    if (!result.applied) {
+      restoreSnapshot(snap)
+      return null
+    }
+    const record = result.records?.[0]
+    history.push(snap)
+    trimHistory()
+    redoHistory.length = 0
+    dirty = true
+    docRev += 1
+    syncHistoryFlags()
+    options.broadcast?.(ops)
+    notifyDirty(true)
+    notifyHistory()
+    rebuildAllSlides()
+    notifyDeck()
+    const created = (result.records ?? []).flatMap((r: any) => r.created ?? [])
+    const index = (record?.after as { index?: number } | undefined)?.index ?? 0
+    return {
+      order: slides.map((s) => s.partPath),
+      slides,
+      index,
+      count: picture ? 0 : clip.bundles.length,
+      ...(created.length ? { sourceIds: created } : {}),
+    }
+  }
+  api.hasSlideClipboard = async () => slideClipboard !== null
+  api.copySlides = async (op: any) => {
+    await ensureOpened()
+    if (!op?.slideIndexes?.length) return false
+    const bundles: SlideBundle[] = []
+    for (const i of op.slideIndexes) {
+      const bundle = copySlide(opened, i)
+      if (!bundle) return false
+      bundles.push(bundle)
+    }
+    const pngs = op.pngs?.length === bundles.length ? op.pngs : undefined
+    slideClipboard = { bundles, ...(pngs ? { pngs } : {}) }
+    return true
+  }
+  api.pasteSlide = async (op: any) => {
+    await ensureOpened()
+    if (!slideClipboard) return null
+    const result = performSlidePaste(op)
+    if (result)
+      lastSlidePaste = {
+        afterIndex: op.afterIndex,
+        undoLen: history.length,
+        changed: op.mode === 'picture' ? [result.index] : [],
+      }
+    return result
+  }
+  api.repasteSlide = async (op: any) => {
+    await ensureOpened()
+    const rec = lastSlidePaste
+    if (!slideClipboard || !rec || history.length !== rec.undoLen) return null
+    const undoSnap = history.pop()!
+    restoreSnapshot(undoSnap)
+    syncHistoryFlags()
+    const result = performSlidePaste({
+      afterIndex: rec.afterIndex,
+      fitWidthPx: op.fitWidthPx,
+      mode: op.mode,
+    })
+    if (!result) {
+      history.push(undoSnap)
+      syncHistoryFlags()
+      rebuildAllSlides()
+      notifyDeck()
+      return null
+    }
+    rec.undoLen = history.length
+    rec.changed = op.mode === 'picture' ? [result.index] : []
+    return result
+  }
+
+  // 压缩图片：解码一次 → 同步算方案与重采样（canvas）→ 替换图片 op
+  api.compressPictures = async (op: any) => {
+    await ensureOpened()
+    const decoded = new Map<Uint8Array, { bmp: ImageBitmap; width: number; height: number }>()
+    for (const bytes of opened.archive.entries.values() as Iterable<Uint8Array>) {
+      if (!(bytes instanceof Uint8Array) || bytes.byteLength > 32 * 1024 * 1024) continue
+      try {
+        const bmp = await createImageBitmap(new Blob([bytes as unknown as BlobPart]))
+        if (bmp.width > 0 && bmp.height > 0)
+          decoded.set(bytes, { bmp, width: bmp.width, height: bmp.height })
+        else bmp.close?.()
+      } catch {
+        /* not an image part */
+      }
+    }
+    const canvasOf = (w: number, h: number) => {
+      const canvas = document.createElement('canvas')
+      canvas.width = Math.max(1, w)
+      canvas.height = Math.max(1, h)
+      const cx = canvas.getContext('2d', { willReadFrequently: true })
+      return cx ? { canvas, cx } : null
+    }
+    const codec = {
+      size: (bytes: Uint8Array) => {
+        const d = decoded.get(bytes)
+        return d ? { width: d.width, height: d.height } : null
+      },
+      dpi: (bytes: Uint8Array) => imageDpiFromBytes(bytes),
+      opaque: (bytes: Uint8Array) => {
+        const d = decoded.get(bytes)
+        if (!d) return false
+        const c = canvasOf(d.width, d.height)
+        if (!c) return false
+        try {
+          c.cx.drawImage(d.bmp, 0, 0)
+          const data = c.cx.getImageData(0, 0, d.width, d.height).data
+          for (let i = 3; i < data.length; i += 4) if (data[i] !== 255) return false
+          return data.length > 0
+        } catch {
+          return false
+        }
+      },
+      render: (bytes: Uint8Array, plan: any, quality: number | null) => {
+        const d = decoded.get(bytes)
+        if (!d) throw new Error('undecodable image')
+        const c = canvasOf(plan.size.width, plan.size.height)
+        if (!c) throw new Error('no 2d canvas')
+        const sx = plan.crop?.x ?? 0
+        const sy = plan.crop?.y ?? 0
+        const sw = plan.crop?.width ?? d.width
+        const sh = plan.crop?.height ?? d.height
+        c.cx.drawImage(d.bmp, sx, sy, sw, sh, 0, 0, c.canvas.width, c.canvas.height)
+        const url = c.canvas.toDataURL(
+          quality === null ? 'image/png' : 'image/jpeg',
+          quality === null ? undefined : quality / 100,
+        )
+        const bin = atob(url.slice(url.indexOf(',') + 1))
+        const out = new Uint8Array(bin.length)
+        for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i)
+        return out
+      },
+    }
+    const { ops, before, after } = compressOps(
+      opened.deck.slides as any,
+      (path) => opened.archive.readBytes(path),
+      {
+        slideIndex: op.slideIndex,
+        ...(op.sourceIds ? { sourceIds: op.sourceIds } : {}),
+        ppi: op.ppi,
+        deleteCropped: op.deleteCropped,
+        ...(op.original !== undefined ? { original: op.original } : {}),
+        pageSize: opened.deck.size,
+      } as any,
+      codec as any,
+    )
+    if (!ops.length) return { changed: 0, savedBytes: 0, slides: null }
+    const snap = takeSnapshot()
+    const result = runTxn(opened, { ops })
+    if (!result.applied) {
+      restoreSnapshot(snap)
+      return null
+    }
+    history.push(snap)
+    trimHistory()
+    redoHistory.length = 0
+    dirty = true
+    docRev += 1
+    syncHistoryFlags()
+    options.broadcast?.(ops)
+    notifyDirty(true)
+    notifyHistory()
+    rebuildAllSlides()
+    notifyDeck()
+    return { changed: ops.length, savedBytes: Math.max(0, before - after), slides }
+  }
+
+  // 外部打开（嵌入对象 / 动作链接）：能用宿主就用宿主，否则用浏览器降级
+  api.openExternal = async (url: string) => {
+    const handled = await hostCommand('shell', 'native', 'openExternal', { url })
+    if (handled === null) window.open(url, '_blank', 'noopener')
+  }
+  api.openActionFile = async (target: string) => {
+    const url = String(target ?? '')
+    if (/^(https?|mailto|tel):/i.test(url)) {
+      await api.openExternal(url)
+      return true
+    }
+    return false
+  }
+  api.openObject = async (slideIndex: number, sourceId: string) => {
+    await ensureOpened()
+    const slide = opened.deck.slides[slideIndex]
+    const found = slide ? findOleObject(slide, sourceId) : null
+    const pkg = slide && found ? readOlePackage(opened, slide, found.el) : null
+    if (!pkg) return false
+    try {
+      const blob = new Blob([pkg.bytes as unknown as BlobPart])
+      const url = URL.createObjectURL(blob)
+      window.open(url, '_blank', 'noopener')
+      setTimeout(() => URL.revokeObjectURL(url), 60_000)
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  // 连接放映（第二份演示文稿）：页面内读入并交给放映器
+  const linkedDeckSlide = (linked: OpenedPptx, link: any): number => {
+    const ids = [
+      ...(linked.archive.readText('ppt/presentation.xml') ?? '').matchAll(
+        /<p:sldId\b[^>]*\bid="(\d+)"/g,
+      ),
+    ].map((m) => Number(m[1]))
+    const count = linked.deck.slides.length
+    const byId = link?.slideId && ids.length === count ? ids.indexOf(Number(link.slideId)) : -1
+    if (byId >= 0) return byId
+    return link?.slide && link.slide >= 1 && link.slide <= count ? link.slide - 1 : 0
+  }
+  api.openLinkedDeck = async (link: any) => {
+    await ensureOpened()
+    let bytes: Uint8Array | null = null
+    let path = String(link?.target ?? '')
+    if (/^https?:/i.test(path)) {
+      try {
+        const r = await fetch(path)
+        if (r.ok) bytes = new Uint8Array(await r.arrayBuffer())
+      } catch {
+        bytes = null
+      }
+    }
+    if (!bytes) {
+      const picked = await pickFile('.pptx,.pptm,.potx')
+      if (!picked) return null
+      bytes = picked.bytes
+      path = picked.name
+    }
+    try {
+      const linkedOpened = await openPptx(bytes)
+      const rendered = buildSlides(linkedOpened, FIT_WIDTH)
+      linkedPending = { opened: linkedOpened, path, fitWidthPx: FIT_WIDTH, slides: rendered }
+      return {
+        slides: rendered,
+        startAt: linkedDeckSlide(linkedOpened, link),
+        customShows: readCustomShows(linkedOpened),
+        canKeepInk: true,
+        notes: linkedOpened.deck.slides.map((s) => ({
+          text: getSlideNotes(linkedOpened.archive, s.path),
+          equations: getSlideNotesEquations(linkedOpened.archive, s.path),
+        })),
+      }
+    } catch {
+      return null
+    }
+  }
+  api.activateLinkedDeck = async () => {
+    if (!linkedPending) return false
+    linkedActive = linkedPending
+    linkedPending = null
+    return true
+  }
+  api.closeLinkedDeck = async (pendingOnly?: boolean) => {
+    linkedPending = null
+    if (!pendingOnly) linkedActive = null
+  }
+  api.getLinkedDeckSlides = async () => linkedActive?.slides ?? null
+  api.keepLinkedDeckInk = async (op: any) => {
+    const linked = linkedActive
+    if (!linked) return 'discarded'
+    const ops = (op.slides ?? [])
+      .filter((s: any) => linked.opened.deck.slides[s.slideIndex] && s.ink?.strokes?.length)
+      .map((s: any) => inkPartOp(s.slideIndex, op.fitWidthPx, s.ink, linked.opened.deck.size))
+    if (!ops.length) return 'discarded'
+    const result = runTxn(linked.opened, { ops })
+    if (!result.applied) return 'cancel'
+    linked.slides = buildSlides(linked.opened, linked.fitWidthPx)
+    return 'kept'
+  }
 
   // ─── pin f444c55a 的 slidesApi 面（见 docs/genoffice-optimization-plan.md §4.3.1）───
   // 上游 HEAD 的 renderer 会调用这些成员。分三类：有 op 的真实现 / 只读投影返回空 /
@@ -3339,7 +5155,6 @@ export function installWorkStudioSlidesHost(options: HostOptions): SlidesHost {
   }
   api.addComment = opCall('addComment')
   api.deleteComment = opCall('deleteComment')
-  api.pasteSlide = opCall('pasteSlide')
   api.setNotes = opCall('setNotes')
 
   const context = () => {
