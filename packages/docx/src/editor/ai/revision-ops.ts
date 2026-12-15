@@ -61,6 +61,8 @@ const TYPE_OF: Record<RevisionRange['kind'], RevisionType> = {
   pPrChange: 'formatting',
   tblPrChange: 'formatting',
   tblGridChange: 'formatting',
+  trPrChange: 'formatting',
+  tcPrChange: 'formatting',
   rPrChange: 'formatting',
   moveFrom: 'move',
   moveTo: 'move',

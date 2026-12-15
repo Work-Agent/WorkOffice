@@ -791,6 +791,8 @@ const REVISION_KIND_LABEL: Record<RevisionRange['kind'], string> = {
   pPrChange: 'paragraph formatting changed',
   tblPrChange: 'table formatting changed',
   tblGridChange: 'table grid changed',
+  trPrChange: 'row formatting changed',
+  tcPrChange: 'cell formatting changed',
   paraMarkDel: 'paragraph mark deleted (joins the next paragraph)',
   paraMarkIns: 'paragraph mark inserted',
   rPrChange: 'text formatting changed',

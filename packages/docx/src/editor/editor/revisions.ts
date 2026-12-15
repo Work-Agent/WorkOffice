@@ -10,7 +10,12 @@
  * so both accepting and rejecting remove it.
  */
 import { Extension, type Editor } from '@tiptap/core'
-import { gridColTwips, tblPrRestoreAttrs } from './prop-change-restore'
+import {
+  gridColTwips,
+  tblPrRestoreAttrs,
+  tcPrRestoreAttrs,
+  trPrRestoreAttrs,
+} from './prop-change-restore'
 import { Fragment, type Mark as PmMark, type Node as PmNode } from '@tiptap/pm/model'
 import { Plugin, PluginKey, TextSelection, type EditorState } from '@tiptap/pm/state'
 import {
@@ -44,6 +49,8 @@ export interface RevisionRange {
     | 'blockDel'
     | 'tblPrChange'
     | 'tblGridChange'
+    | 'trPrChange'
+    | 'tcPrChange'
   author: string
   date?: string
   /** w:name shared by the source (moveFrom) and destination (moveTo) of one move */
@@ -313,6 +320,29 @@ export function collectRevisions(doc: PmNode): RevisionRange[] {
       })
     }
   })
+  // 行/单元格属性修订（w:trPrChange / w:tcPrChange）：记录挂在 row/cell 节点属性上
+  doc.descendants((node, pos) => {
+    const name = node.type.name
+    const attr =
+      name === 'docTableRow' ? 'trPrChange' : name === 'docTableCell' || name === 'docTableHeader' ? 'tcPrChange' : null
+    if (!attr) return
+    const raw = node.attrs?.[attr]
+    if (!raw) return
+    let info: { author?: string; date?: string; resolved?: string } | null = null
+    try {
+      info = typeof raw === 'string' ? JSON.parse(raw) : (raw as typeof info)
+    } catch {
+      info = null
+    }
+    if (!info || info.resolved === 'accept') return
+    tableRevs.push({
+      from: pos,
+      to: pos + 1,
+      kind: attr,
+      author: info.author ?? '',
+      ...(info.date ? { date: info.date } : {}),
+    })
+  })
   out.push(...tableRevs)
   return out.sort((a, b) => a.from - b.from)
 }
@@ -425,6 +455,42 @@ export function applyRevisions(
       } else {
         tr.setNodeMarkup(nodePos, undefined, { ...node.attrs, [attr]: resolved })
       }
+      continue
+    }
+
+    if (r.kind === 'trPrChange' || r.kind === 'tcPrChange') {
+      const nodePos = tr.mapping.map(r.from, -1)
+      const node = tr.doc.nodeAt(nodePos)
+      const attr = r.kind
+      if (
+        !node ||
+        (attr === 'trPrChange'
+          ? node.type.name !== 'docTableRow'
+          : node.type.name !== 'docTableCell' && node.type.name !== 'docTableHeader')
+      )
+        continue
+      const raw = node.attrs?.[attr]
+      if (!raw) continue
+      let info: { oldXml?: string; resolved?: string } & Record<string, unknown>
+      try {
+        info = typeof raw === 'string' ? JSON.parse(raw) : { ...(raw as object) }
+      } catch {
+        continue
+      }
+      if (mode === 'accept') {
+        tr.setNodeMarkup(nodePos, undefined, {
+          ...node.attrs,
+          [attr]: JSON.stringify({ ...info, resolved: 'accept' }),
+        })
+        continue
+      }
+      const resolved = JSON.stringify({ ...info, resolved: 'reject' })
+      const oldXml = String(info.oldXml ?? '')
+      tr.setNodeMarkup(nodePos, undefined, {
+        ...node.attrs,
+        ...(attr === 'trPrChange' ? trPrRestoreAttrs(oldXml) : tcPrRestoreAttrs(oldXml)),
+        [attr]: resolved,
+      })
       continue
     }
 

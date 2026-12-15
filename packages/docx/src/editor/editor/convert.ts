@@ -1148,6 +1148,9 @@ export function tableModelToPmNode(
         cantSplitEdited: false,
         rawTrPr: model.rawTrPrs?.[rowIndex] ?? null,
         rowRevision: model.rowRevisions?.[rowIndex] ?? null,
+        trPrChange: model.rowPrChanges?.[rowIndex]
+          ? JSON.stringify(model.rowPrChanges[rowIndex])
+          : null,
       },
       content: row.flatMap((cell, cellIndex) => {
         if (cell.vMerge === 'continue') return []
@@ -1177,6 +1180,7 @@ export function tableModelToPmNode(
               collapsedBw: collapsedCellBw(row, cellIndex),
               rawTcPr: cell.rawTcPr ?? null,
               cellRevision: cell.cellRevision ?? null,
+              tcPrChange: cell.tcPrChange ? JSON.stringify(cell.tcPrChange) : null,
             },
             content: cellContentNodes(cell),
           },
@@ -1291,6 +1295,7 @@ export function tableStructureSignature(table: PmNode): string {
       // accepting/rejecting revisions strips records from trPr/tcPr: include them in the signature to trigger regeneration (works for empty rows too)
       row.attrs?.rawTrPr ?? null,
       row.attrs?.rowRevision ?? null,
+      row.attrs?.trPrChange ?? null,
       ...(row.content ?? []).map((cell) => [
         cell.type,
         cell.attrs?.colspan ?? 1,
@@ -1304,6 +1309,7 @@ export function tableStructureSignature(table: PmNode): string {
         cell.attrs?.borders ?? null,
         cell.attrs?.rawTcPr ?? null,
         cell.attrs?.cellRevision ?? null,
+        cell.attrs?.tcPrChange ?? null,
         cell.attrs?.textDirection ?? null,
         cell.attrs?.cellMar ?? null,
         cell.attrs?.noWrap ?? null,
@@ -1377,6 +1383,7 @@ export function pmTableToModel(table: PmNode): TableModel {
   const rowCantSplit: Array<boolean | null> = []
   const rawTrPrs: Array<string | null> = []
   const rowRevisions: TableModel['rowRevisions'] = []
+  const rowPrChanges: NonNullable<TableModel['rowPrChanges']> = []
   for (const rowNode of table.content ?? []) {
     rowHeightsTwips.push((rowNode.attrs?.heightTwips as number | null) ?? null)
     rowHeightRules.push(
@@ -1395,6 +1402,13 @@ export function pmTableToModel(table: PmNode): TableModel {
     rawTrPrs.push((rowNode.attrs?.rawTrPr as string | null) ?? null)
     rowRevisions.push(
       (rowNode.attrs?.rowRevision as NonNullable<TableModel['rowRevisions']>[number]) ?? null,
+    )
+    rowPrChanges.push(
+      rowNode.attrs?.trPrChange
+        ? (JSON.parse(String(rowNode.attrs.trPrChange)) as NonNullable<
+            TableModel['rowPrChanges']
+          >[number])
+        : null,
     )
     const entries: Array<{ column: number; cell: TableModel['rows'][number][number] }> = []
     const occupied = new Set<number>()
@@ -1425,6 +1439,9 @@ export function pmTableToModel(table: PmNode): TableModel {
         vAlign: (cellNode.attrs?.vAlign as TableCell['vAlign'] | null) ?? undefined,
         borders: (cellNode.attrs?.borders as TableCell['borders'] | null) ?? undefined,
         rawTcPr: (cellNode.attrs?.rawTcPr as string | null) ?? undefined,
+        ...(cellNode.attrs?.tcPrChange
+          ? { tcPrChange: JSON.parse(String(cellNode.attrs.tcPrChange)) as TableCell['tcPrChange'] }
+          : {}),
         gridGap: cellNode.attrs?.gridGap ? true : undefined,
         // edited tcPr groups are written from the attrs; a null direction / margin
         // set means "explicitly horizontal" / "same as the table" (element removed)
@@ -1567,6 +1584,7 @@ export function pmTableToModel(table: PmNode): TableModel {
     ...(rowCantSplit.some((value) => value !== null) ? { rowCantSplit } : {}),
     ...(rawTrPrs.some((r) => r !== null) ? { rawTrPrs } : {}),
     ...(rowRevisions.some((revision) => revision !== null) ? { rowRevisions } : {}),
+    ...(rowPrChanges.some((change) => change != null) ? { rowPrChanges } : {}),
     // null (cleared) → '' removes explicitly; undefined leaves it alone
     ...(tblStyleAttr !== undefined ? { tblStyleId: tblStyleAttr ?? '' } : {}),
     // explicit only when set ('left' = remove w:jc); null leaves the original

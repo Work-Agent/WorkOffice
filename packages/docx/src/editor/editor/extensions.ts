@@ -3192,6 +3192,7 @@ const tableCellAttrs = {
   rawTcPr: { default: null as string | null },
   /** tcPr w:cellIns/w:cellDel cell revision ({kind, author, ...} | null) */
   cellRevision: { default: null as Record<string, string> | null },
+  tcPrChange: { default: null as string | null },
   cellMar: { default: null as Record<string, number> | null },
   /** display-only: drawn px of the collapsed left/right lines incl. a neighbour's (convert.ts) */
   collapsedBw: { default: null as Record<string, number> | null },
@@ -4022,6 +4023,7 @@ export const DocTableRow = Node.create({
       rawTrPr: { default: null as string | null },
       /** trPr w:ins/w:del row-level revision ({kind, author, ...} | null) */
       rowRevision: { default: null as Record<string, string> | null },
+      trPrChange: { default: null as string | null },
     }
   },
   parseHTML() {
