@@ -155,6 +155,8 @@ interface LayoutTabProps extends TabProps {
   /** 断字 ▾：无 / 自动 / 断字选项… */
   onHyphenation?: (mode: 'none' | 'auto') => void
   onHyphenationDialog?: () => void
+  /** 中文版式 ▸ 排版选项…（settings.xml 标点压缩 / 禁则） */
+  onAsianTypographyDialog?: () => void
 }
 
 export function LayoutTab({
@@ -172,6 +174,7 @@ export function LayoutTab({
   onDrawingGridDialog,
   onHyphenation,
   onHyphenationDialog,
+  onAsianTypographyDialog,
 }: LayoutTabProps) {
   const { t } = useI18n()
   const { format } = useMeasurement()
@@ -636,6 +639,16 @@ export function LayoutTab({
                         }}
                       >
                         <b>{t('ribbonPbOptions')}</b>
+                      </button>
+                    )}
+                    {onAsianTypographyDialog && (
+                      <button
+                        onClick={() => {
+                          onAsianTypographyDialog()
+                          setDropdown(() => null)
+                        }}
+                      >
+                        <b>{t('ribbonAsianLayout')}</b>
                       </button>
                     )}
                   </div>

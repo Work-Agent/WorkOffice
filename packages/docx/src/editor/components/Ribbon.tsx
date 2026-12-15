@@ -328,6 +328,7 @@ interface RibbonProps {
   /** 布局 ▸ 页面设置 ▸ 断字 ▾：无 / 自动；对话框单独一个回调 */
   onHyphenation?: (mode: 'none' | 'auto') => void
   onHyphenationDialog?: () => void
+  onAsianTypographyDialog?: () => void
   /** 插入 ▸ 自动图文集：新建 / 插入 */
   onAutoText?: (mode: 'new' | 'insert') => void
   /** Paste ▸ Set Default Paste…: the host's preferences dialog holds the default paste mode */
@@ -824,6 +825,7 @@ function RibbonInner({
   onRevealFormatting,
   onHyphenation,
   onHyphenationDialog,
+  onAsianTypographyDialog,
   onAutoText,
   onPasteDefaults,
   onTableDialog,
@@ -4433,6 +4435,7 @@ function RibbonInner({
             onDrawingGridDialog={onDrawingGridDialog}
             onHyphenation={onHyphenation}
             onHyphenationDialog={onHyphenationDialog}
+            onAsianTypographyDialog={onAsianTypographyDialog}
           />
         ) : tab === 'mailings' ? (
           <MailingsTab hasDoc={canEdit} onOpen={() => onMailMerge?.()} />

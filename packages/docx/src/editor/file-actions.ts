@@ -60,6 +60,11 @@ import { hfSaveOptions } from './hf-sections'
 import { applyDrawingGrid, readDrawingGrid, readSettingsXml, type DrawingGrid } from './drawing-grid'
 import { applyNoteProps, notePropsOf, notePropsValue, type NotePropsValues } from './note-props'
 import { applyHyphenation, parseHyphenation, type Hyphenation } from './hyphenation'
+import {
+  applyAsianTypography,
+  parseAsianTypography,
+  type AsianTypography,
+} from './asian-typography'
 import { writeFontConversions } from '@genoffice/docx-engine'
 import type { FontConversions } from './editor/font-conversion-history'
 import { fetchDocBytes } from './doc-bytes'
@@ -134,6 +139,12 @@ function hyphenationStateOf(bytes: Uint8Array): Hyphenation | null {
   return xml ? (parseHyphenation(xml) ?? null) : null
 }
 
+/** 中文版式 ▸ 排版选项：settings.xml 里没写任何一项时 null */
+function asianTypographyStateOf(bytes: Uint8Array): AsianTypography | null {
+  const xml = readSettingsXml(bytes)
+  return xml ? (parseAsianTypography(xml) ?? null) : null
+}
+
 /** The App state the file actions need; built fresh per call. */
 export interface FileActionContext {
   editor: Editor | null
@@ -190,6 +201,11 @@ export interface FileActionContext {
   /** 断字 (settings.xml w:autoHyphenation …) */
   hyphenation: Hyphenation | null
   hyphenationDirty: boolean
+  /** 中文版式 ▸ 排版选项 (settings.xml w:characterSpacingControl / 禁则) */
+  asianTypography: AsianTypography | null
+  asianTypographyDirty: boolean
+  setAsianTypography: (value: AsianTypography | null) => void
+  setAsianTypographyDirty: (dirty: boolean) => void
   /** 公式选项改过：把 m:mathPr 交给引擎的 SaveOptions.mathPr（它只写变了的字段） */
   mathPrDirty: boolean
   mathPr: MathPr | null
@@ -629,6 +645,8 @@ export async function loadFile(
     ctx.setNotePropsDirty(false)
     ctx.setHyphenation(hyphenationStateOf(parsed.internal.originalBytes))
     ctx.setHyphenationDirty(false)
+    ctx.setAsianTypography(asianTypographyStateOf(parsed.internal.originalBytes))
+    ctx.setAsianTypographyDirty(false)
     ctx.setHeader(
       parsed.headerText || parsed.headerHasPageNumber || parsed.headerParas?.length
         ? {
@@ -788,6 +806,8 @@ export async function newFile(ctx: FileActionContext): Promise<boolean | undefin
     ctx.setNotePropsDirty(false)
     ctx.setHyphenation(hyphenationStateOf(parsed.internal.originalBytes))
     ctx.setHyphenationDirty(false)
+    ctx.setAsianTypography(asianTypographyStateOf(parsed.internal.originalBytes))
+    ctx.setAsianTypographyDirty(false)
     ctx.setHeader(null)
     ctx.setHeaderDirty(false)
     ctx.setFooter(null)
@@ -904,7 +924,7 @@ export async function buildDocBytes(
   const partXml: Record<string, string> = {}
   // the drawing grid rides in word/settings.xml; the pinned engine has no model
   // for it, so the part is patched whole and handed to SaveOptions.partXml
-  if (ctx.drawingGridDirty || ctx.notePropsDirty || ctx.hyphenationDirty) {
+  if (ctx.drawingGridDirty || ctx.notePropsDirty || ctx.hyphenationDirty || ctx.asianTypographyDirty) {
     const settingsXml = readSettingsXml(doc.parsed.internal.originalBytes)
     if (settingsXml) {
       let patched = settingsXml
@@ -917,6 +937,7 @@ export async function buildDocBytes(
         )
       }
       if (ctx.hyphenationDirty) patched = applyHyphenation(patched, ctx.hyphenation)
+      if (ctx.asianTypographyDirty) patched = applyAsianTypography(patched, ctx.asianTypography)
       partXml['word/settings.xml'] = patched
     }
   }
@@ -1365,6 +1386,7 @@ async function saveOnce(
     ctx.setNotePropsDirty(false)
     ctx.setHyphenation(hyphenationStateOf(reparsed.internal.originalBytes))
     ctx.setHyphenationDirty(false)
+    ctx.setAsianTypographyDirty(false)
     ctx.setHeader(
       reparsed.headerText || reparsed.headerHasPageNumber || reparsed.headerParas?.length
         ? {

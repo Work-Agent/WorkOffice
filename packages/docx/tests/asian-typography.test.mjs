@@ -1,90 +1,111 @@
-// 中文版式（格式 › 段落 › 中文版式）
-//
-// 锁住三件事：
-//   - 读：段落属性 → 对话框状态（Word 默认「全部开」，只有写下来的才覆盖）；
-//   - 写：只有改动过的项才变成直接 pPr，自动间距按拉丁/数字三态合成一个 autoSpace；
-//   - schema 认识 kinsoku / topLinePunct / textAlignment 三个属性（否则写了也存不下去）。
+// 中文版式 ▸ 排版选项（文档级 settings.xml）：标点压缩 / 严格禁则 / 自定义禁则表
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { writeFile, rm } from 'node:fs/promises'
-import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { installDom, bundleEntry } from './editor-harness.mjs'
 
-const root = fileURLToPath(new URL('..', import.meta.url))
 installDom()
 
-const entry = join(root, `tests/.asian-entry-${process.pid}.ts`)
-await writeFile(
-  entry,
-  [
-    "export * from '../src/editor/components/paragraph-asian-typography'",
-    "export { editorExtensions } from '../src/editor/editor/extensions'",
-    "export { getSchema } from '@tiptap/core'",
-    '',
-  ].join('\n'),
-)
-const { asianTypographyFromAttrs, asianTypographyAttrs, editorExtensions, getSchema } =
-  await bundleEntry(`tests/.asian-entry-${process.pid}.ts`, 'asian')
-await rm(entry, { force: true })
+const at = await bundleEntry('src/editor/asian-typography.ts', 'asian-typography')
 
-test('读：没有写下来的项按 Word 默认（全部开、Auto 对齐）', () => {
-  assert.deepEqual(asianTypographyFromAttrs({}), {
-    textAlignment: 'auto',
-    kinsoku: true,
-    topLinePunct: false,
-    latinWrap: false,
-    hangingPunct: true,
-    autoSpaceLatin: true,
-    autoSpaceDigits: true,
+const SETTINGS = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:zoom w:percent="100"/><w:defaultTabStop w:val="420"/><w:compat/></w:settings>`
+
+const VALUE = {
+  compressPunctuation: true,
+  compressKana: false,
+  strictKinsoku: true,
+  customKinsoku: true,
+  before: '、。」',
+  after: '「（',
+  lang: 'ja-JP',
+}
+
+test('默认值：全部关闭；空设置解析为 undefined，空值不产生元素', () => {
+  assert.deepEqual(at.DEFAULT_ASIAN_TYPOGRAPHY, {
+    compressPunctuation: false,
+    compressKana: false,
+    strictKinsoku: false,
+    customKinsoku: false,
+    before: '',
+    after: '',
+    lang: 'ja-JP',
   })
+  assert.equal(at.parseAsianTypography(SETTINGS), undefined)
+  assert.equal(at.isEmptyAsianTypography(null), true)
+  assert.equal(at.isEmptyAsianTypography(at.DEFAULT_ASIAN_TYPOGRAPHY), true)
+  // 全默认 → apply 不改动 settings（不写任何元素）
+  const out = at.applyAsianTypography(SETTINGS, at.DEFAULT_ASIAN_TYPOGRAPHY)
+  assert.equal(out, SETTINGS)
 })
 
-test('读：写下来的项覆盖默认值（wordWrap=false 表示允许西文断词）', () => {
-  const state = asianTypographyFromAttrs({
-    kinsoku: false,
-    topLinePunct: true,
-    wordWrap: false,
-    overflowPunct: false,
-    autoSpace: 'digits',
-    textAlignment: 'center',
-  })
-  assert.equal(state.kinsoku, false)
-  assert.equal(state.topLinePunct, true)
-  assert.equal(state.latinWrap, true)
-  assert.equal(state.hangingPunct, false)
-  assert.equal(state.autoSpaceLatin, false)
-  assert.equal(state.autoSpaceDigits, true)
-  assert.equal(state.textAlignment, 'center')
+test('写入：标点压缩 / 严格禁则 / 自定义禁则表按 CT_Settings 顺序写进 settings.xml', () => {
+  const out = at.applyAsianTypography(SETTINGS, VALUE)
+  assert.match(out, /<w:characterSpacingControl w:val="compressPunctuation"\/>/)
+  assert.match(out, /<w:strictFirstAndLastChars\/>/)
+  assert.match(out, /<w:noLineBreaksAfter w:lang="ja-JP" w:val="「（"\/>/)
+  assert.match(out, /<w:noLineBreaksBefore w:lang="ja-JP" w:val="、。」"\/>/)
+  // 顺序：characterSpacingControl < strictFirstAndLastChars < noLineBreaksAfter < noLineBreaksBefore < compat(CT_Settings 后继)
+  const idx = (re) => out.search(re)
+  assert.ok(idx(/characterSpacingControl/) < idx(/strictFirstAndLastChars/))
+  assert.ok(idx(/strictFirstAndLastChars/) < idx(/noLineBreaksAfter/))
+  assert.ok(idx(/noLineBreaksAfter/) < idx(/noLineBreaksBefore/))
+  assert.ok(idx(/noLineBreaksBefore/) < out.indexOf('</w:settings>'))
 })
 
-test('写：只吐改动过的项，自动间距合成三态', () => {
-  const initial = asianTypographyFromAttrs({})
-  // 关掉禁则 + 只留数字间距
-  const patch = asianTypographyAttrs(
-    { ...initial, kinsoku: false, autoSpaceLatin: false },
-    initial,
-  )
-  assert.equal(patch.kinsoku, false)
-  assert.equal(patch.autoSpace, 'digits')
-  assert.equal(patch.textAlignment, undefined)
+test('解析往返：写进去的每一项都读得回来', () => {
+  const out = at.applyAsianTypography(SETTINGS, VALUE)
+  assert.deepEqual(at.parseAsianTypography(out), VALUE)
+  // 同时压缩假名 → 用 compressPunctuationAndJapaneseKana
+  const kana = at.applyAsianTypography(SETTINGS, {
+    ...VALUE,
+    compressKana: true,
+    strictKinsoku: false,
+    customKinsoku: false,
+  })
+  assert.match(kana, /<w:characterSpacingControl w:val="compressPunctuationAndJapaneseKana"\/>/)
+  assert.doesNotMatch(kana, /strictFirstAndLastChars|noLineBreaks/)
+  const parsed = at.parseAsianTypography(kana)
+  assert.equal(parsed.compressPunctuation, true)
+  assert.equal(parsed.compressKana, true)
+  assert.equal(parsed.strictKinsoku, false)
+  assert.equal(parsed.customKinsoku, false)
+})
 
-  // 两边都关 → false；都开 → true
+test('关掉再写：元素被删掉（回到 Word 默认），不留残渣', () => {
+  const written = at.applyAsianTypography(SETTINGS, VALUE)
+  const cleared = at.applyAsianTypography(written, at.DEFAULT_ASIAN_TYPOGRAPHY)
+  assert.doesNotMatch(cleared, /characterSpacingControl|strictFirstAndLastChars|noLineBreaks/)
+  assert.equal(at.parseAsianTypography(cleared), undefined)
+  // 自定义禁则全是空串也不写元素
+  const emptyCustom = at.applyAsianTypography(SETTINGS, {
+    ...VALUE,
+    customKinsoku: true,
+    before: '  ',
+    after: '',
+    compressPunctuation: false,
+    strictKinsoku: false,
+  })
+  assert.doesNotMatch(emptyCustom, /noLineBreaks/)
+})
+
+test('自定义禁则表的语言缺省为 ja-JP；XML 特殊字符往返', () => {
+  const out = at.applyAsianTypography(SETTINGS, {
+    ...VALUE,
+    lang: '',
+    before: '&<>"',
+  })
+  assert.match(out, /w:lang="ja-JP"/)
+  const back = at.parseAsianTypography(out)
+  assert.equal(back.before, '&<>"')
+})
+
+test('isEmptyAsianTypography：只有自定义禁则打开但内容为空时也算空', () => {
   assert.equal(
-    asianTypographyAttrs(
-      { ...initial, autoSpaceLatin: false, autoSpaceDigits: false },
-      initial,
-    ).autoSpace,
+    at.isEmptyAsianTypography({ ...at.DEFAULT_ASIAN_TYPOGRAPHY, customKinsoku: true }),
+    true,
+  )
+  assert.equal(
+    at.isEmptyAsianTypography({ ...at.DEFAULT_ASIAN_TYPOGRAPHY, customKinsoku: true, before: '、' }),
     false,
   )
-  assert.equal(asianTypographyAttrs({ ...initial, textAlignment: 'auto' }, initial).textAlignment, undefined)
-})
-
-test('schema：段落认得三个中文版式属性', () => {
-  const schema = getSchema(editorExtensions)
-  const attrs = schema.nodes.docParagraph.spec.attrs ?? {}
-  for (const key of ['kinsoku', 'topLinePunct', 'textAlignment']) {
-    assert.ok(key in attrs, `docParagraph 缺少属性 ${key}`)
-    assert.equal(attrs[key].default, null)
-  }
 })

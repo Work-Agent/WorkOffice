@@ -393,6 +393,8 @@ import {
 } from './auto-text'
 import { RevealFormattingDialog, revealedStyleName } from './components/RevealFormattingDialog'
 import { HyphenationDialog } from './components/HyphenationDialog'
+import { AsianTypographyDialog } from './components/AsianTypographyDialog'
+import { DEFAULT_ASIAN_TYPOGRAPHY, type AsianTypography } from './asian-typography'
 import {
   DEFAULT_HYPHENATION,
   hyphenationCss,
@@ -1446,6 +1448,9 @@ export function App() {
   // OMML 里没写 m:limLoc 的 n 元算子按文档默认摆上下限
   useEffect(() => setMathLimits(mathPr), [mathPr])
   const [showHyphDialog, setShowHyphDialog] = useState(false)
+  const [showAsianDialog, setShowAsianDialog] = useState(false)
+  const [asianTypography, setAsianTypography] = useState<AsianTypography | null>(null)
+  const [asianTypographyDirty, setAsianTypographyDirty] = useState(false)
   const [sortDialogScope, setSortDialogScope] = useState<SortScope | null>(null)
   /** label the reader gives a span they are withholding from the model */
   const [redactTarget, setRedactTarget] = useState<{
@@ -2541,6 +2546,10 @@ export function App() {
     setNotePropsDirty,
     hyphenation,
     hyphenationDirty,
+    asianTypography,
+    asianTypographyDirty,
+    setAsianTypography,
+    setAsianTypographyDirty,
     mathPrDirty: mathPrEdit !== null,
     mathPr: mathPrEdit,
     defaultTabStopEdit,
@@ -7399,6 +7408,7 @@ export function App() {
       setHyphenationDirty(true)
     },
     onHyphenationDialog: () => setShowHyphDialog(true),
+    onAsianTypographyDialog: () => setShowAsianDialog(true),
     onSortDialog: () => {
       const active = getActiveSubEditor() ?? editor
       if (!active) return
@@ -8744,6 +8754,16 @@ export function App() {
             setParaAttrs(getActiveSubEditor() ?? editor, bordersShadingAttrs(value))
           }
           onClose={() => setShowBsDialog(false)}
+        />
+      )}
+      {doc && showAsianDialog && (
+        <AsianTypographyDialog
+          initial={asianTypography ?? DEFAULT_ASIAN_TYPOGRAPHY}
+          onApply={(value) => {
+            setAsianTypography(value)
+            setAsianTypographyDirty(true)
+          }}
+          onClose={() => setShowAsianDialog(false)}
         />
       )}
       {doc && showHyphDialog && (
