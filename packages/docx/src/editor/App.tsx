@@ -2703,13 +2703,20 @@ export function App() {
             await loadFile(own)
             return
           }
-          await resetFile()
+          // 宿主给的是另一份文档，本页又没法按 ref 重开：宁可报错，也不要默默变空白文档
+          const mismatch = t('appOpenFailed', { error: `文档打开目标不一致（${pageRef ?? ''}）` })
+          setStatus(mismatch)
+          showToast(mismatch, 'error')
           return
         }
         const outcome = pending ? await loadFile(pending) : 'canceled'
         if (outcome === 'canceled') await resetFile()
       })
-      .catch(() => {
+      .catch((error: unknown) => {
+        // 打开失败必须看得见：以前这里静默回退到空白文档，用户以为文件“打不开”了
+        const message = t('appOpenFailed', { error: String(error) })
+        showToast(message, 'error')
+        setStatus(message)
         if (bootHandledRef.current) return
         bootHandledRef.current = true
         void resetFile().catch(() => {})

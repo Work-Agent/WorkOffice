@@ -28,11 +28,17 @@ export function localPathOfRef(ref: string): string | null {
   return raw
 }
 
-/** 比较用的归一化：统一斜杠、去尾斜杠、忽略大小写（Windows/macOS 不区分） */
+/** 比较用的归一化：统一斜杠、去尾斜杠、去掉 file: URL / Windows 盘符前的打头斜杠、忽略大小写 */
 export function normalizeLocalPath(path: string): string {
-  const decoded = decodeURIComponent(path.trim())
-  const slashed = decoded.replace(/\\/g, '/').replace(/\/+$/, '')
-  return slashed.replace(/^file:\/\//i, '').toLowerCase()
+  // file: URL 先解回本机路径：`file:///C:/a.docx` 的 pathname 是 `/C:/a.docx`，
+  // 只删 `file://` 会留下 `/c:/a.docx`，与 `C:/a.docx` 比不了。
+  const local = localPathOfRef(path) ?? path
+  const decoded = decodeURIComponent(local.trim())
+  return decoded
+    .replace(/\\/g, '/')
+    .replace(/\/+$/, '')
+    .replace(/^\/(?=[A-Za-z]:\/)/, '')
+    .toLowerCase()
 }
 
 /**

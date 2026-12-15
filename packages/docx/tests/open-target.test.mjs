@@ -29,6 +29,15 @@ test('normalizeLocalPath：斜杠方向、大小写、尾斜杠、百分号编�
   assert.equal(normalizeLocalPath('C:/docs/a%20b.docx'), normalizeLocalPath('C:/docs/a b.docx'))
 })
 
+test('pendingMatchesRef：宿主交来的 pending.path 就是 ref（file: URL）时必须算匹配', () => {
+  // 回归：页面宿主的 consumePendingOpenDocx() 返回 path = ref（file: URL），
+  // 归一化若只删 file:// 会留下 /d:/…，与 D:/… 比不了 → 每个文档都被判成“不一致”。
+  const ref = 'file:///D:/A_TEST/Tesco中国历险记.docx'
+  assert.equal(pendingMatchesRef(ref, ref), true)
+  assert.equal(normalizeLocalPath(ref), normalizeLocalPath('D:\\A_TEST\\Tesco中国历险记.docx'))
+  assert.equal(pendingMatchesRef('file:///C:/docs/a.docx', 'file:///C:/docs/a.docx'), true)
+})
+
 test('pendingMatchesRef：同一份文档（路径写法不同）算匹配', () => {
   assert.equal(
     pendingMatchesRef('C:\\Users\\dev\\新建文档2.docx', 'file:///C:/Users/dev/%E6%96%B0%E5%BB%BA%E6%96%87%E6%A1%A32.docx'),
