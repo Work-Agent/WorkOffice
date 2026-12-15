@@ -1,3 +1,4 @@
+import type { Block } from '@genoffice/docx-engine'
 import { useRef, useState } from 'react'
 import type { Editor, JSONContent } from '@tiptap/core'
 import type { Node as PmNode } from '@tiptap/pm/model'
@@ -770,6 +771,8 @@ export function insertBlankPageAt(editor: Editor): void {
 }
 
 export interface InsertTabProps extends TabProps {
+  /** 文档解析出的原始块（链接/域对话框要从原 XML 读域指令） */
+  blocks?: Block[]
   header: HeaderFooter | null
   onHeader: (next: HeaderFooter) => void
   footer: HeaderFooter | null

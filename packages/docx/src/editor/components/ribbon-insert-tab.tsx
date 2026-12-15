@@ -8,6 +8,7 @@ import { hfHasPageField, hfWithoutPageMarks } from '../editor/hf-dom'
 import { EquationGallery, EquationModal } from './EquationModal'
 import { withAutoCaption } from '../caption'
 import { SymbolDialog } from './SymbolDialog'
+import { LinksDialog } from './LinksDialog'
 import { fontSymbolContent } from '../editor/font-symbol'
 import {
   COVER_PRESETS,
@@ -682,6 +683,7 @@ function CoverThumb({ preset }: { preset: CoverPreset }) {
 }
 
 export function InsertTab({
+  blocks = [],
   editor,
   hasDoc,
   dropdown,
@@ -712,6 +714,7 @@ export function InsertTab({
   const [chartOpen, setChartOpen] = useState(false)
   const [iconsOpen, setIconsOpen] = useState(false)
   const [symbolOpen, setSymbolOpen] = useState(false)
+  const [linksOpen, setLinksOpen] = useState(false)
 
   const insertTable = (rows: number, cols: number) => {
     withAutoCaption(editor, 'table', () => insertTableAt(editor, rows, cols))
@@ -1163,6 +1166,14 @@ export function InsertTab({
             <button
               className="rb-small"
               disabled={!hasDoc}
+              data-tip={t('ribbonLinksTitle')}
+              onClick={() => setLinksOpen(true)}
+            >
+              <IconLink size={14} /> {t('ribbonLinksTitle')}…
+            </button>
+            <button
+              className="rb-small"
+              disabled={!hasDoc}
               data-tip={t('ribbonBookmarkTip')}
               onClick={() => setBookmarkOpen(true)}
             >
@@ -1442,6 +1453,7 @@ export function InsertTab({
         />
       )}
       {linkOpen && <LinkInsertModal editor={editor} onClose={() => setLinkOpen(false)} />}
+      {linksOpen && <LinksDialog editor={editor} blocks={blocks} onClose={() => setLinksOpen(false)} />}
       {equationOpen && <EquationModal editor={editor} onClose={() => setEquationOpen(false)} />}
       {symbolOpen && (
         <SymbolDialog

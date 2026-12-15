@@ -4381,6 +4381,7 @@ function RibbonInner({
           />
         ) : tab === 'insert' ? (
           <InsertTab
+            blocks={blocks}
             editor={editor}
             hasDoc={canEdit}
             dropdown={dropdown}
