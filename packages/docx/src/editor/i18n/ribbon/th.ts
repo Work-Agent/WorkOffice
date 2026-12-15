@@ -1823,6 +1823,7 @@ export const th = {
   ribbonSelectTip: 'เลือก: ออกจากการวาดและกลับสู่การแก้ไขข้อความ',
   ribbonShiftNeedsPlainGrid: 'การเลื่อนเซลล์ต้องใช้ตารางที่ไม่มีเซลล์ผสาน',
   ribbonStylesShow: 'แสดง',
+  ribbonSymbolMore: 'More Symbols…',
   ribbonTfxEmboss: 'นูน',
   ribbonTfxImprint: 'ยุบ',
   ribbonThemeFacet: 'เหลี่ยมเพชร',

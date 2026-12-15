@@ -1862,6 +1862,7 @@ export const de = {
   ribbonSelectTip: 'Auswählen: Zeichnen beenden und zur Textbearbeitung zurückkehren',
   ribbonShiftNeedsPlainGrid: 'Verschieben erfordert eine Tabelle ohne verbundene Zellen',
   ribbonStylesShow: 'Anzeigen',
+  ribbonSymbolMore: 'More Symbols…',
   ribbonTfxEmboss: 'Geprägt',
   ribbonTfxImprint: 'Vertieft',
   ribbonThemeFacet: 'Facette',

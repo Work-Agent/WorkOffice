@@ -1837,6 +1837,7 @@ export const vi = {
   ribbonSelectTip: 'Chọn: thoát khỏi chế độ vẽ và quay lại chỉnh sửa văn bản',
   ribbonShiftNeedsPlainGrid: 'Dịch ô yêu cầu bảng không có ô hợp nhất',
   ribbonStylesShow: 'Hiển thị',
+  ribbonSymbolMore: 'More Symbols…',
   ribbonTfxEmboss: 'Nổi',
   ribbonTfxImprint: 'Chìm',
   ribbonThemeFacet: 'Facet',

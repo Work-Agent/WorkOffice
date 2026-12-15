@@ -1849,6 +1849,7 @@ export const tr = {
   ribbonSelectTip: 'Select: exit drawing and return to text editing',
   ribbonShiftNeedsPlainGrid: 'Hücreleri kaydırmak için tabloda birleştirilmiş hücre olmamalı',
   ribbonStylesShow: 'Show',
+  ribbonSymbolMore: 'More Symbols…',
   ribbonTfxEmboss: 'Kabartma',
   ribbonTfxImprint: 'Gömme',
   ribbonThemeFacet: 'Yüzey',

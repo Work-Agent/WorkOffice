@@ -1852,6 +1852,7 @@ export const pt = {
   ribbonSelectTip: 'Selecionar: sair do desenho e voltar à edição de texto',
   ribbonShiftNeedsPlainGrid: 'Deslocar exige uma tabela sem células mescladas',
   ribbonStylesShow: 'Mostrar',
+  ribbonSymbolMore: 'More Symbols…',
   ribbonTfxEmboss: 'Relevo',
   ribbonTfxImprint: 'Baixo-relevo',
   ribbonThemeFacet: 'Faceta',

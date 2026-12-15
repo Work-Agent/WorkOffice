@@ -1847,6 +1847,7 @@ export const id = {
   ribbonSelectTip: 'Pilih: keluar dari menggambar dan kembali ke pengeditan teks',
   ribbonShiftNeedsPlainGrid: 'Menggeser sel memerlukan tabel tanpa sel gabungan',
   ribbonStylesShow: 'Tampilkan',
+  ribbonSymbolMore: 'More Symbols…',
   ribbonTfxEmboss: 'Timbul',
   ribbonTfxImprint: 'Tenggelam',
   ribbonThemeFacet: 'Faset',

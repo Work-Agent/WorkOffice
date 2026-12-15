@@ -1848,6 +1848,7 @@ export const ko = {
   ribbonSelectTip: '선택: 그리기를 종료하고 텍스트 편집으로 돌아가기',
   ribbonShiftNeedsPlainGrid: '셀 이동은 병합된 셀이 없는 표에서만 가능합니다',
   ribbonStylesShow: '표시',
+  ribbonSymbolMore: 'More Symbols…',
   ribbonTfxEmboss: '양각',
   ribbonTfxImprint: '음각',
   ribbonThemeFacet: '패싯',

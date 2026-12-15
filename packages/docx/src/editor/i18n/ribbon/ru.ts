@@ -1848,6 +1848,7 @@ export const ru = {
   ribbonSelectTip: 'Выбрать: выйти из режима рисования и вернуться к редактированию текста',
   ribbonShiftNeedsPlainGrid: 'Сдвиг возможен только в таблице без объединённых ячеек',
   ribbonStylesShow: 'Показать',
+  ribbonSymbolMore: 'More Symbols…',
   ribbonTfxEmboss: 'Выпуклый',
   ribbonTfxImprint: 'Углублённый',
   ribbonThemeFacet: 'Грань',

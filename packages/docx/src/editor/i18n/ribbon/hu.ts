@@ -1857,6 +1857,7 @@ export const hu = {
   ribbonShiftNeedsPlainGrid:
     'A cellák léptetéséhez egyesített cellákat nem tartalmazó táblázat szükséges',
   ribbonStylesShow: 'Show',
+  ribbonSymbolMore: 'More Symbols…',
   ribbonTfxEmboss: 'Dombornyomott',
   ribbonTfxImprint: 'Besüllyesztett',
   ribbonThemeFacet: 'Facet',

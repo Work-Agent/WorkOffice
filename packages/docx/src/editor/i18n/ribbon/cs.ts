@@ -1839,6 +1839,7 @@ export const cs = {
   ribbonSelectTip: 'Vybrat: ukončit kreslení a vrátit se k úpravám textu',
   ribbonShiftNeedsPlainGrid: 'Posun vyžaduje tabulku bez sloučených buněk',
   ribbonStylesShow: 'Zobrazit',
+  ribbonSymbolMore: 'More Symbols…',
   ribbonTfxEmboss: 'Vlys',
   ribbonTfxImprint: 'Ražba',
   ribbonThemeFacet: 'Faseta',

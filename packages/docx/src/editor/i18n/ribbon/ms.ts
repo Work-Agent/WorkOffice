@@ -1848,6 +1848,7 @@ export const ms = {
   ribbonSelectTip: 'Pilih: keluar daripada lukisan dan kembali ke pengeditan teks',
   ribbonShiftNeedsPlainGrid: 'Anjakan memerlukan jadual tanpa sel bercantum',
   ribbonStylesShow: 'Tunjukkan',
+  ribbonSymbolMore: 'More Symbols…',
   ribbonTfxEmboss: 'Timbul',
   ribbonTfxImprint: 'Tenggelam',
   ribbonThemeFacet: 'Faset',

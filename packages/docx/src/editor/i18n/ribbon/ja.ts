@@ -1855,6 +1855,7 @@ export const ja = {
   ribbonSelectTip: '選択:描画を終了してテキスト編集に戻る',
   ribbonShiftNeedsPlainGrid: 'セルの移動には結合セルのない表が必要です',
   ribbonStylesShow: '表示',
+  ribbonSymbolMore: 'More Symbols…',
   ribbonTfxEmboss: '浮き彫り',
   ribbonTfxImprint: '彫り込み',
   ribbonThemeFacet: 'ファセット',

@@ -1820,6 +1820,7 @@ export const zh = {
   ribbonSelectTip: '选择:退出绘图,回到文本编辑',
   ribbonShiftNeedsPlainGrid: '移动单元格需要表格中没有合并单元格',
   ribbonStylesShow: '显示',
+  ribbonSymbolMore: '其他符号…',
   ribbonTfxEmboss: '阳文',
   ribbonTfxImprint: '阴文',
   ribbonThemeFacet: '平面',

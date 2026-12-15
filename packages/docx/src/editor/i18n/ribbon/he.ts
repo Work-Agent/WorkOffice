@@ -1814,6 +1814,7 @@ export const he = {
   ribbonSelectTip: 'בחירה: צא מהציור וחזור לעריכת טקסט',
   ribbonShiftNeedsPlainGrid: 'הזזה דורשת טבלה ללא תאים ממוזגים',
   ribbonStylesShow: 'הצג',
+  ribbonSymbolMore: 'More Symbols…',
   ribbonTfxEmboss: 'מובלט',
   ribbonTfxImprint: 'שקוע',
   ribbonThemeFacet: 'פן',

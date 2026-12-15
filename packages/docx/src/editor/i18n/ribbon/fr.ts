@@ -1865,6 +1865,7 @@ export const fr = {
   ribbonSelectTip: "Sélectionner : quitter le dessin et revenir à l'édition de texte",
   ribbonShiftNeedsPlainGrid: 'Le décalage nécessite un tableau sans cellules fusionnées',
   ribbonStylesShow: 'Afficher',
+  ribbonSymbolMore: 'More Symbols…',
   ribbonTfxEmboss: 'Relief',
   ribbonTfxImprint: 'Empreinte',
   ribbonThemeFacet: 'Facette',

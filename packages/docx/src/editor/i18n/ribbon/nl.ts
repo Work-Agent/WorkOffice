@@ -1860,6 +1860,7 @@ export const nl = {
   ribbonSelectTip: 'Selecteren: tekenen verlaten en teruggaan naar tekstbewerking',
   ribbonShiftNeedsPlainGrid: 'Verplaatsen vereist een tabel zonder samengevoegde cellen',
   ribbonStylesShow: 'Weergeven',
+  ribbonSymbolMore: 'More Symbols…',
   ribbonTfxEmboss: 'Reliëf',
   ribbonTfxImprint: 'Diep',
   ribbonThemeFacet: 'Facet',

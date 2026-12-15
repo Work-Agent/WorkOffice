@@ -1847,6 +1847,7 @@ export const hi = {
   ribbonSelectTip: 'चुनें: आरेखण से बाहर निकलें और पाठ संपादन पर लौटें',
   ribbonShiftNeedsPlainGrid: 'खिसकाने के लिए बिना मर्ज कक्षों वाली तालिका चाहिए',
   ribbonStylesShow: 'दिखाएँ',
+  ribbonSymbolMore: 'More Symbols…',
   ribbonTfxEmboss: 'उभरा',
   ribbonTfxImprint: 'धँसा',
   ribbonThemeFacet: 'फ़ेसेट',

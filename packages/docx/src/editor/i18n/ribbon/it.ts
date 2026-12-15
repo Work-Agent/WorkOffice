@@ -1864,6 +1864,7 @@ export const it = {
   ribbonSelectTip: 'Seleziona: esci dal disegno e torna alla modifica del testo',
   ribbonShiftNeedsPlainGrid: 'Lo spostamento richiede una tabella senza celle unite',
   ribbonStylesShow: 'Mostra',
+  ribbonSymbolMore: 'More Symbols…',
   ribbonTfxEmboss: 'Rilievo',
   ribbonTfxImprint: 'Incassato',
   ribbonThemeFacet: 'Faccetta',

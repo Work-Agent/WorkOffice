@@ -1838,6 +1838,7 @@ export const en = {
   ribbonSelectTip: 'Select: exit drawing and return to text editing',
   ribbonShiftNeedsPlainGrid: 'Shifting cells needs a table without merged cells',
   ribbonStylesShow: 'Show',
+  ribbonSymbolMore: 'More Symbols…',
   ribbonTfxEmboss: 'Emboss',
   ribbonTfxImprint: 'Imprint',
   ribbonThemeFacet: 'Facet',

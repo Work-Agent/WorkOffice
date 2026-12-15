@@ -1850,6 +1850,7 @@ export const pl = {
   ribbonSelectTip: 'Zaznacz: wyjdź z rysowania i wróć do edycji tekstu',
   ribbonShiftNeedsPlainGrid: 'Przesuwanie wymaga tabeli bez scalonych komórek',
   ribbonStylesShow: 'Pokaż',
+  ribbonSymbolMore: 'More Symbols…',
   ribbonTfxEmboss: 'Wytłaczanie',
   ribbonTfxImprint: 'Wgłębienie',
   ribbonThemeFacet: 'Aspekt',

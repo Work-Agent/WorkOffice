@@ -1826,6 +1826,7 @@ export const ar = {
   ribbonSelectTip: 'تحديد: الخروج من الرسم والعودة إلى تحرير النص',
   ribbonShiftNeedsPlainGrid: 'تتطلب الإزاحة جدولاً بدون خلايا مدمجة',
   ribbonStylesShow: 'إظهار',
+  ribbonSymbolMore: 'More Symbols…',
   ribbonTfxEmboss: 'بارز',
   ribbonTfxImprint: 'منقوش',
   ribbonThemeFacet: 'الواجهة',

@@ -1863,6 +1863,7 @@ export const es = {
   ribbonSelectTip: 'Seleccionar: salir del dibujo y volver a la edición de texto',
   ribbonShiftNeedsPlainGrid: 'Desplazar requiere una tabla sin celdas combinadas',
   ribbonStylesShow: 'Mostrar',
+  ribbonSymbolMore: 'More Symbols…',
   ribbonTfxEmboss: 'Relieve',
   ribbonTfxImprint: 'Grabado',
   ribbonThemeFacet: 'Faceta',

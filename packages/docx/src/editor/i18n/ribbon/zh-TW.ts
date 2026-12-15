@@ -1799,6 +1799,7 @@ export const zhTW = {
   ribbonSelectTip: '選取：離開繪圖，回到文字編輯',
   ribbonShiftNeedsPlainGrid: '移動儲存格需要表格中沒有合併儲存格',
   ribbonStylesShow: '顯示',
+  ribbonSymbolMore: 'More Symbols…',
   ribbonTfxEmboss: '陽文',
   ribbonTfxImprint: '陰文',
   ribbonThemeFacet: '多面向',

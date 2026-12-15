@@ -15948,3 +15948,104 @@ tr > .page-gap-cut {
   gap: 4px 16px;
   margin-bottom: 6px;
 }
+
+/* ---- 符号对话框（插入 ▸ 符号 ▸ 其他符号…） ---- */
+
+.symbol-more {
+  grid-column: 1 / -1;
+  margin-top: 4px;
+  padding: 4px 8px;
+  border: none;
+  border-top: 1px solid var(--border);
+  background: none;
+  color: var(--text);
+  font-size: 12px;
+  text-align: start;
+  cursor: pointer;
+}
+
+.symbol-more:hover {
+  background: var(--active-bg);
+}
+
+.tco-dialog.symbol-dialog {
+  width: min(560px, calc(100vw - 48px));
+}
+
+.symbol-dialog .symbol-grid {
+  display: grid;
+  grid-template-columns: repeat(16, 1fr);
+  gap: 1px;
+  max-height: 252px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 4px;
+}
+
+.symbol-dialog .symbol-cell {
+  width: auto;
+  padding: 0;
+}
+
+.symbol-dialog .symbol-cell.active {
+  background: var(--accent-soft);
+  outline: 1px solid var(--accent);
+}
+
+.symbol-dialog .symbol-dialog-picked {
+  display: flex;
+  align-items: flex-end;
+  gap: 16px;
+  margin-top: 12px;
+}
+
+.symbol-dialog .symbol-dialog-preview {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 32px;
+  color: var(--text);
+}
+
+.symbol-dialog .symbol-special-list {
+  display: flex;
+  flex-direction: column;
+  height: 320px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.symbol-dialog .symbol-special-list button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--text);
+  font-size: 13px;
+  text-align: start;
+  cursor: pointer;
+}
+
+.symbol-dialog .symbol-special-list button:hover {
+  background: var(--active-bg);
+}
+
+.symbol-dialog .symbol-special-list button.active {
+  background: var(--accent-soft);
+}
+
+.symbol-dialog .symbol-special-char {
+  flex: none;
+  width: 28px;
+  text-align: center;
+  font-size: 16px;
+}

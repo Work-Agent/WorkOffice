@@ -7,6 +7,8 @@ import type { ChartDisplay, HeaderFooter, NewChart } from '@genoffice/docx-engin
 import { hfHasPageField, hfWithoutPageMarks } from '../editor/hf-dom'
 import { EquationGallery, EquationModal } from './EquationModal'
 import { withAutoCaption } from '../caption'
+import { SymbolDialog } from './SymbolDialog'
+import { fontSymbolContent } from '../editor/font-symbol'
 import {
   COVER_PRESETS,
   coverPageRange,
@@ -709,6 +711,7 @@ export function InsertTab({
   const [crossRefOpen, setCrossRefOpen] = useState(false)
   const [chartOpen, setChartOpen] = useState(false)
   const [iconsOpen, setIconsOpen] = useState(false)
+  const [symbolOpen, setSymbolOpen] = useState(false)
 
   const insertTable = (rows: number, cols: number) => {
     withAutoCaption(editor, 'table', () => insertTableAt(editor, rows, cols))
@@ -1377,6 +1380,16 @@ export function InsertTab({
                     {s}
                   </button>
                 ))}
+                <button
+                  type="button"
+                  className="symbol-more"
+                  onClick={() => {
+                    setDropdown(() => null)
+                    setSymbolOpen(true)
+                  }}
+                >
+                  {t('ribbonSymbolMore')}
+                </button>
               </div>
             )}
           </div>
@@ -1430,6 +1443,21 @@ export function InsertTab({
       )}
       {linkOpen && <LinkInsertModal editor={editor} onClose={() => setLinkOpen(false)} />}
       {equationOpen && <EquationModal editor={editor} onClose={() => setEquationOpen(false)} />}
+      {symbolOpen && (
+        <SymbolDialog
+          onInsert={(symbol, font) => {
+            if (font) {
+              const content = fontSymbolContent(font, symbol)
+              if (content) {
+                editor.chain().focus().insertContent(content as never).run()
+                return
+              }
+            }
+            editor.chain().focus().insertContent(symbol).run()
+          }}
+          onClose={() => setSymbolOpen(false)}
+        />
+      )}
       {bookmarkOpen && <BookmarkModal editor={editor} onClose={() => setBookmarkOpen(false)} />}
       {crossRefOpen && <CrossRefModal editor={editor} onClose={() => setCrossRefOpen(false)} />}
       {chartOpen && <ChartInsertModal editor={editor} onClose={() => setChartOpen(false)} />}
