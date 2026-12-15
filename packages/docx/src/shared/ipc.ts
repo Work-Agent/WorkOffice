@@ -300,6 +300,12 @@ export interface McpCommandMessage {
   requestId: string
   command: McpEditorCommand
   payload: unknown
+  /**
+   * 宿主指定这条命令发给哪份文档（页面 URL 上的 ref / 文件路径）。
+   * 多标签都开着 docx 页面时，宿主若广播就必须带上它，否则每个页面都会执行同一条命令
+   * （两份文档一起被写）。缺省 = 保持旧行为（不筛），只给单标签场景兼容用。
+   */
+  ref?: string
 }
 
 export interface McpCommandResult {

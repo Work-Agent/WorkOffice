@@ -327,8 +327,9 @@ sequenceDiagram
 
 | 缺口 | 事实 | 后果 |
 | --- | --- | --- |
-| 事件无 `ref`/`pageId` | `emit('request',{id,type})`，`DomainUpdate` 无文档标识 | 多文档同时打开时请求被别的页面截获并写错文件 |
-| `pending`/`ack` 无身份校验 | 参数只有 `{id}` / `{id,ok,payload}` | 任意页面可抢答或伪造 receipt |
+| 事件带 `ref`，页面按 ref 过滤（已补） | `emit('request',{id,ref,type})`；页面 `data.ref !== ref` 时忽略 | 同 ref 的两个页面（接管后旧页面还活着）仍会同时收到 → 见下一行 |
+| `pending`/`ack` 身份校验（已补） | `pending` 带 `{id,pageId,ref}`：只有租约持有者能领、且 `claimedBy` 只领一次；`ack` 带 `pageId`：非领单页面的回执返回 `{ok:false}` | 多标签同 ref（接管后）不再双写 |
+| 多标签 / 同内容文档 | 页面 URL 的 `ref` 为准：宿主 `consumePendingOpenDocx()` 与本页 ref 对不上时按 ref 重开（`editor/open-target.ts`）；MCP 命令消息新增可选 `ref`，页面按它过滤；读回执头带 `doc=<文件名>` | 两份同内容 seed 不会互相写错、自检能区分读的是哪份 |
 | `unsubscribe` 从未调用 | 只在 `pagehide` 移除 `onUpdate` 监听 | 宿主订阅表随页面开关累积 |
 | `notify` 未使用 | 无 `workstudio:notify` 调用点 | 页面→main 没有“不关心结果”的通道（dirty、光标、日志只能伪装成 invoke） |
 | 无 `workspace` 订阅 / 无 watcher | 设计如此 | 外部改动只在 `save` 的 `baseHash` 暴露 |

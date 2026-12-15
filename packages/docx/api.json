@@ -161,6 +161,13 @@
         "id": {
           "type": "string",
           "required": true
+        },
+        "pageId": {
+          "type": "string",
+          "required": true
+        },
+        "ref": {
+          "type": "string"
         }
       }
     },
@@ -204,6 +211,9 @@
         "id": {
           "type": "string",
           "required": true
+        },
+        "pageId": {
+          "type": "string"
         },
         "ok": {
           "type": "boolean",

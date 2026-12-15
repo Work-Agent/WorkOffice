@@ -106,6 +106,8 @@ type PageRequestInput =
 interface PendingRequest {
   ref: string
   request: PageRequest
+  /** 领走这一单的页面：同一请求只发一次（接管后旧页面还活着，也会收到同一事件） */
+  claimedBy?: string
   resolve: (value: unknown) => void
   reject: (error: Error) => void
   timer: ReturnType<typeof setTimeout>
@@ -396,9 +398,11 @@ const commands: Record<string, CommandDecl> = {
         if (params.what === 'find') return data
         if (typeof data === 'string') return data
         if (data && typeof data === 'object') {
-          const value = data as { text?: unknown; hash?: unknown; docRev?: unknown }
-          if (typeof value.text === 'string')
-            return `hash=${textOf(value.hash)} docRev=${String(value.docRev ?? '')}\n${value.text}`
+          const value = data as { text?: unknown; hash?: unknown; docRev?: unknown; doc?: unknown }
+          if (typeof value.text === 'string') {
+            const doc = textOf(value.doc) ? ` doc=${textOf(value.doc)}` : ''
+            return `hash=${textOf(value.hash)} docRev=${String(value.docRev ?? '')}${doc}\n${value.text}`
+          }
         }
         return JSON.stringify(data ?? '')
       }
@@ -413,7 +417,8 @@ const commands: Record<string, CommandDecl> = {
         ...findDocxBlocks(loaded.bytes, ref, params.query),
       }
       const header = warning ? `source=disk warning=${warning}\n` : ''
-      return `${header}hash=${hash} docRev=-\n${readMany(loaded.bytes, params)}`
+      const doc = ` doc=${nameOf(ref)}`
+      return `${header}hash=${hash} docRev=-${doc}\n${readMany(loaded.bytes, { ...params, name: nameOf(ref) })}`
     },
   },
 
@@ -601,12 +606,26 @@ const commands: Record<string, CommandDecl> = {
   },
 
   'docx.pending': {
-    summary: '页面取回待处理请求正文',
-    args: { id: { type: 'string', required: true } },
+    summary: '页面取回待处理请求正文（只有持有该文档租约的页面能领，且只能领一次）',
+    args: {
+      id: { type: 'string', required: true },
+      pageId: { type: 'string', required: true },
+      ref: { type: 'string' },
+    },
     expose: { agent: false },
     run: async (input) => {
       const entry = pending.get(textOf(input['id']))
-      return entry ? claimRequest(entry) : null
+      if (!entry) return null
+      const pageId = textOf(input['pageId'])
+      // 一个 ref 只有一把租约：接管后旧页面依然订阅着事件、ref 也一样，
+      // 没有这道校验时两个页面会各自领同一单 → 两份文档都被写。
+      const lease = leaseOf(entry.ref)
+      if (!pageId || !lease || lease.pageId !== pageId) return null
+      if (input['ref'] !== undefined && textOf(input['ref']) !== entry.ref) return null
+      // 同一页面也会被「事件敲门 + attach 返回的 pending」各送到一次：只认第一次
+      if (entry.claimedBy !== undefined) return null
+      entry.claimedBy = pageId
+      return claimRequest(entry)
     },
   },
 
@@ -650,9 +669,10 @@ const commands: Record<string, CommandDecl> = {
   },
 
   'docx.ack': {
-    summary: '页面回执，结算待处理请求',
+    summary: '页面回执，结算待处理请求（只认领单的那个页面）',
     args: {
       id: { type: 'string', required: true },
+      pageId: { type: 'string' },
       ok: { type: 'boolean', required: true },
       payload: { type: 'string' },
     },
@@ -661,6 +681,10 @@ const commands: Record<string, CommandDecl> = {
       const id = textOf(input['id'])
       const entry = pending.get(id)
       if (!entry) return { ok: false }
+      // 回执的来源必须是领单的页面：否则接管后的旧页面能把新页面的请求“答”掉
+      const caller = textOf(input['pageId'])
+      const owner = entry.claimedBy ?? leaseOf(entry.ref)?.pageId
+      if (owner && caller !== owner) return { ok: false }
       pending.delete(id)
       cancelRequestTimers(entry)
       const payload = ackPayload(input['payload'])

@@ -88,12 +88,12 @@ test('页面队列：apply → pending → ack', async () => {
   )
   const event = await eventP
   assert.equal(event.type, 'apply')
-  const request = await workstudio.commands['docx.pending'].run({ id: event.id }, ctx)
+  const request = await workstudio.commands['docx.pending'].run({ id: event.id, pageId: 'p1' }, ctx)
   assert.equal(request.type, 'apply')
   assert.equal(request.commands.length, 1)
   const receipt = { ref, hash: 'h', size: 1, at: 1, applied: 1 }
   await workstudio.commands['docx.ack'].run(
-    { id: event.id, ok: true, payload: JSON.stringify({ receipt }) },
+    { id: event.id, pageId: 'p1', ok: true, payload: JSON.stringify({ receipt }) },
     ctx,
   )
   assert.equal((await pending).hash, 'h')
@@ -111,10 +111,11 @@ test('页面未接单时读取最近保存的文件并标明来源', async (t) =
   assert.equal(result.docRev, undefined)
   assert.match(result.warning, /最近保存.*未保存/)
   assert.equal(result.hits.length, 1)
-  assert.equal(await workstudio.commands['docx.pending'].run({ id }, ctx), null)
+  assert.equal(await workstudio.commands['docx.pending'].run({ id, pageId: 'p1' }, ctx), null)
   const context = read.run({ ref, what: 'context' }, ctx)
   t.mock.timers.tick(3_000)
   assert.match(await context, /^source=disk warning=.*未保存/)
+  assert.match(await context, /doc=\.test-sdk\.docx/, '读回执要带文档名，同内容的两份文档才能自检')
 })
 
 test('已接单的页面读取可以超过接单时限，仍返回当前版本', async (t) => {
@@ -122,11 +123,11 @@ test('已接单的页面读取可以超过接单时限，仍返回当前版本',
   let id
   emit = (name, data) => { if (name === 'request') id = data.id }
   const queued = workstudio.commands['docx.read'].run({ ref, what: 'find', query: '营收' }, ctx)
-  assert.equal((await workstudio.commands['docx.pending'].run({ id }, ctx)).type, 'read')
+  assert.equal((await workstudio.commands['docx.pending'].run({ id, pageId: 'p1' }, ctx)).type, 'read')
   t.mock.timers.tick(3_001)
   const data = { source: 'page', docRev: 7, hits: [{ text: '含未保存的营收修改' }] }
   const ack = await workstudio.commands['docx.ack'].run({
-    id, ok: true, payload: JSON.stringify({ data }),
+    id, pageId: 'p1', ok: true, payload: JSON.stringify({ data }),
   }, ctx)
   assert.equal(ack.ok, true)
   assert.deepEqual(await queued, data)
@@ -147,6 +148,47 @@ test('save：typed array 往返 + hash CAS', async () => {
       ),
     /command\.stale/,
   )
+})
+
+test('接管后：旧页面领不到单、也不能替新页面回执（多标签同 ref 不会双写）', async () => {
+  // cleanup 测试删了夹具文件：这里重新写一份（attach 会读磁盘）
+  await writeFile(file, buildDocx())
+  await workstudio.commands['docx.attach'].run({ ref, pageId: 'old' }, ctx)
+  // 新页面接管同一 ref：旧页面还活着、ref 一样、也会收到同一个 request 事件
+  await workstudio.commands['docx.attach'].run({ ref, pageId: 'new' }, ctx)
+  const eventP = new Promise((resolve) => { emit = (name, data) => name === 'request' && resolve(data) })
+  const pending = workstudio.commands['docx.apply'].run(
+    { ref, commands: '[{"op":"setText","index":1,"text":"新"}]' },
+    ctx,
+  )
+  const event = await eventP
+  // 旧页面：不是租约持有者，领不到
+  assert.equal(
+    await workstudio.commands['docx.pending'].run({ id: event.id, pageId: 'old', ref }, ctx),
+    null,
+  )
+  // 新页面：能领，且只能领一次（事件敲门 + attach 返回的 pending 可能各送一次）
+  const request = await workstudio.commands['docx.pending'].run({ id: event.id, pageId: 'new', ref }, ctx)
+  assert.equal(request.type, 'apply')
+  assert.equal(
+    await workstudio.commands['docx.pending'].run({ id: event.id, pageId: 'new', ref }, ctx),
+    null,
+  )
+  // 旧页面的回执不算数
+  const receipt = { ref, hash: 'h2', size: 1, at: 1, applied: 1 }
+  assert.deepEqual(
+    await workstudio.commands['docx.ack'].run(
+      { id: event.id, pageId: 'old', ok: true, payload: JSON.stringify({ receipt }) },
+      ctx,
+    ),
+    { ok: false },
+  )
+  const done = await workstudio.commands['docx.ack'].run(
+    { id: event.id, pageId: 'new', ok: true, payload: JSON.stringify({ receipt }) },
+    ctx,
+  )
+  assert.equal(done.ok, true)
+  assert.equal((await pending).hash, 'h2')
 })
 
 test('cleanup', async () => {

@@ -451,6 +451,7 @@ import { FontSubstitutionDialog } from './components/BordersShadingDialog'
 import { checkMissingFonts, collectDocFonts } from './font-check'
 import { fontSubstituteOf, setFontSubstitute } from './font-substitutes'
 import { convertFontsInEditor } from './editor/convert-fonts'
+import { localPathOfRef, pendingMatchesRef } from './open-target'
 import { setGroupFileBlocks } from './editor/object-group'
 import {
   replayedFontConversions,
@@ -2688,6 +2689,23 @@ export function App() {
       .then(async ([pending]) => {
         if (bootHandledRef.current) return
         bootHandledRef.current = true
+        // 页面 URL 上的 ref 才是本页要打开的那份文档：宿主交来的 pending 属于别的标签时
+        // （两个新文档同时起标签）宁可按 ref 重开自己这份，也不能照单加载（否则本页编辑、
+        // 保存的全是另一个文档）。
+        const pageRef = new URLSearchParams(location.search).get('ref')
+        if (pending && !pendingMatchesRef(pending.path, pageRef)) {
+          console.warn('[docx] pending open 与页面 ref 不一致，按 ref 重新打开：', pending.path, pageRef)
+          const refPath = pageRef ? localPathOfRef(pageRef) : null
+          const own = refPath
+            ? await window.desktop.openDocxPath(refPath).catch(() => null)
+            : null
+          if (own && pendingMatchesRef(own.path, pageRef)) {
+            await loadFile(own)
+            return
+          }
+          await resetFile()
+          return
+        }
         const outcome = pending ? await loadFile(pending) : 'canceled'
         if (outcome === 'canceled') await resetFile()
       })

@@ -51,9 +51,10 @@ function coded(error: unknown): { code: string; message: string } {
     : { code: 'command.invalid', message }
 }
 
-async function ack(id: string, payload: AckPayload): Promise<void> {
+async function ack(pageId: string, id: string, payload: AckPayload): Promise<void> {
   await bridge().command('docx', 'docx', 'ack', {
     id,
+    pageId,
     ok: !payload.error,
     payload: JSON.stringify(payload),
   })
@@ -168,6 +169,7 @@ export function installPageQueue(options: QueueOptions) {
     if (request.what === 'find') {
       return { data: {
         source: 'page',
+        doc: ctx.doc.fileName,
         hash: host.getHash(),
         docRev: revision,
         ...findDocxBlocks(bytes, ref, String(request.params['query'] ?? '')),
@@ -182,6 +184,7 @@ export function installPageQueue(options: QueueOptions) {
         }),
         hash: host.getHash(),
         docRev: revision,
+        doc: ctx.doc.fileName,
       },
     }
   }
@@ -265,15 +268,15 @@ export function installPageQueue(options: QueueOptions) {
         if (request.docRev !== undefined && request.docRev !== docRev)
           throw new Error('command.stale-index: 页面已修改，请重新查找')
         locate(editor, request.locator, request.query)
-        await ack(request.id, { data: { located: true } })
+        await ack(pageId, request.id, { data: { located: true } })
         return
       }
       const payload = request.type === 'read'
         ? await handleRead(request)
         : await handleApply(request)
-      await ack(request.id, payload)
+      await ack(pageId, request.id, payload)
     } catch (error) {
-      await ack(request.id, { error: coded(error) })
+      await ack(pageId, request.id, { error: coded(error) })
     }
   }
 
@@ -289,7 +292,7 @@ export function installPageQueue(options: QueueOptions) {
     if (data?.ref !== ref || typeof data.id !== 'string') return
     const { id } = data
     void bridge()
-      .command<PageRequest | null>('docx', 'docx', 'pending', { id })
+      .command<PageRequest | null>('docx', 'docx', 'pending', { id, pageId, ref })
       .then((result) => {
         if (result.ok && result.data) return handle(result.data)
       })

@@ -4,6 +4,7 @@ import type { McpCommandMessage, McpEditorCommand } from '../shared/ipc'
 import { carryDocSeen, executeTool } from './ai/tools'
 import { findNumId, type NumIds } from './ai/protocol'
 import { DOC_MIRROR_META } from './editor/streaming-tail-guard'
+import { normalizeLocalPath } from './open-target'
 import { save, type FileActionContext } from './file-actions'
 
 /**
@@ -213,6 +214,16 @@ async function announceWhenLoaded(
   }
 }
 
+/** 两个 ref 是否指同一份文档：原样相等，或者同一条本机路径（斜杠/大小写/编码不同） */
+function sameRef(a: string, b: string): boolean {
+  if (a === b) return true
+  try {
+    return normalizeLocalPath(a) === normalizeLocalPath(b)
+  } catch {
+    return false
+  }
+}
+
 /** Subscribe the live editor to MCP commands. Returns the unsubscribe function. */
 export function installMcpBridge(deps: McpBridgeDeps): () => void {
   const desktop = window.desktop
@@ -221,6 +232,10 @@ export function installMcpBridge(deps: McpBridgeDeps): () => void {
   let queue: Promise<void> = Promise.resolve()
   const unsubscribe = desktop.onMcpCommand((message: McpCommandMessage) => {
     if (!message || typeof message.requestId !== 'string') return
+    // 宿主指明发给哪份文档时只认同名页面：多标签同时开着 docx 页面，广播会把同一条命令
+    // 交给每个页面执行（两份文档一起被写），这里按 ref 滤掉不属于自己的。
+    const pageRef = new URLSearchParams(location.search).get('ref')
+    if (message.ref && pageRef && !sameRef(message.ref, pageRef)) return
     queue = queue.then(async () => {
       try {
         const result = await runCommand(deps, message.command, message.payload)
