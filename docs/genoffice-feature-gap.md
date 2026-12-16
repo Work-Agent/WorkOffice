@@ -14,7 +14,7 @@
 | --- | --- | --- | --- | --- |
 | **xlsx** | 物化整树跟 pin + 新功能验收 | ✅ 已跟 pin（wasm 重锚 `bc3d5dd`，R3 审计完成） | **0** 项缺口 | `node packages/xlsx/scripts/audit-features.mjs` → ok 10 · 降级 2 · 缺 0；`docs/xlsx-feature-status.md`；63 tests |
 | **pptx** | 页面层跟 pin，AI 全不做 | ✅ 已跟 pin（`b0f3f26`），AI 已拆除（`f1bd04b`）；剩余兜底桩已清零（见优化方案 §4.1.2） | **0** 个缺的宿主成员 | `node packages/pptx/scripts/audit-host-surface.mjs` → 上游 281 / 实现 316 / 缺 0（真实现 286 · 兜底桩 30 = 21 AI + 9 宿主/shell）；`sync-upstream --check` 干净；`check-i18n`、`sync-i18n-shards --check` ok；120 tests |
-| **docx** | 按功能切片跟 pin（不整树 rebaseline） | 🚧 已交付 **15 个功能入口 + 28 个 pin 切片**（入口逐个核过：组件文件在，且 App/Ribbon 里有渲染点）；最新一批：链接与域、纵横混排·合并字符、自定义快捷键、中文版式-文档级、表格/行/单元格属性修订（`tblPrChange`/`tblGridChange`/`trPrChange`/`tcPrChange` 收集 + 接受/拒绝回退） | 上游 630 文件 / 本地 506：一致 **172** · **有差异 278**（多为老 fork）· **仅上游 180**（`ai` 15 + `zotero` 2 不做 → 实际 163） | `node packages/docx/scripts/audit-upstream.mjs`（加 `--list` 看清单）；332 tests · verify（12 命令） |
+| **docx** | 按功能切片跟 pin（不整树 rebaseline） | 🚧 已交付 **15 个功能入口 + 29 个 pin 切片**（入口逐个核过：组件文件在，且 App/Ribbon 里有渲染点）；最新一批：链接与域、纵横混排·合并字符、自定义快捷键、中文版式-文档级、表格/行/单元格属性修订（`tblPrChange`/`tblGridChange`/`trPrChange`/`tcPrChange` 收集 + 接受/拒绝回退）、脚注↔尾注转换（Convert Notes） | 上游 630 文件 / 本地 506：一致 **172** · **有差异 278**（多为老 fork）· **仅上游 180**（`ai` 15 + `zotero` 2 不做 → 实际 163） | `node packages/docx/scripts/audit-upstream.mjs`（加 `--list` 看清单）；336 tests · verify（12 命令） |
 | **pdf** | 查看器 + GenOffice renderer fork + 页面侧编辑；证书签名 / AI 不做 | ✅ P1 六项 + 编辑层 + renderer fork Phase 0/1（标注/便签回复/表单/页操作/对比/附件/基础打印/OCR） | 上游 137 文件 / 同名已接 **47** / **未覆盖 90**（同名口径；3 个 `index.ts` 为假匹配；`src/editor/App.tsx`、`ocr-layer.tsx` 与引擎 wasm-path shim 已 fork，见 §6） | `node packages/pdf/scripts/audit-upstream-coverage.mjs`；186 tests |
 | **壳（宿主）** | 11 项工单，先提 H1/H2 | ⏸ 工单未提交（等本仓功能面收口） | 11 项全未提 | 本文 §7；优化方案 §9 |
 
@@ -22,7 +22,7 @@
 
 ```text
 pnpm typecheck                          0 错误
-docx 332 · pptx 120 · xlsx 63 · pdf 186  全部通过（合计 701）
+docx 336 · pptx 120 · xlsx 63 · pdf 186  全部通过（合计 705）
 docx verify（12 命令）· pptx verify（20 命令 / 8 agent / 8 page）· build 全绿
 docx：sync-i18n-shards --check（i18n 分片 = 上游文案 + 插件自有键）
 pptx：check-i18n / sync-i18n-shards --check / sync-upstream --check 三闸门干净
@@ -51,7 +51,7 @@ docx 两行已由 `packages/docx/scripts/sync-i18n-shards.mjs` 整份重生成�
 | 3 | docx **多选拖拽跟随** | ✅ 已交付（`floatingObjectDragPlugin` 接上 `sharedDrawingDrag`/`objectDragFollower` 的 begin/move/drop） |
 | 4 | docx **比较文档**（并排/合并成修订文档）/ **内核批次 4** | 仍未做：合并版 L（需 `clean up` 与宿主 `openResultTab`）；内核批次 4 XL（需 golden 语料与开关） |
 | 5 | docx **表格属性修订回退**（`tblPrChange`/`tblGridChange`/`trPrChange`/`tcPrChange`） | ✅ 已交付：物化上游 `prop-change-restore.ts` + `revisions.ts` 收集/接受/拒绝（拒绝回退旧属性，接受只标 resolved），6 条回归（`tests/tbl-prop-revisions.test.mjs` + 4 条前置映射） |
-| 6 | docx **表单域** / **比较文档合并版** / **内核批次 4** | 仍未做（见下表各行说明）；链接/域编辑、纵横混排·合并字符、自定义快捷键、中文版式文档级、表格属性修订回退均已交付 |
+| 6 | docx **表单域** / **比较文档合并版** / **内核批次 4** | 仍未做（见下表各行说明）；链接/域编辑、纵横混排·合并字符、自定义快捷键、中文版式文档级、表格属性修订回退、脚注↔尾注转换均已交付 |
 | 7 | **H1 邮件合并数据源** / 宿主工单 **H2（本机字体索引）** | H1 ✅ 已交付（CSV/TSV/XLSX + 邮件选项卡）；H2 仍等宿主 |
 
 ---
@@ -177,8 +177,8 @@ AI 文案：`i18n/ai` 分片不动（本地 68 / 上游 203——缺的 135 条�
 | **样式管理器**（`StyleOrganizerDialog`；本地有 StylesPane/32 键） | 有 | **已交付（部分能力）**：样式窗格里新增「样式管理器…」——重命名（仅自定义样式）、删除（先把用它的文字退回默认样式，再摘掉定义）、从文件导入（`<input type=file>` 读另一个 .docx/.dotx，经引擎 `styleCopyUpserts` 拷进本文档，同名按 Word 语义先确认覆盖、父样式一起带过来）；写回本文档走 `pending` → 保存时 `upsertStyleXml`。**写回另一个文件**已交付：`writeDocxStyles` 生成目标字节，用 File System Access 选保存位置（不可用时下载副本），不再依赖宿主 `organizerOpen/organizerSave`；5 条回归 | **已交付** |
 | **压缩图片**（`Reduce`、19 键） | 有 | **已实现**（`PictureDialogs.tsx` 的 `CompressDialog`：100/75/50/25% 重采样 + JPEG q0.85 / PNG 保透，入口在图片区「压缩图片」） | **已交付** |
 | **自动更正符号/引号**（`Sp`、18 键） | 有 | **已交付**：开关 + 内置规则（引号/破折号/符号/序数/列表/句首大写）+ **自定义替换表**（`autocorrect-pref.ts` 存储、`autocorrect.ts` 的 `customReplace` 规则与纯函数 `customReplacementOf`，全/半角标点触发、整词/长词优先、CJK 可替换），对话框新增替换表区；5 条回归 | **已交付** |
-| **脚注/尾注选项**（`FootnoteDialog`、17 键：位置/编号/应用于） | 有 | **已交付（文档级）**：`components/FootnoteOptionsDialog.tsx` + `note-props.ts`（位置/编号格式/起始编号/编号方式写入 `word/settings.xml` 的 `w:footnotePr`/`w:endnotePr`；应用后重排正文上标编号），入口在引用▸脚注组；8 条回归。缺「应用于：本节」与脚注↔尾注转换 | **部分（本轮交付）** |
-| **筛选**（`Filter`、16 键） | 有 | 0 键 | 确认缺 |
+| **脚注/尾注选项**（`FootnoteDialog`、17 键：位置/编号/应用于） | 有 | **已交付（文档级 + 转换）**：`components/FootnoteOptionsDialog.tsx` + `note-props.ts`（位置/编号格式/起始编号/编号方式写入 `word/settings.xml` 的 `w:footnotePr`/`w:endnotePr`；应用后重排正文上标编号），入口在引用▸脚注组；8 条回归。**脚注↔尾注转换**（Convert Notes：脚注全部→尾注 / 尾注全部→脚注 / 相互转换，`review-actions.ts` 的 `convertNotes` + `ConvertNotesDialog`，4 条回归，`tests/note-convert.test.mjs`）也已交付：标记换 kind/id、列表带 `origin` 迁移（引擎按 origin 取原部件字节）、编号重排，protected 块里的引用标记不动。仍缺「应用于：本节」（引擎 pin 无 sectPr 写入口） | **已交付（缺按节）** |
+| **筛选**（`Filter`、16 键） | 有 | **已交付**：邮件合并收件人筛选（`components/RecipientDialogs.tsx` 使用 `ribbonFilter*` 16 键：比较关系/比较对象/等于/不等于/包含/不包含/为空/不为空/与·或/小于·大于 等），在 MailMergeDialog 的「筛选收件人」入口 | **已交付** |
 | **绘图网格**（`DrawingGridDialog`、15 键：显示网格线/间距） | 有 | **已实现**（`components/DrawingGridDialog.tsx` + `drawing-grid.ts`：读写 `word/settings.xml` 六项 `w:drawingGrid*`，视图网格按间距/每 n 条/原点绘制；15 键 23 语言） | **已交付**（本轮） |
 | **邮件合并规则**（`Rules`、15 键：询问/一次/填充） + 收件人对话框 | 有 | **已交付**：`MailMergeDialog` 接上 `mail-merge/rules.ts`、`recipients.ts`、`RecipientDialogs.tsx`（编辑收件人 / 筛选排序 / ASK·FILLIN·IF·SKIPIF·NEXTIF·SET），预览用 `previewDocument`；数据源支持 CSV/TSV/XLSX | **已交付** |
 | **引文目录 / 索引表**（`Toa`、`It` 共 53 键：标记索引项、引文类别） | 有 | **已交付**：`引用 › 目录` 新增「索引和目录…」——一个对话框四个页签（**目录 / 图表目录 / 索引 / 引文目录**），各自的格式选项（条目样式、制表符前导符、列数、类别、标题、排序）与生成/重建都在里面；「标记引文」（TA）与「标记索引项」（XE）的对话框也接上了，concordance 文件自动标记改用 `<input type=file>`（宿主没有 `pickDocx`）。此外「标记索引项」（本地内联输入框）与「插入索引」本来就有；本轮把 pin 的前置模块物化进来并跑绿（`toc-update` 重建基线 226→547 行、`index-tables`/`index-entry`/`table-formats`/`citations`）。**缺**：选项对话框（格式、列数、制表符前导符、样式）、图表目录（figures）、引文目录（TOA 标记）、concordance 自动标记。前置①②已就位（`toc-update` 重建基线；`reference-commands` + 8 个依赖物化，tsc 0）；**schema 卡点已解**：`docXeMark` 换成上游属性集（`switches`/`ta`/`taRuns`/`tc`/`linkBegin`/`linkEnd`/`locked`）+ `linkMarkPairing` 插件，convert 读写与 `.doc-ta-mark`/`.doc-tc-mark`/`.doc-link-mark` 的显示规则也补齐（顺带修好一处数据丢失：带开关的 XE、TA/TC 标记以前保存时会被丢掉）。UI 也接上了（本轮） | **已交付** |
@@ -194,7 +194,7 @@ AI 文案：`i18n/ai` 分片不动（本地 68 / 上游 203——缺的 135 条�
 | **文字效果**（`TextEffectsDialog`、`Tfx` 40 键：发光/映像/阴影/3D） | 有 | **已交付**：轮廓/发光/旧式效果 + **映像**（`w14:reflection`，三个预设、box-reflect 渲染）；并把编辑者设定的效果经 mark 的 `fxOwn` 真正写回 `w:rPr`（原来只写显示字段保存会丢），关掉即删元素；9 条回归。3D 文字引擎无模型 | **已交付** |
 | **写作视图 / 故事视图**（`StoryFontPicker`、写作视图在 `feat(docs): the story view becomes a writing view`） | 有 | **已交付（本轮接线）**：物化上游 `editor/story-view.ts`（262→639 行：Focus、打字机滚动、Esc）与 `story-font.ts`、`components/StoryFontPicker.tsx`；App 里接回底部写作条（粗体/斜体/链接/列表/写作字体/修订开关/Focus/字数/Leave Story）、`story-chrome` 与 `.story-bar`/`.story-font-*`/`.story-dim` 样式、Esc 退出并回到进入前的视图；13 条回归（`tests/story-view.test.mjs`） | **已交付** |
 | **垂直标尺**（`VerticalRuler`） | 有 | **已实现**（`components/VerticalRuler.tsx`：固定左侧条，跟随光标页，上下边距可拖拽/键盘调整；3 个新 app 键） | **已交付**（本轮） |
-| **拼写检查对话框**（`SpellingDialog`） | 有 | 0 键（有 Preferences 里的开关） | 确认缺 |
+| **拼写检查对话框**（`SpellingDialog`） | 有 | 0 键（有 Preferences 里的开关与红色波浪线）；对话框需要 `window.desktop.spellIsMisspelled` / `spellSuggestions` 词条查询，WorkStudio 页面桥未提供（本地只有 Chromium 红线 + 右键建议） | **宿主阻塞** |
 | **页码对话框**（`PageNumbersDialog`） | 有 | **已交付**：取上游 `PageNumbersDialog`，插入▸页码菜单打开；位置/对齐/首页显示接现有页眉页脚动作 | **已交付** |
 | **语言/校对语言**（`LanguageDialog`、隐藏文字） | 有 | **已交付（本轮）**：取上游 `LanguageDialog` + `editor/proofing-language.ts` + `editor/language-detect.ts`；schema 的 `docTextStyle` 补 `lang`（JSON `{val,eastAsia,bidi}`）/`noProof` 两个属性，convert 双向读写 `Run.lang`/`w:noProof`（顺带修掉「只有语言/noProof 的 run 拿不到 docTextStyle mark、保存时语言静默丢失」）；`LanguageDetectExtension` 已注册（自动检测是偏好开关，默认关）；入口在审阅▸校对▸语言；9 条回归。隐藏文字：`FontDialog` 已有 `appHiddenText` 勾选（`vanish`/`vanishOwn`），无 Ribbon 独立开关 | **已交付** |
 | **显示格式**（`RevealFormattingDialog`） | 有 | **已交付**：`components/RevealFormattingDialog.tsx`（读 `RibbonFormatState`，字体/段落两组），入口在开始▸样式组；5 条回归 | **已交付** |

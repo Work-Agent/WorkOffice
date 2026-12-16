@@ -87,7 +87,7 @@ P0 解阻断点 ────► P1 当前 pin 补功能 ────► P2 分�
 | 样式 | 样式管理器（复制/删除/重命名/导入） | ✅ 已交付核心能力（重命名/删除/从文件导入）；「写回另一个文件」等宿主 `organizerOpen/organizerSave` | 取上游语义（引擎 `style-organizer`）+ 本地对话框 | M（已完成核心） | P1-C |
 | 校对 | 校对语言（按选区设语言）、隐藏文字 | ✅ **已交付（本轮）**：`LanguageDialog` + `proofing-language.ts` + `language-detect.ts`（自动检测扩展已注册）+ schema `lang`/`noProof` + convert 双向读写；入口在审阅▸校对▸语言；9 条回归。隐藏文字在 `FontDialog`（`appHiddenText` 勾选，`vanish`/`vanishOwn`） | 功能切片（取上游） | S（已完成） | P1-A |
 | 引用 | 索引 / 图表目录 / 引文目录（Table of Authorities） | ✅ 已交付：`IndexTablesDialog` 四个页签（目录/图表目录/索引/引文目录）+ 各自的格式选项与生成/重建；标记引文（TA）、标记索引项（XE）、concordance 自动标记（`<input type=file>`）；`positionsToPages` 提供页码 | 取上游（pin `f444c55a`）+ 本地适配 | M（已完成） | P1-C |
-| 引用 | 脚注 / 尾注「选项」对话框 | ✅ 已交付（`FootnoteOptionsDialog` + `note-props.ts`，文档级；缺按节/转换） | 本地实现（settings.xml `w:footnotePr`/`w:endnotePr`） | S（已完成） | P1-B |
+| 引用 | 脚注 / 尾注「选项」对话框 | ✅ 已交付（`FootnoteOptionsDialog` + `note-props.ts`，文档级 + `ConvertNotesDialog` 脚注↔尾注转换 4 条回归；仅缺按节） | 本地实现（settings.xml `w:footnotePr`/`w:endnotePr`）+ 取上游 `convertNotes` 语义 | S（已完成） | P1-B |
 | 已物化 | 8 个上游文件（`cross-cell-drag` `selection-highlight` `dblclick-word` `outline-view` `structural-headings` `story-revisions` `track-changes-options` `print-page-of-selection`）+ 本轮的 `story-view` | **已物化（pin 版本）**：放在 `src/editor/editor/` 与 `src/editor/`，调用点不再走 `@docs/*`（避免 HEAD 页面层的 store 增强与本地 fork 冲突）。`story-view.ts` 之前只是个 262 行的老 fork，本轮按 pin 原文重物化（639 行），写作视图才完整 | 保持本地副本；升级 pin 时再按上游 diff 合并 | — | 已完成 |
 | 内核 | 批次 4（表格列宽 10 / 行内字体 20 / 分页 17 / 排版配套 13 / 新内核 2） | 已移植未接线 | 需 Word/WPS golden 语料后带开关切换 | XL | P2 |
 | 修订 | 表格属性修订回退（`tblPrChange`/`tblGridChange`/`trPrChange`/`tcPrChange`） | ✅ **已交付（本轮）**：物化上游 `editor/editor/prop-change-restore.ts`（纯函数：旧属性 → 节点属性），`extensions.ts`/`convert.ts` 双向属性，`revisions.ts` 收集 + 接受/拒绝（拒绝回退旧属性，接受只标 resolved）；6 + 4 条回归 | 取上游（pin `f444c55a`） | M（已完成） | P2 |
@@ -166,6 +166,7 @@ P0 解阻断点 ────► P1 当前 pin 补功能 ────► P2 分�
 | 中文版式：纵横混排 / 合并字符 | `editor/asian-layout.ts` + mark `eaLayout` + convert + `AsianLayoutDialog` | ✅ 本轮（4 条回归） |
 | 链接与域 | `editor/link-fields.ts`（收集/断开/标 dirty）+ `LinksDialog` | ✅ 本轮（4 条回归；换源文件受宿主限制） |
 | 表格属性修订回退 | `editor/editor/prop-change-restore.ts`（取上游）+ `tblPrChange`/`tblGridChange`/`trPrChange`/`tcPrChange` 两级收集 + 接受/拒绝（拒绝回退旧属性） | ✅ 本轮（6 条 + 4 条前置回归） |
+| 脚注↔尾注转换 | `review-actions.ts` 的 `convertNotes`（toEndnotes / toFootnotes / swap，标记换 kind、列表带 `origin`、编号重排、protected 块不动）+ `FootnoteOptionsDialog` 的 `ConvertNotesDialog` | ✅ 本轮（4 条回归） |
 | 写作视图 | `editor/story-view.ts`（639 行，上游写作视图）+ `story-font.ts` + `StoryFontPicker` + App 底部写作条 | ✅ 本轮（13 条回归；Focus/打字机/写作字体/Esc 退出） |
 | 比较文档 | `CompareDocumentsDialog` + `compare-request`（仅上游有）；本地段落级 diff 已交付（`compare.ts` + `ComparePanel`） | 部分：侧栏 diff 已有；并排/合并成修订文档待做 |
 | 校对语言 | `LanguageDialog` + `proofing-language` + `language-detect`；引擎 pin 已有 `Run.lang`/`noProof` | ✅ 本轮（9 条回归；schema + convert 双向补齐） |
@@ -635,11 +636,11 @@ pnpm --filter @workstudio/plugin-pptx bench            # 涉及渲染时
 | pptx 镜像漂移 | `node packages/pptx/scripts/sync-upstream.mjs --check` | 干净（`DEFERRED_DRIFT` 已清空） | 保持 |
 | pptx i18n 分片 | `node packages/pptx/scripts/sync-i18n-shards.mjs --check` | 与上游一致（插件自有键 ribbon 98 / app 6 / panes 0） | 保持 |
 | docx 与 pin 的距离 | `node packages/docx/scripts/audit-upstream.mjs` | 上游 630 / fork 506：一致 **172** · 有差异 278 · 仅上游 **180**（`ai` 15 + `zotero` 2 不做） | 切片推进，先把「仅上游」压到 ≤150 |
-| docx 功能切片 | 本文 §3.5 | 已交付 **28 片**（前 26 片 + 链接与域 / 表格属性修订回退 / 中文版式：纵横混排·合并字符 / 自定义快捷键 / 中文版式文档级）；待做：比较文档（合并版）、表单域/控件、拼写检查对话框、筛选、内核批次 4 | 见 §8.2 |
+| docx 功能切片 | 本文 §3.5 | 已交付 **29 片**（前 26 片 + 链接与域 / 表格属性修订回退 / 中文版式：纵横混排·合并字符 / 自定义快捷键 / 中文版式文档级 / 脚注↔尾注转换）；待做：比较文档（合并版）、表单域/控件、内核批次 4；拼写检查对话框等宿主（`spellIsMisspelled`/`spellSuggestions` 页面桥未提供） | 见 §8.2 |
 | docx i18n 键集 | `node scripts/audit-genoffice-fork.mjs` | `i18n/app/zh` 本地 902 / 上游 870（缺 0，本地独有 32）· `i18n/ribbon/zh` 本地 1798 / 上游 1833（缺 0，本地独有 38）· `i18n/ai` 不做 | 已对齐；新入口照 `sync-i18n-shards.mjs` 重生成 |
 | xlsx 功能缺口 | `node packages/xlsx/scripts/audit-features.mjs` | ok 10 · 降级 2 · 缺 0（2 项降级等宿主） | 保持缺 0 |
 | pdf 未覆盖 | `node packages/pdf/scripts/audit-upstream-coverage.mjs` | 上游 137 / 同名已接 47 / 未覆盖 **90**（3 个 `index.ts` 为假匹配；renderer fork 已计入；证书签名不做） | 同名口径保持；可做项清零 |
-| 回归条数 | `node --test packages/<p>/tests/*.test.mjs` | docx **332** · pptx **120** · xlsx **63** · pdf **186**（合计 701） | 每个新入口 ≥1 条，保持全绿 |
+| 回归条数 | `node --test packages/<p>/tests/*.test.mjs` | docx **336** · pptx **120** · xlsx **63** · pdf **186**（合计 705） | 每个新入口 ≥1 条，保持全绿 |
 | 闸门 | `pnpm typecheck` + 各包 `verify` | tsc 0 · docx verify 12 命令 · pptx verify 20/8/8 · build 全绿 | 每批合并前全绿 |
 | 宿主工单 | 本文 §9 | 11 项，**已提交 0 项**（P3） | 先提 H1/H2 |
 
@@ -650,7 +651,7 @@ pnpm --filter @workstudio/plugin-pptx bench            # 涉及渲染时
 | xlsx | R0 重基线 → R1 升 pin → wasm 重锚 → R3 审计 | ✅ 完成 | `50577e6` · `bc3d5dd` · `e0cbeba`/`f3ff864` · `docs/xlsx-feature-status.md` |
 | pptx | 页面桥 → ipc → 物化模块 → Ribbon/App → i18n → 清 `DEFERRED_DRIFT` → AI 拆除 → 重复组去重 → 桩不遮蔽真实现 | ✅ 完成 | `b0f3f26` · `f1bd04b` · `7c13e11` · `09e665b` · 本文 §4.3 |
 | pdf | P1-A 查看器六项 → P1-D 编辑层（本地重写）→ 助手 `pdf.apply` → GenOffice renderer fork Phase 0/1 | ✅ 完成（renderer fork 主线已起） | 本文 §6 / §6.1 |
-| docx | 就地补功能（P1-B/C）→ 功能切片跟 pin | 🚧 进行中：**已交付 15 个功能入口**（§13 首表）+ **28 个 pin 切片**（选择窗格 / 图标库 / 拼音指南 / 中文版式-段落级 / 公式选项 / 样式管理器 / 目录索引引文 / AI 清理 / 写作视图 / 校对语言 + 边框画笔 / 制表位 / 字体替换 / 突出显示修订 / 表格↔文本 / 图形对象对齐·组合 / 多选拖拽跟随 / 自动图文集 glossary / 文字效果映像 / 表格样式库 / 完整题注 / 符号对话框 / 自动更正替换表 / 自定义快捷键 / 中文版式文档级 / 纵横混排·合并字符 / 链接与域 / 表格属性修订回退）；剩余：比较文档合并版（L，需宿主 openResultTab）、表单域/控件（M）、拼写检查对话框（S）、筛选（S）、内核批次 4（XL，需语料） | 本文 §3.3 · §3.5 · §13 |
+| docx | 就地补功能（P1-B/C）→ 功能切片跟 pin | 🚧 进行中：**已交付 15 个功能入口**（§13 首表）+ **29 个 pin 切片**（选择窗格 / 图标库 / 拼音指南 / 中文版式-段落级 / 公式选项 / 样式管理器 / 目录索引引文 / AI 清理 / 写作视图 / 校对语言 + 边框画笔 / 制表位 / 字体替换 / 突出显示修订 / 表格↔文本 / 图形对象对齐·组合 / 多选拖拽跟随 / 自动图文集 glossary / 文字效果映像 / 表格样式库 / 完整题注 / 符号对话框 / 自动更正替换表 / 自定义快捷键 / 中文版式文档级 / 纵横混排·合并字符 / 链接与域 / 表格属性修订回退 / 脚注↔尾注转换）；剩余：比较文档合并版（L，需宿主 openResultTab）、表单域/控件（M）、内核批次 4（XL，需语料）；拼写检查对话框等宿主词条查询 API | 本文 §3.3 · §3.5 · §13 |
 | 壳 | 11 项宿主工单 | ⏸ 未提交 | 本文 §9 |
 
 看板约定：状态只有五种——未开始 / 进行中 / 待闸门（代码完成、闸门未全绿）/ 完成 / 不做（写明理由）。
@@ -747,6 +748,7 @@ pnpm --filter @workstudio/plugin-pptx bench            # 涉及渲染时
 | docx | 边框和底纹（单元格） | `cell-borders-shading.ts` + `CellBordersShadingDialog.tsx` | 7 |
 | docx | 文档属性（摘要/自定义/统计） | `doc-properties.ts` + `PropertiesDialog.tsx`（保存走引擎 `SaveOptions.properties`） | 9 |
 | docx | 脚注/尾注选项（文档级） | `note-props.ts` + `FootnoteOptionsDialog.tsx`（settings.xml `w:footnotePr`/`w:endnotePr`） | 8 |
+| docx | 脚注↔尾注转换（Convert Notes） | `review-actions.ts` 的 `convertNotes` + `FootnoteOptionsDialog.tsx` 的 `ConvertNotesDialog`（标记换 kind、列表带 origin、编号重排） | 4 |
 | docx | 文字效果（轮廓/发光/旧式） | `editor/text-effects.ts` + `TextEffectsDialog.tsx` | 5 |
 | docx | 排序（段落/表格） | `editor/sort-paragraphs.ts` + `SortDialog.tsx` | 7 |
 | docx | 显示格式 | `RevealFormattingDialog.tsx` | 5 |
@@ -770,7 +772,8 @@ pnpm --filter @workstudio/plugin-pptx bench            # 涉及渲染时
 | --- | --- |
 | — | ~~docx 表格属性修订回退~~ 已交付（`prop-change-restore.ts` + `tblPrChange`/`tblGridChange`/`trPrChange`/`tcPrChange` 收集与接受/拒绝，2026-12-15） |
 | — | ~~docx 校对语言 / 隐藏文字~~ 校对语言已交付（`LanguageDialog`，9 条回归）；隐藏文字在 `FontDialog`（`appHiddenText`） |
-| docx 比较文档「并排 + 合并成修订文档」/ 表单域·控件 / 拼写检查对话框 / 筛选 | 段落级 diff 已有（`ComparePanel`）；合并成修订文档是 L（需宿主 `openResultTab`）；表单域缺内容控件模型/交互面；拼写检查与筛选均 0 键 |
+| docx 比较文档「并排 + 合并成修订文档」/ 表单域·控件 | 段落级 diff 已有（`ComparePanel`）；合并成修订文档是 L（需宿主 `openResultTab`）；表单域缺内容控件模型/交互面 |
+| docx 拼写检查对话框 | 等宿主 `spellIsMisspelled`/`spellSuggestions` 词条查询（WorkStudio 页面桥未提供）；现有 Chromium 红线 + 右键建议 |
 | docx 样式管理器「写回源文件」 | 引擎 `styleUpserts` 只能写回本文档；「另存到另一个文件」需要宿主写回通道 → 等宿主 |
 | — | ~~docx 引文目录（TOA）~~ 已交付（`8b9857b`，`IndexTablesDialog` 四页签） |
 | — | ~~docx 公式选项（断行/分数线）~~ 已交付（`SaveOptions.mathPr` 只写变了的子字段） |
