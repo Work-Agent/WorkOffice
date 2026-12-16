@@ -16401,3 +16401,45 @@ tr > .page-gap-cut {
   flex: 1;
   min-width: 0;
 }
+
+/* ---- 手动断字 ---- */
+
+.manual-hyphenation-backdrop {
+  align-items: flex-end;
+  padding-bottom: 48px;
+  background: none;
+  backdrop-filter: none;
+}
+
+.manual-hyphenation-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.manual-hyphenation-word {
+  flex: 1;
+  min-height: 30px;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 15px;
+}
+
+.manual-hyphenation-point {
+  min-width: 12px;
+  padding: 0 2px;
+  border: 0;
+  border-radius: 2px;
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.manual-hyphenation-point.active {
+  background: var(--accent);
+  color: var(--color-btn-primary-text);
+}

@@ -402,6 +402,8 @@ import { DropCapDialog, dropCapValueOf } from './components/DropCapDialog'
 import { ColumnsDialog } from './components/ColumnsDialog'
 import { EncloseCharactersDialog } from './components/EncloseCharactersDialog'
 import { SizePositionDialog } from './components/SizePositionDialog'
+import { ManualHyphenationDialog } from './components/ManualHyphenationDialog'
+import { hyphenationDictFor } from './manual-hyphenation'
 import { ShapeSizeDialog } from './components/ShapeSizeDialog'
 import { selectedPictureGeometry, applyPictureGeometry } from './editor/picture-props'
 import { selectedShapeSize, applyShapeSize } from './editor/shape-size'
@@ -1481,6 +1483,7 @@ export function App() {
   const [showColumnsDialog, setShowColumnsDialog] = useState(false)
   const [encloseTarget, setEncloseTarget] = useState<{ editor: Editor; target: EqLayoutTarget } | null>(null)
   const [showSizePosition, setShowSizePosition] = useState(false)
+  const [manualHyphenation, setManualHyphenation] = useState<{ editor: Editor; dict: string } | null>(null)
   const [asianTypography, setAsianTypography] = useState<AsianTypography | null>(null)
   const [asianTypographyDirty, setAsianTypographyDirty] = useState(false)
   const [sortDialogScope, setSortDialogScope] = useState<SortScope | null>(null)
@@ -7453,6 +7456,17 @@ export function App() {
     onDropCapDialog: () => setShowDropCap(true),
     onColumnsDialog: () => setShowColumnsDialog(true),
     onSizePositionDialog: () => setShowSizePosition(true),
+    onManualHyphenation: () => {
+      const active = getActiveSubEditor() ?? editor
+      if (!active) return
+      const lang = proofingLanguageOf(active) || doc?.parsed.docDefaults?.lang || 'en-US'
+      const dict = hyphenationDictFor(lang)
+      if (!dict) {
+        setStatus(t('ribbonHyphNoPatterns'))
+        return
+      }
+      setManualHyphenation({ editor: active, dict })
+    },
     onEncloseDialog: () => {
       const active = getActiveSubEditor() ?? editor
       if (!active) return
@@ -8817,6 +8831,14 @@ export function App() {
             if (active) setFitText(active, twips)
           }}
           onClose={() => setShowFitText(false)}
+        />
+      )}
+      {manualHyphenation && (
+        <ManualHyphenationDialog
+          editor={manualHyphenation.editor}
+          dict={manualHyphenation.dict}
+          caps={hyphenation?.caps ?? true}
+          onClose={() => setManualHyphenation(null)}
         />
       )}
       {editor && showSizePosition && (() => {

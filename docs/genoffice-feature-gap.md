@@ -14,7 +14,7 @@
 | --- | --- | --- | --- | --- |
 | **xlsx** | 物化整树跟 pin + 新功能验收 | ✅ 已跟 pin（wasm 重锚 `bc3d5dd`，R3 审计完成） | **0** 项缺口 | `node packages/xlsx/scripts/audit-features.mjs` → ok 11 · 降级 1 · 缺 0；`docs/xlsx-feature-status.md`；65 tests |
 | **pptx** | 页面层跟 pin，AI 全不做 | ✅ 已跟 pin（`b0f3f26`），AI 已拆除（`f1bd04b`）；剩余兜底桩已清零（见优化方案 §4.1.2） | **0** 个缺的宿主成员 | `node packages/pptx/scripts/audit-host-surface.mjs` → 上游 281 / 实现 316 / 缺 0（真实现 290 · 兜底桩 26 = 21 AI + 5 宿主/shell）；`sync-upstream --check` 干净；`check-i18n`、`sync-i18n-shards --check` ok；120 tests |
-| **docx** | 按功能切片跟 pin（不整树 rebaseline） | 🚧 已交付 **15 个功能入口 + 40 个 pin 切片**（入口逐个核过：组件文件在，且 App/Ribbon 里有渲染点）；最新一批：链接与域、纵横混排·合并字符、自定义快捷键、中文版式-文档级、表格/行/单元格属性修订（`tblPrChange`/`tblGridChange`/`trPrChange`/`tcPrChange` 收集 + 接受/拒绝回退）、脚注↔尾注转换（Convert Notes）、比较/合并文档（红线段落 docx）、脚注选项「应用于：本节」、边框底纹「应用于：表格」、调整宽度 / 标记目录项 / 日期和时间 / 首字下沉 / 分栏 / 带圈字符 / 大小和位置对话框 | 上游 630 文件 / 本地 506：一致 **172** · **有差异 278**（多为老 fork）· **仅上游 180**（`ai` 15 + `zotero` 2 不做 → 实际 163） | `node packages/docx/scripts/audit-upstream.mjs`（加 `--list` 看清单）；355 tests · verify（12 命令） |
+| **docx** | 按功能切片跟 pin（不整树 rebaseline） | 🚧 已交付 **15 个功能入口 + 41 个 pin 切片**（入口逐个核过：组件文件在，且 App/Ribbon 里有渲染点）；最新一批：链接与域、纵横混排·合并字符、自定义快捷键、中文版式-文档级、表格/行/单元格属性修订（`tblPrChange`/`tblGridChange`/`trPrChange`/`tcPrChange` 收集 + 接受/拒绝回退）、脚注↔尾注转换（Convert Notes）、比较/合并文档（红线段落 docx）、脚注选项「应用于：本节」、边框底纹「应用于：表格」、调整宽度 / 标记目录项 / 日期和时间 / 首字下沉 / 分栏 / 带圈字符 / 大小和位置对话框 | 上游 630 文件 / 本地 506：一致 **172** · **有差异 278**（多为老 fork）· **仅上游 180**（`ai` 15 + `zotero` 2 不做 → 实际 163） | `node packages/docx/scripts/audit-upstream.mjs`（加 `--list` 看清单）；357 tests · verify（12 命令） |
 | **pdf** | 查看器 + GenOffice renderer fork + 页面侧编辑；证书签名 / AI 不做 | ✅ P1 六项 + 编辑层 + renderer fork Phase 0/1（标注/便签回复/表单/页操作/对比/附件/基础打印/OCR） | 上游 137 文件 / 同名已接 **47** / **未覆盖 90**（同名口径；3 个 `index.ts` 为假匹配；`src/editor/App.tsx`、`ocr-layer.tsx` 与引擎 wasm-path shim 已 fork，见 §6） | `node packages/pdf/scripts/audit-upstream-coverage.mjs`；186 tests |
 | **壳（宿主）** | 11 项工单，先提 H1/H2 | ⏸ 工单未提交（等本仓功能面收口） | 11 项全未提 | 本文 §7；优化方案 §9 |
 
@@ -22,7 +22,7 @@
 
 ```text
 pnpm typecheck                          0 错误
-docx 355 · pptx 120 · xlsx 65 · pdf 186  全部通过（合计 726）
+docx 357 · pptx 120 · xlsx 65 · pdf 186  全部通过（合计 728）
 docx verify（12 命令）· pptx verify（20 命令 / 8 agent / 8 page）· build 全绿
 docx：sync-i18n-shards --check（i18n 分片 = 上游文案 + 插件自有键）
 pptx：check-i18n / sync-i18n-shards --check / sync-upstream --check 三闸门干净
@@ -184,7 +184,7 @@ AI 文案：`i18n/ai` 分片不动（本地 68 / 上游 203——缺的 135 条�
 | **引文目录 / 索引表**（`Toa`、`It` 共 53 键：标记索引项、引文类别） | 有 | **已交付**：`引用 › 目录` 新增「索引和目录…」——一个对话框四个页签（**目录 / 图表目录 / 索引 / 引文目录**），各自的格式选项（条目样式、制表符前导符、列数、类别、标题、排序）与生成/重建都在里面；「标记引文」（TA）与「标记索引项」（XE）的对话框也接上了，concordance 文件自动标记改用 `<input type=file>`（宿主没有 `pickDocx`）。此外「标记索引项」（本地内联输入框）与「插入索引」本来就有；本轮把 pin 的前置模块物化进来并跑绿（`toc-update` 重建基线 226→547 行、`index-tables`/`index-entry`/`table-formats`/`citations`）。**缺**：选项对话框（格式、列数、制表符前导符、样式）、图表目录（figures）、引文目录（TOA 标记）、concordance 自动标记。前置①②已就位（`toc-update` 重建基线；`reference-commands` + 8 个依赖物化，tsc 0）；**schema 卡点已解**：`docXeMark` 换成上游属性集（`switches`/`ta`/`taRuns`/`tc`/`linkBegin`/`linkEnd`/`locked`）+ `linkMarkPairing` 插件，convert 读写与 `.doc-ta-mark`/`.doc-tc-mark`/`.doc-link-mark` 的显示规则也补齐（顺带修好一处数据丢失：带开关的 XE、TA/TC 标记以前保存时会被丢掉）。UI 也接上了（本轮） | **已交付** |
 | **题注**（`InsertCaption`、`Caption` 共 16 键） | 有 | **已交付**：`editor/caption.ts`（标签库：内置 3 + 自定义 + 文档已有；SEQ 编号格式 5 种；排除标签；章节号 `STYLEREF`；自动插入题注规则）+ 题注对话框重写（新建/删除标签、格式、章节号、位置、预览、自动题注面板）；表格/公式插入走 `withAutoCaption`；6 条回归 | **已交付** |
 | **字体替换**（`FontSub`、11 键：永久转换） | 有 | **已交付（本轮）**：文件 ▸ 字体替换…（取上游 `FontSubstitutionDialog` + `font-substitutes.ts`）——本文档缺的字体逐个选替身（本机记住，注册成缺字体名下的 FontFace）、「永久替换」把文档里的字体名换成替身；编辑器持有的 run 立即换，样式/页眉/脚注/编号/主题在保存时按字节换（引擎 `writeFontConversions`），撤销/重做跟着历史步骤走（`FontConversionStep`）；6 条回归 | **已交付** |
-| **断字**（`Hyph`、11 键：自动断字/区域） | 有 | **已交付**：`hyphenation.ts`（settings.xml 四项：`w:autoHyphenation`/`consecutiveHyphenLimit`/`hyphenationZone`/`doNotHyphenateCaps`，屏幕用 CSS 近似）+ `components/HyphenationDialog.tsx`，入口在布局▸页面设置▸断字；6 条回归 | **已交付** |
+| **断字**（`Hyph`、11 键：自动断字/区域） | 有 | **已交付**：`hyphenation.ts`（settings.xml 四项：`w:autoHyphenation`/`consecutiveHyphenLimit`/`hyphenationZone`/`doNotHyphenateCaps`，屏幕用 CSS 近似）+ `components/HyphenationDialog.tsx`，入口在布局▸页面设置▸断字；6 条回归。**手动断字**：`manual-hyphenation.ts`（hyphen 1.14.1 TeX 模式，en-us/en-gb/de/fr/es/pt/it/nl）+ `ManualHyphenationDialog`（逐词候选、断点按钮/方向键、插入 `w:softHyphen`）；2 条回归 | **已交付** |
 | **对象对齐/排列**（`Obj`、`Arrange*` 共 26 键：旋转/组合/对齐对象） | 有 | **已交付**：`imageDropPages` + 拖拽注册点、`obstacle-plan.ts`（分组带边界）、上游 `object-align.ts`/`object-group.ts`/`arrange-target.ts`；UI：对齐 8 种 + 三基准、组合/取消组合；**多选拖拽跟随**（`floatingObjectDragPlugin` 按下/移动/松手三处接 `sharedDrawingDrag`/`objectDragFollower`，3 条回归）| **已交付** |
 | **中文版式**（`AsianLayoutDialogs`、`ribbonAsian*`） | 有 | **已交付段落级 + 文档级**：段落三种属性（禁则/标点悬挂/文字对齐）+ 段落对话框「中文版式」页；**文档级「排版选项…」**（`editor/asian-typography.ts`：settings.xml `characterSpacingControl`（含假名压缩）/ `strictFirstAndLastChars` / `noLineBreaksBefore/After` 自定义禁则表；`AsianTypographyDialog`，布局 ▸ 断字 ▾ 入口；6 条回归）。**纵横混排 / 合并字符**（`editor/asian-layout.ts` + mark `eaLayout` + convert 往返 + `AsianLayoutDialog`，布局 ▸ 断字 ▾ 入口，4 条回归）也已交付 | **已交付** |
 | **选择窗格**（`SelectionPane`） | 有 | **已交付**：物化上游 `page-objects`/`object-multi-select`/`SelectionPane`，入口在开始▸样式组（本地上游组件放在 Arrange 组，我们那组还没有）；点一项即选中，4 条回归 | **已交付** |

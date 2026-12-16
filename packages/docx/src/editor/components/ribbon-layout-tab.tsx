@@ -167,6 +167,8 @@ interface LayoutTabProps extends TabProps {
   onEncloseDialog?: () => void
   /** 排列 ▸ 大小和位置…（图片 / 形状 / 文本框） */
   onSizePositionDialog?: () => void
+  /** 断字 ▾ ▸ 手动…（逐词插入软连字符） */
+  onManualHyphenation?: () => void
 }
 
 export function LayoutTab({
@@ -190,6 +192,7 @@ export function LayoutTab({
   onColumnsDialog,
   onEncloseDialog,
   onSizePositionDialog,
+  onManualHyphenation,
 }: LayoutTabProps) {
   const { t } = useI18n()
   const { format } = useMeasurement()
@@ -664,6 +667,16 @@ export function LayoutTab({
                         }}
                       >
                         <b>{t('ribbonPbOptions')}</b>
+                      </button>
+                    )}
+                    {onManualHyphenation && (
+                      <button
+                        onClick={() => {
+                          onManualHyphenation()
+                          setDropdown(() => null)
+                        }}
+                      >
+                        <b>{t('ribbonHyphManual')}</b>
                       </button>
                     )}
                     {onAsianTypographyDialog && (

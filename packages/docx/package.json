@@ -50,7 +50,8 @@
   },
   "dependencies": {
     "@rhwp/core": "0.8.7",
-    "fflate": "^0.8.2"
+    "fflate": "^0.8.2",
+    "hyphen": "1.14.1"
   },
   "devDependencies": {
     "@tiptap/core": "3.31.0",
