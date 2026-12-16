@@ -3,8 +3,11 @@
 // P0 只读磁盘；P3 接入页面租约后，有页面时改问 live 模型（同一条命令、同一形状）。
 
 import { assertXlsxFile } from '../ref'
-import { loadView, projectRead, type ReadWhat } from '../read'
+import { loadView, projectRead, tsParseBudget, type ReadWhat } from '../read'
+import { projectWasmRead } from '../read-wasm'
 import { readLayoutOrFormat } from '../read-layout'
+import { hashOfFile } from '../hash'
+import { wasmUnavailableReason } from '../wasm'
 import { CommandError, invalid } from '../errors'
 import { enqueue, leaseOf } from '../state'
 
@@ -64,6 +67,33 @@ export async function read(input: Record<string, unknown>): Promise<ReadResult> 
       size: result.size,
       text: `hash=${result.hash} size=${result.size}${fallback}\n${result.text}`,
       data: result.data,
+    }
+  }
+
+  // 大文件：绝不进 TS 整包解析（500 万格 ≈ 332 s / 2.7 GB → 主进程卡死/OOM）。
+  // 改走 wasm 读投影（meta / 窗口 read_range / 公式索引 / 分页 find）。
+  const budget = await tsParseBudget(file)
+  if (budget.exceeded) {
+    const hash = budget.hash ?? (await hashOfFile(file))
+    const projection = await projectWasmRead(
+      file,
+      hash,
+      what as 'context' | 'sheets' | 'range' | 'formulas' | 'find' | 'audit',
+      input,
+    )
+    if (!projection)
+      throw new CommandError(
+        'command.too-large',
+        `工作簿过大（${budget.detail}），且 wasm 引擎不可用` +
+          `（${wasmUnavailableReason() ?? 'engine-unavailable'}）：无法读取。`,
+      )
+    return {
+      ref,
+      what,
+      hash,
+      size: file.size,
+      text: `hash=${hash} size=${file.size}\n${projection.text}`,
+      ...(projection.data === undefined ? {} : { data: projection.data }),
     }
   }
 

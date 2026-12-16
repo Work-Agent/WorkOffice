@@ -390,6 +390,12 @@ check('CSV 会话', async () => {
 })
 
 check('wasm 产物', () => {
+  // 引擎的 worker 入口（wasm.ts 把同步 WASI 调用放这个线程，不在主进程阻塞）：
+  // 缺了它会静默退回进程内同步执行（大文件卡主进程），打包前必须存在。
+  assert.ok(
+    existsSync(join(root, 'dist/wasm-worker.mjs')),
+    '缺少 dist/wasm-worker.mjs：先 node scripts/build.mjs（wasm.ts 的工作线程入口）',
+  )
   const wasm = join(root, 'dist/xlsx-engine.wasm')
   if (!existsSync(wasm)) {
     assert.ok(

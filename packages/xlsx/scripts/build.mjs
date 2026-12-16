@@ -55,6 +55,18 @@ async function buildEngine() {
     logLevel: 'info',
   })
   await copyFile(join(root, 'assets/seed.xlsx'), join(root, 'dist/seed.xlsx'))
+  // wasm 引擎的工作线程入口：`wasm.ts` 把同步 WASI 调用放进这个线程，
+  // 不在 Electron 主进程里阻塞事件循环（大文件 open/read_range 能卡几十秒）。
+  await build({
+    entryPoints: [join(root, 'src/engine/wasm-worker.ts')],
+    outfile: join(root, 'dist/wasm-worker.mjs'),
+    bundle: true,
+    format: 'esm',
+    platform: 'node',
+    target: 'node22',
+    external: ['node:*'],
+    logLevel: 'info',
+  })
 }
 
 async function buildPage() {

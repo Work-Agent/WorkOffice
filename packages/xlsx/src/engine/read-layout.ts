@@ -15,7 +15,7 @@ import {
 import type { XlsxFile } from './ref'
 import { CommandError, invalid, notFound } from './errors'
 import { hashOfFile } from './hash'
-import { loadView, type LoadedView } from './read'
+import { loadView, tsParseBudget, type LoadedView } from './read'
 import { wasmLayoutRange, type WasmLayoutData } from './wasm-read'
 import { usedRange, type WorkbookView } from '../shared/workbook'
 import type {
@@ -64,16 +64,21 @@ export async function readLayoutOrFormat(
   // 就回退 TS，避免“有 wasm 却读不到合并区/行高”。
   try {
     const wasm = await wasmLayoutRange(file, hash, params as never)
-    if (wasm && wasm.range.cells.length > 0) {
-      const projection =
-        what === 'layout'
-          ? projectWasmLayout(wasm, params)
-          : projectWasmFormat(wasm, params)
-      return {
-        hash,
-        size: file.size,
-        text: projection.text,
-        data: projection.data,
+    if (wasm) {
+      // 空 cells 的小文件回退 TS（避免读不到合并区/行高）；超过 TS 预算的
+      // 文件绝不回退 —— 那会把主进程拖死，直接用 wasm 的投影（空的也就是空）。
+      const overBudget = wasm.range.cells.length === 0 && (await tsParseBudget(file, hash)).exceeded
+      if (wasm.range.cells.length > 0 || overBudget) {
+        const projection =
+          what === 'layout'
+            ? projectWasmLayout(wasm, params)
+            : projectWasmFormat(wasm, params)
+        return {
+          hash,
+          size: file.size,
+          text: projection.text,
+          data: projection.data,
+        }
       }
     }
   } catch (error) {

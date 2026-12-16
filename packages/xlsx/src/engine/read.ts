@@ -21,7 +21,7 @@ import { baselineOf, sourceOf } from './csv-source'
 import { hashOfFile, sha256Hex, rememberHash } from './hash'
 import { wasmMeta } from './wasm-read'
 import { wasmUnavailableReason } from './wasm'
-import { invalid, notFound } from './errors'
+import { CommandError, invalid, notFound } from './errors'
 import { cellLocator } from '../shared/search-location'
 import type { XlsxFile } from './ref'
 import { isCsvPath, tierOf } from './ref'
@@ -33,9 +33,65 @@ export interface LoadedView {
   view: WorkbookView
 }
 
-/** 只留最近 2 个工作簿（与 wasm 会话预算一致）。 */
+/// 只留最近 2 个工作簿（与 wasm 会话预算一致）。
 const MAX_VIEWS = 2
 const views = new Map<string, LoadedView>()
+
+/// TS 整包解析（fast-xml-parser 建整棵对象树）的预算。
+/// 实测：20 万格 ≈ 5 s / 435 MB，60 万格 ≈ 15 s / 1.1 GB，500 万格 ≈ 332 s / 2.7 GB
+/// —— 50 万行、87 MB 的工作簿直接在主进程里解析 = 卡死 / OOM 闪退。
+/// 超过预算的读改走 wasm 投影（read-wasm.ts），写入（无页面 apply）直接拒。
+export const TS_PARSE_MAX_BYTES = 8 * 1024 * 1024
+export const TS_PARSE_MAX_CELLS = 150_000
+/// 小于这个体积的文件不打扰 wasm 引擎（TS 解析几百 KB 是毫秒级）。
+const TS_PROBE_MIN_BYTES = 512 * 1024
+
+export interface TsParseBudget {
+  exceeded: boolean
+  detail: string
+  hash?: string
+}
+
+/** 这份工作簿能不能走整包 TS 解析？（大文件绝不让 fast-xml-parser 碰） */
+export async function tsParseBudget(file: XlsxFile, knownHash?: string): Promise<TsParseBudget> {
+  if (file.size > TS_PARSE_MAX_BYTES)
+    return {
+      exceeded: true,
+      detail: `文件 ${(file.size / 1048576).toFixed(1)} MB > ${TS_PARSE_MAX_BYTES / 1048576} MB`,
+      ...(knownHash === undefined ? {} : { hash: knownHash }),
+    }
+  if (file.size < TS_PROBE_MIN_BYTES) return { exceeded: false, detail: '' }
+  const hash = knownHash ?? (await hashOfFile(file))
+  try {
+    const wasm = await wasmMeta(file, hash)
+    const sheets = ((wasm?.meta as { sheets?: Array<Record<string, unknown>> } | undefined)?.sheets ?? [])
+    let cells = 0
+    let known = false
+    for (const sheet of sheets) {
+      const stored = Number(sheet['storedCellCount'])
+      const value = Number(sheet['valueCellCount'])
+      if (Number.isFinite(stored) && stored > 0) {
+        cells += stored
+        known = true
+      } else if (Number.isFinite(value) && value > 0) {
+        cells += value
+        known = true
+      }
+    }
+    if (known && cells > TS_PARSE_MAX_CELLS)
+      return { exceeded: true, detail: `单元格 ${cells} > ${TS_PARSE_MAX_CELLS}`, hash }
+    if (known) return { exceeded: false, detail: '', hash }
+    // 拿不到计数（引擎没返回计数）：保守按体积判断
+    if (file.size > 2 * 1024 * 1024)
+      return { exceeded: true, detail: `文件 ${(file.size / 1048576).toFixed(1)} MB（引擎未给出单元格计数）`, hash }
+    return { exceeded: false, detail: '', hash }
+  } catch {
+    // wasm 不可用：按体积兜底，超大文件宁可直接拒也不要在主进程里解析
+    if (file.size > TS_PARSE_MAX_BYTES)
+      return { exceeded: true, detail: `文件 ${(file.size / 1048576).toFixed(1)} MB`, hash }
+    return { exceeded: false, detail: '', hash }
+  }
+}
 
 export async function loadView(file: XlsxFile): Promise<LoadedView> {
   const hash = await hashOfFile(file)
@@ -45,6 +101,13 @@ export async function loadView(file: XlsxFile): Promise<LoadedView> {
     views.set(file.ref, hit)
     return hit
   }
+  const budget = await tsParseBudget(file, hash)
+  if (budget.exceeded)
+    throw new CommandError(
+      'command.too-large',
+      `工作簿过大（${budget.detail}）：不做整包解析（会卡住并耗尽内存）；` +
+        '读请用 xlsx.read 的 range/layout/format（大文件走 wasm 投影），编辑请打开页面（流式）。',
+    )
   // CSV 走物化基线；哈希仍是**磁盘 CSV 字节**的（CAS 与页面 `baseHash` 用它）。
   const csv = isCsvPath(file.path)
   const bytes = await baselineOf(file)
@@ -112,6 +175,13 @@ export async function pageMeta(file: XlsxFile, hash: string): Promise<Record<str
       ...meta,
     }
   }
+  // wasm 不可用时的 TS 兜底：大文件绝不能落到这里（整包解析 = 卡死/OOM）。
+  if (file.size > TS_PARSE_MAX_BYTES)
+    throw new CommandError(
+      'command.too-large',
+      `工作簿 ${(file.size / 1048576).toFixed(1)} MB 过大，且 wasm 引擎不可用` +
+        `（${wasmUnavailableReason() ?? 'engine-unavailable'}）：页面回退的 TS 解析会耗尽内存，无法打开。`,
+    )
   const entry = await loadView(file)
   const context = contextOf(entry.view, file.name)
   return {

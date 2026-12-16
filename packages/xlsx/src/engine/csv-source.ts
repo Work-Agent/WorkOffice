@@ -9,7 +9,7 @@
 // 缓存键是 `(ref, 磁盘哈希)`：保存后哈希变，旧基线自然失效，不需要显式清理；
 // 上限 2 份，与 `loadView` / wasm 会话的预算一致。
 
-import { readFile } from 'node:fs/promises'
+import { copyFile, readFile, writeFile } from 'node:fs/promises'
 import { basename, extname } from 'node:path'
 
 import {
@@ -28,8 +28,8 @@ import {
 import { a1Of, parseWorkbook, readRange, usedRange } from '../shared/workbook'
 import { CommandError, invalid } from './errors'
 import { hashOfFile } from './hash'
-import { bytesOfPath } from './crypto'
-import { PAGE_PARSE_BYTES, isCsvPath, isTsvPath, type XlsxFile } from './ref'
+import { bytesOfPath, unlockedBytes } from './crypto'
+import { PAGE_PARSE_BYTES, isCsvPath, isTsvPath, pathOf, type XlsxFile } from './ref'
 
 /** 物化结果：基线 + 方言 + 空表标记，一次解码的产物全留在这里。 */
 export interface CsvSource {
@@ -149,6 +149,25 @@ export async function sourceOf(file: XlsxFile, knownHash?: string): Promise<CsvS
     sources.delete(oldest)
   }
   return source
+}
+
+/**
+ * 把权威字节落到 wasm 会话的临时文件里（首次 open 用）。
+ * 普通 xlsx 直接 `copyFile` —— 87 MB 的文件不必先整份读进 Node 内存再写出去。
+ */
+export async function materializeBaseline(file: XlsxFile, target: string): Promise<void> {
+  const source = await sourceOf(file)
+  if (source) {
+    await writeFile(target, source.baseline)
+    return
+  }
+  const plain = unlockedBytes(file.path)
+  if (plain) {
+    await writeFile(target, plain)
+    return
+  }
+  const from = file.storageRef ? pathOf(file.storageRef) : file.path
+  await copyFile(from, target)
 }
 
 /** 读通路的统一入口：CSV 给物化基线，XLSX 给磁盘字节。 */

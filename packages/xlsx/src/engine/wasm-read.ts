@@ -3,8 +3,9 @@
 // 页面流式打开时只调这两个 op：一次 `open` 拿工作表清单/样式/列宽/合并，
 // 之后按可视区 `read_range`。会话按 (ref, hash) 缓存，保存后 hash 变即换会话。
 
+import { tmpdir } from 'node:os'
 import { parseRange } from '@genoffice/xlsx-gateway/domain/cell-address'
-import { baselineOf } from './csv-source'
+import { materializeBaseline } from './csv-source'
 import { CommandError, invalid, notFound } from './errors'
 import type { XlsxFile } from './ref'
 import { getScope } from './scope'
@@ -17,7 +18,15 @@ import type {
   WasmWorkbookMeta,
 } from './wasm-contract'
 
-const workDir = (): string => getScope().tempDir
+const workDir = (): string => {
+  // 资源检索等 worker 线程里没有宿主 activate 过的 scope：退到系统临时目录，
+  // 引擎只需要一个可写目录（会话/分块缓存）。
+  try {
+    return getScope().tempDir
+  } catch {
+    return tmpdir()
+  }
+}
 
 /** 默认读整表时的上限：只用于 layout/format 的默认范围，不限制显式 range。 */
 const MAX_DEFAULT_ROWS = 500
@@ -52,7 +61,7 @@ export async function wasmSession(
   // 字节来源统一走 `baselineOf`：XLSX 是磁盘字节，CSV 是物化基线。
   // wasm 只应该看见 XLSX（CSV 的 meta 强制走 TS），但 apply / recalc / layout
   // 仍会经过这里，喂原始 CSV 字节只会得到一个“不是 ZIP”的报错。
-  const session = await ensureSession(engine, file.ref, hash, () => baselineOf(file))
+  const session = await ensureSession(engine, file.ref, hash, (target) => materializeBaseline(file, target))
   return {
     engine,
     session,
@@ -296,4 +305,67 @@ function boundsOf(input: {
       `range 非法：${text}（${error instanceof Error ? error.message : String(error)}）`,
     )
   }
+}
+
+export interface WasmFindMatch {
+  sheetId: string
+  row: number
+  column: number
+  value?: unknown
+  valueText?: string | null
+  formulaText?: string
+}
+
+export interface WasmFindResult {
+  matches: WasmFindMatch[]
+  complete: boolean
+  nextCursor?: { sheetId: string; row: number; column: number }
+  indexingComplete: boolean
+}
+
+/** 大文件（不做整包 TS 解析）的查找：直接走引擎的分页 `find_cells`。 */
+export async function wasmFindCells(
+  file: XlsxFile,
+  hash: string,
+  input: {
+    sheetId?: string | undefined
+    query: string
+    matchCase?: boolean | undefined
+    matchEntireCell?: boolean | undefined
+    wildcards?: boolean | undefined
+    resumeAt?: { sheetId: string; row: number; column: number } | undefined
+    limit: number
+  },
+): Promise<WasmFindResult | null> {
+  const battery = await wasmSession(file, hash)
+  if (!battery) return null
+  const sheetId = input.sheetId
+    ? resolveSheet(battery.meta, input.sheetId).id
+    : undefined
+  return battery.engine.invoke<WasmFindResult>({
+    version: 1,
+    requestId: `find-${Date.now()}`,
+    command: 'find_cells',
+    sessionId: battery.session.sessionId,
+    ...(sheetId === undefined ? {} : { sheetId }),
+    query: input.query,
+    ...(input.matchCase ? { matchCase: true } : {}),
+    ...(input.matchEntireCell ? { matchEntireCell: true } : {}),
+    ...(input.wildcards ? { wildcards: true } : {}),
+    lookIn: 'both',
+    ...(input.resumeAt ? { resumeAt: input.resumeAt } : {}),
+    limit: input.limit,
+  })
+}
+
+/** 按已解析好的边界读一块范围（大文件读投影用；调用方负责把边界收进表尺寸内）。 */
+export async function wasmRangeBounds(
+  file: XlsxFile,
+  hash: string,
+  sheetId: string,
+  bounds: { startRow: number; endRow: number; startColumn: number; endColumn: number },
+): Promise<WasmRangeResult | null> {
+  const battery = await wasmSession(file, hash)
+  if (!battery) return null
+  return readWasmRange(battery, sheetId, bounds)
 }

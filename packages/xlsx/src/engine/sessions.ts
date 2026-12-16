@@ -48,13 +48,14 @@ function fileNameOf(ref: string, version: string): string {
 }
 
 /**
- * 取（或建立）会话。`bytes` 是**惰性**的：命中缓存时不会读整份文件。
+ * 取（或建立）会话。`materialize` 只在首次 open 时调用：把权威字节落到
+ * `targetHostPath`（普通 xlsx 用 `copyFile` 直拷，大文件不用先读进内存）。
  */
 export async function ensureSession(
   engine: WasmEngine,
   ref: string,
   version: string,
-  bytes: () => Promise<Uint8Array>,
+  materialize: (targetHostPath: string) => Promise<void>,
 ): Promise<EngineSession> {
   const key = keyOf(ref, version)
   const hit = entries.get(key)
@@ -65,7 +66,7 @@ export async function ensureSession(
   const pending = opening.get(key)
   if (pending) return { ...(await pending), cached: true }
 
-  const created = openSession(engine, ref, version, bytes)
+  const created = openSession(engine, ref, version, materialize)
     .then((entry) => {
       entries.set(key, entry)
       void evict(engine, key)
@@ -80,11 +81,10 @@ async function openSession(
   engine: WasmEngine,
   ref: string,
   version: string,
-  bytes: () => Promise<Uint8Array>,
+  materialize: (targetHostPath: string) => Promise<void>,
 ): Promise<Entry> {
   const fileName = fileNameOf(ref, version)
-  const baseline = await bytes()
-  await engine.writeTemp(fileName, baseline)
+  await materialize(join(engine.tempDir, fileName))
   const metadata = await engine.invoke<{
     sessionId: string
     sheets?: Array<{ id: string; name: string; rowCount?: number; columnCount?: number }>
