@@ -109,7 +109,7 @@
 | B5 | P1 | 外部修改通知 | 四插件外部改文件提示 | 工作区 watcher 只刷新资源树，不给已打开的 ref 发 `changed` | 保存时 `baseHash` 报 stale |
 | B6 | P1 | 任意路径 / 多文件 / 目录写出 | docx 样式写回另一个文件；pdf 拆分/拼版 PDF；docx/pptx 导出图片到目录 | SDK `ctx.fs.write` 仅工作区 ref；只有单文件 `save:` token | 每次弹保存框；`node:fs` + `resolveSave`；浏览器下载 |
 | B7 | P2 | 本机字体索引 | docx 字高 / 行距精度 | 宿主无 `fontMetrics` / 本机字体目录服务 | `word-faces.json` 降级 |
-| B8 | P1/P2 | xlsx 大筛选 / 查询刷新 | 大筛选面板、查询刷新 | 宿主缺 `filterWorkbookRows` / `refreshWorkbookConnection` | 页面桥显式降级并显示原因 |
+| B8 | P1/P2 | xlsx 查询刷新 / 打印 | 查询刷新、打印导出 | 宿主缺 `refreshWorkbookConnection` / 打印管线（大筛选已走 wasm `filter_rows`） | 页面桥显式降级并显示原因 |
 
 ---
 
@@ -371,20 +371,20 @@ fontMetrics(families: string[]): Promise<Record<string, {
 
 ## 4. 文档写成“等宿主”、其实是本仓可做的项
 
-- [ ] docx 比较文档选第二个文件
+- [x] docx 比较文档选第二个文件（页面 host.ts `openDocx()` 用 `<input type=file>` 实现，`pickCompareFile` 已接）
   - `review-actions.ts:352` 调 `window.desktop.openDocx()`；
     `packages/docx/src/page/host.ts:179` 返回 `null`。
   - 改为 `<input type=file>` + `fileToken` 即可。
-- [ ] docx 样式管理器写回另一个文件
+- [x] docx 样式管理器写回另一个文件（`writeDocxStyles` + File System Access / 下载兜底）
   - 如果接受“先选保存位置”，用 `saveFile` token + `node:fs` 可做；
     只有“静默写回上游打开的文件”才需要宿主 `organizerOpen/organizerSave`。
-- [ ] pptx 重用幻灯片 / 连接放映 / 打开动作文件 / 选声音/对象文件
+- [x] pptx 重用幻灯片 / 连接放映 / 打开动作文件 / 选声音/对象文件（`page/host.ts` 的 `pickFile` 统一实现）
   - 代码注释写“需要宿主文件选择器”，但页面 `<input>` 已够用；
     “连接放映需要另开文件窗口”属于产品交互，不是 SDK 阻塞。
-- [ ] xlsx 打开其它文件 / 合并工作簿
+- [x] xlsx 合并工作簿（`selectWorkbooksForMerge` 本地文件选择实现；打开其它文件走宿主菜单）
   - `selectWorkbook` 当前提示“宿主未提供文件选择器”，但 `fileToken` 路径可用；
     属于本仓没接。
-- [ ] docx `pickDocx` / 索引 concordance
+- [x] docx `pickDocx` / 索引 concordance（已用 `<input type=file>` 绕过）
   - 已经用 `<input type=file>` 绕过，不需要宿主。
 
 ---

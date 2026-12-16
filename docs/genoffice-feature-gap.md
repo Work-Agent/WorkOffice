@@ -12,9 +12,9 @@
 
 | 插件 | 目标态 | 现在在哪 | 距离 | 闸门 / 证据（可复跑） |
 | --- | --- | --- | --- | --- |
-| **xlsx** | 物化整树跟 pin + 新功能验收 | ✅ 已跟 pin（wasm 重锚 `bc3d5dd`，R3 审计完成） | **0** 项缺口 | `node packages/xlsx/scripts/audit-features.mjs` → ok 10 · 降级 2 · 缺 0；`docs/xlsx-feature-status.md`；63 tests |
-| **pptx** | 页面层跟 pin，AI 全不做 | ✅ 已跟 pin（`b0f3f26`），AI 已拆除（`f1bd04b`）；剩余兜底桩已清零（见优化方案 §4.1.2） | **0** 个缺的宿主成员 | `node packages/pptx/scripts/audit-host-surface.mjs` → 上游 281 / 实现 316 / 缺 0（真实现 286 · 兜底桩 30 = 21 AI + 9 宿主/shell）；`sync-upstream --check` 干净；`check-i18n`、`sync-i18n-shards --check` ok；120 tests |
-| **docx** | 按功能切片跟 pin（不整树 rebaseline） | 🚧 已交付 **15 个功能入口 + 32 个 pin 切片**（入口逐个核过：组件文件在，且 App/Ribbon 里有渲染点）；最新一批：链接与域、纵横混排·合并字符、自定义快捷键、中文版式-文档级、表格/行/单元格属性修订（`tblPrChange`/`tblGridChange`/`trPrChange`/`tcPrChange` 收集 + 接受/拒绝回退）、脚注↔尾注转换（Convert Notes）、比较/合并文档（红线段落 docx）、脚注选项「应用于：本节」、边框底纹「应用于：表格」 | 上游 630 文件 / 本地 506：一致 **172** · **有差异 278**（多为老 fork）· **仅上游 180**（`ai` 15 + `zotero` 2 不做 → 实际 163） | `node packages/docx/scripts/audit-upstream.mjs`（加 `--list` 看清单）；345 tests · verify（12 命令） |
+| **xlsx** | 物化整树跟 pin + 新功能验收 | ✅ 已跟 pin（wasm 重锚 `bc3d5dd`，R3 审计完成） | **0** 项缺口 | `node packages/xlsx/scripts/audit-features.mjs` → ok 11 · 降级 1 · 缺 0；`docs/xlsx-feature-status.md`；65 tests |
+| **pptx** | 页面层跟 pin，AI 全不做 | ✅ 已跟 pin（`b0f3f26`），AI 已拆除（`f1bd04b`）；剩余兜底桩已清零（见优化方案 §4.1.2） | **0** 个缺的宿主成员 | `node packages/pptx/scripts/audit-host-surface.mjs` → 上游 281 / 实现 316 / 缺 0（真实现 290 · 兜底桩 26 = 21 AI + 5 宿主/shell）；`sync-upstream --check` 干净；`check-i18n`、`sync-i18n-shards --check` ok；120 tests |
+| **docx** | 按功能切片跟 pin（不整树 rebaseline） | 🚧 已交付 **15 个功能入口 + 37 个 pin 切片**（入口逐个核过：组件文件在，且 App/Ribbon 里有渲染点）；最新一批：链接与域、纵横混排·合并字符、自定义快捷键、中文版式-文档级、表格/行/单元格属性修订（`tblPrChange`/`tblGridChange`/`trPrChange`/`tcPrChange` 收集 + 接受/拒绝回退）、脚注↔尾注转换（Convert Notes）、比较/合并文档（红线段落 docx）、脚注选项「应用于：本节」、边框底纹「应用于：表格」、调整宽度 / 标记目录项 / 日期和时间 / 首字下沉 / 分栏对话框 | 上游 630 文件 / 本地 506：一致 **172** · **有差异 278**（多为老 fork）· **仅上游 180**（`ai` 15 + `zotero` 2 不做 → 实际 163） | `node packages/docx/scripts/audit-upstream.mjs`（加 `--list` 看清单）；351 tests · verify（12 命令） |
 | **pdf** | 查看器 + GenOffice renderer fork + 页面侧编辑；证书签名 / AI 不做 | ✅ P1 六项 + 编辑层 + renderer fork Phase 0/1（标注/便签回复/表单/页操作/对比/附件/基础打印/OCR） | 上游 137 文件 / 同名已接 **47** / **未覆盖 90**（同名口径；3 个 `index.ts` 为假匹配；`src/editor/App.tsx`、`ocr-layer.tsx` 与引擎 wasm-path shim 已 fork，见 §6） | `node packages/pdf/scripts/audit-upstream-coverage.mjs`；186 tests |
 | **壳（宿主）** | 11 项工单，先提 H1/H2 | ⏸ 工单未提交（等本仓功能面收口） | 11 项全未提 | 本文 §7；优化方案 §9 |
 
@@ -22,7 +22,7 @@
 
 ```text
 pnpm typecheck                          0 错误
-docx 345 · pptx 120 · xlsx 63 · pdf 186  全部通过（合计 714）
+docx 351 · pptx 120 · xlsx 65 · pdf 186  全部通过（合计 722）
 docx verify（12 命令）· pptx verify（20 命令 / 8 agent / 8 page）· build 全绿
 docx：sync-i18n-shards --check（i18n 分片 = 上游文案 + 插件自有键）
 pptx：check-i18n / sync-i18n-shards --check / sync-upstream --check 三闸门干净
@@ -51,7 +51,7 @@ docx 两行已由 `packages/docx/scripts/sync-i18n-shards.mjs` 整份重生成�
 | 3 | docx **多选拖拽跟随** | ✅ 已交付（`floatingObjectDragPlugin` 接上 `sharedDrawingDrag`/`objectDragFollower` 的 begin/move/drop） |
 | 4 | docx **比较 / 合并文档**（红线段落 docx）/ **内核批次 4** | 比较/合并 ✅ 已交付（`CompareDocumentsDialog` + `runCompare` → 引擎 `compareDocuments` 生成红线段落 docx；有宿主 `openResultTab` 开新标签，否则另存/下载；写回当前文档未接）；内核批次 4 XL（需 golden 语料与开关） |
 | 5 | docx **表格属性修订回退**（`tblPrChange`/`tblGridChange`/`trPrChange`/`tcPrChange`） | ✅ 已交付：物化上游 `prop-change-restore.ts` + `revisions.ts` 收集/接受/拒绝（拒绝回退旧属性，接受只标 resolved），6 条回归（`tests/tbl-prop-revisions.test.mjs` + 4 条前置映射） |
-| 6 | docx **内核批次 4** | 仍未做（XL，需 Word/WPS golden 语料 + 开关）；链接/域编辑、纵横混排·合并字符、自定义快捷键、中文版式文档级、表格属性修订回退、脚注↔尾注转换、比较/合并文档、脚注按节、边框底纹应用于表格均已交付；表单域/控件上游 pin 也没有插入 UI（不做，见下表） |
+| 6 | docx **内核批次 4** | 仍未做（XL，需 Word/WPS golden 语料 + 开关）；调整宽度、标记目录项、日期和时间、首字下沉、分栏对话框均已交付；链接/域编辑、纵横混排·合并字符、自定义快捷键、中文版式文档级、表格属性修订回退、脚注↔尾注转换、比较/合并文档、脚注按节、边框底纹应用于表格均已交付；表单域/控件上游 pin 也没有插入 UI（不做，见下表） |
 | 7 | **H1 邮件合并数据源** / 宿主工单 **H2（本机字体索引）** | H1 ✅ 已交付（CSV/TSV/XLSX + 邮件选项卡）；H2 仍等宿主 |
 
 ---
@@ -201,6 +201,11 @@ AI 文案：`i18n/ai` 分片不动（本地 68 / 上游 203——缺的 135 条�
 | **表格 ↔ 文本互转**（`ConvertTableToTextDialog` / `ConvertTextToTableDialog`） | 有 | **已交付（本轮）**：取上游 `editor/table-convert.ts`（文本按分隔符切格、超出栏数续行；表格按分隔符/段落标记转回文本）+ 两个对话框（取上游同文件，去掉同文件的 Formula 对话框）；入口在表格工具 ▸ 布局 ▸ 数据；7 条回归 | **已交付** |
 | **表格样式库**（`table-style-gallery`、Word 内置表格样式解析） | 有 | **已交付**：`editor/table-style-catalog.ts`（引擎 `BUILT_IN_TABLE_STYLES` 105 个 / 三组目录、`builtInTableStyleUpsert` 写回 `w:style` 原文、`loadBuiltInTableStyleInfos` 主题预览、`tableStyleCardPreview`）；画廊追加内置样式卡片，选中先写 styles.xml 再套 `tblStyleId`；5 条回归 | **已交付** |
 | **表格属性修订回退**（`tblPrChange`/`tblGridChange`/`trPrChange`/`tcPrChange`） | 有 | **已交付**：物化上游 `editor/editor/prop-change-restore.ts`（`tblPrRestoreAttrs`/`trPrRestoreAttrs`/`tcPrRestoreAttrs`/`gridColTwips`）+ `extensions.ts`/`convert.ts` 双向属性 + `revisions.ts` 收集与接受/拒绝（拒绝把旧属性写回节点，接受只标 `resolved`；三张 `Record<kind,…>` 表补齐）；6 条回归 + 4 条前置映射（`tests/tbl-prop-revisions.test.mjs` / `tests/prop-change-restore.test.mjs`） | **已交付** |
+| **调整宽度**（`FitText`） | 有 | **已交付**：`FitTextDialog`（布局▸断字▾▸调整宽度…）；`docTextStyle.fitText` 补进 schema/剪贴板/渲染，convert 双向读写 `Run.fitTextTwips`（引擎写 `w:fitText`）；2 条回归 | **已交付** |
+| **日期和时间**（`DateTimeDialog`） | 有 | **已交付**：`DateTimeDialog`（插入▸域▾▸日期和时间…）；按语言列格式、可选全角、可选插入 DATE 域（带语言标记）；回归 1 条 | **已交付** |
+| **标记目录项**（`MarkTocEntryDialog`） | 有 | **已交付**：`MarkTocEntryDialog`（引用▸索引▾▸标记目录项…）；走已有 `markTocEntry` + `docXeMark.tc`；回归 1 条 | **已交付** |
+| **首字下沉**（`DropCapDialog`） | 有 | **已交付**：取上游 `editor/drop-cap.ts` + `DropCapDialog`（位置/行数/距正文/字体；插入▸首字下沉▾▸选项…）；`dropCap` JSON 带 `hSpace`，首字字体走 `setDropCapFont`；回归 1 条 | **已交付** |
+| **分栏**（`ColumnsDialog`） | 有 | **已交付**：取上游 `ColumnsDialog` + `ApplyToSelect` + 本地 `section-columns.ts`（等宽/不等宽宽度与间距/分隔线/应用于整篇·本节；布局▸分栏▾▸分栏…）；`sectionColGeom` 读取 live settings 并按 `colSep` 画分隔线；2 条回归 | **已交付** |
 | **Zotero**（`ribbon-zotero-tab`、`ZoteroLibraryPane`、`ZoteroQuickCite`、`CitationsPane`） | 有 | 3 键（只有 Zotero 基础） | **部分**：缺快速引注/库面板/刷新 |
 
 ---
@@ -259,7 +264,7 @@ pin 跟随后的实际状态（上游有 = 我们有）：
 | 屏幕截图取源 | 宿主 `captureScreenSource` 返回 denied → H8 |
 | 打印驱动参数（份数/双面/选机） | 宿主打印参数 → H9 |
 
-> 页面桥的兜底桩已清零：剩余 30 个桩只有 21 个 AI（不做）与 9 个宿主/shell 项
+> 页面桥的兜底桩已清零：剩余 26 个桩只有 21 个 AI（不做）与 5 个宿主/shell 项（`applyEditScript` `moveFile` `newFromTemplate` `renameFile` `saveAsTemplate`）
 > （`applyEditScript`/`moveFile`/`renameFile`/`saveAsTemplate`/`newFromTemplate`/
 > `showCharacterViewer`/`onReadOnly`/`onReadOnlyBlocked`/`reportCommandState`）。
 > 已实现的大纲导入 / 只读投影 / 局部写 / 剪贴板 / 链接放映清单见优化方案 §4.1.2。
@@ -276,10 +281,9 @@ xlsx 是「物化整棵上游树」，所以缺的就是 **pin 之后上游加�
 
 > **状态更新 2（2026-12-13，R3 验收）**：12 项都已验证「模块在树 + 从页面入口可达 + 接线符号出现」，
 > 明细见 [`xlsx-feature-status.md`](./xlsx-feature-status.md)（由 `packages/xlsx/scripts/audit-features.mjs`
-> 从页面入口走 ESM 引用图生成，已挂进 `verify`；当前 **fork 66 / vendor f444c55a**）。10 项全到位；2 项页面桥显式降级：
-> **大筛选面板**（缺宿主 `filterWorkbookRows`：需要主进程把整表索引后按列分页）、
-> **查询刷新**（缺宿主 `refreshWorkbookConnection`：需要宿主联网取数）。
-> 两者都会在弹层里显示明确原因，不会抛 TypeError。UI 手测清单见优化方案 §5.0.1。
+> 从页面入口走 ESM 引用图生成，已挂进 `verify`；当前 **fork 66 / vendor f444c55a**）。11 项到位；1 项页面桥显式降级
+> （**查询刷新**，需宿主联网取数）；**大筛选面板** 2026-12-16 改走 wasm `filter_rows`（page op `filterRows`，
+> 见 `docs/xlsx-feature-status.md`）。UI 手测清单见优化方案 §5.0.1。
 
 > **状态更新 3（2026-12-15，真机手测验收）**：26 项 UI 断言在真实宿主（Electron + 安装到数据根的当前插件构建）
 > 全过，明细与证据见 [`xlsx-feature-status.md`](./xlsx-feature-status.md) 的「真机手测验收」一节（由 `audit-features.mjs --write`
@@ -292,8 +296,8 @@ xlsx 是「物化整棵上游树」，所以缺的就是 **pin 之后上游加�
 >   `chart-column-read` / `chart-series-fields` 字段读取）无从触发；已补回。
 >
 > 本地 **合并工作簿**（`merge-workbooks.ts`，commit `d6d5763`）已实现并在本轮手测通过（2 文件 → 两张表、同名去重、
-> 单元格/合并区/样式/行高列宽随导入）。仍阻塞在宿主的只有打印系（`printWorkbook`/`exportPdf`/`duplex`）、
-> 大筛选分页（`filterWorkbookRows`）与查询联网刷新（`refreshWorkbookConnection`）—— 三者页面侧都给出显式降级提示。
+> 单元格/合并区/样式/行高列宽随导入）。仍阻塞在宿主的只有打印系（`printWorkbook`/`exportPdf`/`duplex`）与
+> 查询联网刷新（`refreshWorkbookConnection`）—— 页面侧给出显式降级提示；大筛选分页已改用 wasm `filter_rows`。
 
 | 功能 | 上游证据 | 判断 | 现状 |
 | --- | --- | --- | --- |
