@@ -16388,3 +16388,16 @@ tr > .page-gap-cut {
 .doc-enclose-chars.doc-enclose-enlarge .doc-enclose-diamond + .doc-enclose-text {
   font-size: 0.75em;
 }
+
+/* ---- 大小和位置（图片 / 形状） ---- */
+
+.size-scale-field {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.size-scale-field input {
+  flex: 1;
+  min-width: 0;
+}

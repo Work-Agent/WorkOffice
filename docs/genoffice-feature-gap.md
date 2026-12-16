@@ -14,7 +14,7 @@
 | --- | --- | --- | --- | --- |
 | **xlsx** | 物化整树跟 pin + 新功能验收 | ✅ 已跟 pin（wasm 重锚 `bc3d5dd`，R3 审计完成） | **0** 项缺口 | `node packages/xlsx/scripts/audit-features.mjs` → ok 11 · 降级 1 · 缺 0；`docs/xlsx-feature-status.md`；65 tests |
 | **pptx** | 页面层跟 pin，AI 全不做 | ✅ 已跟 pin（`b0f3f26`），AI 已拆除（`f1bd04b`）；剩余兜底桩已清零（见优化方案 §4.1.2） | **0** 个缺的宿主成员 | `node packages/pptx/scripts/audit-host-surface.mjs` → 上游 281 / 实现 316 / 缺 0（真实现 290 · 兜底桩 26 = 21 AI + 5 宿主/shell）；`sync-upstream --check` 干净；`check-i18n`、`sync-i18n-shards --check` ok；120 tests |
-| **docx** | 按功能切片跟 pin（不整树 rebaseline） | 🚧 已交付 **15 个功能入口 + 38 个 pin 切片**（入口逐个核过：组件文件在，且 App/Ribbon 里有渲染点）；最新一批：链接与域、纵横混排·合并字符、自定义快捷键、中文版式-文档级、表格/行/单元格属性修订（`tblPrChange`/`tblGridChange`/`trPrChange`/`tcPrChange` 收集 + 接受/拒绝回退）、脚注↔尾注转换（Convert Notes）、比较/合并文档（红线段落 docx）、脚注选项「应用于：本节」、边框底纹「应用于：表格」、调整宽度 / 标记目录项 / 日期和时间 / 首字下沉 / 分栏 / 带圈字符对话框 | 上游 630 文件 / 本地 506：一致 **172** · **有差异 278**（多为老 fork）· **仅上游 180**（`ai` 15 + `zotero` 2 不做 → 实际 163） | `node packages/docx/scripts/audit-upstream.mjs`（加 `--list` 看清单）；352 tests · verify（12 命令） |
+| **docx** | 按功能切片跟 pin（不整树 rebaseline） | 🚧 已交付 **15 个功能入口 + 39 个 pin 切片**（入口逐个核过：组件文件在，且 App/Ribbon 里有渲染点）；最新一批：链接与域、纵横混排·合并字符、自定义快捷键、中文版式-文档级、表格/行/单元格属性修订（`tblPrChange`/`tblGridChange`/`trPrChange`/`tcPrChange` 收集 + 接受/拒绝回退）、脚注↔尾注转换（Convert Notes）、比较/合并文档（红线段落 docx）、脚注选项「应用于：本节」、边框底纹「应用于：表格」、调整宽度 / 标记目录项 / 日期和时间 / 首字下沉 / 分栏 / 带圈字符 / 大小和位置对话框 | 上游 630 文件 / 本地 506：一致 **172** · **有差异 278**（多为老 fork）· **仅上游 180**（`ai` 15 + `zotero` 2 不做 → 实际 163） | `node packages/docx/scripts/audit-upstream.mjs`（加 `--list` 看清单）；354 tests · verify（12 命令） |
 | **pdf** | 查看器 + GenOffice renderer fork + 页面侧编辑；证书签名 / AI 不做 | ✅ P1 六项 + 编辑层 + renderer fork Phase 0/1（标注/便签回复/表单/页操作/对比/附件/基础打印/OCR） | 上游 137 文件 / 同名已接 **47** / **未覆盖 90**（同名口径；3 个 `index.ts` 为假匹配；`src/editor/App.tsx`、`ocr-layer.tsx` 与引擎 wasm-path shim 已 fork，见 §6） | `node packages/pdf/scripts/audit-upstream-coverage.mjs`；186 tests |
 | **壳（宿主）** | 11 项工单，先提 H1/H2 | ⏸ 工单未提交（等本仓功能面收口） | 11 项全未提 | 本文 §7；优化方案 §9 |
 
@@ -22,7 +22,7 @@
 
 ```text
 pnpm typecheck                          0 错误
-docx 352 · pptx 120 · xlsx 65 · pdf 186  全部通过（合计 723）
+docx 354 · pptx 120 · xlsx 65 · pdf 186  全部通过（合计 725）
 docx verify（12 命令）· pptx verify（20 命令 / 8 agent / 8 page）· build 全绿
 docx：sync-i18n-shards --check（i18n 分片 = 上游文案 + 插件自有键）
 pptx：check-i18n / sync-i18n-shards --check / sync-upstream --check 三闸门干净
@@ -51,7 +51,7 @@ docx 两行已由 `packages/docx/scripts/sync-i18n-shards.mjs` 整份重生成�
 | 3 | docx **多选拖拽跟随** | ✅ 已交付（`floatingObjectDragPlugin` 接上 `sharedDrawingDrag`/`objectDragFollower` 的 begin/move/drop） |
 | 4 | docx **比较 / 合并文档**（红线段落 docx）/ **内核批次 4** | 比较/合并 ✅ 已交付（`CompareDocumentsDialog` + `runCompare` → 引擎 `compareDocuments` 生成红线段落 docx；有宿主 `openResultTab` 开新标签，否则另存/下载；写回当前文档未接）；内核批次 4 XL（需 golden 语料与开关） |
 | 5 | docx **表格属性修订回退**（`tblPrChange`/`tblGridChange`/`trPrChange`/`tcPrChange`） | ✅ 已交付：物化上游 `prop-change-restore.ts` + `revisions.ts` 收集/接受/拒绝（拒绝回退旧属性，接受只标 resolved），6 条回归（`tests/tbl-prop-revisions.test.mjs` + 4 条前置映射） |
-| 6 | docx **内核批次 4** | 仍未做（XL，需 Word/WPS golden 语料 + 开关）；调整宽度、标记目录项、日期和时间、首字下沉、分栏、带圈字符对话框均已交付；链接/域编辑、纵横混排·合并字符、自定义快捷键、中文版式文档级、表格属性修订回退、脚注↔尾注转换、比较/合并文档、脚注按节、边框底纹应用于表格均已交付；表单域/控件上游 pin 也没有插入 UI（不做，见下表） |
+| 6 | docx **内核批次 4** | 仍未做（XL，需 Word/WPS golden 语料 + 开关）；调整宽度、标记目录项、日期和时间、首字下沉、分栏、带圈字符、大小和位置对话框均已交付；链接/域编辑、纵横混排·合并字符、自定义快捷键、中文版式文档级、表格属性修订回退、脚注↔尾注转换、比较/合并文档、脚注按节、边框底纹应用于表格均已交付；表单域/控件上游 pin 也没有插入 UI（不做，见下表） |
 | 7 | **H1 邮件合并数据源** / 宿主工单 **H2（本机字体索引）** | H1 ✅ 已交付（CSV/TSV/XLSX + 邮件选项卡）；H2 仍等宿主 |
 
 ---
@@ -207,6 +207,7 @@ AI 文案：`i18n/ai` 分片不动（本地 68 / 上游 203——缺的 135 条�
 | **首字下沉**（`DropCapDialog`） | 有 | **已交付**：取上游 `editor/drop-cap.ts` + `DropCapDialog`（位置/行数/距正文/字体；插入▸首字下沉▾▸选项…）；`dropCap` JSON 带 `hSpace`，首字字体走 `setDropCapFont`；回归 1 条 | **已交付** |
 | **分栏**（`ColumnsDialog`） | 有 | **已交付**：取上游 `ColumnsDialog` + `ApplyToSelect` + 本地 `section-columns.ts`（等宽/不等宽宽度与间距/分隔线/应用于整篇·本节；布局▸分栏▾▸分栏…）；`sectionColGeom` 读取 live settings 并按 `colSep` 画分隔线；2 条回归 | **已交付** |
 | **带圈字符**（`EncloseCharactersDialog`） | 有 | **已交付**：取上游 `editor/eq-layout.ts` + `EncloseCharactersDialog` + `docEqLayout` 节点/schema/渲染 CSS；convert 双向映射 `Run.eqLayout`（enclose/combine）；布局▸断字▾▸带圈字符…；回归 1 条 | **已交付** |
+| **大小和位置**（`SizePositionDialog` / `ShapeSizeDialog`） | 有 | **已交付**：取上游 `editor/picture-props.ts` 几何部分 + `picture-bytes/picture-density` 与 `editor/shape-size.ts`；`SizePositionDialog`（图片宽高/缩放/旋转/对齐/绝对位置）与 `ShapeSizeDialog`（形状/文本框绝对/相对页边距尺寸）；布局▸排列▾▸大小和位置…；2 条回归 | **已交付** |
 | **Zotero**（`ribbon-zotero-tab`、`ZoteroLibraryPane`、`ZoteroQuickCite`、`CitationsPane`） | 有 | 3 键（只有 Zotero 基础） | **部分**：缺快速引注/库面板/刷新 |
 
 ---

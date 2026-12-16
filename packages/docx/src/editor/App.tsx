@@ -401,6 +401,10 @@ import { DateTimeDialog } from './components/DateTimeDialog'
 import { DropCapDialog, dropCapValueOf } from './components/DropCapDialog'
 import { ColumnsDialog } from './components/ColumnsDialog'
 import { EncloseCharactersDialog } from './components/EncloseCharactersDialog'
+import { SizePositionDialog } from './components/SizePositionDialog'
+import { ShapeSizeDialog } from './components/ShapeSizeDialog'
+import { selectedPictureGeometry, applyPictureGeometry } from './editor/picture-props'
+import { selectedShapeSize, applyShapeSize } from './editor/shape-size'
 import { eqLayoutTargetOf, applyEqLayout, type EqLayoutTarget } from './editor/eq-layout'
 import { withColumns, type ColumnsPayload } from './section-columns'
 import { dropCapFontOf, setDropCapFont } from './editor/drop-cap'
@@ -1476,6 +1480,7 @@ export function App() {
   const [showDropCap, setShowDropCap] = useState(false)
   const [showColumnsDialog, setShowColumnsDialog] = useState(false)
   const [encloseTarget, setEncloseTarget] = useState<{ editor: Editor; target: EqLayoutTarget } | null>(null)
+  const [showSizePosition, setShowSizePosition] = useState(false)
   const [asianTypography, setAsianTypography] = useState<AsianTypography | null>(null)
   const [asianTypographyDirty, setAsianTypographyDirty] = useState(false)
   const [sortDialogScope, setSortDialogScope] = useState<SortScope | null>(null)
@@ -7447,6 +7452,7 @@ export function App() {
     onDateTimeDialog: () => setShowDateTime(true),
     onDropCapDialog: () => setShowDropCap(true),
     onColumnsDialog: () => setShowColumnsDialog(true),
+    onSizePositionDialog: () => setShowSizePosition(true),
     onEncloseDialog: () => {
       const active = getActiveSubEditor() ?? editor
       if (!active) return
@@ -8813,6 +8819,31 @@ export function App() {
           onClose={() => setShowFitText(false)}
         />
       )}
+      {editor && showSizePosition && (() => {
+        const active = getActiveSubEditor() ?? editor
+        const picture = selectedPictureGeometry(active)
+        if (picture) {
+          return (
+            <SizePositionDialog
+              current={picture}
+              onApply={(next) => applyPictureGeometry(active, next)}
+              onClose={() => setShowSizePosition(false)}
+            />
+          )
+        }
+        const shape = selectedShapeSize(active)
+        const sec = sections[activeSection]?.settings ?? section
+        if (!shape) return null
+        return (
+          <ShapeSizeDialog
+            current={shape}
+            section={sec}
+            title={t('appSizeAndPosition').replace(/(?:\u2026|\.{3})$/, '')}
+            onApply={(next) => applyShapeSize(active, next, sec)}
+            onClose={() => setShowSizePosition(false)}
+          />
+        )
+      })()}
       {encloseTarget && (
         <EncloseCharactersDialog
           text={encloseTarget.target.existing?.b ?? encloseTarget.target.text}

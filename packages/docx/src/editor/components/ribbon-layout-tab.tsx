@@ -165,6 +165,8 @@ interface LayoutTabProps extends TabProps {
   onColumnsDialog?: () => void
   /** 中文版式 ▸ 带圈字符… */
   onEncloseDialog?: () => void
+  /** 排列 ▸ 大小和位置…（图片 / 形状 / 文本框） */
+  onSizePositionDialog?: () => void
 }
 
 export function LayoutTab({
@@ -187,6 +189,7 @@ export function LayoutTab({
   onFitTextDialog,
   onColumnsDialog,
   onEncloseDialog,
+  onSizePositionDialog,
 }: LayoutTabProps) {
   const { t } = useI18n()
   const { format } = useMeasurement()
@@ -797,6 +800,16 @@ export function LayoutTab({
                     <b>{t(opt.labelKey)}</b>
                   </button>
                 ))}
+                {onSizePositionDialog && (
+                  <button
+                    onClick={() => {
+                      onSizePositionDialog()
+                      setDropdown(() => null)
+                    }}
+                  >
+                    <b>{t('appSizeAndPosition')}</b>
+                  </button>
+                )}
               </div>
             )}
           </div>
