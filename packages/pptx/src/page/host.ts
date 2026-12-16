@@ -2232,6 +2232,13 @@ export function installWorkStudioSlidesHost(options: HostOptions): SlidesHost {
     return next !== null
   }
   api.setReadOnly = async () => {}
+  // 宿主没有外部只读事件通道：订阅返回取消函数（不再抛错）。
+  api.onReadOnly = (_handler: (readOnly: boolean) => void) => () => {}
+  api.onReadOnlyBlocked = (_handler: () => void) => () => {}
+  // 没有原生菜单可勾选状态：接受上报不抛错。
+  api.reportCommandState = (_state: unknown) => {}
+  // 宿主不提供系统字符查看器窗口；返回 false 让 App 走应用内符号对话框。
+  api.showCharacterViewer = async () => false
 
   api.getShowSetup = async () => {
     await ensureOpened()

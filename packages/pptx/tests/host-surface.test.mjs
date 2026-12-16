@@ -145,6 +145,11 @@ test('pin 剩余项已是真实现（只读投影 / 局部写 / 剪贴板 / 大�
     'closeLinkedDeck',
     'getLinkedDeckSlides',
     'keepLinkedDeckInk',
+    // 宿主事件/状态：无通道的订阅改为合法 no-op；字符查看器回退应用内对话框
+    'onReadOnly',
+    'onReadOnlyBlocked',
+    'reportCommandState',
+    'showCharacterViewer',
   ]
   for (const name of implemented) assert.ok(real.has(name), `${name} 应当是真实现`)
   /** 剩下的纯兜底桩只能是本插件不做（AI）或宿主阻塞的。 */
@@ -166,16 +171,12 @@ test('pin 剩余项已是真实现（只读投影 / 局部写 / 剪贴板 / 大�
     'onAiSettingsChanged',
     'onAiStream',
     'onGskLoginLanded',
-    'onReadOnly',
-    'onReadOnlyBlocked',
     'openAiModelSettings',
     'openSkillsSettings',
     'renameFile',
-    'reportCommandState',
     'saveAsTemplate',
     'setAiPanelPrefs',
     'setAiSettings',
-    'showCharacterViewer',
     'skillText',
     'skillsList',
     'webSearch',
