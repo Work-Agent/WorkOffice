@@ -17,12 +17,14 @@ await writeFile(
     "export { fitTextOf, setFitText } from '../src/editor/editor/asian-layout'",
     "export { markTocEntry, tocEntryInstruction } from '../src/editor/editor/index-entry'",
     "export { dateTimePicturesFor, formatDatePicture, toFullWidth } from '../src/editor/editor/date-picture'",
+    "export { dropCapValueOf } from '../src/editor/components/DropCapDialog'",
+    "export { dropCapFontOf, setDropCapFont } from '../src/editor/editor/drop-cap'",
     '',
   ].join('\n'),
 )
 const mod = await bundleEntry(`tests/.dialog-slices-entry-${process.pid}.ts`, 'dialog-slices')
 await rm(entry, { force: true })
-const { fitTextOf, setFitText, markTocEntry, tocEntryInstruction, dateTimePicturesFor, formatDatePicture, toFullWidth } = mod
+const { fitTextOf, setFitText, markTocEntry, tocEntryInstruction, dateTimePicturesFor, formatDatePicture, toFullWidth, dropCapValueOf, dropCapFontOf, setDropCapFont } = mod
 
 let editor
 after(() => editor?.destroy())
@@ -85,4 +87,18 @@ test('日期和时间：格式列表 / 按语言格式化 / 全角', () => {
   assert.ok(text.length > 0)
   assert.ok(toFullWidth('2026-3-5').length > 0)
   assert.notEqual(toFullWidth('2026-3-5'), '2026-3-5')
+})
+
+test('首字下沉：对话框值解析（位置/行数/距正文）与首字字体', () => {
+  assert.deepEqual(dropCapValueOf(null), { position: 'none', lines: 3, gap: 0 })
+  assert.deepEqual(dropCapValueOf(JSON.stringify({ type: 'drop', lines: 4, hSpace: 360 })), {
+    position: 'drop',
+    lines: 4,
+    gap: 360,
+  })
+  make()
+  assert.equal(setDropCapFont(editor, 'SimSun'), true)
+  const info = dropCapFontOf(editor.state)
+  assert.equal(info.eastAsian, true)
+  assert.equal(info.font, 'SimSun')
 })

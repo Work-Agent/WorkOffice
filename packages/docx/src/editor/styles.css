@@ -16248,3 +16248,68 @@ tr > .page-gap-cut {
   margin: 0 0 16px;
   line-height: 1.5;
 }
+
+/* ---- 分栏 / 日期和时间 / 标记目录项 对话框（对齐上游样式） ---- */
+
+.columns-dialog .columns-dialog-cols {
+  display: grid;
+  grid-template-columns: auto 1fr 1fr;
+  gap: 4px 8px;
+  align-items: center;
+  max-height: 132px;
+  margin: 4px 0 8px;
+  overflow: auto;
+  font-size: 12px;
+}
+
+.date-dialog .date-dialog-list {
+  display: flex;
+  flex-direction: column;
+  max-height: 240px;
+  margin-bottom: 10px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.date-dialog .date-dialog-list button {
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--text);
+  font-size: 13px;
+  text-align: start;
+}
+
+.date-dialog .date-dialog-list button:hover {
+  background: var(--hover);
+}
+
+.date-dialog .date-dialog-list button.active {
+  background: var(--accent-soft);
+}
+
+.mark-entry-dialog .xe-target {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  margin: 0 0 6px;
+}
+
+.mark-entry-dialog .xe-target .tco-check {
+  flex: none;
+  margin: 0;
+  white-space: nowrap;
+}
+
+.mark-entry-dialog .xe-target .tco-check input {
+  width: auto;
+}
+
+.mark-entry-dialog .xe-target > input,
+.mark-entry-dialog .xe-target > select {
+  flex: 1;
+  min-width: 0;
+}

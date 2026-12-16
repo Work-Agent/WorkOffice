@@ -23,6 +23,12 @@ export function isEastAsianFontName(name: string): boolean {
   return EAST_ASIAN_FONT_RE.test(name.normalize('NFKC'))
 }
 
+/** 字体名 → docTextStyle 里对应的 rFonts 槽位属性 */
+export const fontFamilyMarkAttrs = (name: string): Record<string, unknown> =>
+  isEastAsianFontName(name)
+    ? { font: name, fontAscii: name, eastAsiaFont: name, eaSlotEmpty: false }
+    : { fontAscii: name }
+
 /**
  * docDefaults w:eastAsia font for new blank documents, matching what Word
  * ships per market (zh → SimSun, ja → Yu Mincho, ko → Malgun Gothic,

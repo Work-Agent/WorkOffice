@@ -167,6 +167,8 @@ export function sectionColGeom(s: SectionInfo): {
   widths: number[]
   /** gap after column k (length cols-1) */
   gaps: number[]
+  /** w:cols w:sep: a rule between the columns */
+  sep: boolean
 } {
   const set = s.settings
   const contentW = twipsToPx(set.pageWidth - set.marginLeft - set.marginRight)
@@ -176,7 +178,21 @@ export function sectionColGeom(s: SectionInfo): {
   let equalWidth = true
   let widths = Array.from({ length: cols }, () => even)
   let gaps = Array.from({ length: Math.max(cols - 1, 0) }, () => gapPx)
-  if (cols > 1 && /<w:cols[^>]*w:equalWidth="0"/.test(s.sectPrXml ?? '')) {
+  // live settings first (an edit in the Columns dialog is not in sectPrXml yet)
+  const liveWidths = set.colWidths?.map((w) => twipsToPx(w))
+  const liveUnequal =
+    cols > 1 &&
+    set.colEqualWidth === false &&
+    liveWidths?.length === cols &&
+    liveWidths.every((w) => w >= MIN_USABLE_COL_PX)
+  if (liveUnequal) {
+    equalWidth = false
+    widths = liveWidths
+    gaps = Array.from(
+      { length: cols - 1 },
+      (_, i) => twipsToPx(set.colSpaces?.[i] ?? set.colSpace ?? 720),
+    )
+  } else if (cols > 1 && /<w:cols[^>]*w:equalWidth="0"/.test(s.sectPrXml ?? '')) {
     const colsXml = /<w:cols\b[^>]*>([\s\S]*?)<\/w:cols>/.exec(s.sectPrXml ?? '')?.[1] ?? ''
     const list = Array.from(colsXml.matchAll(/<w:col\b([^>]*)\/?>/g), (m) => ({
       w: twipsToPx(parseFloat(/w:w="([\d.]+)"/.exec(m[1])?.[1] ?? '0')),
@@ -190,7 +206,11 @@ export function sectionColGeom(s: SectionInfo): {
       gaps = list.slice(0, -1).map((c) => c.space)
     }
   }
-  return { cols, gapPx, colWidthPx: widths[0] ?? contentW, equalWidth, widths, gaps }
+  const sep =
+    set.colSep !== undefined
+      ? !!set.colSep
+      : /<w:cols\b[^>]*w:sep="(?:1|true|on)"/.test(s.sectPrXml ?? '')
+  return { cols, gapPx, colWidthPx: widths[0] ?? contentW, equalWidth, widths, gaps, sep }
 }
 
 /** RTL section (sectPr w:bidi): columns fill right-to-left (visual order only; engine indices stay logical) */

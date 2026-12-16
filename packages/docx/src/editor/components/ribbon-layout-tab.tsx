@@ -161,6 +161,8 @@ interface LayoutTabProps extends TabProps {
   onAsianLayoutDialog?: () => void
   /** 中文版式 ▸ 调整宽度… */
   onFitTextDialog?: () => void
+  /** 分栏 ▸ 更多分栏…（完整 Columns 对话框） */
+  onColumnsDialog?: () => void
 }
 
 export function LayoutTab({
@@ -181,6 +183,7 @@ export function LayoutTab({
   onAsianTypographyDialog,
   onAsianLayoutDialog,
   onFitTextDialog,
+  onColumnsDialog,
 }: LayoutTabProps) {
   const { t } = useI18n()
   const { format } = useMeasurement()
@@ -523,6 +526,16 @@ export function LayoutTab({
                           : t('ribbonThreeColumns')}
                     </button>
                   ))}
+                  {onColumnsDialog && (
+                    <button
+                      onClick={() => {
+                        onColumnsDialog()
+                        setDropdown(() => null)
+                      }}
+                    >
+                      {t('ribbonColumns')}…
+                    </button>
+                  )}
                 </div>
               )}
             </div>

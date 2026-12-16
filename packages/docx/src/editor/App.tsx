@@ -398,6 +398,10 @@ import { AsianTypographyDialog } from './components/AsianTypographyDialog'
 import { AsianLayoutDialog } from './components/AsianLayoutDialog'
 import { FitTextDialog } from './components/FitTextDialog'
 import { DateTimeDialog } from './components/DateTimeDialog'
+import { DropCapDialog, dropCapValueOf } from './components/DropCapDialog'
+import { ColumnsDialog } from './components/ColumnsDialog'
+import { withColumns, type ColumnsPayload } from './section-columns'
+import { dropCapFontOf, setDropCapFont } from './editor/drop-cap'
 import { fitTextOf, setFitText } from './editor/asian-layout'
 import { formatDatePicture, toFullWidth } from './editor/date-picture'
 import { DEFAULT_ASIAN_TYPOGRAPHY, type AsianTypography } from './asian-typography'
@@ -1467,6 +1471,8 @@ export function App() {
   const [showAsianLayout, setShowAsianLayout] = useState(false)
   const [showFitText, setShowFitText] = useState(false)
   const [showDateTime, setShowDateTime] = useState(false)
+  const [showDropCap, setShowDropCap] = useState(false)
+  const [showColumnsDialog, setShowColumnsDialog] = useState(false)
   const [asianTypography, setAsianTypography] = useState<AsianTypography | null>(null)
   const [asianTypographyDirty, setAsianTypographyDirty] = useState(false)
   const [sortDialogScope, setSortDialogScope] = useState<SortScope | null>(null)
@@ -7436,6 +7442,8 @@ export function App() {
     onAsianLayoutDialog: () => setShowAsianLayout(true),
     onFitTextDialog: () => setShowFitText(true),
     onDateTimeDialog: () => setShowDateTime(true),
+    onDropCapDialog: () => setShowDropCap(true),
+    onColumnsDialog: () => setShowColumnsDialog(true),
     onSortDialog: () => {
       const active = getActiveSubEditor() ?? editor
       if (!active) return
@@ -7972,7 +7980,7 @@ export function App() {
         // is the single-flow measuring state (columns removed, content-box width = column width,
         // toggled instantaneously for measurement, invisible).
         // .doc-page is border-box, so the measured width must add back the left/right margin padding
-        <style>{`.editor-scroll .doc-page { column-count: ${colFlow.cols}; column-gap: ${colFlow.gapPx}px; column-fill: balance; }
+        <style>{`.editor-scroll .doc-page { column-count: ${colFlow.cols}; column-gap: ${colFlow.gapPx}px; column-fill: balance; ${colFlow.sep ? 'column-rule: 1px solid var(--border, #d0d0d0);' : ''} }
 .editor-scroll .doc-page.measuring-columns { column-count: auto; width: ${colFlow.colWidthPx + twipsToPx(canvasSection?.marginLeft ?? section?.marginLeft ?? 0) + twipsToPx(canvasSection?.marginRight ?? section?.marginRight ?? 0)}px; }`}</style>
       )}
       <Ribbon
@@ -8796,6 +8804,72 @@ export function App() {
           onClose={() => setShowFitText(false)}
         />
       )}
+      {doc && editor && showColumnsDialog && (() => {
+        const base = sections[activeSection]?.settings ?? section ?? DEFAULT_SECTION
+        return (
+          <ColumnsDialog
+            key={activeSection}
+            section={base}
+            multiSection={sections.length > 1}
+            canApplyForward={false}
+            onApply={(value) => {
+              const payload = value as ColumnsPayload
+              if (payload.scope === 'whole') {
+                setSections((prev) =>
+                  prev.map((s) => ({ ...s, settings: withColumns(s.settings, payload, base) })),
+                )
+                if (section) {
+                  setSection(withColumns(section, payload, base))
+                  setSectionDirty(true)
+                }
+              } else {
+                const idx =
+                  sections.length > 0 ? Math.min(activeSection, sections.length - 1) : -1
+                if (idx < 0) return
+                setSections((prev) =>
+                  prev.map((s, i) =>
+                    i === idx ? { ...s, settings: withColumns(s.settings, payload, base) } : s,
+                  ),
+                )
+                if (idx === sections.length - 1) {
+                  if (section) setSection(withColumns(section, payload, base))
+                  setSectionDirty(true)
+                } else {
+                  setSectionsDirty((d) => (d.includes(idx) ? d : [...d, idx]))
+                }
+              }
+              setStatus(t('appSectionSettingsApplied', { n: activeSection + 1 }))
+            }}
+            onClose={() => setShowColumnsDialog(false)}
+          />
+        )
+      })()}
+      {doc && editor && showDropCap && (() => {
+        const active = getActiveSubEditor() ?? editor
+        const attr = active.getAttributes('docParagraph').dropCap
+        const info = dropCapFontOf(active.state)
+        const formatState = active.getAttributes('docTextStyle')
+        const shown = info.eastAsian ? formatState.eastAsiaFont : formatState.font
+        return (
+          <DropCapDialog
+            current={dropCapValueOf(attr)}
+            font={info.font || String(shown ?? '') || ''}
+            onApply={(value, font) => {
+              const next =
+                value.position === 'none'
+                  ? null
+                  : JSON.stringify({
+                      type: value.position,
+                      lines: value.lines,
+                      ...(value.gap > 0 ? { hSpace: value.gap } : {}),
+                    })
+              setParaAttrs(active, { dropCap: next })
+              if (font) setDropCapFont(active, font)
+            }}
+            onClose={() => setShowDropCap(false)}
+          />
+        )
+      })()}
       {doc && editor && showDateTime && (
         <DateTimeDialog
           language={proofingLanguageOf(getActiveSubEditor() ?? editor)}

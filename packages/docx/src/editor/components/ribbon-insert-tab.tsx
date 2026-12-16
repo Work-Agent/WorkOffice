@@ -696,6 +696,7 @@ export function InsertTab({
   onPageNumbers,
   onInsertField,
   onDateTimeDialog,
+  onDropCapDialog,
   onHfEdit,
   canComment,
   onNewComment,
@@ -1070,6 +1071,17 @@ export function InsertTab({
                     <span>{opt.label}</span>
                   </button>
                 ))}
+                {onDropCapDialog && (
+                  <button
+                    onClick={() => {
+                      setDropdown(() => null)
+                      onDropCapDialog()
+                    }}
+                  >
+                    <span className="dropcap-preview">Aa</span>
+                    <span>{t('ribbonPbOptions')}</span>
+                  </button>
+                )}
               </div>
             )}
           </div>
