@@ -1,5 +1,5 @@
 import type { EmbeddedFont, EmbeddedFontLineMetrics } from '@genoffice/docx-engine'
-import { noteEmbeddedFontsChanged, setEmbeddedLineMetrics } from './line-metrics'
+import { noteEmbeddedFontsChanged, setEmbeddedLineMetrics } from './font-seam'
 
 let active: FontFace[] = []
 let generation = 0

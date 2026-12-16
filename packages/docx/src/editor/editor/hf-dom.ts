@@ -16,7 +16,7 @@ import {
   cssRunFontFamily,
   runLetterSpacingCss,
   runsLineFactor,
-} from '../line-metrics'
+} from '../font-seam'
 import { estimateHfHeight } from '../line-box'
 import { borderCssStyle, borderDrawnPx, cellDiagonalCss, isDrawnBorder } from './border-metrics'
 import { setDkBackground, setDkBackgroundImage, setDkBorder, setDkColor } from './dark-page'

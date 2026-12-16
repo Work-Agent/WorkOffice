@@ -12,7 +12,7 @@
  * FontFace here, one per distinct metric pair.
  */
 import { PUA_BLANK_FAMILY } from './font-rules/face-classes'
-import { gridStrutMetricsPct } from '../line-metrics'
+import { gridStrutMetricsPct } from '../font-seam'
 
 export const GRID_STRUT_FAMILY = 'GenOffice Grid Strut'
 

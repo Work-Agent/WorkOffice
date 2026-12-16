@@ -1,6 +1,6 @@
 // The slicing engine: greedy page breaking of measured blocks into page slices
 // (F2 model with table-row and line-level placement), plus page lookups.
-import { FOOTNOTE_SEPARATOR_H } from './line-metrics'
+import { FOOTNOTE_SEPARATOR_H } from './font-seam'
 import { BlockIndex } from './pagination-index'
 import type {
   BlockBox,

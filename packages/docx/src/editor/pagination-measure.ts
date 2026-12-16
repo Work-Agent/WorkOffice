@@ -9,7 +9,7 @@ import type {
   PageSlice,
 } from './pagination-types'
 import { effectiveParaFlags } from './editor/para-flags'
-import { autoLineMultOf } from './line-metrics'
+import { autoLineMultOf } from './font-seam'
 
 /**
  * Collect the editor's top-level block boxes (relative to the content-area top,

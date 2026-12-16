@@ -172,7 +172,7 @@ import {
   stepFontSize as stepSizeInList,
 } from '../font-sizes'
 import { useSystemFontFamilies } from '../system-fonts'
-import { cssFontFamily } from '../line-metrics'
+import { cssFontFamily } from '../font-seam'
 import { MailingsTab } from './ribbon-mailings-tab'
 import {
   DesignTab,

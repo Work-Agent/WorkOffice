@@ -64,7 +64,7 @@ import {
   textHasComplexScript,
   type FontMetricsProvider,
   wordKerns,
-} from '../line-metrics'
+} from '../font-seam'
 import { expandAutofitColWidths as nextExpandAutofitColWidths } from '../table-layout'
 import { usesNextTableLayout } from '../layout-kernel'
 import { firstStrongDir } from './direction'

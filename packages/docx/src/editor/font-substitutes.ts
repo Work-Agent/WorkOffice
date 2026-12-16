@@ -1,4 +1,4 @@
-import { noteEmbeddedFontsChanged } from './line-metrics'
+import { noteEmbeddedFontsChanged } from './font-seam'
 import { announceFontChange } from './system-fonts'
 
 /**

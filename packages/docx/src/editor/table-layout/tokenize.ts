@@ -5,7 +5,7 @@ import {
   textHasHangul,
   type FontMetricsProvider,
   type RunStyle,
-} from '../line-metrics'
+} from '../font-seam'
 /* 上游从 line-metrics 取 `isCjk`（= isEastAsianChar）；fork 的同名函数是更窄的
    本地版本，这里直接用字符集判定，不修改 fork 其它调用点的语义。 */
 import { isEastAsianChar as isCjk } from '@genoffice/docx-engine'

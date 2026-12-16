@@ -65,3 +65,13 @@ export function usesNextTableLayout(): boolean {
 export function usesNextLineBox(): boolean {
   return layoutKernel() === 'next'
 }
+
+/**
+ * 字体解析接缝是否走新内核（`text-layout/font-rules`）。
+ *
+ * 新内核字体链 / 行高因子与旧实现 20 个样本里 17 个有差异，默认仍走 legacy；
+ * 打开开关后 `font-seam.ts` 把两边共有的字体函数切到新内核。
+ */
+export function usesNextFonts(): boolean {
+  return layoutKernel() === 'next'
+}

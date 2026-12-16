@@ -85,7 +85,7 @@ import {
   textHasComplexScript,
   cssSimsunGapLineExpr,
   WORD_AUTO_SPACING_PT,
-} from '../line-metrics'
+} from '../font-seam'
 import { textAlignDecl } from './text-effects'
 import { noteMarkText } from '../note-format'
 import { t } from '../i18n/locale'

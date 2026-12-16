@@ -21,7 +21,7 @@
  */
 import type { TableModel } from '@genoffice/docx-engine'
 import { legacyIndentTable } from './convert'
-import type { FontMetricsProvider } from '../line-metrics'
+import type { FontMetricsProvider } from '../font-seam'
 import { clampTableColWidths, expandAutofitColWidths, type RunDefaults } from '../table-layout'
 
 export type TableWidthPolicy = 'fixed' | 'dxa' | 'pct' | 'auto'

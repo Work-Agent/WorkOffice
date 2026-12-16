@@ -11,7 +11,7 @@ import {
   selectedFonts,
   selectedSizeMixed,
 } from '../editor/text-style-resolve'
-import { textHasCjk } from '../line-metrics'
+import { textHasCjk } from '../font-seam'
 import { cachedByDoc } from '../doc-cache'
 
 /**

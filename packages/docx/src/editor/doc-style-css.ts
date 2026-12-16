@@ -35,7 +35,7 @@ import {
   textHasCjk,
   isKoreanFontName,
   wordKerns,
-} from './line-metrics'
+} from './font-seam'
 import { sectionGridPitchPt } from './pagination'
 import { DARK_PAPER_HEX, DK_SIDE, darkPageBorderCss, darkPageColor } from './editor/dark-page'
 import { fillInk } from './editor/shading-ink'

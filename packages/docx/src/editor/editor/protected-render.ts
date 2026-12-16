@@ -34,7 +34,7 @@ import {
   textHasHangul,
   WORD_AUTO_SPACING_PT,
   SPACE_ONLY_RE,
-} from '../line-metrics'
+} from '../font-seam'
 import { custGeomBackgroundCss, shapeBackgroundCss, shapeTextInsetsPx } from './shape-svg'
 import { pictureTransformFns, quarterTurnInsetPx, quarterTurnMarginCss } from './image-rotation'
 import {

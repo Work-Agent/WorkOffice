@@ -2,7 +2,7 @@ import { Extension } from '@tiptap/core'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
-import { WORD_AUTO_SPACING_PT } from '../line-metrics'
+import { WORD_AUTO_SPACING_PT } from '../font-seam'
 
 const key = new PluginKey<DecorationSet>('floatTableSpacing')
 

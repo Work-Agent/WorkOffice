@@ -107,7 +107,7 @@ import {
   loadBundledStandIns,
   setDocFontTable,
   setHangulSpaceWidening,
-} from './line-metrics'
+} from './font-seam'
 import { adoptEmbeddedFonts } from './embedded-fonts'
 import { defaultEastAsiaFontFor } from './font-list'
 import { clearPrintZoom, setPrintZoom } from './print-zoom'

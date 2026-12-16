@@ -5,7 +5,7 @@ import type { EditorView } from '@tiptap/pm/view'
 import type { LineAnchor } from '../pagination'
 import type { RowFillPatch } from '../pagination-types'
 import { rangeSlot } from '../dom-range'
-import { autoLineMultOf } from '../line-metrics'
+import { autoLineMultOf } from '../font-seam'
 import { TopLevelPositions } from './top-level-pos'
 
 const anchorRange = rangeSlot()

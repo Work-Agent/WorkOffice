@@ -1,5 +1,5 @@
 import type { TableCell, TableModel, TableParagraph } from '@genoffice/docx-engine'
-import { textHasComplexScript } from '../line-metrics'
+import { textHasComplexScript } from '../font-seam'
 import { borderTotalPt } from '../editor/border-metrics'
 import type { MeasureRun, RunDefaults, TextMeasure } from './measure'
 import { nestedFloorTwips } from './distribute'

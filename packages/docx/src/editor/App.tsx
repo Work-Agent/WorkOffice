@@ -280,7 +280,7 @@ import {
   FOOTNOTE_SEPARATOR_H,
   takeSettledMetricFaces,
   textHasCjk,
-} from './line-metrics'
+} from './font-seam'
 import {
   estimateFootnoteHeight,
   hfHeaderGeom,

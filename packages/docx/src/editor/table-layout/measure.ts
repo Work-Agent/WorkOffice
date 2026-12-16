@@ -1,4 +1,4 @@
-import { canvasMetrics, type FontMetricsProvider } from '../line-metrics'
+import { canvasMetrics, type FontMetricsProvider } from '../font-seam'
 import { maxLineWidthPx, maxWordWidthPx, type MeasureRun } from './tokenize'
 
 export interface RunDefaults {

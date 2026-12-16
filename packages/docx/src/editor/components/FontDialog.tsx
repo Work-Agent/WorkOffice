@@ -6,7 +6,7 @@ import { useI18n, type StringKey } from '../i18n/locale'
 import { fontFamiliesFor, systemFamiliesBesidesCandidates } from '../font-list'
 import { fontSizeLabel, fontSizeOptions, parseFontSize } from '../font-sizes'
 import { useSystemFontFamilies } from '../system-fonts'
-import { charScaleEm, cssFontFamily, wordKerns } from '../line-metrics'
+import { charScaleEm, cssFontFamily, wordKerns } from '../font-seam'
 import { useModalKeys } from './modal-keys'
 
 /**

@@ -1,7 +1,7 @@
 // Script and face-name tests the emitters used to make next to their output:
 // what counts as East Asian text or an East Asian face for a layout decision.
 import { isEastAsianFontName } from '../font-list'
-import { isCjkFontName, isKoreanFontName, textHasCjk } from '../line-metrics'
+import { isCjkFontName, isKoreanFontName, textHasCjk } from '../font-seam'
 
 /** the body holds CJK text (drives the document-level line-height factor) */
 export function blocksHaveCjkText(

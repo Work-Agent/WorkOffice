@@ -43,7 +43,7 @@ import { dkStyleProps } from '../editor/dark-page'
 import { INLINE_RULE_CLASS, inlineRuleStyle } from '../editor/inline-rule'
 import { textColorValue } from '../editor/text-color'
 import { textOutlineCssValue } from '../editor/text-outline'
-import { cssRunFontFamily, fontKerningCss, runLetterSpacingCss } from '../line-metrics'
+import { cssRunFontFamily, fontKerningCss, runLetterSpacingCss } from '../font-seam'
 
 export interface HfValue {
   text: string
