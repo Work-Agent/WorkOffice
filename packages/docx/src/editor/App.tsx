@@ -354,6 +354,7 @@ import {
 } from './cell-borders-shading'
 import { PropertiesDialog } from './components/PropertiesDialog'
 import { FootnoteOptionsDialog } from './components/FootnoteOptionsDialog'
+import { CompareDocumentsDialog } from './components/CompareDocumentsDialog'
 import { TextEffectsDialog } from './components/TextEffectsDialog'
 import { PhoneticGuideDialog } from './components/PhoneticGuideDialog'
 import { EquationOptionsDialog } from './components/EquationOptionsDialog'
@@ -415,7 +416,10 @@ import { mergePropertyChanges } from './doc-properties'
 import {
   applyNotePropsToEditor,
   defaultNoteProps,
+  mergeSectionNoteProps,
+  notePropsDelta,
   notePropsOf,
+  sectionNotePropsOf,
   type NotePropsValues,
 } from './note-props'
 import {
@@ -674,7 +678,8 @@ import {
   cancelNewComment as cancelNewCommentImpl,
   clearInks as clearInksImpl,
   commentThreadAtCaret as commentThreadAtCaretImpl,
-  compareWithFile as compareWithFileImpl,
+
+  compareSideTracked,
   convertNotes as convertNotesImpl,
   deleteAllComments as deleteAllCommentsImpl,
   deleteComment as deleteCommentImpl,
@@ -683,9 +688,11 @@ import {
   editComment as editCommentImpl,
   gotoComment as gotoCommentImpl,
   handleRevision as handleRevisionImpl,
+  pickCompareFile,
   removeInks as removeInksImpl,
   replyToComment as replyToCommentImpl,
   resolveComment as resolveCommentImpl,
+  runCompare,
   startNewComment as startNewCommentImpl,
   submitNewComment as submitNewCommentImpl,
   submitNote as submitNoteImpl,
@@ -1352,6 +1359,7 @@ export function App() {
     otherName: string
     entries: CompareEntry[]
   } | null>(null)
+  const [compareDialog, setCompareDialog] = useState<'compare' | 'combine' | null>(null)
   const [autoSave, setAutoSave] = useAutoSavePref('aidocs.autoSave', useMemo(() => autoSaveDefaultApi(), []))
   const pluginSettings = usePluginSettings()
   const autoSaveIntervalMs = pluginSettings.autoSave.intervalSec * 1000
@@ -3398,6 +3406,7 @@ export function App() {
     setInkAnnotations,
     setInksDirty,
     setCompareResult,
+    currentDocBytes: () => buildDocBytes(fileCtxRef.current),
   }
 
   // ---- Agent accessors：页面队列把 App 状态交给 executeTool ----
@@ -3736,7 +3745,6 @@ export function App() {
   )
   const removeInks = useCallback((ids: string[]) => removeInksImpl(reviewCtxRef.current, ids), [])
   const clearInks = useCallback(() => clearInksImpl(reviewCtxRef.current), [])
-  const compareWithFile = useCallback(() => compareWithFileImpl(reviewCtxRef.current), [])
 
   // open comment threads add the markup column right of the paper: width-fit
   // zoom must count it or the canvas overflows the pane
@@ -7369,7 +7377,8 @@ export function App() {
     onFontSubstitution: () => setShowFontSub(true),
     onHighlightChanges: () => setShowHighlightChanges(true),
     onTableConvert: (mode: 'tableToText' | 'textToTable') => setTableConvert(mode),
-    onCompare: () => void compareWithFile(),
+    onCompare: () => setCompareDialog('compare'),
+    onCombine: () => setCompareDialog('combine'),
     onMailMerge: () => setShowMailMerge(true),
     onPageNumbers: () => setShowPageNumbers(true),
     onViewMode: setViewMode,
@@ -8996,11 +9005,53 @@ export function App() {
             }
           }
           counts={{ footnote: footnotes.length, endnote: endnotes.length }}
+          multiSection={sections.length > 1}
           onConvert={(mode: NoteConversion) => {
             convertNotesInDoc(mode)
             setShowFnOptions(false)
           }}
-          onApply={(value: NotePropsValues) => {
+          onApply={(value: NotePropsValues, scope: 'document' | 'section') => {
+            const base = noteProps ?? {
+              footnote: defaultNoteProps('footnote'),
+              endnote: defaultNoteProps('endnote'),
+            }
+            if (scope === 'section') {
+              const idx = sections.length > 0 ? Math.min(activeSection, sections.length - 1) : -1
+              if (idx < 0) return
+              const delta = notePropsDelta(base, value)
+              const merge = (settings: SectionSettings): SectionSettings => {
+                const foot = sectionNotePropsOf(delta.footnote)
+                const end = sectionNotePropsOf(delta.endnote)
+                return {
+                  ...settings,
+                  ...(Object.keys(foot).length > 0
+                    ? { footnotePr: { ...settings.footnotePr, ...foot } }
+                    : {}),
+                  ...(Object.keys(end).length > 0
+                    ? { endnotePr: { ...settings.endnotePr, ...end } }
+                    : {}),
+                }
+              }
+              setSections((prev) =>
+                prev.map((s, i) => (i === idx ? { ...s, settings: merge(s.settings) } : s)),
+              )
+              if (idx === sections.length - 1) {
+                if (section) setSection(merge(section))
+                setSectionDirty(true)
+              } else {
+                setSectionsDirty((d) => (d.includes(idx) ? d : [...d, idx]))
+              }
+              const active = getActiveSubEditor() ?? editor
+              if (active) {
+                const merged = mergeSectionNoteProps(base, delta)
+                applyNotePropsToEditor(active, {
+                  footnote: notePropsOf(merged.footnote, 'footnote'),
+                  endnote: notePropsOf(merged.endnote, 'endnote'),
+                })
+              }
+              setStatus(t('appSectionSettingsApplied', { n: idx + 1 }))
+              return
+            }
             setNoteProps(value)
             setNotePropsDirty(true)
             const active = getActiveSubEditor() ?? editor
@@ -9012,6 +9063,18 @@ export function App() {
             }
           }}
           onClose={() => setShowFnOptions(false)}
+        />
+      )}
+      {compareDialog && doc && (
+        <CompareDocumentsDialog
+          mode={compareDialog}
+          currentName={doc.fileName}
+          userName={authorName()}
+          canWrite={false}
+          onPick={pickCompareFile}
+          hasTracked={(side) => compareSideTracked(reviewCtxRef.current, side)}
+          onRun={(request) => void runCompare(reviewCtxRef.current, request)}
+          onClose={() => setCompareDialog(null)}
         />
       )}
       {doc && editor && showCellBsDialog && (

@@ -843,6 +843,7 @@ interface ReviewTabProps extends TabProps {
   protectActive: boolean
   onProtectDoc: () => void
   onCompare: () => void
+  onCombine: () => void
   /** 审阅 ▸ 语言：设置选区的校对语言（Word 的 Tools ▸ Language） */
   onProofingLanguage?: () => void
 }
@@ -882,6 +883,7 @@ export function ReviewTab({
   protectActive,
   onProtectDoc,
   onCompare,
+  onCombine,
   onProofingLanguage,
 }: ReviewTabProps) {
   const { t } = useI18n()
@@ -1194,17 +1196,40 @@ export function ReviewTab({
 
       <div className="ribbon-group">
         <div className="ribbon-group-items">
-          <button
-            className="rb-big"
-            disabled={!hasDoc}
-            data-tip={t('ribbonCompareTip')}
-            onClick={onCompare}
-          >
-            <span className="rb-big-icon">
-              <IconCompare size={BIG} />
-            </span>
-            <span>{t('ribbonCompare')}</span>
-          </button>
+          <div className="rb-split-wrap">
+            <button
+              className="rb-big"
+              disabled={!hasDoc}
+              data-tip={t('ribbonCompareTip')}
+              onClick={() => toggleDropdown(setDropdown, 'compare')}
+            >
+              <span className="rb-big-icon">
+                <IconCompare size={BIG} />
+                <IconCaret />
+              </span>
+              <span>{t('ribbonCompare')}</span>
+            </button>
+            {dropdown === 'compare' && (
+              <div data-rb-panel="" className="layout-menu">
+                <button
+                  onClick={() => {
+                    onCompare()
+                    setDropdown(() => null)
+                  }}
+                >
+                  {t('ribbonCompareDocuments')}
+                </button>
+                <button
+                  onClick={() => {
+                    onCombine()
+                    setDropdown(() => null)
+                  }}
+                >
+                  {t('ribbonCombineDocuments')}
+                </button>
+              </div>
+            )}
+          </div>
         </div>
         <div className="ribbon-group-label">{t('ribbonCompare')}</div>
       </div>

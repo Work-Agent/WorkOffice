@@ -110,13 +110,16 @@ const TABS: ReadonlyArray<[NoteKind, StringKey]> = [
 export function FootnoteOptionsDialog({
   initial,
   counts,
+  multiSection,
   onApply,
   onConvert,
   onClose,
 }: {
   initial: Record<NoteKind, NotePropsValue>
   counts?: Record<NoteKind, number>
-  onApply: (value: Record<NoteKind, NotePropsValue>) => void
+  /** 多节文档时可以把更改只应用到光标所在节 */
+  multiSection?: boolean
+  onApply: (value: Record<NoteKind, NotePropsValue>, scope: 'document' | 'section') => void
   onConvert?: (mode: NoteConversion) => void
   onClose: () => void
 }) {
@@ -124,6 +127,7 @@ export function FootnoteOptionsDialog({
   const keys = useModalKeys(onClose)
   const [tab, setTab] = useState<NoteKind>('footnote')
   const [value, setValue] = useState(initial)
+  const [scope, setScope] = useState<'document' | 'section'>('document')
   const [converting, setConverting] = useState(false)
   const current = value[tab]
   const patch = (next: Partial<NotePropsValue>): void =>
@@ -144,7 +148,7 @@ export function FootnoteOptionsDialog({
           e.preventDefault()
           e.stopPropagation()
           if (!startValid) return
-          onApply(value)
+          onApply(value, scope)
           onClose()
         }}
       >
@@ -169,6 +173,7 @@ export function FootnoteOptionsDialog({
             <select
               name="fn-pos"
               value={current.pos}
+              disabled={scope === 'section'}
               onChange={(e) => patch({ pos: e.target.value as NotePos })}
             >
               {notePosOptions(tab).map((pos) => (
@@ -221,7 +226,19 @@ export function FootnoteOptionsDialog({
               </select>
             </label>
           </fieldset>
-          <p className="fn-apply-note">{t('ribbonPbApplyWhole')}</p>
+          <label className="fn-field">
+            {t('ribbonFnDlgApplyTo')}
+            <select
+              name="fn-apply-to"
+              value={scope}
+              onChange={(e) => setScope(e.target.value as 'document' | 'section')}
+            >
+              <option value="document">{t('ribbonPbApplyWhole')}</option>
+              <option value="section" disabled={!multiSection}>
+                {t('ribbonPbApplySection')}
+              </option>
+            </select>
+          </label>
           {onConvert && counts && (
             <div className="fn-dlg-convert">
               <button

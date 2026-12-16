@@ -177,3 +177,47 @@ test('setCellsBorders 拒绝表格外的位置', () => {
   assert.equal(ok, false)
   assert.equal(dispatched, false)
 })
+
+test('应用于：表格 — tblBorders 六边写进表格节点、底纹进 tblFill', () => {
+  make()
+  const ok = applyCellBordersShading(editor, {
+    ...DEFAULT_CELL_BORDERS,
+    scope: 'table',
+    mode: 'box',
+    style: 'dashed',
+    szPt: 1.5,
+    color: 'C00000',
+    shading: 'FFFF00',
+  })
+  assert.equal(ok, true)
+  const table = editor.state.doc.child(0)
+  assert.equal(table.type.name, 'docTable')
+  const borders = table.attrs.borders
+  for (const side of ['top', 'bottom', 'left', 'right', 'insideH', 'insideV']) {
+    assert.equal(borders[side].style, 'dashed')
+    assert.equal(borders[side].szEighths, 12)
+    assert.equal(borders[side].color, 'c00000')
+  }
+  assert.equal(table.attrs.tblFill, 'FFFF00')
+})
+
+test('应用于：表格 — 无边框 + 清除底纹；自定义只写勾选的外边与对应内线', () => {
+  make()
+  applyCellBordersShading(editor, {
+    ...DEFAULT_CELL_BORDERS,
+    scope: 'table',
+    mode: 'custom',
+    sides: { top: true, bottom: false, left: false, right: false },
+    shading: null,
+  })
+  let table = editor.state.doc.child(0)
+  assert.equal(table.attrs.borders.top.style, 'single')
+  assert.equal(table.attrs.borders.insideH.style, 'single')
+  assert.equal(table.attrs.borders.bottom, undefined)
+  assert.equal(table.attrs.borders.insideV, undefined)
+  assert.equal(table.attrs.tblFill, null)
+  applyCellBordersShading(editor, { ...DEFAULT_CELL_BORDERS, scope: 'table', mode: 'none' })
+  table = editor.state.doc.child(0)
+  assert.equal(table.attrs.borders.top.style, 'none')
+  assert.equal(table.attrs.borders.insideV.style, 'none')
+})

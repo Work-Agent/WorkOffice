@@ -456,6 +456,7 @@ interface RibbonProps {
   protectActive: boolean
   onProtectDoc: () => void
   onCompare: () => void
+  onCombine: () => void
   /** 邮件 ▸ 邮件合并 */
   onMailMerge?: () => void
   /** 插入 ▸ 页码… */
@@ -928,6 +929,7 @@ function RibbonInner({
   protectActive,
   onProtectDoc,
   onCompare,
+  onCombine,
   onMailMerge,
   onPageNumbers,
   onProofingLanguage,
@@ -4493,6 +4495,7 @@ function RibbonInner({
             protectActive={protectActive}
             onProtectDoc={onProtectDoc}
             onCompare={onCompare}
+            onCombine={onCombine}
             onProofingLanguage={onProofingLanguage}
             onHighlightChanges={onHighlightChanges}
           />

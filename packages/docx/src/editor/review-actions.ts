@@ -7,10 +7,20 @@
 import type { Editor } from '@tiptap/core'
 import type { Node as PmNode } from '@tiptap/pm/model'
 import { TextSelection } from '@tiptap/pm/state'
-import { nextNoteId, parseDocx, type CommentInfo, type NoteInfo } from '@genoffice/docx-engine'
+import {
+  compareDocuments,
+  hasTrackedRevisions,
+  labelUnattributedRevisions,
+  nextNoteId,
+  parseDocx,
+  type CommentInfo,
+  type NoteInfo,
+  type ParsedDocFull,
+} from '@genoffice/docx-engine'
 import type { Dispatch, SetStateAction } from 'react'
 import { authorName } from './author-name'
 import { fetchDocBytes } from './doc-bytes'
+import type { CompareRequest, CompareSide } from './compare-request'
 import type { DocState } from './doc-state'
 import {
   addCommentToRange,
@@ -36,8 +46,10 @@ import {
   TRACK_IGNORE,
   acceptAllRevisions,
   acceptCurrentRevision,
+  collectRevisions,
   rejectAllRevisions,
   rejectCurrentRevision,
+  revisionDateNow,
 } from './editor/revisions'
 import { t } from './i18n/locale'
 
@@ -70,6 +82,8 @@ export interface ReviewContext {
   setInkAnnotations: Dispatch<SetStateAction<InkAnnotation[]>>
   setInksDirty: (dirty: boolean) => void
   setCompareResult: (value: { otherName: string; entries: CompareEntry[] } | null) => void
+  /** the open document as a save would write it now, unsaved edits included */
+  currentDocBytes: () => Promise<Uint8Array | null>
 }
 
 // ---- References: footnotes / endnotes ----
@@ -425,5 +439,143 @@ export async function compareWithFile(ctx: ReviewContext): Promise<void> {
     ctx.setCompareResult({ otherName: other.name, entries })
   } catch (err) {
     ctx.setStatus(t('appCompareFailed', { error: String(err) }))
+  }
+}
+
+/** 文件选择器：比较 / 合并的任一侧 */
+export async function pickCompareFile(): Promise<
+  Extract<CompareSide, { kind: 'file' }> | { error: string } | null
+> {
+  const picked = await window.desktop.openDocx()
+  if (!picked) return null
+  if ('needsPassword' in picked) return { error: t('appDocPwdTitle') }
+  try {
+    const bytes = await fetchDocBytes(picked.dataUrl)
+    const parsed = await parseDocx(bytes)
+    const core = parsed.properties?.core ?? {}
+    return {
+      kind: 'file',
+      name: picked.name,
+      parsed,
+      bytes,
+      author: core.lastModifiedBy?.trim() || core.creator?.trim() || authorName(),
+    }
+  } catch (err) {
+    return { error: String(err) }
+  }
+}
+
+/** whether a side of a comparison holds tracked changes, which Compare reads as accepted */
+export async function compareSideTracked(ctx: ReviewContext, side: CompareSide): Promise<boolean> {
+  if (side.kind === 'file') return hasTrackedRevisions(side.bytes)
+  const editor = ctx.editor
+  if (!editor) return false
+  return collectRevisions(editor.state.doc).length > 0
+}
+
+/** 结果交付：有宿主 openResultTab 就开新标签，没有就进保存/下载（本地页面插件） */
+async function deliverCompareResult(
+  bytes: Uint8Array,
+  baseName: string,
+  mode: 'compare' | 'combine',
+): Promise<'opened' | 'saved'> {
+  const api = window.desktop as unknown as {
+    openResultTab?: (data: Uint8Array) => Promise<void>
+  }
+  if (api.openResultTab) {
+    await api.openResultTab(bytes)
+    return 'opened'
+  }
+  const base = (baseName || 'document').replace(/\.docx$/i, '')
+  const suggested = `${base}-${mode === 'combine' ? 'merged' : 'compare'}.docx`
+  const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+  const picker = (
+    window as unknown as {
+      showSaveFilePicker?: (options: {
+        suggestedName?: string
+        types?: Array<{ description: string; accept: Record<string, string[]> }>
+      }) => Promise<{
+        createWritable(): Promise<{
+          write(data: Uint8Array): Promise<void>
+          close(): Promise<void>
+        }>
+      }>
+    }
+  ).showSaveFilePicker
+  if (picker) {
+    const handle = await picker({
+      suggestedName: suggested,
+      types: [{ description: 'Word', accept: { [DOCX_MIME]: ['.docx'] } }],
+    })
+    const writable = await handle.createWritable()
+    await writable.write(bytes)
+    await writable.close()
+  } else {
+    const url = URL.createObjectURL(
+      new Blob([bytes as unknown as BlobPart], { type: DOCX_MIME }),
+    )
+    const anchor = document.createElement('a')
+    anchor.href = url
+    anchor.download = suggested
+    anchor.click()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
+  return 'saved'
+}
+
+/**
+ * Compare Documents / Combine Documents, as the dialog asked: the whole
+ * comparison (body, tables, headers and footers, notes, formatting, moves)
+ * becomes a redline document — opened as a new result tab where the host
+ * offers one, otherwise saved / downloaded as a .docx. Writing the redline
+ * into an open document (target original/revised) is not wired in this fork.
+ */
+export async function runCompare(ctx: ReviewContext, request: CompareRequest): Promise<void> {
+  const failed = request.mode === 'combine' ? 'appCombineFailed' : 'appCompareFailed'
+  const other = request.original.kind === 'file' ? request.original : request.revised
+  const name = other.kind === 'file' ? other.name : ''
+  try {
+    /** the original with its unnamed tracked changes under the name given for its side */
+    const labelled = async (bytes: Uint8Array): Promise<ParsedDocFull | null> => {
+      const label = request.mode === 'combine' ? (request.originalAuthor?.trim() ?? '') : ''
+      if (!label) return null
+      const named = await labelUnattributedRevisions(bytes, label)
+      return named.count > 0 ? parseDocx(named.bytes) : null
+    }
+    const side = async (s: CompareSide, original: boolean): Promise<ParsedDocFull | null> => {
+      const bytes = s.kind === 'file' ? s.bytes : await ctx.currentDocBytes()
+      if (!bytes) return null
+      const renamed = original ? await labelled(bytes) : null
+      return renamed ?? (s.kind === 'file' ? s.parsed : parseDocx(bytes))
+    }
+    const original = await side(request.original, true)
+    const revised = await side(request.revised, false)
+    if (!original || !revised) return
+    const { bytes, summary } = await compareDocuments(original, revised, {
+      author: request.author,
+      date: revisionDateNow(),
+      granularity: request.granularity,
+      settings: request.settings,
+      keepRevisions: request.mode === 'combine',
+    })
+    const changes =
+      summary.insertions + summary.deletions + summary.formatChanges + summary.moves + summary.carried
+    const left = summary.skipped > 0 ? ` ${t('appCombineSkipped', { n: summary.skipped })}` : ''
+    if (changes === 0) {
+      ctx.setStatus(t('appCompareNoDifference') + left)
+      return
+    }
+    await deliverCompareResult(bytes, name, request.mode)
+    ctx.setStatus(
+      t('appCompareOpened', {
+        ins: summary.insertions,
+        del: summary.deletions,
+        fmt: summary.formatChanges,
+        moves: summary.moves,
+        author: request.author,
+      }) + left,
+    )
+  } catch (err) {
+    ctx.setStatus(t(failed, { error: String(err) }))
   }
 }

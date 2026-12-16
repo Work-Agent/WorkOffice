@@ -4,6 +4,7 @@ import { LINE_WIDTHS, SWATCHES } from '../borders-shading'
 import {
   CELL_BORDER_STYLES,
   CELL_SIDES,
+  type CellBordersScope,
   type CellBordersShadingValue,
   type CellSide,
 } from '../cell-borders-shading'
@@ -111,11 +112,22 @@ export function CellBordersShadingDialog({
                 background: value.shading ? `#${value.shading}` : 'transparent',
               }}
             >
-              {t('ribbonTabCell')}
+              {value.scope === 'table' ? t('ribbonTable') : t('ribbonTabCell')}
             </div>
           </fieldset>
           <fieldset className="cell-bs-settings">
             <legend>{t('ribbonPbSetting')}</legend>
+            <label className="cell-bs-field">
+              {t('ribbonPbApplyTo')}
+              <select
+                name="bs-scope"
+                value={value.scope ?? 'cell'}
+                onChange={(e) => patch({ scope: e.target.value as CellBordersScope })}
+              >
+                <option value="cell">{t('ribbonTabCell')}</option>
+                <option value="table">{t('ribbonTable')}</option>
+              </select>
+            </label>
             <div className="cell-bs-modes">
               {MODES.map(([mode, label]) => (
                 <label key={mode} className="tco-check">

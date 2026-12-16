@@ -70,6 +70,42 @@ export function notePropsXml(kind: NoteKind, props: NoteProps): string {
   return parts.length > 0 ? `<w:${tag}>${parts.join('')}</w:${tag}>` : ''
 }
 
+/** 对话框值相对基准的变化字段（按节应用时只写变了的字段；位置是文档级的，不写入节） */
+export function notePropsDelta(
+  base: NotePropsValues,
+  next: NotePropsValues,
+): { footnote: Partial<NotePropsValue>; endnote: Partial<NotePropsValue> } {
+  const one = (kind: NoteKind): Partial<NotePropsValue> => {
+    const out: Partial<NotePropsValue> = {}
+    if (next[kind].numFmt !== base[kind].numFmt) out.numFmt = next[kind].numFmt
+    if (next[kind].numStart !== base[kind].numStart) out.numStart = next[kind].numStart
+    if (next[kind].numRestart !== base[kind].numRestart) out.numRestart = next[kind].numRestart
+    return out
+  }
+  return { footnote: one('footnote'), endnote: one('endnote') }
+}
+
+/** 文档级基准 + 节自己的 delta → 该节重排/显示用的值 */
+export function mergeSectionNoteProps(
+  base: NotePropsValues,
+  delta: { footnote?: Partial<NotePropsValue>; endnote?: Partial<NotePropsValue> },
+): NotePropsValues {
+  return {
+    footnote: { ...base.footnote, ...(delta.footnote ?? {}) },
+    endnote: { ...base.endnote, ...(delta.endnote ?? {}) },
+  }
+}
+
+/** 对话框 delta → 写进该节 sectPr 的 NoteProps（只包含 delta 里的字段） */
+export function sectionNotePropsOf(delta: Partial<NotePropsValue> | undefined): NoteProps {
+  const out: NoteProps = {}
+  if (!delta) return out
+  if (delta.numFmt !== undefined) out.numFmt = delta.numFmt
+  if (delta.numStart !== undefined) out.numStart = delta.numStart
+  if (delta.numRestart !== undefined) out.numRestart = delta.numRestart
+  return out
+}
+
 /** 一页设置（脚注与尾注各一份，App 的 state 与保存上下文都用它） */
 export interface NotePropsValues {
   footnote: NotePropsValue
