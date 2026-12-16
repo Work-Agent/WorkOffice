@@ -104,3 +104,17 @@ test('锁定的域：立即更新不动它；没有链接时断开是空操作',
   assert.equal(lf.markDocLinksDirty(editor, [], links), 0)
   assert.equal(lf.breakDocLinks(editor, [], []), 0)
 })
+
+test('更改源：域指令换源路径；超链接 mark 改 href', () => {
+  make()
+  const links = lf.collectDocLinks(editor, [])
+  const fieldLink = links.find((l) => l.carrier === 'field')
+  const markLink = links.find((l) => l.carrier === 'mark')
+  assert.equal(lf.changeDocLinkSource(editor, [], fieldLink, 'D:\\b.docx'), true)
+  const node = editor.state.doc.child(0)
+  assert.match(String(node.attrs.genXml), /D:\\\\b\.docx|D:\\b\.docx/)
+  assert.equal(lf.changeDocLinkSource(editor, [], markLink, 'https://example.com/b'), true)
+  const links2 = lf.collectDocLinks(editor, [])
+  assert.equal(links2.find((l) => l.carrier === 'mark').source, 'https://example.com/b')
+  assert.equal(lf.changeDocLinkSource(editor, [], { ...markLink, source: 'none' }, 'x'), false)
+})

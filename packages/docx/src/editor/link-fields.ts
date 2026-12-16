@@ -6,7 +6,7 @@
  * `w:dirty="true"`，Word 打开时会重取内容；「断开链接」把域段落换成它的结果文本。
  */
 import type { Editor } from '@tiptap/core'
-import { unlinkFieldsXml, type Block } from '@genoffice/docx-engine'
+import { editBlockLinkField, unlinkFieldsXml, type Block } from '@genoffice/docx-engine'
 import { xmlOfNode } from './editor/toc-update'
 
 export type DocLinkKind = 'document' | 'picture' | 'object' | 'hyperlink'
@@ -136,4 +136,66 @@ export function markDocLinksDirty(editor: Editor, blocks: Block[], links: readon
   }
   if (count > 0) editor.view.dispatch(tr)
   return count
+}
+
+/** 把链接域指令里的源参数换成新源（不依赖引擎的 switch 解析，避免无参数开关死循环） */
+function replaceLinkSourceInstr(instr: string, source: string): string {
+  const head = /^\s*(INCLUDETEXT|INCLUDEPICTURE|LINK)\b/i.exec(instr)
+  if (!head) return instr
+  const kind = head[1].toUpperCase()
+  const quoted = `"${source.replace(/\\/g, '\\\\').replace(/"/g, '')}"`
+  const tokenRe = /"[^"]*"|\S+/g
+  let skip = kind === 'LINK' ? 1 : 0
+  let m: RegExpExecArray | null
+  while ((m = tokenRe.exec(instr)) !== null) {
+    const token = m[0]
+    if (token.startsWith('\\')) {
+      // 开关可能带一个参数（\* / \# / \@ / LINK 的 \f）；有则跳过下一个 token
+      const letter = token[1]?.toLowerCase() ?? ''
+      if ('*#@'.includes(letter) || (kind === 'LINK' && letter === 'f')) tokenRe.exec(instr)
+      continue
+    }
+    if (skip > 0) {
+      skip--
+      continue
+    }
+    return instr.slice(0, m.index) + quoted + instr.slice(m.index + token.length)
+  }
+  return `${instr.trimEnd()} ${quoted} `
+}
+
+/** 更改源：文档链接改写域指令里的源文件，超链接改 href（图片/对象域同走域指令） */
+export function changeDocLinkSource(
+  editor: Editor,
+  blocks: Block[],
+  link: DocLink,
+  source: string,
+): boolean {
+  const next = source.trim()
+  if (!next) return false
+  if (link.carrier === 'mark') {
+    const linkType = editor.schema.marks.link
+    if (!linkType) return false
+    const { doc, tr } = editor.state
+    let changed = false
+    doc.descendants((node, pos) => {
+      if (!node.isText) return
+      const mark = node.marks.find((m) => m.type.name === 'link' && String(m.attrs.href ?? '') === link.source)
+      if (!mark) return
+      tr.addMark(pos, pos + node.nodeSize, linkType.create({ ...mark.attrs, href: next }))
+      changed = true
+    })
+    if (changed) editor.view.dispatch(tr)
+    return changed
+  }
+  const node = editor.state.doc.nodeAt(link.pos)
+  if (!node || node.type.name !== 'docProtected') return false
+  const xml = xmlOfNode(node as never, blocks)
+  const instr = replaceLinkSourceInstr(link.instr, next)
+  const patched = editBlockLinkField(xml, 0, { instr })
+  if (!patched || patched === xml) return false
+  editor.view.dispatch(
+    editor.state.tr.setNodeMarkup(link.pos, undefined, { ...node.attrs, genXml: patched }),
+  )
+  return true
 }

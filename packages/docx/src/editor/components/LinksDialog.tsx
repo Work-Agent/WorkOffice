@@ -5,10 +5,12 @@ import type { Block } from '@genoffice/docx-engine'
 import { useI18n } from '../i18n/locale'
 import {
   breakDocLinks,
+  changeDocLinkSource,
   collectDocLinks,
   markDocLinksDirty,
   type DocLink,
 } from '../link-fields'
+import { PromptModal } from './PromptModal'
 import { useModalKeys } from './modal-keys'
 
 const KIND_KEY = {
@@ -30,6 +32,7 @@ export function LinksDialog({
   const { t } = useI18n()
   const keys = useModalKeys(onClose)
   const [epoch, setEpoch] = useState(0)
+  const [changeTarget, setChangeTarget] = useState<DocLink | null>(null)
   const links = useMemo(() => collectDocLinks(editor, blocks), [editor, blocks, epoch])
 
   const breakAll = (): void => {
@@ -73,7 +76,14 @@ export function LinksDialog({
                     {link.source || link.instr}
                     {link.locked && <span className="links-locked"> · {t('ribbonLinksLocked')}</span>}
                   </td>
-                  <td>
+                  <td className="links-actions">
+                    <button
+                      type="button"
+                      className="btn-ghost"
+                      onClick={() => setChangeTarget(link)}
+                    >
+                      {t('ribbonLinksChangeSource')}
+                    </button>
                     <button
                       type="button"
                       className="btn-ghost"
@@ -99,6 +109,18 @@ export function LinksDialog({
           </button>
         </div>
       </div>
+      {changeTarget && (
+        <PromptModal
+          title={t('ribbonLinksChangeSource')}
+          placeholder={t('ribbonLinksSource')}
+          initial={changeTarget.source}
+          onSubmit={(value) => {
+            if (changeDocLinkSource(editor, blocks, changeTarget, value)) setEpoch((n) => n + 1)
+            setChangeTarget(null)
+          }}
+          onClose={() => setChangeTarget(null)}
+        />
+      )}
     </div>
   )
 }
