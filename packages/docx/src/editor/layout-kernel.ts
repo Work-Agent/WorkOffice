@@ -55,3 +55,13 @@ export function setLayoutKernel(kernel: LayoutKernel | null): void {
 export function usesNextTableLayout(): boolean {
   return layoutKernel() === 'next'
 }
+
+/**
+ * 行盒接缝是否走新内核（`line-box.ts` 的六个排版高度/几何函数）。
+ *
+ * `compare:kernels` 的 10 个行盒用例与旧实现 0 差异；字体链（17/20 有差异）
+ * 与表格列宽（3/4 有差异）仍等 golden 语料，所以默认仍是 legacy。
+ */
+export function usesNextLineBox(): boolean {
+  return layoutKernel() === 'next'
+}

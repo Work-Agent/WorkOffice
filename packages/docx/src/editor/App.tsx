@@ -275,16 +275,18 @@ import {
 } from './editor/hf-dom'
 import {
   cssFontFamily,
-  estimateFootnoteHeight,
   resolveNoteStyle,
   noteRunStyle,
-  hfHeaderGeom,
-  footnoteLineHeightPx,
-  noteLineHeightPx,
   FOOTNOTE_SEPARATOR_H,
   takeSettledMetricFaces,
   textHasCjk,
 } from './line-metrics'
+import {
+  estimateFootnoteHeight,
+  hfHeaderGeom,
+  footnoteLineHeightPx,
+  noteLineHeightPx,
+} from './line-box'
 import { spellcheckEnabled, setSpellcheckEnabled, subscribeSpellcheck } from './spellcheck-pref'
 import { autoSaveDefaultApi, saveSettings } from '../shared/settings-store'
 import { usePluginSettings } from './settings-hooks'

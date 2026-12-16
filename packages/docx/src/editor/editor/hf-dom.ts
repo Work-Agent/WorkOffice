@@ -14,10 +14,10 @@ import {
 import {
   cssLineHeight,
   cssRunFontFamily,
-  estimateHfHeight,
   runLetterSpacingCss,
   runsLineFactor,
 } from '../line-metrics'
+import { estimateHfHeight } from '../line-box'
 import { borderCssStyle, borderDrawnPx, cellDiagonalCss, isDrawnBorder } from './border-metrics'
 import { setDkBackground, setDkBackgroundImage, setDkBorder, setDkColor } from './dark-page'
 import { INLINE_RULE_CLASS, inlineRuleDecls } from './inline-rule'

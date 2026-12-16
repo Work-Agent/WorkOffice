@@ -53,7 +53,8 @@ import {
   type SliceOutputs,
 } from '../pagination'
 import { pageMargins } from '../page-margins'
-import { cssFontFamily, hfHeaderGeom, FOOTNOTE_SEPARATOR_H } from '../line-metrics'
+import { cssFontFamily, FOOTNOTE_SEPARATOR_H } from '../line-metrics'
+import { hfHeaderGeom } from '../line-box'
 import { syncPreviewLineNumbers } from '../editor/line-numbers'
 import type { EditorView } from '@tiptap/pm/view'
 import {
