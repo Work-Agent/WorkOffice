@@ -14,7 +14,7 @@
 | --- | --- | --- | --- | --- |
 | **xlsx** | 物化整树跟 pin + 新功能验收 | ✅ 已跟 pin（wasm 重锚 `bc3d5dd`，R3 审计完成） | **0** 项缺口 | `node packages/xlsx/scripts/audit-features.mjs` → ok 11 · 降级 1 · 缺 0；`docs/xlsx-feature-status.md`；65 tests |
 | **pptx** | 页面层跟 pin，AI 全不做 | ✅ 已跟 pin（`b0f3f26`），AI 已拆除（`f1bd04b`）；剩余兜底桩已清零（见优化方案 §4.1.2） | **0** 个缺的宿主成员 | `node packages/pptx/scripts/audit-host-surface.mjs` → 上游 281 / 实现 316 / 缺 0（真实现 290 · 兜底桩 26 = 21 AI + 5 宿主/shell）；`sync-upstream --check` 干净；`check-i18n`、`sync-i18n-shards --check` ok；120 tests |
-| **docx** | 按功能切片跟 pin（不整树 rebaseline） | 🚧 已交付 **15 个功能入口 + 42 个 pin 切片 + 内核三接缝开关**（入口逐个核过：组件文件在，且 App/Ribbon 里有渲染点）；最新一批：链接与域、纵横混排·合并字符、自定义快捷键、中文版式-文档级、表格/行/单元格属性修订（`tblPrChange`/`tblGridChange`/`trPrChange`/`tcPrChange` 收集 + 接受/拒绝回退）、脚注↔尾注转换（Convert Notes）、比较/合并文档（红线段落 docx）、脚注选项「应用于：本节」、边框底纹「应用于：表格」、调整宽度 / 标记目录项 / 日期和时间 / 首字下沉 / 分栏 / 带圈字符 / 大小和位置对话框 | 上游 630 文件 / 本地 532：一致 **189** · **有差异 283**（多为老 fork）· **仅上游 158**（`ai` 15 不做 → 实际 143） | `node packages/docx/scripts/audit-upstream.mjs`（加 `--list` 看清单）；372 tests · verify（13 commands） |
+| **docx** | 按功能切片跟 pin（不整树 rebaseline） | 🚧 已交付 **15 个功能入口 + 43 个 pin 切片 + 内核三接缝开关**（入口逐个核过：组件文件在，且 App/Ribbon 里有渲染点）；最新一批：链接与域、纵横混排·合并字符、自定义快捷键、中文版式-文档级、表格/行/单元格属性修订（`tblPrChange`/`tblGridChange`/`trPrChange`/`tcPrChange` 收集 + 接受/拒绝回退）、脚注↔尾注转换（Convert Notes）、比较/合并文档（红线段落 docx）、脚注选项「应用于：本节」、边框底纹「应用于：表格」、调整宽度 / 标记目录项 / 日期和时间 / 首字下沉 / 分栏 / 带圈字符 / 大小和位置对话框 | 上游 630 文件 / 本地 532：一致 **189** · **有差异 283**（多为老 fork）· **仅上游 158**（`ai` 15 不做 → 实际 143） | `node packages/docx/scripts/audit-upstream.mjs`（加 `--list` 看清单）；375 tests · verify（13 commands） |
 | **pdf** | 查看器 + GenOffice renderer fork + 页面侧编辑；证书签名 / AI 不做 | ✅ P1 六项 + 编辑层 + renderer fork Phase 0/1（标注/便签回复/表单/页操作/对比/附件/基础打印/OCR） | 上游 137 文件 / 同名已接 **47** / **未覆盖 90**（同名口径；3 个 `index.ts` 为假匹配；`src/editor/App.tsx`、`ocr-layer.tsx` 与引擎 wasm-path shim 已 fork，见 §6） | `node packages/pdf/scripts/audit-upstream-coverage.mjs`；186 tests |
 | **壳（宿主）** | 11 项工单，先提 H1/H2 | ⏸ 工单未提交（等本仓功能面收口） | 11 项全未提 | 本文 §7；优化方案 §9 |
 
@@ -22,7 +22,7 @@
 
 ```text
 pnpm typecheck                          0 错误
-docx 372 · pptx 120 · xlsx 65 · pdf 186  全部通过（合计 743）
+docx 375 · pptx 120 · xlsx 65 · pdf 186  全部通过（合计 746）
 docx verify（12 命令）· pptx verify（20 命令 / 8 agent / 8 page）· build 全绿
 docx：sync-i18n-shards --check（i18n 分片 = 上游文案 + 插件自有键）
 pptx：check-i18n / sync-i18n-shards --check / sync-upstream --check 三闸门干净
@@ -208,7 +208,7 @@ AI 文案：`i18n/ai` 分片不动（本地 68 / 上游 203——缺的 135 条�
 | **分栏**（`ColumnsDialog`） | 有 | **已交付**：取上游 `ColumnsDialog` + `ApplyToSelect` + 本地 `section-columns.ts`（等宽/不等宽宽度与间距/分隔线/应用于整篇·本节；布局▸分栏▾▸分栏…）；`sectionColGeom` 读取 live settings 并按 `colSep` 画分隔线；2 条回归 | **已交付** |
 | **带圈字符**（`EncloseCharactersDialog`） | 有 | **已交付**：取上游 `editor/eq-layout.ts` + `EncloseCharactersDialog` + `docEqLayout` 节点/schema/渲染 CSS；convert 双向映射 `Run.eqLayout`（enclose/combine）；布局▸断字▾▸带圈字符…；回归 1 条 | **已交付** |
 | **大小和位置**（`SizePositionDialog` / `ShapeSizeDialog`） | 有 | **已交付**：取上游 `editor/picture-props.ts` 几何部分 + `picture-bytes/picture-density` 与 `editor/shape-size.ts`；`SizePositionDialog`（图片宽高/缩放/旋转/对齐/绝对位置）与 `ShapeSizeDialog`（形状/文本框绝对/相对页边距尺寸）；布局▸排列▾▸大小和位置…；2 条回归 | **已交付** |
-| **Zotero**（`ribbon-zotero-tab`、`ZoteroLibraryPane`、`ZoteroQuickCite`、`CitationsPane`） | 有 | 3 键（只有 Zotero 基础） | **已交付快速引用/文库面板**：`zotero/quick-cite.ts`（CSL_CITATION 域指令/簇/插入目标 + `citeFromZotero`）+ `zotero/auto-refresh.ts` + `ZoteroQuickCite` / `ZoteroLibraryPane`（References 组：快速引用 / 文库 / 打开时刷新）；引擎 `docx.zotero` 只读本地 API（`127.0.0.1:23119`）+ `zotero-detect`；5 条引擎回归 + 4 条 UI/域回归。**剩余**：Zotero 字处理集成命令（`addEditCitation`/`addEditBibliography`/`setDocPrefs`/`removeCodes` 走 TCP 23116 且需宿主双向回调页面） |
+| **Zotero**（`ribbon-zotero-tab`、`ZoteroLibraryPane`、`ZoteroQuickCite`、`CitationsPane`） | 有 | 3 键（只有 Zotero 基础） | **已交付快速引用/文库面板**：`zotero/quick-cite.ts`（CSL_CITATION 域指令/簇/插入目标 + `citeFromZotero`）+ `zotero/auto-refresh.ts` + `ZoteroQuickCite` / `ZoteroLibraryPane`（References 组：快速引用 / 文库 / 打开时刷新）；引擎 `docx.zotero` 只读本地 API（`127.0.0.1:23119`）+ `zotero-detect`；5 条引擎回归 + 5 条 UI/域回归。**字处理集成**：`engine/zotero-wire.ts`（TCP 23116 帧协议）+ 引擎事件通道向页面转发 `Document_*`/`Field_*` 请求、页面回执写回，`addEditCitation`/`addEditBibliography`/`refresh`/`setDocPrefs`/`removeCodes` 全部接通；2 条集成回归（假 Zotero TCP 服务端往返） |
 
 ---
 

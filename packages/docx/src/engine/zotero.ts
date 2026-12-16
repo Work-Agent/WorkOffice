@@ -15,10 +15,16 @@ import {
   type ZoteroLocalResult,
 } from '../shared/ipc'
 
+import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { createConnection } from 'node:net'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import type {
+  ZoteroCommandResult,
+  ZoteroRendererResponse,
+} from '../shared/ipc'
+import { ZoteroWireClient, type ZoteroWireRequest } from './zotero-wire'
 
 const BASE = 'http://127.0.0.1:23119/api/users/0'
 const TIMEOUT_MS = 8_000
@@ -304,4 +310,106 @@ export async function zoteroAvailable(
     options.host ?? ZOTERO_INTEGRATION_HOST,
     options.port ?? ZOTERO_INTEGRATION_PORT,
   )
+}
+
+
+// ─── Zotero 字处理集成（TCP 23116）──────────────────────────────────
+//
+// 页面通过 docx.zotero 的 zoteroCommand 动作发起；Zotero 在连接上发回的
+// Document_* / Field_* 请求经插件事件通道发给对应页面，页面处理完后用
+// zoteroResponse 动作回传，再写回 Zotero 连接。
+
+const zoteroClients = new Map<string, ZoteroWireClient>()
+const zoteroPending = new Map<
+  string,
+  {
+    pageId: string
+    resolve: (value: unknown) => void
+    reject: (error: Error) => void
+    timer: ReturnType<typeof setTimeout>
+  }
+>()
+
+type ZoteroEmitter = (event: string, data: unknown) => void
+
+const ZOTERO_COMMAND_RE = /^(addEditCitation|addEditBibliography|refresh|setDocPrefs|removeCodes)$/
+
+export function endZoteroSession(pageId: string): void {
+  zoteroClients.get(pageId)?.close()
+  zoteroClients.delete(pageId)
+  for (const [requestId, waiter] of zoteroPending) {
+    if (waiter.pageId !== pageId) continue
+    zoteroPending.delete(requestId)
+    clearTimeout(waiter.timer)
+    waiter.reject(new Error('The document was closed'))
+  }
+}
+
+function requestZoteroPage(
+  pageId: string,
+  request: ZoteroWireRequest,
+  emit: ZoteroEmitter,
+): Promise<unknown> {
+  return new Promise((resolve, reject) => {
+    const requestId = randomUUID()
+    // a displayAlert waits on a modal the user may leave open for a while
+    const timer = setTimeout(() => {
+      zoteroPending.delete(requestId)
+      reject(new Error(`Timed out handling ${request.command}`))
+    }, 600_000)
+    zoteroPending.set(requestId, {
+      pageId,
+      timer,
+      resolve: (value) => {
+        clearTimeout(timer)
+        resolve(value)
+      },
+      reject: (error) => {
+        clearTimeout(timer)
+        reject(error)
+      },
+    })
+    emit('zotero', { pageId, requestId, command: request.command, args: request.args })
+  })
+}
+
+export async function runZoteroCommand(
+  command: string,
+  pageId: string,
+  emit: ZoteroEmitter,
+): Promise<ZoteroCommandResult> {
+  if (!ZOTERO_COMMAND_RE.test(command)) {
+    return { ok: false, errorCode: 'unsupported-command', error: 'Unsupported Zotero command' }
+  }
+  if (!pageId) return { ok: false, errorCode: 'operation-failed', error: 'Missing page id' }
+  let client = zoteroClients.get(pageId)
+  if (!client) {
+    client = new ZoteroWireClient()
+    zoteroClients.set(pageId, client)
+  }
+  try {
+    await client.run(command, (request) => requestZoteroPage(pageId, request, emit))
+    return { ok: true }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    return {
+      ok: false,
+      errorCode: /ECONNREFUSED/.test(message) ? 'connection-refused' : 'operation-failed',
+      error: message,
+    }
+  }
+}
+
+export function respondZoteroPage(
+  pageId: string,
+  requestId: string,
+  response: ZoteroRendererResponse,
+): boolean {
+  const waiter = zoteroPending.get(requestId)
+  if (!waiter || waiter.pageId !== pageId) return false
+  zoteroPending.delete(requestId)
+  clearTimeout(waiter.timer)
+  if (response.ok) waiter.resolve(response.result)
+  else waiter.reject(new Error(response.error || 'Zotero document operation failed'))
+  return true
 }

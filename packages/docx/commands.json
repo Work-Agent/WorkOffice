@@ -114,6 +114,18 @@
         },
         "style": {
           "type": "string"
+        },
+        "command": {
+          "type": "string"
+        },
+        "pageId": {
+          "type": "string"
+        },
+        "requestId": {
+          "type": "string"
+        },
+        "response": {
+          "type": "string"
         }
       },
       "exitCodes": {

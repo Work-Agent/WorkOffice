@@ -14,6 +14,8 @@ import { currentSettings, onSettingChange } from '../shared/settings-store'
 import { langFromSettings } from '../editor/lang'
 import type { Receipt } from './env'
 import type {
+  ZoteroRendererRequest,
+  ZoteroRendererResponse,
   ZoteroLocalCollection,
   ZoteroLocalItem,
   ZoteroLocalItemPage,
@@ -184,6 +186,40 @@ export function installDocxHost(input: DocxHostInput) {
         errorCode: 'bad-response' as const,
         error: error instanceof Error ? error.message : String(error),
       }))
+
+  const zoteroHandlers = new Set<(request: ZoteroRendererRequest) => void>()
+  let zoteroSubscribed = false
+  const subscribeZotero = (): void => {
+    if (zoteroSubscribed) return
+    zoteroSubscribed = true
+    void bridge.subscribe('docx', 'events').catch(() => undefined)
+    bridge.onUpdate((update) => {
+      if (update.type !== 'event' || update.event !== 'zotero') return
+      if (update.domain !== 'docx' || update.resource !== 'events') return
+      const data = update.data as
+        | { pageId?: unknown; requestId?: unknown; command?: unknown; args?: unknown }
+        | null
+      if (!data || data.pageId !== input.pageId || typeof data.requestId !== 'string') return
+      if (typeof data.command !== 'string') return
+      const request: ZoteroRendererRequest = {
+        requestId: data.requestId,
+        command: data.command,
+        args: Array.isArray(data.args) ? data.args : [],
+      }
+      for (const handler of zoteroHandlers) handler(request)
+    })
+  }
+  if (typeof window !== 'undefined') {
+    window.addEventListener('pagehide', () => {
+      if (!zoteroSubscribed) return
+      void bridge
+        .command('docx', 'docx', 'zotero', {
+          action: 'zoteroDetach',
+          pageId: input.pageId,
+        })
+        .catch(() => undefined)
+    })
+  }
 
   const base: Record<string, unknown> = {
     // 文档生命周期
@@ -401,13 +437,49 @@ export function installDocxHost(input: DocxHostInput) {
       }),
     zoteroCiteData: (keys: string[], style: string) =>
       zotero<ZoteroLocalCiteData[]>({ action: 'citeData', keys: JSON.stringify(keys), style }),
-    onZoteroRequest: () => () => undefined,
-    respondToZotero: () => undefined,
-    zoteroCommand: async () => ({
-      ok: false,
-      errorCode: 'unsupported-command',
-      error: '宿主尚未提供 Zotero 字处理集成通道',
-    }),
+    onZoteroRequest: (handler: (request: ZoteroRendererRequest) => void) => {
+      zoteroHandlers.add(handler)
+      subscribeZotero()
+      return () => {
+        zoteroHandlers.delete(handler)
+      }
+    },
+    respondToZotero: (response: ZoteroRendererResponse) => {
+      void bridge
+        .command('docx', 'docx', 'zotero', {
+          action: 'zoteroResponse',
+          pageId: input.pageId,
+          requestId: response.requestId,
+          response: JSON.stringify(response),
+        })
+        .catch(() => undefined)
+    },
+    zoteroCommand: async (command: string) => {
+      try {
+        const result = await bridge.command<{
+          ok: boolean
+          errorCode?: string
+          error?: string
+        }>('docx', 'docx', 'zotero', {
+          action: 'zoteroCommand',
+          command,
+          pageId: input.pageId,
+        })
+        return result.ok
+          ? result.data
+          : {
+              ok: false,
+              errorCode: 'operation-failed',
+              error: `${result.error.code}: ${result.error.message}`,
+            }
+      } catch (error) {
+        return {
+          ok: false,
+          errorCode: 'operation-failed',
+          error: error instanceof Error ? error.message : String(error),
+        }
+      }
+    },
     webSearch: async () => [],
     skillsList: async () => [],
     skillText: async () => '',

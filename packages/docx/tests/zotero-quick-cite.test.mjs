@@ -1,6 +1,9 @@
 // Zotero 快速引用 / 文库：引文域文本、插入目标、citeFromZotero 与分页/集合树
 import { test, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
+import { writeFile, rm } from 'node:fs/promises'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { installDom, loadRenderer, bundleEntry } from './editor-harness.mjs'
 
 installDom()
@@ -174,4 +177,54 @@ test('Auto-refresh 存取与条件；文库集合树按父子顺序与缩进深�
       ['C', 0],
     ],
   )
+})
+
+
+test('ZoteroDocumentController：刷新回传同码/同文不产生编辑或撤销步', async () => {
+  // controller 与编辑器必须共用同一份 ProseMirror 实例：放在同一个包里
+  const root = fileURLToPath(new URL('..', import.meta.url))
+  const entry = join(root, `tests/.zotero-controller-${process.pid}.ts`)
+  await writeFile(
+    entry,
+    [
+      "export { editorExtensions } from '../src/editor/editor/extensions'",
+      "export { Editor } from '@tiptap/core'",
+      "export { insertZoteroCitation } from '../src/editor/zotero/quick-cite'",
+      "export { ZoteroDocumentController } from '../src/editor/zotero/controller'",
+      '',
+    ].join('\n'),
+  )
+  const mod = await bundleEntry(`tests/.zotero-controller-${process.pid}.ts`, 'zotero-controller')
+  await rm(entry, { force: true })
+  const ed = new mod.Editor({
+    element: document.createElement('div'),
+    extensions: mod.editorExtensions,
+    content: {
+      type: 'doc',
+      content: [{ type: 'docParagraph', content: [{ type: 'text', text: 'See ' }] }],
+    },
+  })
+  try {
+    ed.commands.setTextSelection(ed.state.doc.content.size - 1)
+    assert.equal(mod.insertZoteroCitation(ed, [smith]), true)
+    const controller = new mod.ZoteroDocumentController(ed, { get: () => '', set: () => {} })
+    const call = (command, args) => controller.handle({ requestId: 't', command, args })
+    const [ids, codes] = await call('Document_getFields', [1, 'Field'])
+    assert.equal(ids.length, 1)
+    assert.ok(codes[0].startsWith('ITEM CSL_CITATION '))
+    const opened = ed.state.doc
+    let updates = 0
+    ed.on('update', () => {
+      updates += 1
+    })
+    await call('Field_setCode', [1, ids[0], codes[0]])
+    await call('Field_setText', [1, ids[0], '(Smith, 2020)', false])
+    assert.equal(ed.state.doc, opened)
+    assert.equal(updates, 0)
+    await call('Field_setText', [1, ids[0], '(Smith, 2021)', false])
+    assert.equal(ed.state.doc.textContent, 'See (Smith, 2021)')
+    assert.equal(updates, 1)
+  } finally {
+    ed.destroy()
+  }
 })

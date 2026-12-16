@@ -25,8 +25,11 @@ import {
 import { findDocxBlocks, isDocxPackage, readMany } from './read'
 import { applyNewDocumentDefaults } from './section-defaults'
 import {
+  endZoteroSession,
   listZoteroCollectionItems,
   listZoteroCollections,
+  respondZoteroPage,
+  runZoteroCommand,
   searchZoteroItems,
   zoteroAvailable,
   zoteroCiteData,
@@ -457,6 +460,10 @@ const commands: Record<string, CommandDecl> = {
       start: { type: 'number' },
       keys: { type: 'string' },
       style: { type: 'string' },
+      command: { type: 'string' },
+      pageId: { type: 'string' },
+      requestId: { type: 'string' },
+      response: { type: 'string' },
     },
     expose: { agent: false },
     run: async (input) => {
@@ -473,6 +480,36 @@ const commands: Record<string, CommandDecl> = {
           textOf(input['query']),
           Number.isInteger(start) && start >= 0 ? start : 0,
         )
+      }
+      if (action === 'zoteroCommand') {
+        return runZoteroCommand(
+          textOf(input['command']),
+          textOf(input['pageId']),
+          (event, data) => scope?.events.emit(event, data),
+        )
+      }
+      if (action === 'zoteroResponse') {
+        const requestId = textOf(input['requestId'])
+        let response: { requestId?: string; ok?: boolean; result?: unknown; error?: string } = {
+          requestId,
+          ok: false,
+        }
+        try {
+          const parsed = JSON.parse(textOf(input['response'])) as unknown
+          if (parsed && typeof parsed === 'object') response = parsed as typeof response
+        } catch {
+          /* malformed response becomes an error reply */
+        }
+        return respondZoteroPage(textOf(input['pageId']), requestId, {
+          requestId,
+          ok: response.ok === true,
+          ...(response.result !== undefined ? { result: response.result } : {}),
+          ...(typeof response.error === 'string' ? { error: response.error } : {}),
+        })
+      }
+      if (action === 'zoteroDetach') {
+        endZoteroSession(textOf(input['pageId']))
+        return { ok: true }
       }
       if (action === 'citeData') {
         let keys: string[] = []
