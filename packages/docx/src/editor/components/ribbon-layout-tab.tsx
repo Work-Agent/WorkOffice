@@ -159,6 +159,8 @@ interface LayoutTabProps extends TabProps {
   onAsianTypographyDialog?: () => void
   /** 中文版式：合并字符 / 纵横混排 */
   onAsianLayoutDialog?: () => void
+  /** 中文版式 ▸ 调整宽度… */
+  onFitTextDialog?: () => void
 }
 
 export function LayoutTab({
@@ -178,6 +180,7 @@ export function LayoutTab({
   onHyphenationDialog,
   onAsianTypographyDialog,
   onAsianLayoutDialog,
+  onFitTextDialog,
 }: LayoutTabProps) {
   const { t } = useI18n()
   const { format } = useMeasurement()
@@ -662,6 +665,16 @@ export function LayoutTab({
                         }}
                       >
                         <b>{t('appEaTitle')}</b>
+                      </button>
+                    )}
+                    {onFitTextDialog && (
+                      <button
+                        onClick={() => {
+                          onFitTextDialog()
+                          setDropdown(() => null)
+                        }}
+                      >
+                        <b>{t('ribbonFitText')}</b>
                       </button>
                     )}
                   </div>

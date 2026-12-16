@@ -12,7 +12,7 @@ import { fillInk } from './shading-ink'
 import { textColorDecls } from './text-color'
 import type { RevisionDisplayMode } from './revision-view'
 import { parseTextOutlineAttr, textOutlineDecl } from './text-outline'
-import { eaLayoutDecls, parseEaLayoutAttr } from './asian-layout'
+import { eaLayoutDecls, fitTextDecls, parseEaLayoutAttr } from './asian-layout'
 import {
   charScaleXDecls,
   doubleStrikeDecl,
@@ -539,6 +539,7 @@ const CLIPBOARD_TEXT_STYLE_TYPES: Record<string, 'string' | 'number' | 'boolean'
   fxOwn: 'string',
   positionHalfPoints: 'number',
   bdr: 'string',
+  fitText: 'number',
   vertAlign: 'string',
   em: 'string',
   eaLayout: 'string',
@@ -665,6 +666,8 @@ export const TextStyleMark = Mark.create({
       vertAlign: { default: null as 'superscript' | 'subscript' | null },
       // East Asian emphasis mark (w:em val); saving is kept faithful by rawRPr
       em: { default: null as string | null },
+      // w:fitText: 把文本拉伸到给定宽度（twips）；0 = 明确取消
+      fitText: { default: null as number | null },
       // w:eastAsianLayout（合并字符 / 纵横混排）JSON；保存经 convert 写入 Run.eaLayout
       eaLayout: { default: null as string | null },
       // run-level explicit off (w:b/w:i w:val="0"): counters style-inherited bold/italic CSS
@@ -788,6 +791,7 @@ export const TextStyleMark = Mark.create({
       styles.push(positionDecl(Number(mark.attrs.positionHalfPoints)))
     if (mark.attrs.charScaleX) styles.push(...charScaleXDecls(String(mark.attrs.charScaleX)))
     if (mark.attrs.bdr) styles.push(...runBorderDecls(String(mark.attrs.bdr)))
+    if (Number(mark.attrs.fitText) > 0) styles.push(...fitTextDecls(Number(mark.attrs.fitText)))
     const eaLayout = parseEaLayoutAttr(mark.attrs.eaLayout)
     if (eaLayout)
       styles.push(...eaLayoutDecls(eaLayout, Number(mark.attrs.sizeHalfPoints) || null))

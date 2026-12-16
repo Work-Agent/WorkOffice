@@ -783,6 +783,8 @@ export interface InsertTabProps extends TabProps {
   onPageNumbers?: () => void
   /** Insert an inline field (DATE/TIME/PAGE/NUMPAGES/FILENAME) */
   onInsertField: (instr: string) => void
+  /** 插入 ▸ 日期和时间… 对话框 */
+  onDateTimeDialog?: () => void
   /** Header/Footer ▾ Edit: open the strip editor (the Different-page toggles live on the contextual tab) */
   onHfEdit: (kind: 'header' | 'footer') => void
   /** a selection (or a caret in a word) to anchor a new comment on, as in the Review tab */

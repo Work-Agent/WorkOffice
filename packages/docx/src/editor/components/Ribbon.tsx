@@ -330,6 +330,10 @@ interface RibbonProps {
   onHyphenationDialog?: () => void
   onAsianTypographyDialog?: () => void
   onAsianLayoutDialog?: () => void
+  /** 布局 ▸ 中文版式 ▸ 调整宽度…（w:eastAsianLayout fitText） */
+  onFitTextDialog?: () => void
+  /** 插入 ▸ 日期和时间… */
+  onDateTimeDialog?: () => void
   /** 插入 ▸ 自动图文集：新建 / 插入 */
   onAutoText?: (mode: 'new' | 'insert') => void
   /** Paste ▸ Set Default Paste…: the host's preferences dialog holds the default paste mode */
@@ -829,6 +833,8 @@ function RibbonInner({
   onHyphenationDialog,
   onAsianTypographyDialog,
   onAsianLayoutDialog,
+  onFitTextDialog,
+  onDateTimeDialog,
   onAutoText,
   onPasteDefaults,
   onTableDialog,
@@ -4442,6 +4448,7 @@ function RibbonInner({
             onHyphenationDialog={onHyphenationDialog}
             onAsianTypographyDialog={onAsianTypographyDialog}
             onAsianLayoutDialog={onAsianLayoutDialog}
+            onFitTextDialog={onFitTextDialog}
           />
         ) : tab === 'mailings' ? (
           <MailingsTab hasDoc={canEdit} onOpen={() => onMailMerge?.()} />

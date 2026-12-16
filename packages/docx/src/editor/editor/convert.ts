@@ -1840,6 +1840,7 @@ function runMarks(run: Run): PmMark[] {
     run.glow ||
     run.textReflection ||
     run.fxOwn !== undefined ||
+    run.fitTextTwips !== undefined ||
     run.eaLayout !== undefined ||
     run.positionHalfPoints ||
     run.bdr ||
@@ -1903,6 +1904,7 @@ function runMarks(run: Run): PmMark[] {
         glow: run.glow ? JSON.stringify(run.glow) : null,
         textReflection: run.textReflection ? JSON.stringify(run.textReflection) : null,
         fxOwn: run.fxOwn === undefined ? null : JSON.stringify(run.fxOwn),
+        fitText: run.fitTextTwips ?? null,
         eaLayout: run.eaLayout
           ? JSON.stringify({
               ...run.eaLayout,
@@ -3683,6 +3685,7 @@ function runFromMarks(text: string, marks: PmMark[]): Run {
       // 清掉的效果写 null → 对应元素被删
       const fxOwn = parseFxOwnAttr(mark.attrs?.fxOwn)
       if (fxOwn) run.fxOwn = fxOwn as Run['fxOwn']
+      if (mark.attrs?.fitText != null) run.fitTextTwips = Number(mark.attrs.fitText) || 0
       const eaLayout = parseEaLayoutAttr(mark.attrs?.eaLayout)
       if (eaLayout) {
         run.eaLayout = {
@@ -3792,6 +3795,7 @@ function runStyleKey(run: Run): string {
     run.textOutline ? JSON.stringify(run.textOutline) : null,
     run.textReflection ? JSON.stringify(run.textReflection) : null,
     run.fxOwn === undefined ? null : JSON.stringify(run.fxOwn),
+    run.fitTextTwips ?? null,
     run.eaLayout === undefined ? null : JSON.stringify(run.eaLayout),
     run.vertAlign ?? null,
     run.link?.href ?? null,

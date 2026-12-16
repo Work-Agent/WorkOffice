@@ -396,6 +396,10 @@ import { RevealFormattingDialog, revealedStyleName } from './components/RevealFo
 import { HyphenationDialog } from './components/HyphenationDialog'
 import { AsianTypographyDialog } from './components/AsianTypographyDialog'
 import { AsianLayoutDialog } from './components/AsianLayoutDialog'
+import { FitTextDialog } from './components/FitTextDialog'
+import { DateTimeDialog } from './components/DateTimeDialog'
+import { fitTextOf, setFitText } from './editor/asian-layout'
+import { formatDatePicture, toFullWidth } from './editor/date-picture'
 import { DEFAULT_ASIAN_TYPOGRAPHY, type AsianTypography } from './asian-typography'
 import {
   DEFAULT_HYPHENATION,
@@ -472,7 +476,7 @@ import {
   withFontsReverted,
   type FontConversions,
 } from './editor/font-conversion-history'
-import { noProofOf, proofingLanguageOf, setProofingLanguage } from './editor/proofing-language'
+import { noProofOf, proofingLanguageOf, setProofingLanguage, languageSlot } from './editor/proofing-language'
 import { t, useI18n } from './i18n/locale'
 import {
   getActiveSubEditor,
@@ -1461,6 +1465,8 @@ export function App() {
   const [showHyphDialog, setShowHyphDialog] = useState(false)
   const [showAsianDialog, setShowAsianDialog] = useState(false)
   const [showAsianLayout, setShowAsianLayout] = useState(false)
+  const [showFitText, setShowFitText] = useState(false)
+  const [showDateTime, setShowDateTime] = useState(false)
   const [asianTypography, setAsianTypography] = useState<AsianTypography | null>(null)
   const [asianTypographyDirty, setAsianTypographyDirty] = useState(false)
   const [sortDialogScope, setSortDialogScope] = useState<SortScope | null>(null)
@@ -7428,6 +7434,8 @@ export function App() {
     onHyphenationDialog: () => setShowHyphDialog(true),
     onAsianTypographyDialog: () => setShowAsianDialog(true),
     onAsianLayoutDialog: () => setShowAsianLayout(true),
+    onFitTextDialog: () => setShowFitText(true),
+    onDateTimeDialog: () => setShowDateTime(true),
     onSortDialog: () => {
       const active = getActiveSubEditor() ?? editor
       if (!active) return
@@ -8777,6 +8785,54 @@ export function App() {
       )}
       {doc && editor && showAsianLayout && (
         <AsianLayoutDialog editor={getActiveSubEditor() ?? editor} onClose={() => setShowAsianLayout(false)} />
+      )}
+      {doc && editor && showFitText && (
+        <FitTextDialog
+          width={fitTextOf(getActiveSubEditor() ?? editor)}
+          onApply={(twips) => {
+            const active = getActiveSubEditor() ?? editor
+            if (active) setFitText(active, twips)
+          }}
+          onClose={() => setShowFitText(false)}
+        />
+      )}
+      {doc && editor && showDateTime && (
+        <DateTimeDialog
+          language={proofingLanguageOf(getActiveSubEditor() ?? editor)}
+          onInsert={({ picture, asField, lang, fullWidth }) => {
+            const active = getActiveSubEditor() ?? editor
+            if (!active) return
+            if (!asField) {
+              const text = formatDatePicture(new Date(), picture, lang)
+              active
+                .chain()
+                .focus()
+                .insertContent({ type: 'text', text: fullWidth ? toFullWidth(text) : text })
+                .run()
+              return
+            }
+            const instr = `DATE \\@ "${picture}"${fullWidth ? ' \\* DBCHAR' : ''}`
+            const value = fieldValue(instr) || ' '
+            const langAttrs = lang
+              ? { lang: JSON.stringify({ [languageSlot(lang)]: lang }) }
+              : null
+            active
+              .chain()
+              .focus()
+              .insertContent({
+                type: 'text',
+                text: value,
+                marks: [
+                  { type: 'instrField', attrs: { instr } },
+                  ...(langAttrs ? [{ type: 'docTextStyle', attrs: langAttrs }] : []),
+                ],
+              } as never)
+              .unsetMark('instrField')
+              .unsetMark('docTextStyle')
+              .run()
+          }}
+          onClose={() => setShowDateTime(false)}
+        />
       )}
       {doc && showAsianDialog && (
         <AsianTypographyDialog

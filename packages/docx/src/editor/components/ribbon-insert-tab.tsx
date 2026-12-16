@@ -695,6 +695,7 @@ export function InsertTab({
   onPageNumFormat,
   onPageNumbers,
   onInsertField,
+  onDateTimeDialog,
   onHfEdit,
   canComment,
   onNewComment,
@@ -1106,6 +1107,16 @@ export function InsertTab({
                     {label}
                   </button>
                 ))}
+                {onDateTimeDialog && (
+                  <button
+                    onClick={() => {
+                      onDateTimeDialog()
+                      setDropdown(() => null)
+                    }}
+                  >
+                    {t('ribbonDateTimeTitle')}…
+                  </button>
+                )}
               </div>
             )}
           </div>

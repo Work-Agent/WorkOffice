@@ -35,6 +35,8 @@ import {
 import { bibliographyLine, citationText, type BibliographySource } from '../bibliography'
 import { Dropdown } from '@genoffice/ui'
 import { PromptModal } from './PromptModal'
+import { MarkTocEntryDialog } from './MarkTocEntryDialog'
+import { markTocEntry } from '../editor/index-entry'
 import {
   collectTocEntriesWithPages,
   tocFieldNodes,
@@ -559,6 +561,7 @@ export function ReferencesTab({
   }
 
   const [xePrompt, setXePrompt] = useState<{ initial: string; at: number } | null>(null)
+  const [markTocAt, setMarkTocAt] = useState<{ text: string; at: number } | null>(null)
 
   const markIndexEntry = () => {
     const { from, to } = editor.state.selection
@@ -839,6 +842,18 @@ export function ReferencesTab({
                 </button>
                 <button
                   onClick={() => {
+                    const { from, to, empty } = editor.state.selection
+                    setMarkTocAt({
+                      text: empty ? '' : editor.state.doc.textBetween(from, to, ' ').trim(),
+                      at: to,
+                    })
+                    setDropdown(() => null)
+                  }}
+                >
+                  {t('appScMarkTocEntry')}
+                </button>
+                <button
+                  onClick={() => {
                     insertIndex()
                     setDropdown(() => null)
                   }}
@@ -865,6 +880,17 @@ export function ReferencesTab({
           initial={xePrompt.initial}
           onSubmit={submitIndexEntry}
           onClose={() => setXePrompt(null)}
+        />
+      )}
+      {markTocAt && (
+        <MarkTocEntryDialog
+          selected={markTocAt.text}
+          onMark={(entry) => {
+            const at = markTocAt.at
+            setMarkTocAt(null)
+            markTocEntry(editor, at, entry)
+          }}
+          onClose={() => setMarkTocAt(null)}
         />
       )}
     </>
