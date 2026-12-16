@@ -491,6 +491,14 @@ src/engine/index.ts
 ```
 
 - `wasm.ts` / `sessions.ts` 基本原样移植；`EngineCtx.sessionDir` → `getScope().tempDir`（插件私有、随卸载清理），LRU 2 与版本失效逻辑不变。
+- **wasm 调用放在工作线程**（`src/engine/wasm-worker.ts` → `dist/wasm-worker.mjs`）：wasm32-wasip1 无原子指令，引擎索引在调用线程内联执行（`THREADS=false`，progressive 恒关）——实测 50 万行 / 21 MB、500 万格的工作簿 `open`≈6 s、首个 `read_range`≈12 s。放在 Electron 主进程里就是整个界面卡死；现在主进程只转消息，即使用户看到“正在打开/索引”等十几秒，窗口、菜单、其他标签都不阻塞。worker 崩溃/超时只丢该请求，不带走主进程；每次实例在 `tempDir` 下建独立的 `runtime-<pid>-<thread>-<seq>/` 子目录跑引擎（会话副本 + 分块缓存，大文件可达几百 MB），reset/崩溃时整目录删掉。
+- **大文件不做整包 TS 解析**（`read.ts` 的 `tsParseBudget`）：fast-xml-parser 建全对象树实测 20 万格≈5 s/435 MB、500 万格≈332 s/2.7 GB —— 50 万行/87 MB 会直接把主进程拖死/OOM。预算：文件 > 8 MB 或单元格 > 15 万格（中文件用 wasm meta 的数，不解析）。超预算时：
+  - `xlsx.read` 的 context / sheets / range / formulas / find / audit 走 `read-wasm.ts` 的 wasm 投影（meta、窗口 `read_range` 按 5000 格截断、公式索引、分页 `find_cells`）；
+  - 无页面 `apply`（需要整包 view）直接拒成 `command.too-large`；编辑走页面（流式）；
+  - 工作区检索（`resource.ts`）：`index` 返回 note（“过大，未建索引”），`grep` 走 wasm `find_cells`；
+  - `pageMeta` 在 wasm 不可用且文件 > 8 MB 时拒成 `command.too-large`（不让页面回退整包 TS 解析）；
+  - 小文件仍走 TS 路径（输出形状与测试基线不变）。
+- 大文件性能/能力边界（已实测）：21 MB / 50 万行 / 500 万格 ⇒ wasm `open` ≈6 s、首次索引 + range ≈12 s（都在 worker 里，主进程事件循环最大滞后 <70 ms，RSS ≈0.1–0.3 GB）；`xlsx.read context` 6.5 s（原先 332 s / 2.7 GB）、range/find/formulas/layout 毫秒到十几秒；wasm 引擎无 progressive，无法“先出首屏再后台索引”-
 - `budget`：宿主不再给，改为常量（`MAX_FILE_BYTES` 64/150 MB、`MAX_COMMIT_BYTES` 16 MB、`MAX_READ_CELLS` 2,000）；`AbortSignal` 用 `ctx` 外的定时器替代（单线程 wasm 本来也不支持取消，`degraded:['cancel-unavailable']` 保留在 `status` 诊断里）。
 - 公式重算顺序**不得改动**：`recalc_cells` 先拿 stale 值 → 再和本次编辑一起交给 `planCellEditsToXlsx`；新写公式用 1×1 `read` 回填。
 - `read.ts` 的 `audit`（包结构诊断）保留；`workbook.ts` 的解析/投影保留（写路径与 wasm 不可用时的兜底解析器）。
