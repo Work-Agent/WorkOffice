@@ -5,6 +5,7 @@
  * ReviewContext built fresh per call so state never goes stale.
  */
 import type { Editor } from '@tiptap/core'
+import type { Node as PmNode } from '@tiptap/pm/model'
 import { TextSelection } from '@tiptap/pm/state'
 import { nextNoteId, parseDocx, type CommentInfo, type NoteInfo } from '@genoffice/docx-engine'
 import type { Dispatch, SetStateAction } from 'react'
@@ -30,7 +31,7 @@ import {
 } from './editor/compare'
 import { pendingCommentPluginKey } from './editor/extensions'
 import type { InkAnnotation } from './editor/ink'
-import { renumber } from './ai/note-ops'
+import { renumber, type NoteKind } from './ai/note-ops'
 import {
   TRACK_IGNORE,
   acceptAllRevisions,
@@ -124,6 +125,63 @@ export function deleteNote(ctx: ReviewContext, kind: 'footnote' | 'endnote', id:
   // inserted above one that was already there
   renumber(tr, kind)
   if (tr.docChanged) editor.view.dispatch(tr)
+}
+
+export type NoteConversion = 'toEndnotes' | 'toFootnotes' | 'swap'
+
+/**
+ * Word's Convert Notes: every footnote becomes an endnote, every endnote a
+ * footnote, or both at once. A note whose reference mark lives only in a
+ * protected block's XML stays what it is. `only` moves that one note, as the
+ * right-click Convert to Endnote / Footnote does. Returns how many notes changed kind.
+ */
+export function convertNotes(
+  ctx: ReviewContext,
+  mode: NoteConversion,
+  only?: { kind: NoteKind; id: string },
+): number {
+  const editor = ctx.editor
+  if (!editor) return 0
+  const lists = { footnote: ctx.footnotes, endnote: ctx.endnotes }
+  const moving = new Map<string, { pos: number; node: PmNode }[]>()
+  editor.state.doc.descendants((node, pos) => {
+    if (node.type.name !== 'docNoteRef') return true
+    const kind = node.attrs.kind as NoteKind
+    if (mode === (kind === 'footnote' ? 'toFootnotes' : 'toEndnotes')) return false
+    if (only && (only.kind !== kind || only.id !== String(node.attrs.id))) return false
+    const key = `${kind}:${node.attrs.id}`
+    moving.set(key, [...(moving.get(key) ?? []), { pos, node }])
+    return false
+  })
+  const next = {
+    footnote: lists.footnote.filter((n) => !moving.has(`footnote:${n.id}`)),
+    endnote: lists.endnote.filter((n) => !moving.has(`endnote:${n.id}`)),
+  }
+  const tr = editor.state.tr
+  let converted = 0
+  for (const from of ['footnote', 'endnote'] as const) {
+    const to = from === 'footnote' ? 'endnote' : 'footnote'
+    for (const note of lists[from]) {
+      const refs = moving.get(`${from}:${note.id}`)
+      if (!refs) continue
+      const id = nextNoteId(next[to])
+      // only a note the file holds has bytes to carry over: a new one may sit on a deleted note's id
+      const origin = note.origin ?? (note.created ? undefined : { kind: from, id: note.id })
+      next[to].push({ ...note, id, ...(origin ? { origin } : {}) })
+      for (const { pos, node } of refs)
+        tr.setNodeMarkup(pos, undefined, { ...node.attrs, kind: to, id })
+      converted++
+    }
+  }
+  if (converted === 0) return 0
+  renumber(tr, 'footnote')
+  renumber(tr, 'endnote')
+  // the note lists are not on the undo stack: an undone mark would point at a note that is gone
+  editor.view.dispatch(tr.setMeta('addToHistory', false))
+  ctx.setFootnotes(next.footnote)
+  ctx.setEndnotes(next.endnote)
+  ctx.setNotesDirty(true)
+  return converted
 }
 
 // ---- Review: comments / revisions / compare / protection ----

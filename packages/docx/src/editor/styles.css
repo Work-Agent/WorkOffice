@@ -15453,6 +15453,21 @@ tr > .page-gap-cut {
   color: var(--text-dim);
 }
 
+.fn-dlg-convert {
+  margin-top: 8px;
+}
+
+.convert-notes-dialog {
+  width: min(420px, 92vw);
+}
+
+.convert-notes-dialog .tco-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0;
+}
+
 /* ---- 文字效果按钮与对话框 ---- */
 
 .rb-txe-glyph {

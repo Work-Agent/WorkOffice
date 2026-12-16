@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useI18n, type StringKey } from '../i18n/locale'
 import type { NoteKind } from '../note-format'
+import type { NoteConversion } from '../review-actions'
 import {
   NOTE_NUM_FORMATS,
   NOTE_RESTARTS,
@@ -14,10 +15,9 @@ import { useModalKeys } from './modal-keys'
 
 /**
  * Word's 脚注和尾注 dialog (引用 ▸ 脚注 组 ▸ 对话框启动器), options page:
- * 位置 / 编号格式 / 起始编号 / 编号方式, 应用于整篇文档.
+ * 位置 / 编号格式 / 起始编号 / 编号方式, 应用于整篇文档, plus Convert Notes (转换…).
  *
- * Conversion (脚注↔尾注) needs a body-wide rewrite and is not offered here;
- * the dialog writes document-level settings only (per-section overrides would
+ * The dialog writes document-level settings only (per-section overrides would
  * need a sectPr save path the pinned engine does not expose).
  */
 
@@ -34,6 +34,74 @@ const RESTART_LABEL: Record<NoteRestart, StringKey> = {
   eachPage: 'ribbonLnRestartPage',
 }
 
+function ConvertNotesDialog({
+  counts,
+  onConvert,
+  onClose,
+}: {
+  counts: Record<NoteKind, number>
+  onConvert: (mode: NoteConversion) => void
+  onClose: () => void
+}) {
+  const { t } = useI18n()
+  const keys = useModalKeys(onClose)
+  const available: Record<NoteConversion, boolean> = {
+    toEndnotes: counts.footnote > 0,
+    toFootnotes: counts.endnote > 0,
+    swap: counts.footnote > 0 && counts.endnote > 0,
+  }
+  const [mode, setMode] = useState<NoteConversion>(
+    available.toEndnotes ? 'toEndnotes' : 'toFootnotes',
+  )
+  const option = (value: NoteConversion, label: string) => (
+    <label className="tco-check">
+      <input
+        type="radio"
+        name="convert-notes"
+        value={value}
+        checked={mode === value}
+        disabled={!available[value]}
+        autoFocus={mode === value}
+        onChange={() => setMode(value)}
+      />
+      {label}
+    </label>
+  )
+  return (
+    <div
+      className="modal-backdrop"
+      ref={keys.ref}
+      onKeyDown={keys.onKeyDown}
+      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
+    >
+      <form
+        className="modal gs-form tco-dialog hlc-dialog convert-notes-dialog"
+        noValidate
+        onSubmit={(e) => {
+          e.preventDefault()
+          onConvert(mode)
+        }}
+      >
+        <h2>{t('ribbonFnDlgConvertTitle')}</h2>
+        {option('toEndnotes', t('ribbonFnDlgConvertToEndnotes'))}
+        {option('toFootnotes', t('ribbonFnDlgConvertToFootnotes'))}
+        {option('swap', t('ribbonFnDlgConvertSwap'))}
+        <div className="modal-actions">
+          <span />
+          <div className="tco-actions-right">
+            <button type="button" onClick={onClose}>
+              {t('ribbonCancel')}
+            </button>
+            <button type="submit" className="primary">
+              {t('ribbonOk')}
+            </button>
+          </div>
+        </div>
+      </form>
+    </div>
+  )
+}
+
 const TABS: ReadonlyArray<[NoteKind, StringKey]> = [
   ['footnote', 'ribbonFnDlgTitle'],
   ['endnote', 'ribbonFnDlgEndnotes'],
@@ -41,17 +109,22 @@ const TABS: ReadonlyArray<[NoteKind, StringKey]> = [
 
 export function FootnoteOptionsDialog({
   initial,
+  counts,
   onApply,
+  onConvert,
   onClose,
 }: {
   initial: Record<NoteKind, NotePropsValue>
+  counts?: Record<NoteKind, number>
   onApply: (value: Record<NoteKind, NotePropsValue>) => void
+  onConvert?: (mode: NoteConversion) => void
   onClose: () => void
 }) {
   const { t } = useI18n()
   const keys = useModalKeys(onClose)
   const [tab, setTab] = useState<NoteKind>('footnote')
   const [value, setValue] = useState(initial)
+  const [converting, setConverting] = useState(false)
   const current = value[tab]
   const patch = (next: Partial<NotePropsValue>): void =>
     setValue((all) => ({ ...all, [tab]: { ...all[tab], ...next } }))
@@ -149,6 +222,18 @@ export function FootnoteOptionsDialog({
             </label>
           </fieldset>
           <p className="fn-apply-note">{t('ribbonPbApplyWhole')}</p>
+          {onConvert && counts && (
+            <div className="fn-dlg-convert">
+              <button
+                type="button"
+                name="convert"
+                disabled={(counts.footnote ?? 0) + (counts.endnote ?? 0) === 0}
+                onClick={() => setConverting(true)}
+              >
+                {t('ribbonFnDlgConvert')}
+              </button>
+            </div>
+          )}
         </div>
         <div className="modal-actions">
           <button type="button" onClick={onClose}>
@@ -159,6 +244,16 @@ export function FootnoteOptionsDialog({
           </button>
         </div>
       </form>
+      {converting && counts && onConvert && (
+        <ConvertNotesDialog
+          counts={counts}
+          onConvert={(mode) => {
+            setConverting(false)
+            onConvert(mode)
+          }}
+          onClose={() => setConverting(false)}
+        />
+      )}
     </div>
   )
 }

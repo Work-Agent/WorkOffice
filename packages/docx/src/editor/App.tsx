@@ -675,6 +675,7 @@ import {
   clearInks as clearInksImpl,
   commentThreadAtCaret as commentThreadAtCaretImpl,
   compareWithFile as compareWithFileImpl,
+  convertNotes as convertNotesImpl,
   deleteAllComments as deleteAllCommentsImpl,
   deleteComment as deleteCommentImpl,
   deleteCommentAtCaret as deleteCommentAtCaretImpl,
@@ -688,6 +689,7 @@ import {
   startNewComment as startNewCommentImpl,
   submitNewComment as submitNewCommentImpl,
   submitNote as submitNoteImpl,
+  type NoteConversion,
   type NotePrompt,
   type ReviewContext,
 } from './review-actions'
@@ -3659,6 +3661,11 @@ export function App() {
 
   const deleteNote = useCallback(
     (kind: 'footnote' | 'endnote', id: string) => deleteNoteImpl(reviewCtxRef.current, kind, id),
+    [],
+  )
+
+  const convertNotesInDoc = useCallback(
+    (mode: NoteConversion) => convertNotesImpl(reviewCtxRef.current, mode),
     [],
   )
 
@@ -8988,6 +8995,11 @@ export function App() {
               endnote: defaultNoteProps('endnote'),
             }
           }
+          counts={{ footnote: footnotes.length, endnote: endnotes.length }}
+          onConvert={(mode: NoteConversion) => {
+            convertNotesInDoc(mode)
+            setShowFnOptions(false)
+          }}
           onApply={(value: NotePropsValues) => {
             setNoteProps(value)
             setNotePropsDirty(true)
