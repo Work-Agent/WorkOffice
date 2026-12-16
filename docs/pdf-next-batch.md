@@ -179,7 +179,7 @@
 
 ## 5. 建议排期
 
-1. **PDF-N5 / N6 剩余**：CJK OCR 写回 —— 页边批注新 renderer 已接；CJK 受字体/main 限制
+1. **PDF-N5 / N6 剩余**：CJK OCR 写回 —— 页边批注新 renderer 已接；fork 路径 `pdf.editTextInserts` + 系统字体子集已支持 CJK 不可见文本（需本机有覆盖字体；旧 `shared/edit` 路径仍只写拉丁）
 2. **PDF-N7 剩余**：裁剪 / 抠图 / 真替换图片对象 —— 大块功能
 3. **PDF-N9 剩余**：书册 / 海报 / 向量打印 —— 部分等 H7
 4. **PDF-N10 剩余**：空白 PDF / 压缩 / 批量导出
