@@ -163,6 +163,8 @@ interface LayoutTabProps extends TabProps {
   onFitTextDialog?: () => void
   /** 分栏 ▸ 更多分栏…（完整 Columns 对话框） */
   onColumnsDialog?: () => void
+  /** 中文版式 ▸ 带圈字符… */
+  onEncloseDialog?: () => void
 }
 
 export function LayoutTab({
@@ -184,6 +186,7 @@ export function LayoutTab({
   onAsianLayoutDialog,
   onFitTextDialog,
   onColumnsDialog,
+  onEncloseDialog,
 }: LayoutTabProps) {
   const { t } = useI18n()
   const { format } = useMeasurement()
@@ -688,6 +691,16 @@ export function LayoutTab({
                         }}
                       >
                         <b>{t('ribbonFitText')}</b>
+                      </button>
+                    )}
+                    {onEncloseDialog && (
+                      <button
+                        onClick={() => {
+                          onEncloseDialog()
+                          setDropdown(() => null)
+                        }}
+                      >
+                        <b>{t('ribbonEncloseCharacters')}</b>
                       </button>
                     )}
                   </div>

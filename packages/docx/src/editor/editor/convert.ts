@@ -29,6 +29,7 @@ import {
   symbolGlyph,
   symbolPuaChar,
   type Block,
+  type EncloseStyle,
   type ChartDisplay,
   type ChartPatch,
   type ChartSeriesPatch,
@@ -1631,6 +1632,15 @@ export function runsToInline(runs: Run[]): PmNode[] {
           sizeHalfPoints: run.sizeHalfPoints ?? null,
         },
       })
+      continue
+    }
+    if (run.eqLayout) {
+      const { kind, a, b, style, xml } = run.eqLayout
+      nodes.push({
+        type: 'docEqLayout',
+        ...atomMarks,
+        attrs: { kind, a, b, style: style ?? null, xml: xml ?? '' },
+      } as never)
       continue
     }
     if (run.ruby) {
@@ -3525,6 +3535,21 @@ export function inlineToRuns(content: PmNode[]): Run[] {
         runs.push({ ...atomBase(node), text: String(node.attrs?.text ?? ''), math: { omml } })
       continue
     }
+    if (node.type === 'docEqLayout') {
+      const kind = node.attrs?.kind === 'combine' ? 'combine' : 'enclose'
+      const a = String(node.attrs?.a ?? '')
+      const b = String(node.attrs?.b ?? '')
+      const style = node.attrs?.style as EncloseStyle | null | undefined
+      const xml = String(node.attrs?.xml ?? '')
+      if (a || b) {
+        runs.push({
+          ...atomBase(node),
+          text: kind === 'combine' ? a + b : b,
+          eqLayout: { kind, a, b, ...(style ? { style } : {}), ...(xml ? { xml } : {}) },
+        })
+      }
+      continue
+    }
     if (node.type === 'docRuby') {
       const base = String(node.attrs?.base ?? '')
       const xml = String(node.attrs?.xml ?? '')
@@ -3746,6 +3771,7 @@ function mergeRuns(runs: Run[]): Run[] {
       run.instrField !== undefined ||
       run.sdtCheckboxXml !== undefined ||
       run.math ||
+      run.eqLayout ||
       run.sym ||
       run.ruby ||
       run.image ||
@@ -3754,6 +3780,7 @@ function mergeRuns(runs: Run[]): Run[] {
       prev?.instrField !== undefined ||
       prev?.sdtCheckboxXml !== undefined ||
       prev?.math ||
+      prev?.eqLayout ||
       prev?.sym ||
       prev?.ruby ||
       prev?.image
@@ -3811,6 +3838,7 @@ function runStyleKey(run: Run): string {
     run.sdtCheckboxXml ?? null,
     run.math?.omml ?? null,
     run.sym ? [run.sym.font, run.sym.char] : null,
+    run.eqLayout ?? null,
     run.ruby?.xml ?? null,
   ])
 }
@@ -3868,6 +3896,7 @@ function normalizedRuns(runs: Run[]): unknown[] {
           r.sdtCheckboxXml ?? null,
           r.math?.omml ?? null,
           r.sym ? [r.sym.font, r.sym.char] : null,
+          r.eqLayout ?? null,
           r.ruby?.xml ?? null,
           r.image?.xml ?? null,
         ],

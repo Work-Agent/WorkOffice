@@ -89,6 +89,7 @@ import {
 import { textAlignDecl } from './text-effects'
 import { noteMarkText } from '../note-format'
 import { t } from '../i18n/locale'
+import { encloseMarkClass, eqLayoutText } from './eq-layout'
 import {
   ommlToMathML,
   parseLazyMediaUrl,
@@ -7231,6 +7232,60 @@ export const BlockIdExtension = Extension.create({
   },
 })
 
+
+/** Enclosed or combined characters (w:eastAsianLayout / legacy EQ field) as one inline atom. */
+export const DocEqLayout = Node.create({
+  name: 'docEqLayout',
+  inline: true,
+  group: 'inline',
+  atom: true,
+  selectable: true,
+  addAttributes() {
+    const onElement = (name: string, attr: string, fallback: string | null) => ({
+      default: fallback,
+      parseHTML: (el: HTMLElement) => el.getAttribute(attr) ?? fallback,
+      renderHTML: (attrs: Record<string, unknown>) =>
+        attrs[name] === null || attrs[name] === '' ? {} : { [attr]: String(attrs[name]) },
+    })
+    return {
+      kind: onElement('kind', 'data-doc-eq-layout', 'enclose'),
+      a: onElement('a', 'data-a', ''),
+      b: onElement('b', 'data-b', ''),
+      style: onElement('style', 'data-fit', null),
+      xml: onElement('xml', 'data-field', ''),
+    }
+  },
+  parseHTML() {
+    return [{ tag: 'span[data-doc-eq-layout]' }]
+  },
+  renderText({ node }) {
+    return eqLayoutText(node.attrs)
+  },
+  renderHTML({ node, HTMLAttributes }) {
+    const { kind, a, b } = node.attrs
+    if (kind === 'combine') {
+      return [
+        'span',
+        { ...HTMLAttributes, class: 'doc-combine-chars' },
+        ['span', {}, String(a)],
+        ['span', {}, String(b)],
+      ]
+    }
+    return [
+      'span',
+      {
+        ...HTMLAttributes,
+        class:
+          'doc-enclose-chars' +
+          (node.attrs.style === 'enlarge' ? ' doc-enclose-enlarge' : '') +
+          (Array.from(String(b)).length > 1 ? ' doc-enclose-two' : ''),
+      },
+      ['span', { class: `doc-enclose-mark ${encloseMarkClass(String(a))}` }, String(a)],
+      ['span', { class: 'doc-enclose-text' }, String(b)],
+    ]
+  },
+})
+
 export const editorExtensions = [
   StreamingTailGuardExtension,
   ScriptFonts,
@@ -7241,6 +7296,7 @@ export const editorExtensions = [
   DocNoteRef,
   DocXeMark,
   DocRuby,
+  DocEqLayout,
   DocInlineImage,
   DocInlineMath,
   DocParagraph,

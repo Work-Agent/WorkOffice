@@ -19,12 +19,14 @@ await writeFile(
     "export { dateTimePicturesFor, formatDatePicture, toFullWidth } from '../src/editor/editor/date-picture'",
     "export { dropCapValueOf } from '../src/editor/components/DropCapDialog'",
     "export { dropCapFontOf, setDropCapFont } from '../src/editor/editor/drop-cap'",
+    "export { applyEqLayout, eqLayoutTargetOf, eqLayoutText } from '../src/editor/editor/eq-layout'",
+    "export { runsToInline } from '../src/editor/editor/convert'",
     '',
   ].join('\n'),
 )
 const mod = await bundleEntry(`tests/.dialog-slices-entry-${process.pid}.ts`, 'dialog-slices')
 await rm(entry, { force: true })
-const { fitTextOf, setFitText, markTocEntry, tocEntryInstruction, dateTimePicturesFor, formatDatePicture, toFullWidth, dropCapValueOf, dropCapFontOf, setDropCapFont } = mod
+const { fitTextOf, setFitText, markTocEntry, tocEntryInstruction, dateTimePicturesFor, formatDatePicture, toFullWidth, dropCapValueOf, dropCapFontOf, setDropCapFont, applyEqLayout, eqLayoutTargetOf, eqLayoutText, runsToInline } = mod
 
 let editor
 after(() => editor?.destroy())
@@ -101,4 +103,31 @@ test('首字下沉：对话框值解析（位置/行数/距正文）与首字字
   const info = dropCapFontOf(editor.state)
   assert.equal(info.eastAsian, true)
   assert.equal(info.font, 'SimSun')
+})
+
+test('带圈字符：选区转 docEqLayout（圈/文/缩放样式），convert 造出同一节点', () => {
+  make()
+  const { TextSelection } = renderer
+  editor.view.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc, 1, 2)))
+  const target = eqLayoutTargetOf(editor.state, 'enclose')
+  assert.ok(target)
+  assert.equal(applyEqLayout(editor, target, { kind: 'enclose', text: '中', enclosure: '○', style: 'shrink' }), true)
+  let found = null
+  editor.state.doc.descendants((node) => {
+    if (node.type.name === 'docEqLayout') found = node.attrs
+  })
+  assert.deepEqual(
+    { kind: found.kind, a: found.a, b: found.b, style: found.style },
+    { kind: 'enclose', a: '○', b: '中', style: 'shrink' },
+  )
+  assert.equal(eqLayoutText(found), '中')
+
+  const nodes = runsToInline([
+    { text: '中', eqLayout: { kind: 'enclose', a: '○', b: '中', style: 'shrink' } },
+  ])
+  assert.equal(nodes.length, 1)
+  assert.equal(nodes[0].type, 'docEqLayout')
+  assert.equal(nodes[0].attrs.a, '○')
+  assert.equal(nodes[0].attrs.b, '中')
+  assert.equal(nodes[0].attrs.style, 'shrink')
 })

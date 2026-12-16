@@ -338,6 +338,8 @@ interface RibbonProps {
   onDropCapDialog?: () => void
   /** 布局 ▸ 分栏 ▸ 更多分栏… */
   onColumnsDialog?: () => void
+  /** 布局 ▸ 中文版式 ▸ 带圈字符… */
+  onEncloseDialog?: () => void
   /** 插入 ▸ 自动图文集：新建 / 插入 */
   onAutoText?: (mode: 'new' | 'insert') => void
   /** Paste ▸ Set Default Paste…: the host's preferences dialog holds the default paste mode */
@@ -841,6 +843,7 @@ function RibbonInner({
   onDateTimeDialog,
   onDropCapDialog,
   onColumnsDialog,
+  onEncloseDialog,
   onAutoText,
   onPasteDefaults,
   onTableDialog,
@@ -4458,6 +4461,7 @@ function RibbonInner({
             onAsianLayoutDialog={onAsianLayoutDialog}
             onFitTextDialog={onFitTextDialog}
             onColumnsDialog={onColumnsDialog}
+            onEncloseDialog={onEncloseDialog}
           />
         ) : tab === 'mailings' ? (
           <MailingsTab hasDoc={canEdit} onOpen={() => onMailMerge?.()} />

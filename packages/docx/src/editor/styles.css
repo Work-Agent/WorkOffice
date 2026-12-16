@@ -16313,3 +16313,78 @@ tr > .page-gap-cut {
   flex: 1;
   min-width: 0;
 }
+
+/* ---- 带圈字符（docEqLayout enclose） ---- */
+
+.doc-enclose-chars {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.15em;
+  height: 1.15em;
+  line-height: 1;
+  text-indent: 0;
+  vertical-align: baseline;
+  white-space: nowrap;
+}
+
+.doc-enclose-chars .doc-enclose-mark {
+  position: absolute;
+  inset: 0.04em;
+  box-sizing: border-box;
+  overflow: hidden;
+  border: 0.06em solid currentColor;
+  text-indent: -10em;
+}
+
+.doc-enclose-chars .doc-enclose-circle {
+  border-radius: 50%;
+}
+
+.doc-enclose-chars .doc-enclose-diamond {
+  inset: 0.17em;
+  transform: rotate(45deg);
+}
+
+.doc-enclose-chars .doc-enclose-triangle {
+  border: 0;
+  background: currentColor;
+  clip-path: polygon(evenodd, 50% 0, 100% 100%, 0 100%, 50% 0, 50% 14%, 11% 94%, 89% 94%, 50% 14%);
+}
+
+.doc-enclose-chars .doc-enclose-text {
+  position: relative;
+  font-size: 0.66em;
+}
+
+.doc-enclose-chars.doc-enclose-two .doc-enclose-text {
+  font-size: 0.46em;
+}
+
+.doc-enclose-chars .doc-enclose-triangle + .doc-enclose-text {
+  top: 0.22em;
+  font-size: 0.5em;
+}
+
+.doc-enclose-chars .doc-enclose-diamond + .doc-enclose-text {
+  font-size: 0.52em;
+}
+
+.doc-enclose-chars.doc-enclose-enlarge {
+  width: 1.6em;
+  height: 1.6em;
+}
+
+.doc-enclose-chars.doc-enclose-enlarge .doc-enclose-text {
+  font-size: 1em;
+}
+
+.doc-enclose-chars.doc-enclose-enlarge.doc-enclose-two .doc-enclose-text {
+  font-size: 0.7em;
+}
+
+.doc-enclose-chars.doc-enclose-enlarge .doc-enclose-triangle + .doc-enclose-text,
+.doc-enclose-chars.doc-enclose-enlarge .doc-enclose-diamond + .doc-enclose-text {
+  font-size: 0.75em;
+}

@@ -400,6 +400,8 @@ import { FitTextDialog } from './components/FitTextDialog'
 import { DateTimeDialog } from './components/DateTimeDialog'
 import { DropCapDialog, dropCapValueOf } from './components/DropCapDialog'
 import { ColumnsDialog } from './components/ColumnsDialog'
+import { EncloseCharactersDialog } from './components/EncloseCharactersDialog'
+import { eqLayoutTargetOf, applyEqLayout, type EqLayoutTarget } from './editor/eq-layout'
 import { withColumns, type ColumnsPayload } from './section-columns'
 import { dropCapFontOf, setDropCapFont } from './editor/drop-cap'
 import { fitTextOf, setFitText } from './editor/asian-layout'
@@ -1473,6 +1475,7 @@ export function App() {
   const [showDateTime, setShowDateTime] = useState(false)
   const [showDropCap, setShowDropCap] = useState(false)
   const [showColumnsDialog, setShowColumnsDialog] = useState(false)
+  const [encloseTarget, setEncloseTarget] = useState<{ editor: Editor; target: EqLayoutTarget } | null>(null)
   const [asianTypography, setAsianTypography] = useState<AsianTypography | null>(null)
   const [asianTypographyDirty, setAsianTypographyDirty] = useState(false)
   const [sortDialogScope, setSortDialogScope] = useState<SortScope | null>(null)
@@ -7444,6 +7447,12 @@ export function App() {
     onDateTimeDialog: () => setShowDateTime(true),
     onDropCapDialog: () => setShowDropCap(true),
     onColumnsDialog: () => setShowColumnsDialog(true),
+    onEncloseDialog: () => {
+      const active = getActiveSubEditor() ?? editor
+      if (!active) return
+      const target = eqLayoutTargetOf(active.state, 'enclose')
+      if (target) setEncloseTarget({ editor: active, target })
+    },
     onSortDialog: () => {
       const active = getActiveSubEditor() ?? editor
       if (!active) return
@@ -8802,6 +8811,21 @@ export function App() {
             if (active) setFitText(active, twips)
           }}
           onClose={() => setShowFitText(false)}
+        />
+      )}
+      {encloseTarget && (
+        <EncloseCharactersDialog
+          text={encloseTarget.target.existing?.b ?? encloseTarget.target.text}
+          enclosure={encloseTarget.target.existing?.a ?? null}
+          style={encloseTarget.target.existing?.style ?? null}
+          onApply={(layout) =>
+            applyEqLayout(
+              encloseTarget.editor,
+              encloseTarget.target,
+              layout && { kind: 'enclose', ...layout },
+            )
+          }
+          onClose={() => setEncloseTarget(null)}
         />
       )}
       {doc && editor && showColumnsDialog && (() => {
