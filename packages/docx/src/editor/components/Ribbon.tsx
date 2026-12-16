@@ -400,6 +400,13 @@ interface RibbonProps {
   sources: BibliographySource[]
   /** footnotes/endnotes hold Zotero citation fields the bridge cannot see yet */
   zoteroNoteFields?: boolean
+  /** Zotero 文库面板已打开 */
+  zoteroLibraryOpen?: boolean
+  /** Zotero 打开时刷新 */
+  zoteroAutoRefresh?: boolean
+  onZoteroQuickCite?: () => void
+  onToggleZoteroLibrary?: () => void
+  onToggleZoteroAutoRefresh?: () => void
   onAddSource: (source: BibliographySource) => void
   /** TOC page-number backfill: docHeadings in document order → real page numbers (null when not computable) */
   headingPages?: () => number[] | null
@@ -893,6 +900,11 @@ function RibbonInner({
   onNoteOptions,
   sources,
   zoteroNoteFields,
+  zoteroLibraryOpen,
+  zoteroAutoRefresh,
+  onZoteroQuickCite,
+  onToggleZoteroLibrary,
+  onToggleZoteroAutoRefresh,
   onAddSource,
   headingPages,
   zoom,
@@ -4486,6 +4498,11 @@ function RibbonInner({
             onIndexTables={onIndexTables}
             sources={sources}
             zoteroNoteFields={zoteroNoteFields}
+            zoteroLibraryOpen={zoteroLibraryOpen}
+            zoteroAutoRefresh={zoteroAutoRefresh}
+            onZoteroQuickCite={onZoteroQuickCite}
+            onToggleZoteroLibrary={onToggleZoteroLibrary}
+            onToggleZoteroAutoRefresh={onToggleZoteroAutoRefresh}
             onAddSource={onAddSource}
           />
         ) : tab === 'review' ? (

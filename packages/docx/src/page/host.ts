@@ -13,6 +13,13 @@ import { sha256Hex } from '../shared/sha256'
 import { currentSettings, onSettingChange } from '../shared/settings-store'
 import { langFromSettings } from '../editor/lang'
 import type { Receipt } from './env'
+import type {
+  ZoteroLocalCollection,
+  ZoteroLocalItem,
+  ZoteroLocalItemPage,
+  ZoteroLocalCiteData,
+  ZoteroLocalResult,
+} from '../shared/ipc'
 
 export interface DocxHostInput {
   ref: string
@@ -159,6 +166,24 @@ export function installDocxHost(input: DocxHostInput) {
   }
 
   const save = commit
+
+  const zotero = <T,>(payload: Record<string, unknown>): Promise<ZoteroLocalResult<T>> =>
+    bridge
+      .command<ZoteroLocalResult<T>>('docx', 'docx', 'zotero', payload)
+      .then((result) =>
+        result.ok
+          ? result.data
+          : {
+              ok: false as const,
+              errorCode: 'bad-response' as const,
+              error: `${result.error.code}: ${result.error.message}`,
+            },
+      )
+      .catch((error: unknown) => ({
+        ok: false as const,
+        errorCode: 'bad-response' as const,
+        error: error instanceof Error ? error.message : String(error),
+      }))
 
   const base: Record<string, unknown> = {
     // 文档生命周期
@@ -353,9 +378,36 @@ export function installDocxHost(input: DocxHostInput) {
     openSourcePath: () => undefined,
     openNewTab: () => undefined,
     spellDiag: () => undefined,
+    zoteroAvailable: async () => {
+      try {
+        const result = await bridge.command<boolean>('docx', 'docx', 'zotero', {
+          action: 'available',
+        })
+        return result.ok && result.data === true
+      } catch {
+        return false
+      }
+    },
+    zoteroSearch: (query: string) =>
+      zotero<ZoteroLocalItem[]>({ action: 'search', query }),
+    zoteroCollections: () =>
+      zotero<ZoteroLocalCollection[]>({ action: 'collections' }),
+    zoteroCollectionItems: (collectionKey: string | null, query: string, start = 0) =>
+      zotero<ZoteroLocalItemPage>({
+        action: 'collectionItems',
+        collectionKey: collectionKey ?? '',
+        query,
+        start,
+      }),
+    zoteroCiteData: (keys: string[], style: string) =>
+      zotero<ZoteroLocalCiteData[]>({ action: 'citeData', keys: JSON.stringify(keys), style }),
     onZoteroRequest: () => () => undefined,
     respondToZotero: () => undefined,
-    zoteroCommand: async () => ({ ok: true }),
+    zoteroCommand: async () => ({
+      ok: false,
+      errorCode: 'unsupported-command',
+      error: '宿主尚未提供 Zotero 字处理集成通道',
+    }),
     webSearch: async () => [],
     skillsList: async () => [],
     skillText: async () => '',

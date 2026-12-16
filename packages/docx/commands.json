@@ -93,6 +93,37 @@
       }
     },
     {
+      "name": "docx.zotero",
+      "summary": "Zotero 本地 API：可用性 / 搜索 / 文库 / 引文数据（只读，127.0.0.1:23119）",
+      "args": {
+        "action": {
+          "type": "string",
+          "required": true
+        },
+        "query": {
+          "type": "string"
+        },
+        "collectionKey": {
+          "type": "string"
+        },
+        "start": {
+          "type": "number"
+        },
+        "keys": {
+          "type": "string"
+        },
+        "style": {
+          "type": "string"
+        }
+      },
+      "exitCodes": {
+        "ok": 0,
+        "failed": 1,
+        "invalid": 2,
+        "notFound": 3
+      }
+    },
+    {
       "name": "docx.apply",
       "summary": "在已打开的 Word 页面上执行一批命令（commands 为 JSON 字符串）；无页面直接拒绝",
       "args": {

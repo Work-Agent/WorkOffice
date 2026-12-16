@@ -24,6 +24,13 @@ import {
 } from './legacy'
 import { findDocxBlocks, isDocxPackage, readMany } from './read'
 import { applyNewDocumentDefaults } from './section-defaults'
+import {
+  listZoteroCollectionItems,
+  listZoteroCollections,
+  searchZoteroItems,
+  zoteroAvailable,
+  zoteroCiteData,
+} from './zotero'
 
 // SDK 的 definePlugin 只做恒等返回；这里不引运行时依赖，保证插件自包含。
 function definePlugin<T>(contribution: T): T {
@@ -439,6 +446,50 @@ const commands: Record<string, CommandDecl> = {
       docRev: typeof input['docRev'] === 'number' ? input['docRev'] : undefined,
       query: textOf(input['query']),
     }),
+  },
+
+  'docx.zotero': {
+    summary: 'Zotero 本地 API：可用性 / 搜索 / 文库 / 引文数据（只读，127.0.0.1:23119）',
+    args: {
+      action: { type: 'string', required: true },
+      query: { type: 'string' },
+      collectionKey: { type: 'string' },
+      start: { type: 'number' },
+      keys: { type: 'string' },
+      style: { type: 'string' },
+    },
+    expose: { agent: false },
+    run: async (input) => {
+      const action = textOf(input['action'])
+      if (action === 'available') return zoteroAvailable()
+      if (action === 'search') return searchZoteroItems(textOf(input['query']))
+      if (action === 'collections') return listZoteroCollections()
+      if (action === 'collectionItems') {
+        const rawKey = input['collectionKey']
+        const collectionKey = rawKey === null || rawKey === undefined || rawKey === '' ? null : textOf(rawKey)
+        const start = Number(input['start'] ?? 0)
+        return listZoteroCollectionItems(
+          collectionKey,
+          textOf(input['query']),
+          Number.isInteger(start) && start >= 0 ? start : 0,
+        )
+      }
+      if (action === 'citeData') {
+        let keys: string[] = []
+        const raw = input['keys']
+        if (Array.isArray(raw)) keys = raw.filter((key): key is string => typeof key === 'string')
+        else if (typeof raw === 'string') {
+          try {
+            const parsed = JSON.parse(raw) as unknown
+            if (Array.isArray(parsed)) keys = parsed.filter((key): key is string => typeof key === 'string')
+          } catch {
+            keys = []
+          }
+        }
+        return zoteroCiteData(keys, textOf(input['style']) || 'apa')
+      }
+      fail('command.invalid', `未知的 Zotero 动作：${action || '(空)'}`)
+    },
   },
 
   'docx.apply': {

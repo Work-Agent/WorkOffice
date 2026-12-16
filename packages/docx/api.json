@@ -72,6 +72,30 @@
       }
     },
     {
+      "name": "docx.zotero",
+      "args": {
+        "action": {
+          "type": "string",
+          "required": true
+        },
+        "query": {
+          "type": "string"
+        },
+        "collectionKey": {
+          "type": "string"
+        },
+        "start": {
+          "type": "number"
+        },
+        "keys": {
+          "type": "string"
+        },
+        "style": {
+          "type": "string"
+        }
+      }
+    },
+    {
       "name": "docx.apply",
       "args": {
         "ref": {

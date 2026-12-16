@@ -54,6 +54,7 @@ import {
   IconGear,
   IconIndex,
   IconRefresh,
+  IconSearch,
   IconToc,
 } from './icons'
 
@@ -457,6 +458,13 @@ interface ReferencesTabProps extends TabProps {
   sources: BibliographySource[]
   /** footnotes/endnotes hold Zotero citation fields the bridge cannot see yet */
   zoteroNoteFields?: boolean
+  /** Zotero 文库面板已打开 */
+  zoteroLibraryOpen?: boolean
+  /** 打开时刷新引文 */
+  zoteroAutoRefresh?: boolean
+  onZoteroQuickCite?: () => void
+  onToggleZoteroLibrary?: () => void
+  onToggleZoteroAutoRefresh?: () => void
   onAddSource: (source: BibliographySource) => void
   /** TOC page-number backfill: docHeadings in document order → real page numbers */
   headingPages?: () => number[] | null
@@ -474,6 +482,11 @@ export function ReferencesTab({
   onNoteOptions,
   sources,
   zoteroNoteFields,
+  zoteroLibraryOpen,
+  zoteroAutoRefresh,
+  onZoteroQuickCite,
+  onToggleZoteroLibrary,
+  onToggleZoteroAutoRefresh,
   onAddSource,
   headingPages,
   onIndexTables,
@@ -613,6 +626,33 @@ export function ReferencesTab({
     <>
       <div className="ribbon-group">
         <div className="ribbon-group-items">
+          {onZoteroQuickCite && (
+            <button
+              className="rb-big"
+              disabled={!hasDoc}
+              data-tip={t('zoteroQuickCiteTip')}
+              onClick={() => onZoteroQuickCite()}
+            >
+              <span className="rb-big-icon">
+                <IconSearch size={BIG} />
+              </span>
+              <span>{t('zoteroQuickCite')}</span>
+            </button>
+          )}
+          {onToggleZoteroLibrary && (
+            <button
+              className={`rb-big${zoteroLibraryOpen ? ' active' : ''}`}
+              aria-pressed={!!zoteroLibraryOpen}
+              disabled={!hasDoc}
+              data-tip={t('zoteroLibraryTip')}
+              onClick={() => onToggleZoteroLibrary()}
+            >
+              <span className="rb-big-icon">
+                <IconBook size={BIG} />
+              </span>
+              <span>{t('zoteroLibrary')}</span>
+            </button>
+          )}
           <button
             className="rb-big"
             disabled={!hasDoc || zoteroBusy !== null}
@@ -657,7 +697,7 @@ export function ReferencesTab({
                 <IconCitation size={BIG} />
                 <IconCaret />
               </span>
-              <span>{t('zoteroDocumentSettings')}</span>
+              <span>{t('zoteroDocumentPreferences')}</span>
             </button>
             {dropdown === 'zotero-settings' && (
               <div data-rb-panel="" className="layout-menu">
@@ -670,6 +710,19 @@ export function ReferencesTab({
               </div>
             )}
           </div>
+          {onToggleZoteroAutoRefresh && (
+            <div className="rb-col">
+              <button
+                className={`rb-small${zoteroAutoRefresh ? ' active' : ''}`}
+                aria-pressed={!!zoteroAutoRefresh}
+                data-tip={t('zoteroAutoRefreshTip')}
+                onClick={() => onToggleZoteroAutoRefresh()}
+              >
+                <IconRefresh size={14} />
+                <span className="rb-small-label">{t('zoteroAutoRefresh')}</span>
+              </button>
+            </div>
+          )}
         </div>
         <div className="ribbon-group-label">{t('zoteroGroup')}</div>
       </div>

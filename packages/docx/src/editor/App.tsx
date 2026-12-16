@@ -489,7 +489,7 @@ import {
   type FontConversions,
 } from './editor/font-conversion-history'
 import { noProofOf, proofingLanguageOf, setProofingLanguage, languageSlot } from './editor/proofing-language'
-import { t, useI18n } from './i18n/locale'
+import { t, useI18n, type StringKey } from './i18n/locale'
 import {
   getActiveSubEditor,
   setActiveSubEditor,
@@ -537,6 +537,14 @@ import { NavPane } from './components/NavPane'
 import { StylesPane } from './components/StylesPane'
 import { SelectionPane } from './components/SelectionPane'
 import { ReviewingPane } from './components/ReviewingPane'
+import { ZoteroQuickCite } from './components/ZoteroQuickCite'
+import { ZoteroLibraryPane } from './components/ZoteroLibraryPane'
+import { citeFromZotero, hasZoteroFields } from './zotero/quick-cite'
+import {
+  loadZoteroAutoRefresh,
+  saveZoteroAutoRefresh,
+  shouldAutoRefresh,
+} from './zotero/auto-refresh'
 import { TrackChangesOptionsDialog } from './components/TrackChangesOptionsDialog'
 import { HighlightChangesDialog, displayForPrint } from './components/HighlightChangesDialog'
 import {
@@ -1324,6 +1332,22 @@ export function App() {
   const setZoteroDocumentData = useCallback((value: string) => {
     zoteroDocumentDataRef.current = value
     setZoteroDocumentDataState(value)
+  }, [])
+  const zoteroNoteFields =
+    footnotes.some((note) => note.zoteroField) || endnotes.some((note) => note.zoteroField)
+  const zoteroNoteFieldsRef = useRef(zoteroNoteFields)
+  zoteroNoteFieldsRef.current = zoteroNoteFields
+  const [zoteroInstalled, setZoteroInstalled] = useState(false)
+  const [showZoteroQuickCite, setShowZoteroQuickCite] = useState(false)
+  const [showZoteroLibrary, setShowZoteroLibrary] = useState(false)
+  const [zoteroAutoRefresh, setZoteroAutoRefreshState] = useState(loadZoteroAutoRefresh)
+  const zoteroAutoRefreshRef = useRef(zoteroAutoRefresh)
+  zoteroAutoRefreshRef.current = zoteroAutoRefresh
+  const toggleZoteroAutoRefresh = useCallback(() => {
+    setZoteroAutoRefreshState((on) => {
+      saveZoteroAutoRefresh(!on)
+      return !on
+    })
   }, [])
   const [themeFonts, setThemeFonts] = useState<ThemeFonts | null>(null)
   const [themeFontsDirty, setThemeFontsDirty] = useState(false)
@@ -3222,6 +3246,54 @@ export function App() {
       }),
     [setZoteroDocumentData],
   )
+
+  useEffect(() => {
+    let live = true
+    const check = () =>
+      void window.desktop.zoteroAvailable?.().then((found) => live && setZoteroInstalled(found))
+    check()
+    window.addEventListener('focus', check)
+    return () => {
+      live = false
+      window.removeEventListener('focus', check)
+    }
+  }, [])
+
+  /** Quick Cite / 文库面板：在光标处插入 Zotero 引文域，返回失败时的提示键 */
+  const citeZoteroItems = useCallback(async (keys: string[]): Promise<StringKey | null> => {
+    const target = editorRef.current
+    if (!target) return 'zoteroCannotInsert'
+    const result = await citeFromZotero(target, keys, {
+      documentData: zoteroDocumentDataRef.current,
+      noteFields: zoteroNoteFieldsRef.current,
+      citeData: (wanted, style) => window.desktop.zoteroCiteData(wanted, style),
+      refresh: async () => {
+        const refreshed = await window.desktop.zoteroCommand('refresh')
+        if (!refreshed.ok) throw new Error(refreshed.error ?? 'Zotero refresh failed')
+      },
+      isCurrent: () => editorRef.current === target,
+    })
+    return result.ok ? null : result.error
+  }, [])
+
+  const zoteroAutoRefreshedRef = useRef<DocState | null>(null)
+  useEffect(() => {
+    if (!doc || !editor || !zoteroInstalled) return
+    if (zoteroAutoRefreshedRef.current === doc) return
+    zoteroAutoRefreshedRef.current = doc
+    if (
+      !shouldAutoRefresh({
+        enabled: zoteroAutoRefreshRef.current,
+        zoteroInstalled,
+        editable: editor.isEditable,
+        hasDocumentData: Boolean(zoteroDocumentDataRef.current),
+        hasFields: hasZoteroFields(editor),
+        noteFields: zoteroNoteFieldsRef.current,
+      })
+    )
+      return
+    void window.desktop.zoteroCommand('refresh').catch(() => undefined)
+  }, [doc, editor, zoteroInstalled])
 
   /** Pasted list items lacking a numId (schema default null; saving would lose list semantics):
    *  reuse the numId of an existing same-kind instance, otherwise fall back to creating a definition */
@@ -8064,9 +8136,12 @@ export function App() {
         inkHighlighter={inkHighlighter}
         inkCount={inkAnnotations.length}
         sources={sources}
-        zoteroNoteFields={
-          footnotes.some((note) => note.zoteroField) || endnotes.some((note) => note.zoteroField)
-        }
+        zoteroNoteFields={zoteroNoteFields}
+        zoteroLibraryOpen={showZoteroLibrary}
+        zoteroAutoRefresh={zoteroAutoRefresh}
+        onZoteroQuickCite={() => setShowZoteroQuickCite(true)}
+        onToggleZoteroLibrary={() => setShowZoteroLibrary((v) => !v)}
+        onToggleZoteroAutoRefresh={toggleZoteroAutoRefresh}
         zoom={Math.round(zoom)}
         darkPage={darkPage}
         tabRequest={ribbonTabRequest}
@@ -8578,6 +8653,21 @@ export function App() {
             )}
             {doc && showSelectionPane && (
               <SelectionPane editor={editor} onClose={() => setShowSelectionPane(false)} />
+            )}
+            {doc && showZoteroLibrary && (
+              <ZoteroLibraryPane
+                onCite={citeZoteroItems}
+                onClose={() => setShowZoteroLibrary(false)}
+              />
+            )}
+            {doc && showZoteroQuickCite && (
+              <ZoteroQuickCite
+                onCite={citeZoteroItems}
+                onClose={() => {
+                  setShowZoteroQuickCite(false)
+                  editorRef.current?.view.focus()
+                }}
+              />
             )}
             {doc && compareResult && (
               <ComparePanel
