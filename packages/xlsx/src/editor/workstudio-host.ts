@@ -779,10 +779,14 @@ export async function installWorkStudioHost(options: HostOptions): Promise<void>
     // 返回 false 后 renderer 直接跳过 payload 构造（copy-emf.ts 也是 try/catch 兜底）。
     // 数字分隔符：页面里语言由插件设置决定，和 main.tsx 用同一个来源。
     getNumberLocale: async () => langFromSettings(),
-    // 大筛选面板要宿主先索引整张表再按列分页（Electron 主进程才有这份索引）。
-    // 页面桥没有该能力：明确拒绝并给原因，面板会把它显示在弹层里，而不是抛 TypeError。
-    filterWorkbookRows: async () => {
-      throw new Error('大筛选面板需要宿主索引整张表，页面桥暂未实现该宿主 API（见 docs/xlsx-design.md §宿主 API）。')
+    // 大筛选面板：流式大表的 AutoFilter 交给 wasm 引擎 `filter_rows`（引擎索引未建完时
+    // 回 ready:false，面板会轮询）。引擎不可用时照实报错。
+    filterWorkbookRows: async (request: any) => {
+      const bridge = needBridge()
+      if (typeof bridge.filterRows !== 'function') {
+        throw new Error('大筛选面板需要 wasm 引擎的 filter_rows（当前页面桥不支持）。')
+      }
+      return bridge.filterRows(request)
     },
     // 刷新查询要宿主按 workbook 里的连接去联网取数，页面桥没有网络与连接解析。
     refreshWorkbookConnection: async () => {

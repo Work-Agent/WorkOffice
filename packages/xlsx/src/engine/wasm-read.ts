@@ -138,6 +138,49 @@ export async function wasmFormulaCells(
   })
 }
 
+/**
+ * 大表 AutoFilter：把渲染层的 WorkbookFilterRequest 交给 wasm 的 `filter_rows`
+ *（ready:false 表示索引未建完，调用方轮询；隐藏行掩码是 base64 位图）。
+ */
+export async function wasmFilterRows(
+  file: XlsxFile,
+  hash: string,
+  request: Record<string, unknown>,
+): Promise<unknown> {
+  const battery = await wasmSession(file, hash)
+  if (!battery)
+    throw new CommandError(
+      'command.unsupported',
+      '大筛选面板需要 wasm 引擎（当前为 TS 底座）；页面应回退到本地筛选',
+    )
+  const sheetId = String(request['sheetId'] ?? '')
+  if (!sheetId) invalid('filterRows 缺少 sheetId')
+  const startRow = Number(request['startRow'])
+  const endRow = Number(request['endRow'])
+  if (!Number.isInteger(startRow) || !Number.isInteger(endRow) || startRow < 0 || endRow < startRow)
+    invalid('filterRows 的 startRow / endRow 非法')
+  const spans = Array.isArray(request['spans']) ? request['spans'] : []
+  const criteria = Array.isArray(request['criteria']) ? request['criteria'] : []
+  const page = request['page']
+  return battery.engine
+    .invoke<Record<string, unknown>>({
+      version: 1,
+      requestId: `filter-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      command: 'filter_rows',
+      sessionId: battery.session.sessionId,
+      sheetId,
+      startRow,
+      endRow,
+      spans,
+      criteria,
+      ...(page && typeof page === 'object' ? { page } : {}),
+    })
+    .catch((error: unknown) => {
+      const message = error instanceof Error ? error.message : String(error)
+      throw new CommandError('command.invalid', `filter_rows 失败：${message}`)
+    })
+}
+
 function resolveSheet(meta: WasmWorkbookMeta, wanted: string): WasmSheetMeta {
   const sheets = meta.sheets ?? []
   const byId = sheets.find((sheet) => sheet.id === wanted)

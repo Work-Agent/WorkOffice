@@ -119,7 +119,7 @@ export const workstudio = definePlugin({
 
     'xlsx.page': {
       summary:
-        '页面通道（内部）：status/open/chunk/meta/range/formulas/recalc/redactions '+
+        '页面通道（内部）：status/open/chunk/meta/range/formulas/recalc/filterRows/redactions '+
         '等只读 op；unlock 用密码解密加密工作簿（只存引擎内存，不写盘）；' +
         'exportCsv 导出当前表（写盘，不写工作簿）；' +
         'attach 发放令牌；report/detach 需令牌。助手不要调用。',

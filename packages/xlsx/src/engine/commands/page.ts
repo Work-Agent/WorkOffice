@@ -44,7 +44,7 @@ import {
 import { pageMeta } from '../read'
 import { getScope } from '../scope'
 import { attachLease, detachLease, pendingOf, reportLease, settlePending, verifyLease } from '../state'
-import { wasmFormulaCells, wasmRange } from '../wasm-read'
+import { wasmFilterRows, wasmFormulaCells, wasmRange } from '../wasm-read'
 import { pageRecalc } from '../wasm-recalc'
 
 /** 单块读取上限：4 MiB。 */
@@ -60,6 +60,8 @@ const READ_OPS = new Set([
   // IronCalc 算一遍，结果回给页面）。
   'formulas',
   'recalc',
+  // 流式大表的 AutoFilter：wasm filter_rows（值列表/隐藏行掩码），纯读无令牌。
+  'filterRows',
   'draftStatus',
   'draftLoad',
   // 脱敏部件：只读、无令牌（打开时读一次；读不出来就报 unreadable）。
@@ -239,6 +241,10 @@ async function readOp(op: string, file: XlsxFile, args: AnyRecord): Promise<unkn
   if (op === 'meta') return pageMeta(file, hash)
   if (op === 'formulas') return wasmFormulaCells(file, hash, args)
   if (op === 'recalc') return pageRecalc(file, hash, args)
+  if (op === 'filterRows') {
+    if (csv) throw new CommandError('command.unsupported', 'CSV 会话不支持 wasm 大筛选')
+    return wasmFilterRows(file, hash, args)
+  }
 
   if (op === 'draftStatus' || op === 'draftLoad') {
     const draftPath = recoveryPath(file.ref)

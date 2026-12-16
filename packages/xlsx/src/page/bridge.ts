@@ -61,6 +61,8 @@ export interface EditorBridge {
   range(sheetId: string, range: unknown): Promise<unknown>
   /** wasm 公式索引（闭包分析用）：单表，可能还没索引完（indexingComplete）。 */
   formulas(sheetId: string): Promise<Record<string, unknown>>
+  /** wasm 大表 AutoFilter：值计数分页 / 隐藏行掩码（filter_rows）。 */
+  filterRows(request: Record<string, unknown>): Promise<unknown>
   /** 打开时读一次脱敏部件（只读；没有就是 absent）。 */
   redactions(): Promise<{
     status: 'absent' | 'unreadable' | 'ok'
@@ -191,6 +193,8 @@ export function createBridge(
     range: (sheetId, range) => channel.call('range', { sheetId, range }),
 
     formulas: (sheetId) => channel.call<Record<string, unknown>>('formulas', { sheetId }),
+
+    filterRows: (request) => channel.read('filterRows', request),
 
     redactions: () =>
       channel.read<{
