@@ -705,6 +705,7 @@ export function InsertTab({
   onTableInserted,
   onAutoText,
   onEquationOptions,
+  onInsertFile,
 }: InsertTabProps) {
   const { t } = useI18n()
   const [grid, setGrid] = useState<{ r: number; c: number }>({ r: 0, c: 0 })
@@ -1132,6 +1133,34 @@ export function InsertTab({
               </div>
             )}
           </div>
+          {onInsertFile && (
+            <div className="rb-split-wrap">
+              <button
+                className={`rb-big${dropdown === 'object' ? ' active' : ''}`}
+                disabled={!hasDoc}
+                data-tip={t('ribbonObject')}
+                onClick={() => toggleDropdown(setDropdown, 'object')}
+              >
+                <span className="rb-big-icon">
+                  <IconDoc size={BIG} />
+                  <IconCaret />
+                </span>
+                <span>{t('ribbonObject')}</span>
+              </button>
+              {dropdown === 'object' && (
+                <div data-rb-panel="" className="layout-menu">
+                  <button
+                    onClick={() => {
+                      setDropdown(() => null)
+                      onInsertFile()
+                    }}
+                  >
+                    {t('ribbonTextFromFile')}…
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
           {onAutoText && (
             <div className="rb-split-wrap">
               <button

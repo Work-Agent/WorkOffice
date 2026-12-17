@@ -346,6 +346,8 @@ interface RibbonProps {
   onManualHyphenation?: () => void
   /** 插入 ▸ 自动图文集：新建 / 插入 */
   onAutoText?: (mode: 'new' | 'insert') => void
+  /** 插入 ▸ 对象 ▸ 文件中的文字… */
+  onInsertFile?: () => void
   /** Paste ▸ Set Default Paste…: the host's preferences dialog holds the default paste mode */
   onPasteDefaults?: () => void
   /** Word's table dialogs live in App so the right-click menu and the Table menu share them */
@@ -858,6 +860,7 @@ function RibbonInner({
   onSizePositionDialog,
   onManualHyphenation,
   onAutoText,
+  onInsertFile,
   onPasteDefaults,
   onTableDialog,
   tableGridlines,
@@ -4438,6 +4441,7 @@ function RibbonInner({
             onTableInserted={() => setTab('tableDesign')}
             onAutoText={onAutoText}
             onEquationOptions={onEquationOptions}
+            onInsertFile={onInsertFile}
           />
         ) : tab === 'design' ? (
           <DesignTab

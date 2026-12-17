@@ -14,7 +14,7 @@
 | --- | --- | --- | --- | --- |
 | **xlsx** | 物化整树跟 pin + 新功能验收 | ✅ 已跟 pin（wasm 重锚 `bc3d5dd`，R3 审计完成） | **0** 项缺口 | `node packages/xlsx/scripts/audit-features.mjs` → ok 11 · 降级 1 · 缺 0；`docs/xlsx-feature-status.md`；65 tests |
 | **pptx** | 页面层跟 pin，AI 全不做 | ✅ 已跟 pin（`b0f3f26`），AI 已拆除（`f1bd04b`）；剩余兜底桩已清零（见优化方案 §4.1.2） | **0** 个缺的宿主成员 | `node packages/pptx/scripts/audit-host-surface.mjs` → 上游 281 / 实现 316 / 缺 0（真实现 290 · 兜底桩 26 = 21 AI + 5 宿主/shell）；`sync-upstream --check` 干净；`check-i18n`、`sync-i18n-shards --check` ok；120 tests |
-| **docx** | 按功能切片跟 pin（不整树 rebaseline） | 🚧 已交付 **15 个功能入口 + 43 个 pin 切片 + 内核三接缝已切默认**（入口逐个核过：组件文件在，且 App/Ribbon 里有渲染点）；最新一批：链接与域、纵横混排·合并字符、自定义快捷键、中文版式-文档级、表格/行/单元格属性修订（`tblPrChange`/`tblGridChange`/`trPrChange`/`tcPrChange` 收集 + 接受/拒绝回退）、脚注↔尾注转换（Convert Notes）、比较/合并文档（红线段落 docx）、脚注选项「应用于：本节」、边框底纹「应用于：表格」、调整宽度 / 标记目录项 / 日期和时间 / 首字下沉 / 分栏 / 带圈字符 / 大小和位置对话框 | 上游 630 文件 / 本地 532：一致 **189** · **有差异 283**（多为老 fork）· **仅上游 158**（`ai` 15 不做 → 实际 143） | `node packages/docx/scripts/audit-upstream.mjs`（加 `--list` 看清单）；376 tests · verify（13 commands） |
+| **docx** | 按功能切片跟 pin（不整树 rebaseline） | 🚧 已交付 **15 个功能入口 + 44 个 pin 切片 + 内核三接缝已切默认**（入口逐个核过：组件文件在，且 App/Ribbon 里有渲染点）；最新一批：插入文件、内核切默认、Zotero、链接与域、纵横混排·合并字符、自定义快捷键、中文版式-文档级、表格/行/单元格属性修订（`tblPrChange`/`tblGridChange`/`trPrChange`/`tcPrChange` 收集 + 接受/拒绝回退）、脚注↔尾注转换（Convert Notes）、比较/合并文档（红线段落 docx）、脚注选项「应用于：本节」、边框底纹「应用于：表格」、调整宽度 / 标记目录项 / 日期和时间 / 首字下沉 / 分栏 / 带圈字符 / 大小和位置对话框 | 上游 630 文件 / 本地 537：一致 **186** · **有差异 288**（多为老 fork）· **仅上游 156**（`ai` 15 不做 → 实际 141） | `node packages/docx/scripts/audit-upstream.mjs`（加 `--list` 看清单）；380 tests · verify（13 commands） |
 | **pdf** | 查看器 + GenOffice renderer fork + 页面侧编辑；证书签名 / AI 不做 | ✅ P1 六项 + 编辑层 + renderer fork Phase 0/1（标注/便签回复/表单/页操作/对比/附件/基础打印/OCR） | 上游 137 文件 / 同名已接 **47** / **未覆盖 90**（同名口径；3 个 `index.ts` 为假匹配；`src/editor/App.tsx`、`ocr-layer.tsx` 与引擎 wasm-path shim 已 fork，见 §6） | `node packages/pdf/scripts/audit-upstream-coverage.mjs`；186 tests |
 | **壳（宿主）** | 11 项工单，先提 H1/H2 | ⏸ 工单未提交（等本仓功能面收口） | 11 项全未提 | 本文 §7；优化方案 §9 |
 
@@ -22,7 +22,7 @@
 
 ```text
 pnpm typecheck                          0 错误
-docx 376 · pptx 120 · xlsx 65 · pdf 186  全部通过（合计 747）
+docx 380 · pptx 120 · xlsx 65 · pdf 186  全部通过（合计 751）
 docx verify（12 命令）· pptx verify（20 命令 / 8 agent / 8 page）· build 全绿
 docx：sync-i18n-shards --check（i18n 分片 = 上游文案 + 插件自有键）
 pptx：check-i18n / sync-i18n-shards --check / sync-upstream --check 三闸门干净
@@ -420,7 +420,7 @@ pptx-render `+3`、font-metrics `+1`。
 | --- | --- | --- |
 | slides | `node packages/pptx/scripts/audit-host-surface.mjs` | 上游 281 / 我们 294 / **缺 0**；`sync-upstream --check` 干净 |
 | slides | `node packages/pptx/scripts/sync-upstream.mjs --check` | 无漂移（`DEFERRED_DRIFT` 已清空） |
-| docs | `node packages/docx/scripts/audit-upstream.mjs` | 上游 630 / fork 532：一致 189 · 有差异 283 · **仅上游 158**（`ai` 15 不做） |
+| docs | `node packages/docx/scripts/audit-upstream.mjs` | 上游 630 / fork 537：一致 186 · 有差异 288 · **仅上游 156**（`ai` 15 不做） |
 | sheets | `node packages/xlsx/scripts/audit-features.mjs` | ok 10 · degraded 2 · missing 0，见 `xlsx-feature-status.md` |
 | pdf | `node packages/pdf/scripts/audit-upstream-coverage.mjs` | 同名未覆盖 **90**（同名命中 47，其中 3 个 `index.ts` 为假匹配；`src/editor` 已 fork App/ocr-layer；证书签名不做，其余见 §6） |
 

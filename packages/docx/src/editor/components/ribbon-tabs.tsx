@@ -801,6 +801,8 @@ export interface InsertTabProps extends TabProps {
   onAutoText?: (mode: 'new' | 'insert') => void
   /** 打开「公式选项」（settings.xml 的 m:mathPr，文档级） */
   onEquationOptions?: () => void
+  /** 插入 ▸ 对象 ▸ 文件中的文字…（把另一个 .docx 的正文插入到光标处） */
+  onInsertFile?: () => void
 }
 
 /** One-time "AI rewrites the whole document" acknowledgement */

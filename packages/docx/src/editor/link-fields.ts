@@ -6,8 +6,11 @@
  * `w:dirty="true"`，Word 打开时会重取内容；「断开链接」把域段落换成它的结果文本。
  */
 import type { Editor } from '@tiptap/core'
+import { Selection, TextSelection, type Transaction } from '@tiptap/pm/state'
 import { editBlockLinkField, unlinkFieldsXml, type Block } from '@genoffice/docx-engine'
 import { xmlOfNode } from './editor/toc-update'
+import type { InsertFileNotes, InsertFileSource } from './editor/insert-file'
+import { insertFileBody } from './editor/insert-file'
 
 export type DocLinkKind = 'document' | 'picture' | 'object' | 'hyperlink'
 
@@ -198,4 +201,79 @@ export function changeDocLinkSource(
     editor.state.tr.setNodeMarkup(link.pos, undefined, { ...node.attrs, genXml: patched }),
   )
   return true
+}
+
+
+// ─── 插入文件：链接到文件（正文成为 INCLUDETEXT 域结果）────────────────
+
+/** 插入文件并把插入范围包进域标记（`begin`/`end` 都是 docXeMark） */
+export function insertLinkedFileBody(
+  editor: Editor,
+  source: InsertFileSource,
+  notes: InsertFileNotes | undefined,
+  instr: string,
+): { leftOut: number | null; linked: boolean } {
+  return insertAsLinkResult(editor, instr, () => insertFileBody(editor, source, notes))
+}
+
+/**
+ * What `insert` puts into the document becomes the result of a field with
+ * this instruction. `insert` returns null when it put nothing in.
+ */
+export function insertAsLinkResult<T>(
+  editor: Editor,
+  instr: string,
+  insert: () => T | null,
+): { leftOut: T | null; linked: boolean } {
+  // where the paste put content: the range its transaction changed, followed through the
+  // transactions that come after it (renumbering, list fixes), which touch other places too
+  let from = Infinity
+  let to = -Infinity
+  const follow = ({ transaction }: { transaction: Transaction }) => {
+    if (!transaction.docChanged) return
+    const first = to < from
+    transaction.mapping.maps.forEach((map) => {
+      if (to >= from) {
+        from = map.map(from, -1)
+        to = map.map(to, 1)
+      }
+      if (first)
+        map.forEach((_oldStart, _oldEnd, newStart, newEnd) => {
+          from = Math.min(from, newStart)
+          to = Math.max(to, newEnd)
+        })
+    })
+  }
+  editor.on('transaction', follow)
+  let leftOut: T | null
+  try {
+    leftOut = insert()
+  } finally {
+    editor.off('transaction', follow)
+  }
+  if (leftOut === null || to < from) return { leftOut, linked: false }
+  const { state } = editor
+  const type = state.schema.nodes.docXeMark
+  // a marker stands in text: where the content begins or ends between blocks, the opening
+  // one goes to the end of the paragraph before and the closing one to the start of the next
+  const inText = (pos: number, prefer: 1 | -1): number | null => {
+    const $pos = state.doc.resolve(pos)
+    if ($pos.parent.isTextblock) return pos
+    for (const dir of [prefer, -prefer] as const) {
+      const near = Selection.near($pos, dir)
+      const { $from } = near
+      const sameContainer =
+        $from.depth === $pos.depth + 1 && $from.start($pos.depth) === $pos.start($pos.depth)
+      if (near instanceof TextSelection && sameContainer) return near.from
+    }
+    return null
+  }
+  const start = inText(from, -1)
+  const stop = inText(to, 1)
+  if (!type || start === null || stop === null || stop < start) return { leftOut, linked: false }
+  const tr = state.tr
+    .insert(stop, type.create({ linkEnd: true }))
+    .insert(start, type.create({ linkBegin: ` ${instr} ` }))
+  editor.view.dispatch(tr.setMeta('appendedTransaction', tr))
+  return { leftOut, linked: true }
 }

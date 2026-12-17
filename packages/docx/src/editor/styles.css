@@ -16587,3 +16587,30 @@ tr > .page-gap-cut {
   border-top: 1px solid var(--border);
 }
 
+
+
+/* ---- 插入文件 ---- */
+
+.insert-file-range-dialog .insert-file-name {
+  margin: 0 0 10px;
+  font-size: 12px;
+  color: var(--text-dim);
+  overflow-wrap: anywhere;
+}
+
+.insert-file-range-dialog .insert-file-range {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+  font-size: 13px;
+}
+
+.insert-file-range-dialog .insert-file-range select {
+  flex: 1;
+  min-width: 0;
+}
+
+.insert-file-range-dialog .insert-file-link {
+  margin: 0 0 12px;
+}

@@ -89,6 +89,7 @@ import {
 import { textAlignDecl } from './text-effects'
 import { noteMarkText } from '../note-format'
 import { t } from '../i18n/locale'
+import { carriedBlock, carriedNoteRef } from './carried-nodes'
 import { encloseMarkClass, eqLayoutText } from './eq-layout'
 import {
   ommlToMathML,
@@ -1206,7 +1207,16 @@ export const DocNoteRef = Node.create({
     }
   },
   parseHTML() {
-    return [{ tag: 'sup[data-note-ref]' }]
+    return [
+      { tag: 'sup[data-note-ref]' },
+      {
+        // a reference brought in by Insert > File names a note this document was
+        // just given; any other copy of a mark stays the superscript text it pastes as
+        tag: 'sup[data-note-ref]',
+        priority: 60,
+        getAttrs: (el) => carriedNoteRef(el as HTMLElement) ?? false,
+      },
+    ]
   },
   renderHTML({ node }) {
     return [
@@ -4661,7 +4671,9 @@ export const DocProtected = Node.create({
     return [
       {
         tag: 'div[data-doc-protected]',
-        getAttrs: (el) => imageAttrsFrom(el as HTMLElement),
+        getAttrs: (el) =>
+          carriedBlock((el as HTMLElement).getAttribute('data-idx')) ??
+          imageAttrsFrom(el as HTMLElement),
       },
       // bare data-URL <img> (our own image-copy clipboard html, or rich
       // sources that inline the bitmap); http images keep going through the

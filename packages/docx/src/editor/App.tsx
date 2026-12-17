@@ -110,6 +110,9 @@ import type { BibliographySource } from './bibliography'
 import type { AiSettings, MenuCommand, OpenDocxResult } from '../shared/ipc'
 import { AI_PROVIDERS } from '../shared/ipc'
 import { ZoteroDocumentController } from './zotero/controller'
+import { pickAndInsertFile, type InsertFileNotes } from './editor/insert-file'
+import { insertLinkedFileBody } from './link-fields'
+import { InsertFileRangeDialog } from './components/InsertFileRangeDialog'
 const AI_REVISION_AUTHOR = 'AI Assistant'
 import {
   patchPendingSectPr,
@@ -3474,6 +3477,11 @@ export function App() {
   // ---- References: footnotes / endnotes ----
 
   const [notePrompt, setNotePrompt] = useState<NotePrompt | null>(null)
+  const [insertFileRange, setInsertFileRange] = useState<{
+    fileName: string
+    bookmarks: string[]
+    answer: (options: { range: string | null; link: boolean } | undefined) => void
+  } | null>(null)
 
   /** App state bundle for the extracted review actions (review-actions.ts); refreshed every render. */
   const reviewCtxRef = useRef<ReviewContext>(null as unknown as ReviewContext)
@@ -3504,6 +3512,21 @@ export function App() {
     setInksDirty,
     setCompareResult,
     currentDocBytes: () => buildDocBytes(fileCtxRef.current),
+  }
+
+  /** 文档里的脚注/尾注，供插入文件把来源文档的注释并入本文档 */
+  const insertFileNotes = (): InsertFileNotes => {
+    const notesOf = (kind: 'footnote' | 'endnote') =>
+      kind === 'footnote' ? reviewCtxRef.current.footnotes : reviewCtxRef.current.endnotes
+    return {
+      list: notesOf,
+      add: (kind, notes) => {
+        const ctx = reviewCtxRef.current
+        const next = [...notesOf(kind), ...notes]
+        ;(kind === 'footnote' ? ctx.setFootnotes : ctx.setEndnotes)(next)
+        ctx.setNotesDirty(true)
+      },
+    }
   }
 
   // ---- Agent accessors：页面队列把 App 状态交给 executeTool ----
@@ -7493,6 +7516,28 @@ export function App() {
     onPropertiesDialog: openProperties,
     onNoteOptions: () => setShowFnOptions(true),
     onRevealFormatting: () => setShowReveal(true),
+    onInsertFile: () => {
+      if (!editor) return
+      void pickAndInsertFile(editor, {
+        notes: insertFileNotes(),
+        askOptions: (fileName, bookmarks) =>
+          new Promise((answer) => setInsertFileRange({ fileName, bookmarks, answer })),
+        insertLinked: (source, notes, instr) => insertLinkedFileBody(editor, source, notes, instr),
+      }).then((result) => {
+        if (result.status === 'password') setStatus(t('appDocPwdTitle'))
+        else if (result.status === 'empty') setStatus(t('ribbonInsertFileEmpty'))
+        else if (result.status === 'failed')
+          setStatus(t('ribbonInsertFileFailed', { error: result.error }))
+        else if (result.status === 'inserted' && result.unlinked)
+          setStatus(t('ribbonLinksNotLinked'))
+        else if (result.status === 'inserted' && result.leftOut > 0)
+          setStatus(t('ribbonInsertFileLeftOut', { count: String(result.leftOut) }))
+        // as after a section break: the layout follows the sections of the file
+        if (result.status === 'inserted' && result.sections && doc?.filePath) {
+          pendingSectionSaveRef.current = true
+        }
+      })
+    },
     onAutoText: (mode: 'new' | 'insert') => {
       const active = getActiveSubEditor() ?? editor
       const selection = active?.state.selection
@@ -8676,6 +8721,16 @@ export function App() {
                 otherName={compareResult.otherName}
                 entries={compareResult.entries}
                 onClose={() => setCompareResult(null)}
+              />
+            )}
+            {insertFileRange && (
+              <InsertFileRangeDialog
+                fileName={insertFileRange.fileName}
+                bookmarks={insertFileRange.bookmarks}
+                onAnswer={(options) => {
+                  insertFileRange.answer(options)
+                  setInsertFileRange(null)
+                }}
               />
             )}
             {doc && showMailMerge && (
