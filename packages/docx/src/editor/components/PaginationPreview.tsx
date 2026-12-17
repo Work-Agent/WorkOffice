@@ -68,6 +68,7 @@ import { pageBorderArtStripStyle, pageBorderStyleOf } from '../editor/pagination
 import { textColorValue } from '../editor/text-color'
 import { textOutlineCssValue } from '../editor/text-outline'
 import { noteMarkText } from '../note-format'
+import { noteColumnLayout, noteAreaPx, noteColumnsClass } from '../note-columns'
 import { useI18n } from '../i18n/locale'
 import {
   hfFloatPagePos,
@@ -936,6 +937,7 @@ export function PaginationPreview({
   section,
   canvasTop,
   sections,
+  compatibilityMode = 15,
   mirrorMargins = false,
   delSectBreaks,
   hfParts,
@@ -964,6 +966,8 @@ export function PaginationPreview({
   canvasTop: number
   /** All sections: for per-page paper geometry (empty array = single section per `section`) */
   sections: SectionInfo[]
+  /** settings.xml compatibilityMode (footnote columns need Word 2013+) */
+  compatibilityMode?: number
   /** settings.xml w:mirrorMargins: even pages swap the side margins */
   mirrorMargins?: boolean
   /** section-break paragraphs whose mark is a tracked deletion (no break in markup views) */
@@ -1612,10 +1616,9 @@ export function PaginationPreview({
           const mBottom = effectiveBottomPx(s, footerReservedPx)
           const contentH = pageH - mTop - mBottom
           const notes = pageNotes[i] ?? []
+          const noteCols = noteColumnLayout(s, compatibilityMode)
           const notesH =
-            notes.length > 0
-              ? notes.reduce((sum, n) => sum + n.height, 0) + FOOTNOTE_SEPARATOR_H
-              : 0
+            notes.length > 0 ? noteAreaPx(notes, noteCols) + FOOTNOTE_SEPARATOR_H : 0
           // page vertical alignment (sectPr w:vAlign): content of non-full pages shifts down as a whole
           const usedH = Math.min(slice.end - slice.start, contentH)
           const vSpare = Math.max(0, contentH - usedH)
@@ -2016,11 +2019,14 @@ export function PaginationPreview({
                 )}
                 {notes.length > 0 && (
                   <div
-                    className="pv-footnotes"
+                    className={noteCols ? `pv-footnotes ${noteColumnsClass(noteCols)}` : 'pv-footnotes'}
                     style={{
                       left: mL,
                       width: pageW - mL - mR,
                       height: notesH,
+                      ...(noteCols
+                        ? { columnCount: noteCols.count, columnGap: `${noteCols.gapPx}px` }
+                        : {}),
                       ...(noteArea.top === null
                         ? { bottom: twipsToPx(s.marginBottom) }
                         : { top: noteArea.top }),

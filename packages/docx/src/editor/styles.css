@@ -17064,3 +17064,18 @@ tr > .page-gap-cut {
   align-items: center;
   gap: 4px;
 }
+
+
+.note-columns {
+  column-fill: auto;
+  widows: 2;
+  orphans: 2;
+}
+
+.note-columns-rule {
+  column-rule: 1px solid currentColor;
+}
+
+.note-columns > .pv-footnote {
+  overflow: visible;
+}

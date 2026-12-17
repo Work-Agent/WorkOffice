@@ -111,6 +111,8 @@ export function FootnoteOptionsDialog({
   initial,
   counts,
   multiSection,
+  columns = null,
+  columnsFixed = false,
   onApply,
   onConvert,
   onClose,
@@ -119,7 +121,15 @@ export function FootnoteOptionsDialog({
   counts?: Record<NoteKind, number>
   /** 多节文档时可以把更改只应用到光标所在节 */
   multiSection?: boolean
-  onApply: (value: Record<NoteKind, NotePropsValue>, scope: 'document' | 'section') => void
+  /** 光标所在节的脚注栏数；null = 跟随节栏数 */
+  columns?: number | null
+  /** 兼容模式 < 15：脚注区始终单栏 */
+  columnsFixed?: boolean
+  onApply: (
+    value: Record<NoteKind, NotePropsValue>,
+    scope: 'document' | 'section',
+    columns?: number | null,
+  ) => void
   onConvert?: (mode: NoteConversion) => void
   onClose: () => void
 }) {
@@ -129,6 +139,7 @@ export function FootnoteOptionsDialog({
   const [value, setValue] = useState(initial)
   const [scope, setScope] = useState<'document' | 'section'>('document')
   const [converting, setConverting] = useState(false)
+  const [cols, setCols] = useState<number | null>(columns)
   const current = value[tab]
   const patch = (next: Partial<NotePropsValue>): void =>
     setValue((all) => ({ ...all, [tab]: { ...all[tab], ...next } }))
@@ -148,7 +159,7 @@ export function FootnoteOptionsDialog({
           e.preventDefault()
           e.stopPropagation()
           if (!startValid) return
-          onApply(value, scope)
+          onApply(value, scope, cols !== columns ? cols : undefined)
           onClose()
         }}
       >
@@ -237,6 +248,22 @@ export function FootnoteOptionsDialog({
               <option value="section" disabled={!multiSection}>
                 {t('ribbonPbApplySection')}
               </option>
+            </select>
+          </label>
+          <label className="fn-field">
+            {t('ribbonColumns')}
+            <select
+              name="fn-columns"
+              disabled={tab !== 'footnote' || columnsFixed}
+              value={cols ?? 'match'}
+              onChange={(e) => setCols(e.target.value === 'match' ? null : parseInt(e.target.value, 10))}
+            >
+              <option value="match">{t('ribbonFnDlgMatchSection')}</option>
+              {[1, 2, 3, 4].map((n) => (
+                <option key={n} value={n}>
+                  {n}
+                </option>
+              ))}
             </select>
           </label>
           {onConvert && counts && (
