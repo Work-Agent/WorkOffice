@@ -342,6 +342,8 @@ interface RibbonProps {
   onColumnsDialog?: () => void
   /** 布局 ▸ 中文版式 ▸ 带圈字符… */
   onEncloseDialog?: () => void
+  /** Home ▸ 字体 ▸ 更改大小写… 对话框 */
+  onChangeCaseDialog?: () => void
   /** 布局 ▸ 页面设置… 统一页面设置对话框 */
   onDocumentDialog?: () => void
   /** 布局 ▸ 排列 ▸ 大小和位置… */
@@ -865,6 +867,7 @@ function RibbonInner({
   onColumnsDialog,
   onEncloseDialog,
   onSizePositionDialog,
+  onChangeCaseDialog,
   onDocumentDialog,
   onManualHyphenation,
   onAutoText,
@@ -3729,6 +3732,16 @@ function RibbonInner({
                               {t('ribbonCaseFullWidth')}
                             </button>
                           </>
+                        )}
+                        {onChangeCaseDialog && (
+                          <button
+                            onClick={() => {
+                              setDropdown(null)
+                              onChangeCaseDialog()
+                            }}
+                          >
+                            {t('ribbonChangeCase')}…
+                          </button>
                         )}
                       </div>
                     )}

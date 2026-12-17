@@ -432,6 +432,7 @@ import { sortScope, sortSelection, type SortOptions, type SortScope } from './ed
 import { loadBuiltInTableStyleInfos } from './table-style-catalog'
 import { setAutoCaptionBlocks } from './caption'
 import { DocumentDialog } from './components/DocumentDialog'
+import { ChangeCaseDialog } from './components/ChangeCaseDialog'
 import type { SectionScope } from './components/ApplyToSelect'
 import { savePageDefault } from './design-default'
 import { defaultParagraphStyleId } from './style-gallery'
@@ -1171,6 +1172,7 @@ export function App() {
   /** settings.xml w:gutterAtTop as set in this session; null when untouched */
   const [gutterAtTopEdit, setGutterAtTopEdit] = useState<boolean | null>(null)
   const [showDocumentDialog, setShowDocumentDialog] = useState(false)
+  const [showChangeCase, setShowChangeCase] = useState(false)
   const [pageInfo, setPageInfo] = useState({ current: 1, total: 1 })
   // last page's number for the document-end footer: text for the page marker, num for
   // even/odd parity (section restarts / pageNumberFmt make both differ from the physical count)
@@ -7595,6 +7597,7 @@ export function App() {
     onListDialog: (kind: ListDialogKind) => setListDialog(kind),
     onBulletsNumbering: () => setShowBulletsNumbering(true),
     onDocumentDialog: () => setShowDocumentDialog(true),
+    onChangeCaseDialog: () => setShowChangeCase(true),
     onParagraphDialog: () => setShowParaDialog(true),
     onBordersShadingDialog: () => {
       // Word's dialog follows the selection: inside a table it formats the
@@ -10015,6 +10018,18 @@ export function App() {
       )}
 
       {doc && showPrintDialog && <PrintDialog editor={editor} onClose={closePrintDialog} setStatus={setStatus} />}
+
+      {showChangeCase && (
+        <ChangeCaseDialog
+          onApply={(mode) => {
+            if (editor?.isEditable) {
+              applyCase(editor, mode)
+              editor.commands.focus()
+            }
+          }}
+          onClose={() => setShowChangeCase(false)}
+        />
+      )}
 
       {showDocumentDialog && (sections[activeSection]?.settings ?? section) && (
         <DocumentDialog
