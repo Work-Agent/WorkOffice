@@ -107,7 +107,7 @@ import {
   type WatermarkSpec,
 } from '@genoffice/docx-engine'
 import { DEFAULT_MATH_PR, type MathPr } from '@genoffice/docx-engine'
-import type { BibliographySource } from './bibliography'
+import { citationText, type BibliographySource } from './bibliography'
 import type { AiSettings, MenuCommand, OpenDocxResult } from '../shared/ipc'
 import { AI_PROVIDERS } from '../shared/ipc'
 import { ZoteroDocumentController } from './zotero/controller'
@@ -433,6 +433,7 @@ import { loadBuiltInTableStyleInfos } from './table-style-catalog'
 import { setAutoCaptionBlocks } from './caption'
 import { DocumentDialog } from './components/DocumentDialog'
 import { ChangeCaseDialog } from './components/ChangeCaseDialog'
+import { CitationsPane } from './components/CitationsPane'
 import type { SectionScope } from './components/ApplyToSelect'
 import { savePageDefault } from './design-default'
 import { defaultParagraphStyleId } from './style-gallery'
@@ -1173,6 +1174,7 @@ export function App() {
   const [gutterAtTopEdit, setGutterAtTopEdit] = useState<boolean | null>(null)
   const [showDocumentDialog, setShowDocumentDialog] = useState(false)
   const [showChangeCase, setShowChangeCase] = useState(false)
+  const [showCitationsPane, setShowCitationsPane] = useState(false)
   const [pageInfo, setPageInfo] = useState({ current: 1, total: 1 })
   // last page's number for the document-end footer: text for the page marker, num for
   // even/odd parity (section restarts / pageNumberFmt make both differ from the physical count)
@@ -8947,6 +8949,22 @@ export function App() {
             )}
             {doc && showSelectionPane && (
               <SelectionPane editor={editor} onClose={() => setShowSelectionPane(false)} />
+            )}
+            {doc && showCitationsPane && (
+              <CitationsPane
+                sources={sources}
+                canInsert={!!editor?.isEditable}
+                onInsert={(tag) => {
+                  const source = sources.find((s) => s.tag === tag)
+                  if (!source || !editor) return
+                  editor
+                    .chain()
+                    .focus()
+                    .insertContent({ type: 'text', text: citationText(source) } as never)
+                    .run()
+                }}
+                onClose={() => setShowCitationsPane(false)}
+              />
             )}
             {doc && showZoteroLibrary && (
               <ZoteroLibraryPane

@@ -49,6 +49,7 @@ import {
   IconCaption,
   IconCaret,
   IconCitation,
+  IconCitationsPane,
   IconEndnote,
   IconFootnote,
   IconGear,
@@ -466,6 +467,9 @@ interface ReferencesTabProps extends TabProps {
   onToggleZoteroLibrary?: () => void
   onToggleZoteroAutoRefresh?: () => void
   onAddSource: (source: BibliographySource) => void
+  /** 引文侧栏开关态 */
+  citationsPaneOpen?: boolean
+  onToggleCitationsPane?: () => void
   /** TOC page-number backfill: docHeadings in document order → real page numbers */
   headingPages?: () => number[] | null
   /** 索引和目录…：目录/图表目录/索引/引文目录的选项对话框 */
@@ -488,6 +492,8 @@ export function ReferencesTab({
   onToggleZoteroLibrary,
   onToggleZoteroAutoRefresh,
   onAddSource,
+  citationsPaneOpen,
+  onToggleCitationsPane,
   headingPages,
   onIndexTables,
 }: ReferencesTabProps) {
@@ -848,6 +854,19 @@ export function ReferencesTab({
               </div>
             )}
           </div>
+          {onToggleCitationsPane && (
+            <button
+              className={`rb-big${citationsPaneOpen ? ' active' : ''}`}
+              disabled={!hasDoc}
+              data-tip={t('ribbonCitationsPane')}
+              onClick={onToggleCitationsPane}
+            >
+              <span className="rb-big-icon">
+                <IconCitationsPane size={BIG} />
+              </span>
+              <span>{t('ribbonCitationsPane')}</span>
+            </button>
+          )}
           <button
             className="rb-big"
             disabled={!hasDoc}

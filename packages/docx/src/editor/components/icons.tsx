@@ -1083,6 +1083,15 @@ export function IconEndnote(props: IconProps) {
   )
 }
 
+export function IconCitationsPane(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <rect x="2.4" y="2.8" width="11.2" height="10.4" rx="0.8" />
+      <path d="M4.6 6.4c0-.9.5-1.4 1.4-1.4M7.4 6.4c0-.9.5-1.4 1.4-1.4M4.6 9.4h6.8M4.6 11.2h4.4" />
+    </Svg>
+  )
+}
+
 export function IconCitation(props: IconProps) {
   // drawn quote marks, not a font glyph: text quotes hug the ascender line, so
   // the old TextGlyph version floated small at the top of the canvas

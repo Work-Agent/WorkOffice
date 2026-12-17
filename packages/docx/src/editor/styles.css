@@ -16821,3 +16821,33 @@ tr > .page-gap-cut {
   align-items: center;
   gap: 4px;
 }
+
+
+/* ---- 引文侧栏 ---- */
+
+.citations-pane .selection-pane-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text);
+  font-size: 13px;
+  text-align: start;
+  cursor: pointer;
+}
+
+.citations-pane .selection-pane-row:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.citations-pane .selection-pane-text {
+  color: var(--text-dim);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
