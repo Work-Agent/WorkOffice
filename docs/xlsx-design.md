@@ -35,6 +35,19 @@
 > `packages/xlsx/src/engine/read.ts`、`src/editor/workstudio-host.ts` 与
 > `tests/csv-encoding.test.mjs` 的实现注释为准。
 > `claims` 现已包含 `csv`（独立一条，priority 90）。
+>
+> **CSV 数值推断（WorkOffice fork）**：打开 CSV 时引擎把它物化成 XLSX 基线
+> （`src/engine/csv-source.ts`），单元格是数值还是文本由
+> `@genoffice/xlsx-gateway/gateway/csv-import` 的 `isNumericCell` 决定。上游规则
+> 把科学计数法（`1E3` → 1000）、尾零小数（`1.20` → 1.2）、`.5`/`1.` 都转数字，
+> 会把库位编号/编码这类业务标识符静默改写（打开显示 1000，保存回写即丢原值）。
+> 插件在 `src/genoffice/xlsx-gateway/src/gateway/{csv-import,csv-import-xlsx}.ts`
+> fork 了这两个模块，`scripts/genoffice-resolve.mjs` 对 `@genoffice/*` 本地覆盖优先
+> （vendor submodule 保持不动），规则收紧为「数值写回去和原文逐字符相同才当数字」：
+> 指数形式（`1E3`/`1e3`/`1E`/`1.20E+3`）、前导零（`00123`）、`+` 号（`+86`）、
+> 尾零/精度丢失（`1.20`/`1.0`/`.5`/`1.`/`-0`）、超 15 位整数一律文本；普通十进制
+> （`123`/`1.5`/`-3.5`/`0`）仍是数值。引擎物化基线、`xlsx.create(csv)` 与渲染器
+> Data ▸ From Text/CSV 共用这一份规则；回归见 `tests/csv-numeric.test.mjs`。
 
 ---
 
@@ -503,6 +516,7 @@ src/engine/index.ts
 - 公式重算顺序**不得改动**：`recalc_cells` 先拿 stale 值 → 再和本次编辑一起交给 `planCellEditsToXlsx`；新写公式用 1×1 `read` 回填。
 - `read.ts` 的 `audit`（包结构诊断）保留；`workbook.ts` 的解析/投影保留（写路径与 wasm 不可用时的兜底解析器）。
 - `layout` / `format` 读投影由 `engine/read-layout.ts` 统一输出；wasm 与 TS 两条路共用 `shared/layout-types.ts` 的文本格式，避免能力漂移。
+- **隐藏列 / 隐藏行**（缺陷：隐藏 E、F 列被答成「没有隐藏列」）：`shared/xlsx-parse.ts` 解析 `<col hidden>` / `<row hidden>`（`shared/hidden.ts` 统一格式化，隐藏空白列也算），`WorkbookView.hiddenCols/hiddenRows` 存起来；`xlsx.read` 的 `context` / `sheets` / `layout` / `audit` 都带 `hiddenCols=…` / `hiddenRows=…`（wasm 路径从 `meta.columnWidths[].hidden` 取列、`read_range.rows` 取行）。`layout` 默认范围并入 `columnWidths` 跨度（隐藏列常在 `<dimension>` 之外），并把 `read_range` 窗口夹进表尺寸（之前越过 `<dimension>` 会被引擎判越界再兜成空结果）。`skills/xlsx/SKILL.md` 增「隐藏列 / 隐藏行」一节。回归见 `tests/hidden.test.mjs` + `tests/large-file.test.mjs` 的 wasm 断言。
 - `state.ts` 里 `docRev`/`structureEpoch` 由**页面**上报（`report`），引擎只做比较，不自己推演页面模型。
 
 ---

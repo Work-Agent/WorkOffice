@@ -9,6 +9,12 @@
       "@genoffice/xlsx-gateway": [
         "../../vendor/genoffice/packages/xlsx-gateway/src/index.ts"
       ],
+      "@genoffice/xlsx-gateway/gateway/csv-import": [
+        "./src/genoffice/xlsx-gateway/src/gateway/csv-import.ts"
+      ],
+      "@genoffice/xlsx-gateway/gateway/csv-import-xlsx": [
+        "./src/genoffice/xlsx-gateway/src/gateway/csv-import-xlsx.ts"
+      ],
       "@genoffice/xlsx-gateway/*": [
         "../../vendor/genoffice/packages/xlsx-gateway/src/*"
       ],

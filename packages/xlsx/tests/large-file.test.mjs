@@ -40,6 +40,8 @@ async function largeWorkbook(path) {
   const parts = [
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
     '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">',
+    // 隐藏 E、F 列（大文件走 wasm 投影：隐藏列来自 meta.columnWidths）
+    '<cols><col min="5" max="6" hidden="1"/></cols>',
     `<dimension ref="A1:J${ROWS}"/><sheetData>`,
   ]
   for (let r = 1; r <= ROWS; r += 1) {
@@ -108,9 +110,11 @@ test('大工作簿：xlsx.read 走 wasm 投影（不整包解析），apply 快�
   assert.match(context.text, /sheets=1/)
   assert.match(context.text, /- 数据 id=sheet-1 used=A1:J16000/)
   assert.match(context.text, /rows=16000 columns=10/)
+  assert.match(context.text, /hiddenCols=E,F/, `wasm context 丢了隐藏列：\n${context.text}`)
 
   const sheets = await read('sheets')
   assert.match(sheets.text, /# 数据/)
+  assert.match(sheets.text, /hiddenCols=E,F/)
   assert.match(sheets.text, /^1\t31\t38\t45/m)
 
   const range = await read('range', { sheet: '数据', range: 'A1:C2' })
@@ -133,9 +137,13 @@ test('大工作簿：xlsx.read 走 wasm 投影（不整包解析），apply 快�
 
   const layout = await read('layout', { sheet: '数据' })
   assert.match(layout.text, /source=wasm/)
+  assert.match(layout.text, /hiddenCols=E,F/, `wasm layout 丢了隐藏列：\n${layout.text}`)
+  const hiddenColumns = layout.data.columns.filter((column) => column.hidden).map((column) => column.column)
+  assert.deepEqual(hiddenColumns, ['E', 'F'])
 
   const audit = await read('audit')
   assert.match(audit.text, /parts=6/)
+  assert.match(audit.text, /hiddenCols=数据:E,F/, `wasm audit 丢了隐藏列：\n${audit.text}`)
 
   // 无页面 apply 需要整包 view：必须快速拒，不能去解析 16 万格
   const applied = await workstudio.commands['xlsx.apply'].run(

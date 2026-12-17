@@ -43,6 +43,8 @@ export interface CellLike {
   style?: CellStyle
 }
 
+import type { ColSpan } from './hidden'
+
 export interface SheetLike {
   id: string
   name: string
@@ -62,4 +64,8 @@ export interface SheetLike {
   colWidths?: Readonly<Record<string, number>>
   /** 行高（px，按 1/2/3 键）。 */
   rowHeights?: Readonly<Record<string, number>>
+  /** 隐藏列区间（0-based，含 `<col hidden="1">` 的空白列）。 */
+  hiddenCols?: readonly ColSpan[]
+  /** 隐藏行（0-based，`<row hidden="1">`）。 */
+  hiddenRows?: readonly number[]
 }

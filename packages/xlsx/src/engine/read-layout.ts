@@ -18,6 +18,7 @@ import { hashOfFile } from './hash'
 import { loadView, tsParseBudget, type LoadedView } from './read'
 import { wasmLayoutRange, type WasmLayoutData } from './wasm-read'
 import { usedRange, type WorkbookView } from '../shared/workbook'
+import type { ColSpan } from '../shared/hidden'
 import type {
   FormatCell,
   FormatRead,
@@ -343,31 +344,53 @@ function projectTsLayout(
     if (merges.length >= MAX_LAYOUT_MERGES) break
   }
 
-  const rows: LayoutRow[] = []
-  for (const [rowText, px] of Object.entries(entry.view.heights.get(sheet.name) ?? {})) {
+  const hiddenRows = new Set(entry.view.hiddenRows.get(sheet.name) ?? [])
+  const rowHeights = entry.view.heights.get(sheet.name) ?? {}
+  const rowNumbers = new Set<number>()
+  for (const rowText of Object.keys(rowHeights)) {
     const row = Number(rowText) - 1
-    if (!Number.isFinite(row) || row < bounds.startRow || row > bounds.endRow) continue
+    if (Number.isFinite(row)) rowNumbers.add(row)
+  }
+  for (const row of hiddenRows) rowNumbers.add(row)
+  const rows: LayoutRow[] = []
+  for (const row of [...rowNumbers].sort((a, b) => a - b)) {
+    if (row < bounds.startRow || row > bounds.endRow) continue
+    const px = rowHeights[String(row + 1)]
     rows.push({
       row: row + 1,
-      heightPx: px,
-      heightPt: ptFromPx(px),
-      hidden: false,
+      ...(px === undefined ? {} : { heightPx: px, heightPt: ptFromPx(px) }),
+      hidden: hiddenRows.has(row),
     })
     if (rows.length >= MAX_LAYOUT_ROWS) break
   }
 
+  const hiddenCols = entry.view.hiddenCols.get(sheet.name) ?? []
+  const hiddenColumnIndexes = new Set<number>()
+  for (const span of hiddenCols)
+    for (let column = span.start; column <= span.end; column += 1) hiddenColumnIndexes.add(column)
+  const colWidths: Record<string, number> = { ...(entry.view.colWidths.get(sheet.name) ?? {}) }
   const columns: LayoutColumn[] = []
-  for (const [label, px] of Object.entries(entry.view.colWidths.get(sheet.name) ?? {})) {
+  const seenColumns = new Set<number>()
+  for (const [label, px] of Object.entries(colWidths)) {
     const column = columnIndex(label)
+    if (seenColumns.has(column)) continue
+    seenColumns.add(column)
     if (column < bounds.startColumn || column > bounds.endColumn) continue
     columns.push({
       column: label,
       widthPx: px,
       widthChars: charsFromPx(px),
-      hidden: false,
+      hidden: hiddenColumnIndexes.has(column),
     })
-    if (columns.length >= MAX_LAYOUT_COLUMNS) break
   }
+  for (const column of [...hiddenColumnIndexes].sort((a, b) => a - b)) {
+    if (seenColumns.has(column)) continue
+    seenColumns.add(column)
+    if (column < bounds.startColumn || column > bounds.endColumn) continue
+    columns.push({ column: columnLabel(column), hidden: true })
+  }
+  columns.sort((a, b) => columnIndex(a.column) - columnIndex(b.column))
+  columns.length = Math.min(columns.length, MAX_LAYOUT_COLUMNS)
 
   const data: LayoutRead = {
     source: 'ts',
@@ -498,7 +521,7 @@ function tsBounds(view: WorkbookView, sheetName: string, params: Record<string, 
     return parseRange(`${params['start'] ?? 'A1'}:${params['end'] ?? params['start'] ?? 'A1'}`)
   const sheet = view.byName.get(sheetName)
   const used = sheet ? usedRange(sheet) : null
-  return used
+  const base = used
     ? {
         startRow: used.startRow,
         endRow: used.endRow,
@@ -506,6 +529,16 @@ function tsBounds(view: WorkbookView, sheetName: string, params: Record<string, 
         endColumn: used.endColumn,
       }
     : { startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 }
+  // 隐藏列/隐藏行可以在已用区域之外（空白列整列隐藏）：默认范围要带它们。
+  for (const span of view.hiddenCols.get(sheetName) ?? ([] as ColSpan[])) {
+    base.startColumn = Math.min(base.startColumn, span.start)
+    base.endColumn = Math.max(base.endColumn, span.end)
+  }
+  for (const row of view.hiddenRows.get(sheetName) ?? []) {
+    base.startRow = Math.min(base.startRow, row)
+    base.endRow = Math.max(base.endRow, row)
+  }
+  return base
 }
 
 function formatLimit(params: Record<string, unknown>): number {

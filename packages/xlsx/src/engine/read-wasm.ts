@@ -12,6 +12,7 @@
 import { formatAddress, parseRange } from '@genoffice/xlsx-gateway/domain/cell-address'
 
 import { cellLocator } from '../shared/search-location'
+import { hiddenColumnsText, hiddenRowsText } from '../shared/hidden'
 import type { WasmCellRecord, WasmSheetMeta, WasmWorkbookMeta } from './wasm-contract'
 import { CommandError, invalid, notFound } from './errors'
 import type { XlsxFile } from './ref'
@@ -61,14 +62,24 @@ function sheetOf(meta: WasmWorkbookMeta, wanted: string): WasmSheetMeta {
   return notFound(`工作表不存在：${wanted}（可用：${sheets.map((sheet) => sheet.name).join(' / ')}）`)
 }
 
+function wasmHiddenColsText(sheet: WasmSheetMeta): string {
+  return hiddenColumnsText(
+    (sheet.columnWidths ?? [])
+      .filter((span) => span.hidden === true)
+      .map((span) => ({ start: span.startColumn, end: span.endColumn })),
+  )
+}
+
 function contextText(file: XlsxFile, meta: WasmWorkbookMeta): string {
   const sheets = meta.sheets ?? []
   const lines = [`# ${file.name}`, `sheets=${sheets.length}`]
   for (const sheet of sheets) {
     const used = usedRangeText(sheet) ?? '(empty)'
+    const hiddenCols = wasmHiddenColsText(sheet)
     lines.push(
       `- ${sheet.name} id=${sheet.id} used=${used} cells=${sheet.storedCellCount ?? 0} ` +
-        `rows=${sheet.valueRowCount ?? 0} columns=${sheet.valueColumnCount ?? 0}`,
+        `rows=${sheet.valueRowCount ?? 0} columns=${sheet.valueColumnCount ?? 0}` +
+        (hiddenCols ? ` hiddenCols=${hiddenCols}` : ''),
     )
   }
   return lines.join('\n')
@@ -80,7 +91,11 @@ async function sheetSummary(
   sheet: WasmSheetMeta,
 ): Promise<string> {
   const used = usedRangeText(sheet)
-  const lines = [`# ${sheet.name}`, `used=${used ?? '(empty)'}`]
+  const hiddenCols = wasmHiddenColsText(sheet)
+  const lines = [
+    `# ${sheet.name}`,
+    `used=${used ?? '(empty)'}${hiddenCols ? ` hiddenCols=${hiddenCols}` : ''}`,
+  ]
   if (!used) return lines.join('\n')
   const rows = sheet.valueRowCount ?? 0
   const columns = Math.min(sheet.valueColumnCount ?? 0, 200)
@@ -91,6 +106,8 @@ async function sheetSummary(
     startColumn: 0,
     endColumn: Math.max(0, columns - 1),
   })
+  const hiddenRows = hiddenRowsText((range?.rows ?? []).filter((row) => row.hidden).map((row) => row.row))
+  if (hiddenRows) lines[1] = `${lines[1]} hiddenRows=${hiddenRows}`
   const map = new Map<string, WasmCellRecord>()
   for (const cell of range?.cells ?? []) map.set(`${cell.row}:${cell.column}`, cell)
   for (let row = 0; row <= lastRow; row += 1) {
@@ -129,7 +146,8 @@ async function rangeProjection(
   } catch (error) {
     invalid(error instanceof Error ? error.message : String(error))
   }
-  const lines = [`# ${sheet.name}!${rangeText}`]
+  const hiddenCols = wasmHiddenColsText(sheet)
+  const lines = [`# ${sheet.name}!${rangeText}${hiddenCols ? ` hiddenCols=${hiddenCols}` : ''}`]
   const width = bounds.endColumn - bounds.startColumn + 1
   const rowsFetchable = Math.max(1, Math.floor(RANGE_MAX_CELLS / Math.max(1, width)))
   const fetchEndRow = Math.min(bounds.endRow, bounds.startRow + rowsFetchable - 1, sheet.rowCount - 1)
@@ -311,6 +329,11 @@ async function auditProjection(
   const sheets = (meta.sheets ?? [])
     .map((sheet) => `${sheet.name}(${sheet.storedCellCount ?? 0})`)
     .join(', ')
+  const hiddenLines: string[] = []
+  for (const sheet of meta.sheets ?? []) {
+    const hiddenCols = wasmHiddenColsText(sheet)
+    if (hiddenCols) hiddenLines.push(`hiddenCols=${sheet.name}:${hiddenCols}`)
+  }
   return [
     '# XLSX 诊断',
     `parts=${parts.size}`,
@@ -322,6 +345,7 @@ async function auditProjection(
     `hasWorkbook=${parts.has('xl/workbook.xml')}`,
     `hasContentTypes=${parts.has('[Content_Types].xml')}`,
     `bytes=${bytes.byteLength}`,
+    ...hiddenLines,
     'note=大工作文件走 wasm 读投影；不重算公式（缓存值可能保持旧值）',
   ].join('\n')
 }

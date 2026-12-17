@@ -100,7 +100,7 @@ export async function wasmLayoutRange(
     : battery.meta.sheets?.[0] ??
       notFound(`工作表不存在：工作簿没有可读工作表`)
   const bounds = boundsOfLayout(input, sheet)
-  const range = await readWasmRange(battery, sheet.id, bounds)
+  const range = await readWasmRange(battery, sheet.id, clampToSheet(bounds, sheet))
   return { meta: battery.meta, sheet, range, bounds }
 }
 
@@ -268,8 +268,30 @@ function boundsOfLayout(
   // 在 A1:C9 里），和 WPS/Excel 看到的文件对不上。表尺寸再大也会被
   // MAX_DEFAULT_* 封顶。
   const endRow = Math.min(Math.max(0, (sheet.rowCount ?? 1) - 1), MAX_DEFAULT_ROWS - 1)
-  const endColumn = Math.min(Math.max(0, (sheet.columnCount ?? 1) - 1), MAX_DEFAULT_COLUMNS - 1)
+  // 隐藏列/自定义列宽写在 `<cols>` 里，往往超出 `<dimension>`（整列隐藏的空白列
+  // 不算已用区域）：默认范围必须把 columnWidths 的跨度并进来，否则 layout 会把
+  // 隐藏的 E、F 列过滤掉（缺陷：部门清单.xlsx 的隐藏列被答成「没有隐藏列」）。
+  let endColumn = Math.max(0, (sheet.columnCount ?? 1) - 1)
+  for (const span of sheet.columnWidths ?? []) endColumn = Math.max(endColumn, span.endColumn)
+  endColumn = Math.min(endColumn, MAX_DEFAULT_COLUMNS - 1)
   return { startRow: 0, endRow, startColumn: 0, endColumn }
+}
+
+/// `read_range` 的边界不能越过表尺寸：引擎会判 `outside the worksheet`，
+/// 我们这边再兜成空结果 —— 于是显式要 `A1:H10` 时会读到全空。这里把读取窗口
+/// 夹进表内（投影仍用调用方要的 bounds，列信息来自 meta）。
+function clampToSheet(
+  bounds: { startRow: number; endRow: number; startColumn: number; endColumn: number },
+  sheet: WasmSheetMeta,
+): { startRow: number; endRow: number; startColumn: number; endColumn: number } {
+  const maxRow = Math.max(0, (sheet.rowCount ?? 1) - 1)
+  const maxColumn = Math.max(0, (sheet.columnCount ?? 1) - 1)
+  return {
+    startRow: Math.min(bounds.startRow, maxRow),
+    endRow: Math.min(bounds.endRow, maxRow),
+    startColumn: Math.min(bounds.startColumn, maxColumn),
+    endColumn: Math.min(bounds.endColumn, maxColumn),
+  }
 }
 
 function boundsOf(input: {

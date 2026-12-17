@@ -344,10 +344,14 @@ export function parseWorkbook(bytes: Uint8Array): SheetLike[] {
     const formats: Record<string, CellStyle> = {}
     const colWidths: Record<string, number> = {}
     const rowHeights: Record<string, number> = {}
+    const hiddenCols: Array<{ start: number; end: number }> = []
+    const hiddenRows: number[] = []
     const merges: string[] = []
     for (const row of asArray(parsed.worksheet?.sheetData?.row)) {
       const rowRecord = row as Record<string, unknown>
       const rowNumber = Number(attr(rowRecord, 'r')) || 0
+      const rowHidden = attr(rowRecord, 'hidden')
+      if (rowNumber && (rowHidden === '1' || rowHidden === 'true')) hiddenRows.push(rowNumber - 1)
       const heightPt = Number(attr(rowRecord, 'ht'))
       if (rowNumber && Number.isFinite(heightPt) && heightPt > 0) {
         rowHeights[String(rowNumber)] = Math.round((heightPt * 96) / 72)
@@ -388,6 +392,10 @@ export function parseWorkbook(bytes: Uint8Array): SheetLike[] {
       const colRecord = col as Record<string, unknown>
       const min = Number(attr(colRecord, 'min'))
       const max = Number(attr(colRecord, 'max')) || min
+      const hidden = attr(colRecord, 'hidden')
+      if (min > 0 && (hidden === '1' || hidden === 'true')) {
+        hiddenCols.push({ start: min - 1, end: Math.max(min, max) - 1 })
+      }
       const width = Number(attr(colRecord, 'width'))
       if (!min || !Number.isFinite(width) || width <= 0) continue
       const px = Math.max(32, Math.min(480, Math.round(width * 7 + 5)))
@@ -409,6 +417,8 @@ export function parseWorkbook(bytes: Uint8Array): SheetLike[] {
       ...(merges.length ? { merges } : {}),
       ...(Object.keys(colWidths).length ? { colWidths } : {}),
       ...(Object.keys(rowHeights).length ? { rowHeights } : {}),
+      ...(hiddenCols.length ? { hiddenCols } : {}),
+      ...(hiddenRows.length ? { hiddenRows } : {}),
     })
   }
   if (sheets.length === 0) throw new Error('XLSX 没有可读工作表')

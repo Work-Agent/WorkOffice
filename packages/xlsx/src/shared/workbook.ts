@@ -25,6 +25,7 @@ import type {
 } from '@genoffice/xlsx-gateway/domain/workbook.types'
 import { parseWorkbook as parseSheetLikeWorkbook } from './xlsx-parse'
 import type { CellStyle } from './sheet-types'
+import { hiddenColumnsText, hiddenRowsText, normalizeColSpans, type ColSpan } from './hidden'
 import { normalizeSearchText } from '../../../../shared/search'
 
 export interface WorkbookView {
@@ -45,6 +46,10 @@ export interface WorkbookView {
   heights: Map<string, Readonly<Record<string, number>>>
   /** 列宽（工作表名 → 列字母 → px）；读投影与复制共用。 */
   colWidths: Map<string, Readonly<Record<string, number>>>
+  /** 隐藏列区间（工作表名 → 0-based 区间，含空白隐藏列）。 */
+  hiddenCols: Map<string, readonly ColSpan[]>
+  /** 隐藏行（工作表名 → 0-based 行号）。 */
+  hiddenRows: Map<string, readonly number[]>
 }
 
 /**
@@ -110,6 +115,8 @@ export async function parseWorkbook(bytes: Uint8Array): Promise<WorkbookView> {
     const merges = new Map<string, readonly string[]>()
     const heights = new Map<string, Readonly<Record<string, number>>>()
     const colWidths = new Map<string, Readonly<Record<string, number>>>()
+    const hiddenCols = new Map<string, readonly ColSpan[]>()
+    const hiddenRows = new Map<string, readonly number[]>()
     for (const sheet of parsed) {
       const map: Record<string, Record<string, unknown>> = {}
       const defaultPatch = stylePatchOf(sheet.defaultStyle)
@@ -132,6 +139,8 @@ export async function parseWorkbook(bytes: Uint8Array): Promise<WorkbookView> {
         heights.set(sheet.name, sheet.rowHeights)
       if (sheet.colWidths && Object.keys(sheet.colWidths).length > 0)
         colWidths.set(sheet.name, sheet.colWidths)
+      if (sheet.hiddenCols?.length) hiddenCols.set(sheet.name, normalizeColSpans(sheet.hiddenCols))
+      if (sheet.hiddenRows?.length) hiddenRows.set(sheet.name, [...new Set(sheet.hiddenRows)].sort((a, b) => a - b))
     }
     return {
       snapshot,
@@ -142,6 +151,8 @@ export async function parseWorkbook(bytes: Uint8Array): Promise<WorkbookView> {
       merges,
       heights,
       colWidths,
+      hiddenCols,
+      hiddenRows,
     }
   } catch (parseError) {
     try {
@@ -157,6 +168,8 @@ export async function parseWorkbook(bytes: Uint8Array): Promise<WorkbookView> {
         merges: new Map(),
         heights: new Map(),
         colWidths: new Map(),
+        hiddenCols: new Map(),
+        hiddenRows: new Map(),
       }
     } catch (gatewayError) {
       throw new XlsxParseError(
@@ -307,6 +320,10 @@ export interface WorkbookContext {
     columns: number
     usedRange: string | null
     cellCount: number
+    /** 隐藏列（字母，`E,F`；含空白列）；没有隐藏列时为空串。 */
+    hiddenCols: string
+    /** 隐藏行（1-based，`3,5-7`）；没有时为空串。 */
+    hiddenRows: string
   }>
 }
 
@@ -325,6 +342,8 @@ export function contextOf(view: WorkbookView, name: string): WorkbookContext {
           ? `${formatAddress(range.startRow, range.startColumn)}:${formatAddress(range.endRow, range.endColumn)}`
           : null,
         cellCount: Object.keys(sheet.cells).length,
+        hiddenCols: hiddenColumnsText(view.hiddenCols.get(sheet.name) ?? []),
+        hiddenRows: hiddenRowsText(view.hiddenRows.get(sheet.name) ?? []),
       }
     }),
   }
@@ -334,9 +353,15 @@ export function contextText(view: WorkbookView, name: string): string {
   const ctx = contextOf(view, name)
   const lines = [`# ${name}`, `sheets=${ctx.sheetCount}`]
   for (const sheet of ctx.sheets) {
+    const hidden = [
+      sheet.hiddenCols ? `hiddenCols=${sheet.hiddenCols}` : '',
+      sheet.hiddenRows ? `hiddenRows=${sheet.hiddenRows}` : '',
+    ]
+      .filter(Boolean)
+      .join(' ')
     lines.push(
       `- ${sheet.name} id=${sheet.id} used=${sheet.usedRange ?? '(empty)'} cells=${sheet.cellCount} ` +
-        `rows=${sheet.rows} columns=${sheet.columns}`,
+        `rows=${sheet.rows} columns=${sheet.columns}${hidden ? ` ${hidden}` : ''}`,
     )
   }
   return lines.join('\n')
@@ -346,7 +371,15 @@ export function sheetText(view: WorkbookView, sheetName: string, maxRows = 60, m
   const sheet = view.byName.get(sheetName)
   if (!sheet) throw new XlsxParseError(`工作表不存在：${sheetName}`)
   const range = usedRange(sheet)
-  const lines = [`# ${sheetName}`, `used=${range ? `${formatAddress(range.startRow, range.startColumn)}:${formatAddress(range.endRow, range.endColumn)}` : '(empty)'}`]
+  const hiddenCols = hiddenColumnsText(view.hiddenCols.get(sheetName) ?? [])
+  const hiddenRows = hiddenRowsText(view.hiddenRows.get(sheetName) ?? [])
+  const hidden = [hiddenCols ? `hiddenCols=${hiddenCols}` : '', hiddenRows ? `hiddenRows=${hiddenRows}` : '']
+    .filter(Boolean)
+    .join(' ')
+  const lines = [
+    `# ${sheetName}`,
+    `used=${range ? `${formatAddress(range.startRow, range.startColumn)}:${formatAddress(range.endRow, range.endColumn)}` : '(empty)'}${hidden ? ` ${hidden}` : ''}`,
+  ]
   if (!range) return lines.join('\n')
   const maxRow = Math.min(range.endRow, range.startRow + maxRows - 1)
   for (let row = range.startRow; row <= maxRow; row += 1) {
@@ -434,6 +467,15 @@ export async function auditText(bytes: Uint8Array, view: WorkbookView): Promise<
     `hasWorkbook=${parts.has('xl/workbook.xml')}`,
     `hasContentTypes=${parts.has('[Content_Types].xml')}`,
     `bytes=${bytes.byteLength}`,
+    ...view.sheets
+      .map((sheet) => {
+        const cols = hiddenColumnsText(view.hiddenCols.get(sheet.name) ?? [])
+        const rows = hiddenRowsText(view.hiddenRows.get(sheet.name) ?? [])
+        return [cols ? `hiddenCols=${sheet.name}:${cols}` : '', rows ? `hiddenRows=${sheet.name}:${rows}` : '']
+          .filter(Boolean)
+          .join(' ')
+      })
+      .filter(Boolean),
     formulas > 0 ? 'note=无页面路径不重算公式；缓存值可能保持旧值' : '',
   ].filter(Boolean).join('\n')
 }

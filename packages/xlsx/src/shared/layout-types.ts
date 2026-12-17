@@ -1,5 +1,8 @@
 // ─── 版式 / 样式读投影（wasm 与 TS 共用同一形状与文本格式） ─────────────
 
+import { columnIndex } from '@genoffice/xlsx-gateway/domain/cell-address'
+import { hiddenColumnsText, hiddenRowsText } from './hidden'
+
 export interface ReadBorderEdge {
   style: string
   color?: string
@@ -107,6 +110,14 @@ export function formatLayoutText(layout: LayoutRead): string {
   const lines = [`# layout ${layout.sheet} source=${layout.source}`]
   lines.push(`used=${layout.range ?? '(empty)'}`)
   lines.push(`merges=${layout.merges.length}${layout.merges.length > 0 ? ` ${layout.merges.join(',')}` : ''}`)
+  const hiddenCols = hiddenColumnsText(
+    layout.columns
+      .filter((column) => column.hidden)
+      .map((column) => ({ start: columnIndex(column.column), end: columnIndex(column.column) })),
+  )
+  const hiddenRows = hiddenRowsText(layout.rows.filter((row) => row.hidden).map((row) => row.row - 1))
+  if (hiddenCols) lines.push(`hiddenCols=${hiddenCols}`)
+  if (hiddenRows) lines.push(`hiddenRows=${hiddenRows}`)
   if (layout.columns.length > 0) {
     lines.push(
       `cols=${layout.columns

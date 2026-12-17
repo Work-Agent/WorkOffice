@@ -34,10 +34,19 @@ description: 读写工作区里的单个 .xlsx（Excel 工作簿）。四个命�
 
 ## 读版式与格式
 
-- `xlsx.read({ what: "layout", sheet })` → 合并区、行高、列宽；
+- `xlsx.read({ what: "layout", sheet })` → 合并区、行高、列宽、**隐藏列 / 隐藏行**；
 - `xlsx.read({ what: "format", sheet, range })` → 单元格字体、填充、数字格式、对齐、边框；
 - 改格式前先读 `format`，不要拿旧文件猜当前样式；
 - `layout` / `format` 的结果也带 `hash` 首行，可直接作为写命令基线。
+
+### 隐藏列 / 隐藏行
+
+- 问「有没有隐藏列 / 隐藏了哪些列」：先看 `context`（每个工作表一行，带
+  `hiddenCols=E,F`、`hiddenRows=3`）或 `layout`；`context` 没有 `hiddenCols=`
+  才是真的没有隐藏列。`sheets` 的表头同样带这两个字段，`audit` 也有汇总。
+- 隐藏的空白列（整列隐藏、没有内容）**也算隐藏列**，会一并列出；不要因为
+  used 区域里看不到就回答没有。
+- 隐藏区域很长时压缩成区间（`E:G`）；两个/三个连续列直接逐个列字母（`E,F`）。
 
 示例：先看 A1:B2 现有边框，再补一条底部边框：
 

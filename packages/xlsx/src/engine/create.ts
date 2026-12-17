@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs'
 
 import type { PluginContext } from '@work-studio/sdk'
 import { formatAddress } from '@genoffice/xlsx-gateway/domain/cell-address'
+import { isNumericCell } from '@genoffice/xlsx-gateway/gateway/csv-import'
 
 import { DEFAULT_CSV_DIALECT, csvFromRows, encodeCsvBytes } from '../shared/csv'
 import { isTsvPath } from './ref'
@@ -123,7 +124,8 @@ function cellValue(text: string): string | number | boolean | null {
   if (trimmed === '') return null
   if (trimmed === 'TRUE') return true
   if (trimmed === 'FALSE') return false
-  if (/^-?\d+(?:\.\d+)?(?:e[+-]?\d+)?$/i.test(trimmed)) return Number(trimmed)
+  // 与 CSV 打开同一套数值推断（库位编号 1E3 / 1.20 / 00123 保持文本）
+  if (isNumericCell(trimmed)) return Number(trimmed)
   return text
 }
 
