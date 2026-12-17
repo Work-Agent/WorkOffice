@@ -40,6 +40,8 @@ export interface OpEvent {
   /** 同一次 edit session / apply 批次 */
   batchId?: string
   status: 'applied' | 'reverted' | 'accepted'
+  /** 撤回事件专用：被撤回的 seq 列表（kind === 'revert'） */
+  reverts?: number[]
   meta?: Record<string, unknown>
 }
 ```
@@ -55,6 +57,7 @@ export interface OpEvent {
   `replaceText`，`batchId` 相同。
 - undo/redo：记为 `kind: 'undo' | 'redo'`，能精确映射的格式（docx 修订、pptx 快照步）
   把被撤销事件标 `reverted`；否则记独立事件，由读侧消费。
+- 撤回事件：`kind: 'revert'`，`reverts: [seq…]`，被撤事件标 `status: 'reverted'`（见 §5）。
 
 ## 2. 通道与命令
 
@@ -107,7 +110,84 @@ export interface OpEvent {
 5. **tracking 关闭时**：正文仍可从 PM 事务出结构化摘要，但 read 返回
    `tracking:false`，明确告诉 agent「没有修订痕迹，非正文操作未记录」。
 
-## 5. 影响分析（L2）
+## 5. 撤回与通讯
+
+### 5.1 撤回三层语义
+
+| 层 | 语义 | 命令 / 入口 |
+| --- | --- | --- |
+| A 人自己撤销 | UI undo/redo | 各格式现有原生栈（不变） |
+| B agent 撤回人的操作 | 按 `batchId` / `seq` / `source` 回滚 | `apply { revert: {...} }` |
+| C agent 撤回自己的操作 | 回滚最近一批 / 指定批次 | 同上，`source: 'agent'`；或暴露 `<domain>.undo` 走原生栈一步 |
+
+```ts
+// 统一写面：不改 apply 既有字段，增加一个可选的 revert 分支
+apply {
+  revert?: {
+    batchId?: string
+    seq?: number            // 回滚到该 seq 之后（含）的全部事件
+    source?: 'human' | 'agent'
+    author?: string
+  }
+  dryRun?: boolean           // revert 必须先 dryRun，返回 conflicts 再决定执行
+}
+```
+
+`revert.dryRun` 回执：`{ wouldRevert: [seq…], conflicts: [{ seq, reason }] }`；
+存在 `conflicts`（目标之后有依赖变更，如 xlsx 公式被引用、docx 段落被移动）时拒绝静默覆盖，
+要求先处理/重读。
+
+### 5.2 每格式可撤回能力与实现路线
+
+| 能力 | docx | pptx | xlsx | pdf |
+| --- | --- | --- | --- | --- |
+| A 人 undo/redo | PM history + 修订 | 快照栈（`MAX_HISTORY=50`，整 deck 克隆，**人 + agent 共用**） | Univer 原生栈（`EditorHandle.undo/undoDepth`） | `edit-state` reducer `past/future` 快照（`MAX_HISTORY=100`） |
+| C 撤自己上一批 | `apply dryRun` + 快照回滚 | `runTxn dryRun` + host `undo` 暴露给命令面 | `applyOps dryRun` + Univer undo | 页面编辑 reducer；引擎 `pdf.apply` 只能逆操作 |
+| B 按 `seq`/`batchId`/`source` 回滚 | **现成**：修订按 author reject（`applyRevisionsBy`） | 事件重放（op 已规范、人/agent 同走 `runPageTxn`）优先；或保最近 K 个 `seq→快照` map | 逆操作表（`StructuralJournalOp` 成对可逆）+ 事件流 `before` 写回；复杂对象需 before 快照 | 页面编辑 restore `PdfEdit[]` 快照；已写盘 `pdf.apply` 只能逆操作 |
+
+- **pptx**：快照栈只能顺序 pop，跳步靠重放或 keyed 快照；单条中间 op 的精确逆操作不做。
+- **xlsx**：单元格/样式/结构（插删行列、移动、合并、行高列宽、隐藏、大纲）可逆；
+  图表、透视表、条件格式、数据验证、筛选、定义名称等复杂对象先存 before 全量快照才可逆；
+  流式大工作簿不做整份字节 checkpoint。
+- **pdf**：页面内标注/表单完全可撤回（纯 reducer）；已落盘写入（页操作/表单/元数据/Bates）
+  只能重发逆操作；**脱敏（redaction）破坏性不可逆，必须在 dryRun 回执与错误里明确标注**。
+- **docx**：既有修订 reject 即撤回；`source:'agent'` 回滚 = reject AI 作者修订（人改保留）。
+
+### 5.3 撤回语义入日志
+
+- 撤回本身产生 `OpEvent`：`kind:'revert'`、`reverts:[seq…]`、`source` 标明谁撤的；
+  被撤事件 `status:'reverted'`。
+- 影响分析只消费 `status:'applied'` 的事件；`reverted` 用于判断“影响已抵消”。
+- 撤回的撤回（redo）记 `kind:'redo'`，对应事件恢复 `applied`。
+
+### 5.4 通讯模型（现状与补齐）
+
+**docx / pptx / xlsx 已是双向**（请求-响应 + 事件唤醒）：
+
+```
+agent → 引擎:  command(apply/read)
+引擎 → 页面:   scope.events.emit('request',{id,type}) → workstudio:update
+               → onUpdate → command('pending',{id}) 取正文 → 执行
+页面 → 引擎:   command('ack',{id,payload}) 回执
+               command('report',{docRev,hash,journalSeq}) 心跳/事务
+               command('save') / subscribe
+```
+
+- docx：`attach/pending/ack/report/detach`，时序见 `docs/docx-comm-protocol.md`；
+- pptx：同 docx，另有已上线的跨窗口广播 `pptx.broadcast` + 页面 `applyRemoteOps`（H4）；
+- xlsx：同模型，收在 `xlsx.page` 一个命令里（`op: attach/pending/ack/report/detach/…`）。
+
+**pdf 缺页面队列（P1 补）**：`pdf.apply` 在引擎直接对字节 `applyPdfEdits` 写盘
+（`packages/pdf/src/engine/index.ts:448`），agent 看不到页面未保存状态；需照 docx/pptx 补
+`attach/pending/ack/report/detach` + `pdf/events`，否则 pdf journal 只能靠保存后字节 diff，
+也做不了 B 层撤回。
+
+**页面 → 正在运行的 agent 的实时推送**：需宿主把 `<pluginId>/events` 转发给 agent runtime
+（L1，见 `docs/host-sdk-blockers.md` B5/H4），本仓不做硬依赖。零宿主改动的替代：
+`report.journalSeq` + 工具返回附 `unread = journalSeq - seenSeq`，agent 下次调用
+`read changes sinceSeq` 拉增量；体验等价于“agent 下次开口时知道你刚改了什么”。
+
+## 6. 影响分析（L2）
 
 每格式一个 `ImpactIndex`：
 
@@ -127,13 +207,13 @@ export interface OpEvent {
 - xlsx 公式依赖先做 2–3 天 spike 再定 `deterministic` 的覆盖范围；拿不到依赖闭包则该项
   降级为 `advisory`。
 
-## 6. 安全与边界
+## 7. 安全与边界
 
 - 日志不落文档字节；跨会话持久化（侧车）不在本期，但 `OpEvent` 保持可序列化。
 - 所有输出截断：引文 ≤ 300 字、单次 ≤ 200 条、分页读。
 - 无页面时无 journal；`read` 只能给磁盘结果（`source=disk`），行为与现状一致。
 
-## 7. 阶段、验收与闸门
+## 8. 阶段、验收与闸门
 
 ### P0（约 1 周）
 - `packages/journal`：schema + ring buffer + 纯函数单测。
@@ -150,17 +230,27 @@ export interface OpEvent {
 ### P1（约 1–2 周）
 - xlsx 事件流双轨 + `applyOps` 标 `source:'agent'`（更新 `editor.manifest.json`，
   过 `editor-diff.mjs --check`）。
-- pdf `edit-state` 旁路 + `read changes` + 保存副本 diff 兜底。
+- pdf `edit-state` 旁路 + `read changes` + 保存副本 diff 兜底；**补 pdf 页面队列**
+  （`attach/pending/ack/report/detach` + `pdf/events`），对齐 docx/pptx。
 - docx 非正文动作（`appStateMutated` 的 actions）记账 + `tracking` 标注。
+- **撤回命令面**：`apply { revert:{…, dryRun} }` 进 docx（按作者 reject）与 pptx（原生 undo 一步
+  + 重放回滚）；三格式把 `undo/redo` 记为 journal 事件；`revert` 接入 `OpEvent` 与影响分析过滤。
+- 验收：pptx 人改一步 → agent `revert { seq }` 回到改前（或 native `undo`），journal 出现
+  `revert` 事件、原事件 `reverted`；pdf 页面标注撤销后 `read changes` 可见。
 
 ### P2（约 2–3 周）
 - `impact` 命令：docx、pptx 先上；xlsx spike 后接公式依赖；pdf 最后。
 - docx 按作者接受/拒绝接通命令面；what-if 统一回执。
+- xlsx 逆操作表 + 复杂对象 before 快照；pptx `seq→快照` keyed map 或重放；
+  `revert.dryRun` 冲突检测（依赖图）；页面 → agent 实时推送评估（宿主 L1）。
 
-## 8. 风险与回退
+## 9. 风险与回退
 
 - **录制完整性**（最大风险）：每格式把第 3 节的排除项写成 fixture 单测（undo/redo/dryRun/
   rollback/镜像重锚/视口重挂各一条），缺口不补不上线。
+- **撤回的边界要写进对 agent 的说明**：pptx 快照栈只有 50 步且只能顺序 pop；xlsx 复杂对象
+  与流式大工作簿不做整份 checkpoint；pdf 脱敏不可逆。`revert` 不可行时返回明确错误码，
+  不静默失败。
 - **report 语义**：只加 `journalSeq`，不改节流/心跳/幂等；增量靠 `read sinceSeq` 补拉。
 - **影响分析**：`advisory` 兜底始终可用；`deterministic` 按格式逐步加，失败不影响日志交付。
 - **闸门**：每阶段独立可发布——journal 只是读侧新增字段，不改现有写路径。
