@@ -239,6 +239,17 @@ let cachedRaw: string | null = null
 let cached: Record<string, string> = {}
 
 /** 用户改绑（归一化键位）；读不出来当作没有 */
+let docKeyLayer: Record<string, string> | null = null
+/** document Customizations key maps laid over the machine's overrides */
+export function setDocumentKeyLayer(layer: Record<string, string> | null): void {
+  docKeyLayer = layer
+}
+
+export function effectiveKeyOverrides(): Record<string, string> {
+  const raw = keyOverrides()
+  return docKeyLayer ? { ...raw, ...docKeyLayer } : raw
+}
+
 export function keyOverrides(): Record<string, string> {
   try {
     const raw = globalThis.localStorage?.getItem(KEY) ?? ''

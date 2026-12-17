@@ -513,6 +513,8 @@ import { applyCase, nextCaseMode, selectionText } from './editor/case-transform'
 import { attachCommentUndoSync } from './editor/comment-undo-sync'
 import { offerCopiesAsLinkSource } from './editor/paste-link'
 import { setMathClipboardDocument } from './editor/math-clipboard'
+import { docKeysFromXml, layerDocKeys } from './doc-keymaps'
+import { effectiveKeyOverrides, setDocumentKeyLayer } from './key-overrides'
 import {
   GoBackExtension,
   cutToSpike,
@@ -6686,7 +6688,7 @@ export function App() {
     const handler = (e: KeyboardEvent) => {
       const canEdit = !!editor?.isEditable && focusInEditor()
       // 自定义键盘：按下的键命中改绑的键位就执行对应命令（内置分支对已改绑的 id 让路）
-      const O = keyOverrides()
+      const O = effectiveKeyOverrides()
       const sub = getActiveSubEditor() ?? editor
       if (
         runKeyOverride(e, O, {
@@ -7686,6 +7688,11 @@ export function App() {
   useEffect(() => {
     setGutterAtTopEdit(null)
   }, [doc])
+  // the open document's Customizations key maps sit over this computer's shortcuts
+  useEffect(() => {
+    const keys = docKeysFromXml(doc?.parsed.keyCustomizations)
+    setDocumentKeyLayer(keys.length > 0 ? layerDocKeys(keyOverrides(), keys) : null)
+  }, [doc?.parsed])
   // 表格公式引用的书签要读原 XML 的精确范围，这里接上当前文档的 blocks 来源
   useEffect(() => {
     setFormulaSourceBlocks(() => fileCtxRef.current.doc?.parsed.blocks ?? [])
