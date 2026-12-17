@@ -1179,6 +1179,8 @@ export function tableModelToPmNode(
               hideMark: cell.hideMark ?? false,
               tcPrEdited: false,
               fill: cell.fill ?? null,
+              styleFill: cell.styleFill ?? null,
+              styleBorders: cell.styleBorders ?? null,
               color: cell.styleColor ?? null,
               bold: cell.styleBold ?? false,
               align: cell.align ?? null,

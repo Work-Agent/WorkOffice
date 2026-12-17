@@ -27,6 +27,8 @@ const LABELS: Record<AutocorrectRule, StringKey> = {
   symbols: 'appAcSymbols',
   ordinals: 'appAcOrdinals',
   capitalize: 'appAcCapitalize',
+  dateStyle: 'appAcDateStyle',
+  defineStyles: 'appAcDefineStyles',
 }
 
 export function AutoCorrectDialog({ onClose }: { onClose: () => void }) {

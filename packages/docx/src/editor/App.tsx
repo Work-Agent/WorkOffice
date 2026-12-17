@@ -3357,6 +3357,9 @@ export function App() {
         if (start > 1) levels[0] = { ...levels[0], start }
         return createCustomListDef(levels)
       },
+      defineStyle: (up) => {
+        upsertStyleDef(up)
+      },
     }
     return () => {
       storage.hooks = null
@@ -7609,6 +7612,17 @@ export function App() {
       cancelled = true
     }
   }, [docThemeColors])
+
+  // table style condition layer: keep each styled table's cells in step with its style/look
+  useEffect(() => {
+    if (!editor) return
+    const storage = editor.storage.tableStyleLayer as { lookup: ((id: string) => unknown) | null } | undefined
+    if (!storage) return
+    storage.lookup = (styleId: string) => {
+      const own = (liveStyles?.parsed === doc?.parsed ? liveStyles?.styles : doc?.parsed.styles)?.get(styleId)
+      return own?.tableDisplay ?? builtInTableStyles?.get(styleId)?.tableDisplay
+    }
+  }, [editor, doc, liveStyles, builtInTableStyles])
 
   // 自动插入题注：题注要从原 XML 读 SEQ 字段，这里接上当前文档的 blocks 来源
   useEffect(() => {

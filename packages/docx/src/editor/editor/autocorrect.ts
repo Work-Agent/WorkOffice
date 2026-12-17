@@ -18,12 +18,16 @@ import {
   type AutocorrectRule,
   type CustomReplacement,
 } from '../autocorrect-pref'
+import type { StyleUpsert } from '@genoffice/docx-engine'
+import { dateStyleOnEnter, definedStyleOnEnter } from './autoformat-styles'
 
 export interface AutocorrectListHooks {
   /** numId for a typed "- " / "* " bullet (document definition or a new one) */
   bulletNumId: () => string | null
   /** numId for a typed "1." / "a)" / "(1)" list, starting at the typed value */
   numberedNumId: (numFmt: string, pattern: string, start: number) => string | null
+  /** define or update a style from AutoFormat (Date / Define styles based on formatting) */
+  defineStyle?: (up: StyleUpsert) => void
 }
 
 export interface AutocorrectStorage {
@@ -340,6 +344,7 @@ export const AutoCorrectExtension = Extension.create<Record<string, never>, Auto
 
   addProseMirrorPlugins() {
     const storage = this.storage
+    const editor = this.editor
     return [
       new Plugin<Undoable | null>({
         key: autocorrectKey,
@@ -352,6 +357,23 @@ export const AutoCorrectExtension = Extension.create<Record<string, never>, Auto
           },
         },
         props: {
+          handleKeyDown(view, event) {
+            if (event.key !== 'Enter' || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey)
+              return false
+            if (view.composing || !view.editable) return false
+            const numbering = (editor.storage as { listNumbering?: { styles?: Map<string, import('@genoffice/docx-engine').StyleInfo>; docDefaults?: import('@genoffice/docx-engine').DocDefaults } }).listNumbering
+            if (
+              autocorrectEnabled('dateStyle') &&
+              dateStyleOnEnter(editor, numbering?.styles, storage.hooks?.defineStyle)
+            )
+              return true
+            if (
+              autocorrectEnabled('defineStyles') &&
+              definedStyleOnEnter(editor, numbering?.styles, numbering?.docDefaults, storage.hooks?.defineStyle)
+            )
+              return true
+            return false
+          },
           handleTextInput(view, from, to, text) {
             if (view.composing || !view.editable || from !== to) return false
             const { state } = view

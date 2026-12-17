@@ -210,3 +210,13 @@ export function applyTablePreset(preset: TablePreset): Command {
     return true
   }
 }
+
+
+export const DEFAULT_TABLE_LOOK: TableLook = {
+  firstRow: true,
+  lastRow: false,
+  firstColumn: true,
+  lastColumn: false,
+  bandedRows: true,
+  bandedColumns: false,
+}

@@ -8,6 +8,8 @@ export const AUTOCORRECT_RULES = [
   'symbols',
   'ordinals',
   'capitalize',
+  'dateStyle',
+  'defineStyles',
 ] as const
 
 export type AutocorrectRule = (typeof AUTOCORRECT_RULES)[number]
@@ -21,6 +23,8 @@ export const AUTOCORRECT_DEFAULTS: Record<AutocorrectRule, boolean> = {
   symbols: true,
   ordinals: true,
   capitalize: false,
+  dateStyle: false,
+  defineStyles: false,
 }
 
 function readStored(): Partial<Record<AutocorrectRule, boolean>> {

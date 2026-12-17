@@ -202,6 +202,7 @@ import {
 } from './convert'
 import { inlineMathML } from './equation'
 import { observeMathWrap } from './math-wrap'
+import { TableStyleLayerExtension } from './table-style-apply'
 import { copiedMathKey, mathClipboardPlugin, pastedMathAttrs } from './math-clipboard'
 import { constrainTableWidthAtCell } from './table-sizing'
 import { tableColumnDrag } from './table-column-drag'
@@ -3264,6 +3265,8 @@ const tableCellAttrs = {
   rowspan: { default: 1 },
   colwidth: { default: null as number[] | null },
   fill: { default: null as string | null },
+  styleFill: { default: null as string | null },
+  styleBorders: { default: null as Record<string, unknown> | null },
   color: { default: null as string | null },
   bold: { default: false },
   align: { default: null as string | null },
@@ -3374,12 +3377,14 @@ function tableCellHtml(node: PmNode): Record<string, string> {
   if (node.attrs.colspan > 1) attrs.colspan = String(node.attrs.colspan)
   if (node.attrs.rowspan > 1) attrs.rowspan = String(node.attrs.rowspan)
   if (node.attrs.colwidth) attrs['data-colwidth'] = (node.attrs.colwidth as number[]).join(',')
-  const cellBorders = node.attrs.borders as Record<
-    string,
-    { style: string; szEighths?: number; color?: string }
-  > | null
+  type CellLine = { style: string; szEighths?: number; color?: string }
+  const ownBorders = node.attrs.borders as Record<string, CellLine> | null
+  const styleBorders = node.attrs.styleBorders as Record<string, CellLine> | null
+  const cellBorders =
+    ownBorders || styleBorders ? { ...(styleBorders ?? {}), ...(ownBorders ?? {}) } : null
   // collapsed line width per vertical side (convert.ts, neighbour-aware): a nil own
   // side still has the neighbour's line inside its box, and the text inset must absorb it
+  const fill = (node.attrs.fill as string | null) ?? (node.attrs.styleFill as string | null)
   const collapsedBw = node.attrs.collapsedBw as { l?: number; r?: number } | null
   const collapsedOf = (side: 'left' | 'right') => collapsedBw?.[side === 'left' ? 'l' : 'r']
   const bwCss = (side: 'left' | 'right'): string => {
@@ -3418,9 +3423,7 @@ function tableCellHtml(node: PmNode): Record<string, string> {
     // (dark-page.ts). background-color, not the shorthand: jsdom's CSSOM drops a
     // `background` shorthand that shares the attribute with a custom property
     node.attrs.color ? `color:#${node.attrs.color};${dkColor(String(node.attrs.color))}` : '',
-    node.attrs.fill
-      ? `background-color:#${node.attrs.fill};${dkBackground(`#${node.attrs.fill}`)}`
-      : '',
+    fill ? `background-color:#${fill};${dkBackground(`#${fill}`)}` : '',
     node.attrs.align ? `text-align:${node.attrs.align}` : '',
     // a fixed-layout table (w:tblLayout fixed) sets the fallback to normal: Word
     // ignores w:noWrap there and wraps inside the grid column
@@ -3446,7 +3449,7 @@ function tableCellHtml(node: PmNode): Record<string, string> {
   ].filter(Boolean)
   if (styles.length > 0) attrs.style = styles.join(';')
   {
-    const ink = fillInk(node.attrs.fill)
+    const ink = fillInk(fill)
     if (ink) attrs['data-ink'] = ink
   }
   if (node.attrs.hideMark) attrs['data-hide-mark'] = '1'
@@ -3715,6 +3718,7 @@ export const DocTable = Node.create({
       tblDxaWidth: { default: false },
       indentTwips: { default: null as number | null },
       tblStyleId: { default: null as string | null },
+      bordersFromStyle: { default: false },
       tblLook: { default: null as Record<string, boolean> | null },
       tblLookEdited: { default: false },
       // 表格属性修订记录（w:tblPrChange / w:tblGridChange）：JSON 字符串，随模型往返
@@ -7465,6 +7469,7 @@ export const editorExtensions = [
   CjkPunctShrinkExtension,
   HeadingCollapseExtension,
   TableFormulaExtension,
+  TableStyleLayerExtension,
   WsRunLineHeightExtension,
   EaHintQuotesExtension,
   DropCapExtension,
