@@ -1,7 +1,7 @@
 # pptx 改造方案（GenOffice Slides → WorkStudio SDK 文档页插件）
 
 对象：旧 `packages/pptx-pro`（URA apiVersion 2 + `plan` 写）→ `packages/pptx`（`@work-studio/sdk` 插件，
-当前 `0.3.15`）。姊妹文档：[`docx-runtime.md`](./docx-runtime.md)、[`pdf-design.md`](./pdf-design.md)、
+当前 `0.3.16`）。姊妹文档：[`docx-runtime.md`](./docx-runtime.md)、[`pdf-design.md`](./pdf-design.md)、
 [`xlsx-design.md`](./xlsx-design.md)、[`architecture.md`](./architecture.md)。
 
 结论先说：

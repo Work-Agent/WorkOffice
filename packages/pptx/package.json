@@ -1,6 +1,6 @@
 {
   "name": "@workstudio/plugin-pptx",
-  "version": "0.3.15",
+  "version": "0.3.16",
   "description": "PowerPoint 演示文稿（.pptx/.ppt/.odp）：WorkStudio SDK 文档页插件。旧版 .ppt、ODF .odp/.otp 导入为 .pptx 副本；打开才写，助手写经页面队列。",
   "author": "work-studio",
   "license": "Apache-2.0",
