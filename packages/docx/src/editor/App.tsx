@@ -26,6 +26,7 @@ import {
   DOMParser as PmDOMParser,
   Fragment,
   type Mark as PmMark,
+  type Node as PmNode,
   Slice as PmSlice,
 } from '@tiptap/pm/model'
 import { NodeSelection, TextSelection, type Command, type Transaction } from '@tiptap/pm/state'
@@ -98,6 +99,9 @@ import {
   pendingHeadingLevel,
   pictureWatermarkPreviewImage,
   previewFontSettings,
+  themedDocxBytes,
+  type ThemeEdit,
+  readSections,
   type StyleInfo,
   type StyleUpsert,
   type DefaultFonts,
@@ -500,6 +504,16 @@ import { PreferencesDialog } from './components/PreferencesDialog'
 import { applyCase, nextCaseMode, selectionText } from './editor/case-transform'
 import { attachCommentUndoSync } from './editor/comment-undo-sync'
 import { onEditableChange, setEditorEditable } from './editor/editable'
+import { retintThemeRuns } from './editor/theme-retint'
+import { rethemeBody, type BodyReading } from './editor/theme-retheme'
+import {
+  partsReading,
+  rethemedNotes,
+  rethemedValue,
+  type PartsReading,
+} from './editor/theme-retheme-parts'
+import { blocksToPmDoc, pmDocOptions } from './editor/convert'
+import { parseDocxOffThread } from './parse-off-thread'
 import { setPermRegionsEnabled } from './editor/perm-regions'
 import { syncDraftBreaks } from './editor/draft-view'
 import { StyleArea } from './components/StyleArea'
@@ -1072,6 +1086,19 @@ const TABLE_MENU_COMMANDS: Partial<Record<MenuCommand, (widthPx: number) => Comm
  *  password never saves or discards the document that is still open. */
 function replacesDocument(result: NonNullable<OpenDocxResult>): boolean {
   return !('needsPassword' in result)
+}
+
+interface ThemeReading extends BodyReading {
+  parts: PartsReading
+}
+
+function bodyReading(editor: Editor, parsed: ParsedDocFull): ThemeReading {
+  const json = blocksToPmDoc(parsed.blocks, readSections(parsed), pmDocOptions(parsed))
+  return {
+    blocks: parsed.blocks,
+    doc: editor.schema.nodeFromJSON(json),
+    parts: partsReading(parsed),
+  }
 }
 
 export function App() {
@@ -2657,9 +2684,11 @@ export function App() {
   const fileCtxRef = useRef<FileActionContext>(null as unknown as FileActionContext)
   const anchorMapRef = useRef<Map<string, number | null>>(new Map())
   // style-pane previews patch the parsed styles; a font-settle rebuild must keep them
-  const liveStylesRef = useRef<{ parsed: ParsedDocFull; styles: Map<string, StyleInfo> } | null>(
-    null,
-  )
+  const liveStylesRef = useRef<{
+    parsed: ParsedDocFull
+    styles: Map<string, StyleInfo>
+    theme?: Pick<ParsedDocFull, 'docDefaults' | 'themeFonts' | 'themeColors'>
+  } | null>(null)
   fileCtxRef.current = {
     editor,
     doc,
@@ -6319,7 +6348,11 @@ export function App() {
         const live = liveStylesRef.current
         if (parsed) {
           setDocCss(
-            docStyleCss(live?.parsed === parsed ? { ...parsed, styles: live.styles } : parsed),
+            docStyleCss(
+              live?.parsed === parsed
+                ? { ...parsed, styles: live.styles, ...(live.theme ?? {}) }
+                : parsed,
+            ),
           )
         }
       }
@@ -7385,37 +7418,124 @@ export function App() {
   const [liveStyles, setLiveStyles] = useState<{
     parsed: ParsedDocFull
     styles: Map<string, StyleInfo>
+    theme?: Pick<ParsedDocFull, 'docDefaults' | 'themeFonts' | 'themeColors'>
   } | null>(null)
+  const themeEdit = useMemo<ThemeEdit | null>(
+    () =>
+      themeFontsDirty || themeColorsDirty
+        ? {
+            ...(themeFontsDirty && themeFonts ? { fonts: themeFonts } : {}),
+            ...(themeColorsDirty && themeColors ? { colors: themeColors } : {}),
+          }
+        : null,
+    [themeFonts, themeFontsDirty, themeColors, themeColorsDirty],
+  )
+  const liveParsed = useCallback((parsed: ParsedDocFull): ParsedDocFull => {
+    const live = liveStylesRef.current
+    return live?.parsed === parsed
+      ? { ...parsed, styles: live.styles, ...(live.theme ?? {}) }
+      : parsed
+  }, [])
   useEffect(() => {
     const parsed = doc?.parsed
     const upserts = Object.values(styleUpserts)
-    if (!parsed || upserts.length === 0) {
+    if (!parsed || (upserts.length === 0 && !themeEdit)) {
+      const shown = liveStylesRef.current
       liveStylesRef.current = null
       setLiveStyles(null)
+      if (parsed && editor && shown?.parsed === parsed) {
+        editor.storage.listNumbering.styles = parsed.styles
+        editor.storage.listNumbering.docDefaults = parsed.docDefaults
+        if (shown.theme && parsed.themeColors) {
+          retintThemeRuns(editor, parsed.themeColors)
+        }
+        setDocCss(docStyleCss(liveParsed(parsed)))
+      }
       return
     }
     let cancelled = false
-    previewFontSettings(parsed, upserts, defaultFonts)
+    previewFontSettings(parsed, upserts, defaultFonts, themeEdit ?? undefined)
       .then((r) => {
         // a document switch or a save re-parse while resolving: their open path already set fresh styles
         if (cancelled || fileCtxRef.current.doc?.parsed !== parsed) return
-        liveStylesRef.current = { parsed, styles: r.styles }
-        setLiveStyles({ parsed, styles: r.styles })
+        const theme = themeEdit
+          ? { docDefaults: r.docDefaults, themeFonts: r.themeFonts, themeColors: r.themeColors }
+          : undefined
+        liveStylesRef.current = { parsed, styles: r.styles, theme }
+        setLiveStyles({ parsed, styles: r.styles, theme })
         editor.storage.listNumbering.styles = r.styles
-        setDocCss(docStyleCss({ ...parsed, styles: r.styles }))
+        if (theme) {
+          editor.storage.listNumbering.docDefaults = r.docDefaults
+          if (r.themeColors) retintThemeRuns(editor, r.themeColors)
+        }
+        setDocCss(docStyleCss(liveParsed(parsed)))
       })
       .catch(() => {})
     return () => {
       cancelled = true
     }
-  }, [doc, styleUpserts, defaultFonts, editor])
+  }, [doc, styleUpserts, defaultFonts, themeEdit, editor, liveParsed])
+  // Tables, shapes, charts and runs on a theme face hold what the file read as:
+  // the body is read again under the picked theme and the difference put on the page.
+  const bodyThemeRef = useRef<{
+    parsed: ParsedDocFull
+    shown: ThemeReading
+    readings: Map<string, ThemeReading>
+  } | null>(null)
+  useEffect(() => {
+    const parsed = doc?.parsed
+    if (!parsed || !editor) {
+      bodyThemeRef.current = null
+      return
+    }
+    if (bodyThemeRef.current?.parsed !== parsed) {
+      bodyThemeRef.current = null
+      if (!themeEdit) return
+      const own = bodyReading(editor, parsed)
+      bodyThemeRef.current = { parsed, shown: own, readings: new Map([['', own]]) }
+    }
+    const body = bodyThemeRef.current
+    if (!body) return
+    const key = themeEdit ? JSON.stringify([themeEdit.fonts ?? null, themeEdit.colors ?? null]) : ''
+    let cancelled = false
+    const show = (reading: ThemeReading) => {
+      if (cancelled || fileCtxRef.current.doc?.parsed !== parsed) return
+      rethemeBody(editor, body.shown.doc, reading.doc)
+      const from = body.shown.parts
+      const to = reading.parts
+      setHeader((v) => rethemedValue(v, from.strips.header, to.strips.header))
+      setFooter((v) => rethemedValue(v, from.strips.footer, to.strips.footer))
+      setHfVariants((v) => rethemedValue(v, from.strips.variants, to.strips.variants))
+      setFootnotes((v) => rethemedNotes(v, from.footnotes, to.footnotes))
+      setEndnotes((v) => rethemedNotes(v, from.endnotes, to.endnotes))
+      body.shown = reading
+    }
+    const read = body.readings.get(key)
+    if (read) show(read)
+    else if (themeEdit) {
+      void themedDocxBytes(parsed.internal.originalBytes, themeEdit)
+        .then((bytes) => parseDocxOffThread(bytes, { owned: true }))
+        .then((themed) => {
+          if (bodyThemeRef.current !== body) return
+          const reading = bodyReading(editor, themed)
+          const stale = [...body.readings.keys()].filter((k) => k !== '').slice(0, -2)
+          for (const k of stale) body.readings.delete(k)
+          body.readings.set(key, reading)
+          show(reading)
+        })
+        .catch(() => {})
+    }
+    return () => {
+      cancelled = true
+    }
+  }, [doc, editor, themeEdit])
   // shallow-stable snapshot of every editor read the ribbon displays: caret moves
   // that change none of it keep the reference, so the memoized Ribbon skips
   const formatState = useShallowStable(
     computeFormatState(
       editor,
       liveStyles?.parsed === doc?.parsed ? liveStyles?.styles : doc?.parsed.styles,
-      doc?.parsed.docDefaults,
+      doc ? liveParsed(doc.parsed).docDefaults : undefined,
     ),
   )
 
