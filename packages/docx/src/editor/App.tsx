@@ -513,6 +513,16 @@ import { applyCase, nextCaseMode, selectionText } from './editor/case-transform'
 import { attachCommentUndoSync } from './editor/comment-undo-sync'
 import { offerCopiesAsLinkSource } from './editor/paste-link'
 import { setMathClipboardDocument } from './editor/math-clipboard'
+import {
+  GoBackExtension,
+  cutToSpike,
+  goBack,
+  goToField,
+  insertSpike,
+  setFieldsLocked,
+  shiftOutlineLevel,
+  unlinkFields,
+} from './editor/word-keys'
 import { onEditableChange, setEditorEditable } from './editor/editable'
 import { retintThemeRuns } from './editor/theme-retint'
 import { rethemeBody, type BodyReading } from './editor/theme-retheme'
@@ -1658,7 +1668,7 @@ export function App() {
   const editorRef = useRef<Editor | null>(null)
   const zoteroControllerRef = useRef<ZoteroDocumentController | null>(null)
   const editor = useEditor({
-    extensions: editorExtensions,
+    extensions: [...editorExtensions, GoBackExtension],
     content: { type: 'doc', content: [{ type: 'docParagraph' }] },
     editorProps: {
       // Word checks spelling as you type by default; user toggle in Review → Spelling.
@@ -6839,6 +6849,51 @@ export function App() {
       if (!O.link && (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && isCommandLetter(e, 'k') && doc && canEdit) {
         e.preventDefault()
         setShowLinkModal(true)
+      }
+      // Word field / spike / go-back / outline keys
+      if (doc && editor && canEdit) {
+        const target = getActiveSubEditor() ?? editor
+        if ((e.metaKey || e.ctrlKey) && e.key === 'F11') {
+          e.preventDefault()
+          setFieldsLocked(target, !e.shiftKey)
+          return
+        }
+        if (e.key === 'F11' && !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey) {
+          e.preventDefault()
+          goToField(target, 1)
+          return
+        }
+        if (e.key === 'F11' && e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey) {
+          e.preventDefault()
+          goToField(target, -1)
+          return
+        }
+        if ((e.metaKey || e.ctrlKey) && !e.altKey && e.code === 'F3') {
+          e.preventDefault()
+          if (e.shiftKey) insertSpike(target)
+          else cutToSpike(target)
+          return
+        }
+        if ((e.metaKey || e.ctrlKey) && e.shiftKey && !e.altKey && e.code === 'F9') {
+          e.preventDefault()
+          unlinkFields(target)
+          return
+        }
+        if (e.key === 'F5' && e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey) {
+          e.preventDefault()
+          goBack(target)
+          return
+        }
+        if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key === 'ArrowLeft') {
+          e.preventDefault()
+          shiftOutlineLevel(target, -1, ribbonStylesRef.current)
+          return
+        }
+        if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key === 'ArrowRight') {
+          e.preventDefault()
+          shiftOutlineLevel(target, 1, ribbonStylesRef.current)
+          return
+        }
       }
       if (!O['toggle-field-codes'] && e.key === 'F9' && e.altKey && doc && editor) {
         e.preventDefault()

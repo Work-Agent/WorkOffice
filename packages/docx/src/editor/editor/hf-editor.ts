@@ -22,9 +22,10 @@ import { hfParasOf, hfPictureRuns } from './hf-text'
 
 export type HfFieldKind = 'PAGE' | 'NUMPAGES'
 
-interface HfFieldNumbers {
+export interface HfFieldNumbers {
   page: string
   total: string
+  section?: string
 }
 
 /** PAGE / NUMPAGES field: one atom per sentinel; the number is drawn from a decoration attribute */
@@ -54,7 +55,7 @@ const HfFieldNode = Node.create({
   },
 })
 
-const hfFieldNumbersKey = new PluginKey<HfFieldNumbers>('hfFieldNumbers')
+export const hfFieldNumbersKey = new PluginKey<HfFieldNumbers>('hfFieldNumbers')
 
 /** live page / total numbers on the field atoms (set per mount through a transaction meta) */
 const HfFieldNumbersExtension = Extension.create({

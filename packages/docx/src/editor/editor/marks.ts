@@ -412,6 +412,8 @@ export const InstrFieldMark = Mark.create({
       instr: { default: '' },
       beginXml: { default: null },
       dirty: { default: false },
+      locked: { default: false },
+      codeEdit: { default: false, rendered: false },
       fieldId: { default: null, rendered: false },
       fieldPart: { default: null, rendered: false },
     }

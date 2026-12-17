@@ -1809,6 +1809,7 @@ function runMarks(run: Run): PmMark[] {
         instr: run.instrField,
         beginXml: run.fldBeginXml ?? null,
         dirty: run.fldDirty === true,
+        locked: run.fldLock === true,
         fieldId,
         fieldPart: run.zoteroFieldPart ?? null,
       },
@@ -3690,6 +3691,7 @@ function runFromMarks(text: string, marks: PmMark[]): Run {
       run.instrField = String(mark.attrs?.instr ?? '')
       if (mark.attrs?.beginXml) run.fldBeginXml = String(mark.attrs.beginXml)
       if (mark.attrs?.dirty === true) run.fldDirty = true
+      if (mark.attrs?.locked === true) run.fldLock = true
       if (/^\s*(?:ADDIN\s+)?(?:ZOTERO_|CSL_)/i.test(run.instrField)) {
         const fieldId = Number(mark.attrs?.fieldId)
         if (Number.isSafeInteger(fieldId) && fieldId > 0) run.zoteroFieldId = fieldId
