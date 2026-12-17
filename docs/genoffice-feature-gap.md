@@ -14,7 +14,7 @@
 | --- | --- | --- | --- | --- |
 | **xlsx** | 物化整树跟 pin + 新功能验收 | ✅ 已跟 pin（wasm 重锚 `bc3d5dd`，R3 审计完成） | **0** 项缺口 | `node packages/xlsx/scripts/audit-features.mjs` → ok 11 · 降级 1 · 缺 0；`docs/xlsx-feature-status.md`；65 tests |
 | **pptx** | 页面层跟 pin，AI 全不做 | ✅ 已跟 pin（`b0f3f26`），AI 已拆除（`f1bd04b`）；剩余兜底桩已清零（见优化方案 §4.1.2） | **0** 个缺的宿主成员 | `node packages/pptx/scripts/audit-host-surface.mjs` → 上游 281 / 实现 316 / 缺 0（真实现 290 · 兜底桩 26 = 21 AI + 5 宿主/shell）；`sync-upstream --check` 干净；`check-i18n`、`sync-i18n-shards --check` ok；120 tests |
-| **docx** | 按功能切片跟 pin（不整树 rebaseline） | 🚧 已交付 **15 个功能入口 + 43 个 pin 切片 + 内核三接缝开关**（入口逐个核过：组件文件在，且 App/Ribbon 里有渲染点）；最新一批：链接与域、纵横混排·合并字符、自定义快捷键、中文版式-文档级、表格/行/单元格属性修订（`tblPrChange`/`tblGridChange`/`trPrChange`/`tcPrChange` 收集 + 接受/拒绝回退）、脚注↔尾注转换（Convert Notes）、比较/合并文档（红线段落 docx）、脚注选项「应用于：本节」、边框底纹「应用于：表格」、调整宽度 / 标记目录项 / 日期和时间 / 首字下沉 / 分栏 / 带圈字符 / 大小和位置对话框 | 上游 630 文件 / 本地 532：一致 **189** · **有差异 283**（多为老 fork）· **仅上游 158**（`ai` 15 不做 → 实际 143） | `node packages/docx/scripts/audit-upstream.mjs`（加 `--list` 看清单）；375 tests · verify（13 commands） |
+| **docx** | 按功能切片跟 pin（不整树 rebaseline） | 🚧 已交付 **15 个功能入口 + 43 个 pin 切片 + 内核三接缝已切默认**（入口逐个核过：组件文件在，且 App/Ribbon 里有渲染点）；最新一批：链接与域、纵横混排·合并字符、自定义快捷键、中文版式-文档级、表格/行/单元格属性修订（`tblPrChange`/`tblGridChange`/`trPrChange`/`tcPrChange` 收集 + 接受/拒绝回退）、脚注↔尾注转换（Convert Notes）、比较/合并文档（红线段落 docx）、脚注选项「应用于：本节」、边框底纹「应用于：表格」、调整宽度 / 标记目录项 / 日期和时间 / 首字下沉 / 分栏 / 带圈字符 / 大小和位置对话框 | 上游 630 文件 / 本地 532：一致 **189** · **有差异 283**（多为老 fork）· **仅上游 158**（`ai` 15 不做 → 实际 143） | `node packages/docx/scripts/audit-upstream.mjs`（加 `--list` 看清单）；376 tests · verify（13 commands） |
 | **pdf** | 查看器 + GenOffice renderer fork + 页面侧编辑；证书签名 / AI 不做 | ✅ P1 六项 + 编辑层 + renderer fork Phase 0/1（标注/便签回复/表单/页操作/对比/附件/基础打印/OCR） | 上游 137 文件 / 同名已接 **47** / **未覆盖 90**（同名口径；3 个 `index.ts` 为假匹配；`src/editor/App.tsx`、`ocr-layer.tsx` 与引擎 wasm-path shim 已 fork，见 §6） | `node packages/pdf/scripts/audit-upstream-coverage.mjs`；186 tests |
 | **壳（宿主）** | 11 项工单，先提 H1/H2 | ⏸ 工单未提交（等本仓功能面收口） | 11 项全未提 | 本文 §7；优化方案 §9 |
 
@@ -22,7 +22,7 @@
 
 ```text
 pnpm typecheck                          0 错误
-docx 375 · pptx 120 · xlsx 65 · pdf 186  全部通过（合计 746）
+docx 376 · pptx 120 · xlsx 65 · pdf 186  全部通过（合计 747）
 docx verify（12 命令）· pptx verify（20 命令 / 8 agent / 8 page）· build 全绿
 docx：sync-i18n-shards --check（i18n 分片 = 上游文案 + 插件自有键）
 pptx：check-i18n / sync-i18n-shards --check / sync-upstream --check 三闸门干净
@@ -49,9 +49,9 @@ docx 两行已由 `packages/docx/scripts/sync-i18n-shards.mjs` 整份重生成�
 | 1 | docx **图形对象**（对齐/组合/排列） | ✅ 已交付对齐/组合 + 多选拖拽跟随（拖拽管线已接 `beginObjectDrag`） |
 | 2 | docx **样式管理器的「写回另一个文件」** | ✅ 已交付：`writeDocxStyles` + File System Access / 下载兜底；不再等 `organizerOpen/organizerSave` |
 | 3 | docx **多选拖拽跟随** | ✅ 已交付（`floatingObjectDragPlugin` 接上 `sharedDrawingDrag`/`objectDragFollower` 的 begin/move/drop） |
-| 4 | docx **比较 / 合并文档**（红线段落 docx）/ **内核批次 4** | 比较/合并 ✅ 已交付（`CompareDocumentsDialog` + `runCompare` → 引擎 `compareDocuments` 生成红线段落 docx；有宿主 `openResultTab` 开新标签，否则另存/下载；写回当前文档未接）；内核批次 4 部分：行盒 / 字体 / 表格三接缝均已接开关（`line-box.ts`、`font-seam.ts`、`usesNextTableLayout`，默认 legacy；行盒 10 用例 0 差异，字体/表格差异待 golden 语料确认后切默认） |
+| 4 | docx **比较 / 合并文档**（红线段落 docx）/ **内核批次 4** | 比较/合并 ✅ 已交付（`CompareDocumentsDialog` + `runCompare` → 引擎 `compareDocuments` 生成红线段落 docx；有宿主 `openResultTab` 开新标签，否则另存/下载；写回当前文档未接）；内核批次 4 ✅ 已切默认：行盒 / 字体 / 表格三接缝默认走 next（`line-box.ts`、`font-seam.ts`、`table-layout`；`?layoutKernel=legacy` 回退）。上游 Word truth 评估：字体 130/130 通过（旧 39/130）、表格 autofit 76/76 通过（旧 18/76）、行盒 10 用例 0 差异；`scripts/eval-kernel-truth.mjs` 可复跑 |
 | 5 | docx **表格属性修订回退**（`tblPrChange`/`tblGridChange`/`trPrChange`/`tcPrChange`） | ✅ 已交付：物化上游 `prop-change-restore.ts` + `revisions.ts` 收集/接受/拒绝（拒绝回退旧属性，接受只标 resolved），6 条回归（`tests/tbl-prop-revisions.test.mjs` + 4 条前置映射） |
-| 6 | docx **内核批次 4** | 仍未做（XL，需 Word/WPS golden 语料 + 开关）；调整宽度、标记目录项、日期和时间、首字下沉、分栏、带圈字符、大小和位置对话框均已交付；链接/域编辑、纵横混排·合并字符、自定义快捷键、中文版式文档级、表格属性修订回退、脚注↔尾注转换、比较/合并文档、脚注按节、边框底纹应用于表格均已交付；表单域/控件上游 pin 也没有插入 UI（不做，见下表） |
+| 6 | docx **内核批次 4** | ✅ 已交付并切默认 next（字体/表格/行盒三接缝；Word truth 验证通过，`?layoutKernel=legacy` 可回退）；调整宽度、标记目录项、日期和时间、首字下沉、分栏、带圈字符、大小和位置对话框均已交付；链接/域编辑、纵横混排·合并字符、自定义快捷键、中文版式文档级、表格属性修订回退、脚注↔尾注转换、比较/合并文档、脚注按节、边框底纹应用于表格均已交付；表单域/控件上游 pin 也没有插入 UI（不做，见下表） |
 | 7 | **H1 邮件合并数据源** / 宿主工单 **H2（本机字体索引）** | H1 ✅ 已交付（CSV/TSV/XLSX + 邮件选项卡）；H2 仍等宿主 |
 
 ---

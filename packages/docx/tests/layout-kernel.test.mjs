@@ -93,14 +93,17 @@ const FIXTURES = [
 const widths = (model, budget) =>
   convert.expandAutofitColWidths(model, budget.avail, budget.fit, null)?.colWidthsTwips ?? null
 
-test('默认走 legacy：开关未设置时 layoutKernel() === legacy', () => {
+test('默认走 next：开关未设置时 layoutKernel() === next', () => {
   store.clear()
-  assert.equal(kernel.layoutKernel(), 'legacy')
-  assert.equal(kernel.usesNextTableLayout(), false)
+  assert.equal(kernel.layoutKernel(), 'next')
+  assert.equal(kernel.usesNextTableLayout(), true)
 })
 
-test('开关关闭时输出与 legacy 实现逐个相等', () => {
+test('回退 legacy：开关设为 legacy 时输出与 legacy 实现逐个相等', () => {
   store.clear()
+  kernel.setLayoutKernel('legacy')
+  assert.equal(kernel.layoutKernel(), 'legacy')
+  assert.equal(kernel.usesNextTableLayout(), false)
   for (const fixture of FIXTURES) {
     assert.deepEqual(
       widths(fixture.model, fixture.budget),
@@ -109,6 +112,7 @@ test('开关关闭时输出与 legacy 实现逐个相等', () => {
       `${fixture.name} 应与 legacy 一致`,
     )
   }
+  kernel.setLayoutKernel(null)
 })
 
 test('打开新内核时输出与 table-layout 的同名实现逐个相等', () => {
@@ -137,6 +141,7 @@ test('URL 参数优先于 localStorage', () => {
 
 test('长 token 用例：新旧确实给出不同列宽（这就是切默认要确认的差异）', () => {
   store.clear()
+  kernel.setLayoutKernel('legacy')
   const legacyWidths = widths(FIXTURES[1].model, FIXTURES[1].budget)
   kernel.setLayoutKernel('next')
   const nextWidths = widths(FIXTURES[1].model, FIXTURES[1].budget)

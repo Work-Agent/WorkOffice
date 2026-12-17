@@ -59,16 +59,18 @@ const snapshot = (m) => ({
   cs: m.cssCsFontFamily('Arial', 'Calibri', '宋体'),
 })
 
-test('默认 legacy：字体接缝输出与旧实现逐个相等', () => {
+test('默认 next：未设置开关时字体接缝走新内核', () => {
   store.clear()
-  assert.equal(kernel.usesNextFonts(), false)
-  assert.deepEqual(snapshot(seam), snapshot(legacy))
-})
-
-test('打开 next：字体接缝输出与新内核逐个相等', () => {
-  kernel.setLayoutKernel('next')
+  assert.equal(kernel.layoutKernel(), 'next')
   assert.equal(kernel.usesNextFonts(), true)
   assert.deepEqual(snapshot(seam), snapshot(next))
+})
+
+test('回退 legacy：字体接缝输出与旧实现逐个相等', () => {
+  store.clear()
+  kernel.setLayoutKernel('legacy')
+  assert.equal(kernel.usesNextFonts(), false)
+  assert.deepEqual(snapshot(seam), snapshot(legacy))
   kernel.setLayoutKernel(null)
 })
 

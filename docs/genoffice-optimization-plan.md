@@ -89,7 +89,7 @@ P0 解阻断点 ────► P1 当前 pin 补功能 ────► P2 分�
 | 引用 | 索引 / 图表目录 / 引文目录（Table of Authorities） | ✅ 已交付：`IndexTablesDialog` 四个页签（目录/图表目录/索引/引文目录）+ 各自的格式选项与生成/重建；标记引文（TA）、标记索引项（XE）、concordance 自动标记（`<input type=file>`）；`positionsToPages` 提供页码 | 取上游（pin `f444c55a`）+ 本地适配 | M（已完成） | P1-C |
 | 引用 | 脚注 / 尾注「选项」对话框 | ✅ 已交付（`FootnoteOptionsDialog` + `note-props.ts`，文档级 + 应用于本节 + `ConvertNotesDialog` 脚注↔尾注转换 4 条回归 + 按节 3 条回归） | 本地实现（settings.xml / sectPr `w:footnotePr`/`w:endnotePr`）+ 取上游 `convertNotes` 语义 | S（已完成） | P1-B |
 | 已物化 | 8 个上游文件（`cross-cell-drag` `selection-highlight` `dblclick-word` `outline-view` `structural-headings` `story-revisions` `track-changes-options` `print-page-of-selection`）+ 本轮的 `story-view` | **已物化（pin 版本）**：放在 `src/editor/editor/` 与 `src/editor/`，调用点不再走 `@docs/*`（避免 HEAD 页面层的 store 增强与本地 fork 冲突）。`story-view.ts` 之前只是个 262 行的老 fork，本轮按 pin 原文重物化（639 行），写作视图才完整 | 保持本地副本；升级 pin 时再按上游 diff 合并 | — | 已完成 |
-| 内核 | 批次 4（表格列宽 10 / 行内字体 20 / 分页 17 / 排版配套 13 / 新内核 2） | 行盒 / 字体 / 表格开关已接（默认 legacy） | 字体/表格需 Word/WPS golden 语料后切默认 | XL | P2 |
+| 内核 | 批次 4（表格列宽 10 / 行内字体 20 / 分页 17 / 排版配套 13 / 新内核 2） | ✅ **已交付**：行盒 / 字体 / 表格三接缝默认切 next；`eval:kernels` 对上游 Word truth：字体 130/130、表格 autofit 76/76、行盒 10/10 一致；`?layoutKernel=legacy` 可回退 | Word truth（`scripts/eval-kernel-truth.mjs`） | XL（已完成） | P2 |
 | 修订 | 表格属性修订回退（`tblPrChange`/`tblGridChange`/`trPrChange`/`tcPrChange`） | ✅ **已交付（本轮）**：物化上游 `editor/editor/prop-change-restore.ts`（纯函数：旧属性 → 节点属性），`extensions.ts`/`convert.ts` 双向属性，`revisions.ts` 收集 + 接受/拒绝（拒绝回退旧属性，接受只标 resolved）；6 + 4 条回归 | 取上游（pin `f444c55a`） | M（已完成） | P2 |
 | 清理 | AI 残留 | ✅ 已交付（`086d7f0`）：面板文案 97 键 × 23 语言包 + `main.tsx` 的 AI 偏好启动链；`ai/` 目录是 agent/MCP 的 ops 层，保留 | — | 已完成 | — |
 
@@ -110,7 +110,7 @@ P0 解阻断点 ────► P1 当前 pin 补功能 ────► P2 分�
 | docx-2 | 文档属性 + 表格单元格边框和底纹对话框 + 脚注/尾注选项 | ✅ **已交付**：`doc-properties.ts`/`PropertiesDialog`（9 条回归）、`cell-borders-shading.ts`/`CellBordersShadingDialog`（7 条）、`note-props.ts`/`FootnoteOptionsDialog`（8 条）；属性走引擎 `SaveOptions.properties`，脚注选项走 settings.xml |
 | docx-3 | 排序 + 文字效果 + 选择窗格 + `cross-cell-drag`/`track-changes-options`/`print-page-of-selection` | ✅ **已交付**：排序（7 条）、文字效果（5 条）、选择窗格（4 条，物化上游 `page-objects`/`object-multi-select`/`SelectionPane`，commit `5d00894`）；9 个上游文件在 docx-1 已物化 |
 | docx-4 | 图标库 + 自动图文集 + 显示格式 + 样式管理器 + 引文目录 + 断字 + 公式选项 | ✅ **已交付**：显示格式（5 条）、断字（6 条）、自动图文集（5 条）、图标库（`793a0e2`）、公式选项（6 条）、样式管理器（5 条：引擎 `StyleUpsert.remove` + `styleCopyUpserts` 够用）、目录/索引/引文（`8b9857b`：`IndexTablesDialog` 四页签 + 标记引文/索引项 + concordance）；只剩样式管理器「写回源文件」等宿主 |
-| docx-5（P2） | 批次 4 接线：行盒（`line-box.ts`）与字体（`font-seam.ts`）开关已接，表格列宽已有开关 | golden 语料建立 + 字体/表格差异逐条结论后切默认 |
+| docx-5（P2） | 批次 4 接线：行盒 / 字体 / 表格三接缝 | ✅ **已交付**：三接缝默认 next；Word truth 字体 130/130（旧 39/130）、表格 autofit 76/76（旧 18/76）、行盒 10/10 一致；`?layoutKernel=legacy` 回退；7 条接缝回归 |
 | docx-6（P2） | 表格属性修订回退（`tblPrChange`/`tblGridChange`/`trPrChange`/`tcPrChange`） | ✅ **已交付**：`prop-change-restore.ts` 物化 + 两级（表/行·格）收集与接受/拒绝，6 条 + 4 条回归 |
 
 ### 3.5 与 pin 的距离（实测，2026-12-15）
@@ -616,7 +616,8 @@ pnpm --filter @workstudio/<pkg> build && pnpm --filter @workstudio/<pkg> verify
 
 # 插件专属
 node scripts/audit-genoffice-fork.mjs                  # docx：功能项增加；“仅 upstream 有”仅在清理死文件时会上升（按文件计数，见 §8）
-pnpm -C packages/docx compare:kernels                  # docx：行盒 0 差异
+pnpm --filter @workstudio/plugin-docx compare:kernels  # docx：新旧并排差异
+pnpm --filter @workstudio/plugin-docx eval:kernels     # docx：对照上游 Word truth（字体/表格）
 pnpm --filter @workstudio/plugin-pptx verify           # pptx：19 命令 + 物化一致
 node packages/xlsx/scripts/editor-diff.mjs --check     # xlsx：fork 清单一致
 node packages/pdf/scripts/audit-upstream-coverage.mjs  # pdf：未覆盖只减不增
@@ -643,12 +644,12 @@ pnpm --filter @workstudio/plugin-pptx bench            # 涉及渲染时
 | pptx 镜像漂移 | `node packages/pptx/scripts/sync-upstream.mjs --check` | 干净（`DEFERRED_DRIFT` 已清空） | 保持 |
 | pptx i18n 分片 | `node packages/pptx/scripts/sync-i18n-shards.mjs --check` | 与上游一致（插件自有键 ribbon 98 / app 6 / panes 0） | 保持 |
 | docx 与 pin 的距离 | `node packages/docx/scripts/audit-upstream.mjs` | 上游 630 / fork 532：一致 **189** · 有差异 283 · 仅上游 **158**（`ai` 15 不做） | 切片推进，先把「仅上游」压到 ≤150 |
-| docx 功能切片 | 本文 §3.5 | 已交付 **43 片**（前 26 片 + 链接与域 / 表格属性修订回退 / 中文版式：纵横混排·合并字符 / 自定义快捷键 / 中文版式文档级 / 脚注↔尾注转换 / 比较·合并文档 / 脚注按节 / 边框底纹表格 / 调整宽度 / 日期和时间 / 标记目录项 / 首字下沉 / 分栏 / 带圈字符 / 大小和位置 / 链接更改源 / 手动断字 / Zotero 快速引用·文库与字处理集成）；待做：内核批次 4 切默认（需 golden 语料）；拼写检查等宿主；表单域/控件不做 | 见 §8.2 |
+| docx 功能切片 | 本文 §3.5 | 已交付 **43 片**（前 26 片 + 链接与域 / 表格属性修订回退 / 中文版式：纵横混排·合并字符 / 自定义快捷键 / 中文版式文档级 / 脚注↔尾注转换 / 比较·合并文档 / 脚注按节 / 边框底纹表格 / 调整宽度 / 日期和时间 / 标记目录项 / 首字下沉 / 分栏 / 带圈字符 / 大小和位置 / 链接更改源 / 手动断字 / Zotero 快速引用·文库与字处理集成）+ 内核批次 4 切默认；剩：拼写检查等宿主；表单域/控件不做 | 见 §8.2 |
 | docx i18n 键集 | `node scripts/audit-genoffice-fork.mjs` | `i18n/app/zh` 本地 902 / 上游 870（缺 0，本地独有 32）· `i18n/ribbon/zh` 本地 1798 / 上游 1833（缺 0，本地独有 38）· `i18n/ai` 不做 | 已对齐；新入口照 `sync-i18n-shards.mjs` 重生成 |
 | xlsx 功能缺口 | `node packages/xlsx/scripts/audit-features.mjs` | ok 11 · 降级 1 · 缺 0（大筛选走 wasm `filter_rows`；剩查询刷新/打印等宿主） | 保持缺 0 |
 | pdf 未覆盖 | `node packages/pdf/scripts/audit-upstream-coverage.mjs` | 上游 137 / 同名已接 47 / 未覆盖 **90**（3 个 `index.ts` 为假匹配；renderer fork 已计入；证书签名不做） | 同名口径保持；可做项清零 |
-| 回归条数 | `node --test packages/<p>/tests/*.test.mjs` | docx **375** · pptx **120** · xlsx **65** · pdf **186**（合计 746） | 每个新入口 ≥1 条，保持全绿 |
-| 闸门 | `pnpm typecheck` + 各包 `verify` | tsc 0 · docx verify 12 命令 · pptx verify 20/8/8 · build 全绿 | 每批合并前全绿 |
+| 回归条数 | `node --test packages/<p>/tests/*.test.mjs` | docx **376** · pptx **120** · xlsx **65** · pdf **186**（合计 747） | 每个新入口 ≥1 条，保持全绿 |
+| 闸门 | `pnpm typecheck` + 各包 `verify` | tsc 0 · docx verify 13 命令 · pptx verify 20/8/8 · build 全绿 | 每批合并前全绿 |
 | 宿主工单 | 本文 §9 | 11 项，**已提交 0 项**（P3） | 先提 H1/H2 |
 
 ### 8.2 进度看板（每插件一行）
@@ -658,7 +659,7 @@ pnpm --filter @workstudio/plugin-pptx bench            # 涉及渲染时
 | xlsx | R0 重基线 → R1 升 pin → wasm 重锚 → R3 审计 | ✅ 完成 | `50577e6` · `bc3d5dd` · `e0cbeba`/`f3ff864` · `docs/xlsx-feature-status.md` |
 | pptx | 页面桥 → ipc → 物化模块 → Ribbon/App → i18n → 清 `DEFERRED_DRIFT` → AI 拆除 → 重复组去重 → 桩不遮蔽真实现 | ✅ 完成 | `b0f3f26` · `f1bd04b` · `7c13e11` · `09e665b` · 本文 §4.3 |
 | pdf | P1-A 查看器六项 → P1-D 编辑层（本地重写）→ 助手 `pdf.apply` → GenOffice renderer fork Phase 0/1 | ✅ 完成（renderer fork 主线已起） | 本文 §6 / §6.1 |
-| docx | 就地补功能（P1-B/C）→ 功能切片跟 pin | 🚧 进行中：**已交付 15 个功能入口**（§13 首表）+ **43 个 pin 切片**（选择窗格 / 图标库 / 拼音指南 / 中文版式-段落级 / 公式选项 / 样式管理器 / 目录索引引文 / AI 清理 / 写作视图 / 校对语言 + 边框画笔 / 制表位 / 字体替换 / 突出显示修订 / 表格↔文本 / 图形对象对齐·组合 / 多选拖拽跟随 / 自动图文集 glossary / 文字效果映像 / 表格样式库 / 完整题注 / 符号对话框 / 自动更正替换表 / 自定义快捷键 / 中文版式文档级 / 纵横混排·合并字符 / 链接与域 / 表格属性修订回退 / 脚注↔尾注转换 / 比较·合并文档 / 脚注按节 / 边框底纹表格 / 调整宽度 / 日期和时间 / 标记目录项 / 首字下沉 / 分栏 / 带圈字符 / 大小和位置 / 链接更改源 / 手动断字 / Zotero 快速引用·文库与字处理集成）；剩：内核批次 4 切默认（需 golden 语料）；拼写检查（需宿主 API）；表单域/控件上游无插入 UI（不做） | 本文 §3.3 · §3.5 · §13 |
+| docx | 就地补功能（P1-B/C）→ 功能切片跟 pin | 🚧 进行中：**已交付 15 个功能入口**（§13 首表）+ **43 个 pin 切片**（选择窗格 / 图标库 / 拼音指南 / 中文版式-段落级 / 公式选项 / 样式管理器 / 目录索引引文 / AI 清理 / 写作视图 / 校对语言 + 边框画笔 / 制表位 / 字体替换 / 突出显示修订 / 表格↔文本 / 图形对象对齐·组合 / 多选拖拽跟随 / 自动图文集 glossary / 文字效果映像 / 表格样式库 / 完整题注 / 符号对话框 / 自动更正替换表 / 自定义快捷键 / 中文版式文档级 / 纵横混排·合并字符 / 链接与域 / 表格属性修订回退 / 脚注↔尾注转换 / 比较·合并文档 / 脚注按节 / 边框底纹表格 / 调整宽度 / 日期和时间 / 标记目录项 / 首字下沉 / 分栏 / 带圈字符 / 大小和位置 / 链接更改源 / 手动断字 / Zotero 快速引用·文库与字处理集成）+ 内核批次 4 已切默认 next（字体 130/130、表格 76/76、行盒 10/10 Word truth；`?layoutKernel=legacy` 回退）；剩：拼写检查（需宿主 API）；表单域/控件上游无插入 UI（不做） | 本文 §3.3 · §3.5 · §13 |
 | 壳 | 11 项宿主工单 | ⏸ 未提交 | 本文 §9 |
 
 看板约定：状态只有五种——未开始 / 进行中 / 待闸门（代码完成、闸门未全绿）/ 完成 / 不做（写明理由）。
@@ -785,7 +786,7 @@ pnpm --filter @workstudio/plugin-pptx bench            # 涉及渲染时
 | --- | --- |
 | — | ~~docx 表格属性修订回退~~ 已交付（`prop-change-restore.ts` + `tblPrChange`/`tblGridChange`/`trPrChange`/`tcPrChange` 收集与接受/拒绝，2026-12-15） |
 | — | ~~docx 校对语言 / 隐藏文字~~ 校对语言已交付（`LanguageDialog`，9 条回归）；隐藏文字在 `FontDialog`（`appHiddenText`） |
-| docx 内核批次 4 | 行盒 / 字体 / 表格三接缝开关已接（6 条回归，默认 legacy）；切默认仍需 Word/WPS golden 语料 |
+| — | ~~docx 内核批次 4~~ 已切默认 next（行盒 / 字体 / 表格；Word truth 字体 130/130、表格 76/76、行盒 10/10；`?layoutKernel=legacy` 回退；`eval:kernels` 可复跑） |
 | docx 表单域/控件 | 上游 pin 也没有插入/编辑 UI（0 键）；本地已有复选框切换 + 窗体保护填表 → 不做 |
 | docx 拼写检查对话框 | 等宿主 `spellIsMisspelled`/`spellSuggestions` 词条查询（WorkStudio 页面桥未提供）；现有 Chromium 红线 + 右键建议 |
 | docx 样式管理器「写回源文件」 | 引擎 `styleUpserts` 只能写回本文档；「另存到另一个文件」需要宿主写回通道 → 等宿主 |

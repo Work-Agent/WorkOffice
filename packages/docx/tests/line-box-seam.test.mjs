@@ -94,13 +94,23 @@ const snapshot = (m) => ({
   footnoteLine: m.footnoteLineHeightPx(grid),
 })
 
-test('默认 legacy：行盒接缝输出与旧实现逐个相等', () => {
+test('默认 next：未设置开关时行盒接缝走新内核', () => {
   store.clear()
-  assert.equal(kernel.usesNextLineBox(), false)
-  assert.deepEqual(snapshot(seam), snapshot(legacy))
+  assert.equal(kernel.layoutKernel(), 'next')
+  assert.equal(kernel.usesNextLineBox(), true)
+  assert.deepEqual(snapshot(seam), snapshot(next))
 })
 
-test('打开 next：行盒接缝输出与新内核逐个相等，且 10 个行盒用例与旧内核 0 差异', () => {
+test('回退 legacy：行盒接缝输出与旧实现逐个相等', () => {
+  store.clear()
+  kernel.setLayoutKernel('legacy')
+  assert.equal(kernel.usesNextLineBox(), false)
+  assert.deepEqual(snapshot(seam), snapshot(legacy))
+  kernel.setLayoutKernel(null)
+})
+
+test('next：行盒接缝输出与新内核逐个相等，且 10 个行盒用例与旧内核 0 差异', () => {
+  store.clear()
   kernel.setLayoutKernel('next')
   assert.equal(kernel.usesNextLineBox(), true)
   assert.deepEqual(snapshot(seam), snapshot(next))
