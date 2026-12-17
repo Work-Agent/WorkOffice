@@ -17147,3 +17147,47 @@ tr > .page-gap-cut {
 .doc-formula-math math.doc-math-wrap-rest {
   margin-top: 0.3em;
 }
+
+
+.paste-special-dialog .paste-special-source {
+  margin: 0 0 12px;
+  font-size: 13px;
+  color: var(--text-dim);
+}
+
+.paste-special-dialog .paste-special-source span {
+  color: var(--text);
+}
+
+.paste-special-dialog .paste-special-modes {
+  display: flex;
+  gap: 20px;
+}
+
+.modal label.paste-special-as {
+  display: block;
+  margin: 4px 0 12px;
+  font-size: 13px;
+  color: var(--text-dim);
+}
+
+.paste-special-dialog .paste-special-as select {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: 6px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13px;
+}
+
+.paste-special-dialog .paste-special-result {
+  min-height: 2.4em;
+  margin: 0 0 12px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-dim);
+}

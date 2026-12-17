@@ -504,6 +504,7 @@ import { AutoCorrectDialog } from './components/AutoCorrectDialog'
 import { PreferencesDialog } from './components/PreferencesDialog'
 import { applyCase, nextCaseMode, selectionText } from './editor/case-transform'
 import { attachCommentUndoSync } from './editor/comment-undo-sync'
+import { offerCopiesAsLinkSource } from './editor/paste-link'
 import { onEditableChange, setEditorEditable } from './editor/editable'
 import { retintThemeRuns } from './editor/theme-retint'
 import { rethemeBody, type BodyReading } from './editor/theme-retheme'
@@ -2347,6 +2348,12 @@ export function App() {
   }, [editor, readMode, isProtected, permRegionsActive])
 
   useEffect(() => (editor ? onEditableChange(editor, forceRender) : undefined), [editor])
+
+  // a copy made in a saved document can be pasted elsewhere as a link to it
+  useEffect(() => {
+    if (!editor) return
+    return offerCopiesAsLinkSource(editor, () => !!fileCtxRef.current.doc?.filePath)
+  }, [editor])
 
   // comment metadata rides PM undo/redo: deleted comments come back whole,
   // undo of an add removes them again (Word parity)

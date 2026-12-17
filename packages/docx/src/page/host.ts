@@ -23,6 +23,54 @@ import type {
   ZoteroLocalResult,
 } from '../shared/ipc'
 
+/** In-page/cross-tab implementation of the paste-link handshake (mirrors desktop API). */
+interface OfferedLinkSource {
+  path: string
+  pageId: string
+}
+const linkSourceOffers = new Map<string, OfferedLinkSource>()
+const offeredByPage = new Set<string>()
+const linkMarkHandlers = new Map<string, Set<(token: string) => void>>()
+const linkPendingMarks = new Map<string, Array<(bookmark: string | null) => void>>()
+let linkChannel: BroadcastChannel | null = null
+if (typeof BroadcastChannel !== 'undefined') {
+  try {
+    linkChannel = new BroadcastChannel('aidocs-link-source')
+    linkChannel.onmessage = (ev: MessageEvent) => {
+      const msg = ev.data as {
+        type?: string
+        token?: string
+        path?: string
+        pageId?: string
+        bookmark?: string | null
+      }
+      if (!msg?.token) return
+      if (msg.type === 'offer' && msg.path && msg.pageId)
+        linkSourceOffers.set(msg.token, { path: msg.path, pageId: msg.pageId })
+      else if (msg.type === 'withdraw') {
+        linkSourceOffers.delete(msg.token)
+      } else if (msg.type === 'mark-request') {
+        if (offeredByPage.has(msg.token)) {
+          for (const handler of linkMarkHandlers.get(msg.pageId ?? '') ?? []) handler(msg.token)
+        }
+      } else if (msg.type === 'mark-result') {
+        const waiters = linkPendingMarks.get(msg.token) ?? []
+        linkPendingMarks.delete(msg.token)
+        for (const resolve of waiters) resolve(msg.bookmark ?? null)
+      }
+    }
+  } catch {
+    linkChannel = null
+  }
+}
+const broadcastLink = (msg: unknown): void => {
+  try {
+    linkChannel?.postMessage(msg)
+  } catch {
+    /* channel unavailable */
+  }
+}
+
 export interface DocxHostInput {
   ref: string
   pageId: string
@@ -366,6 +414,56 @@ export function installDocxHost(input: DocxHostInput) {
         })
         input.click()
       }),
+    offerLinkSource: (token: string | null) => {
+      if (token === null) {
+        for (const t of [...offeredByPage]) {
+          offeredByPage.delete(t)
+          linkSourceOffers.delete(t)
+          broadcastLink({ type: 'withdraw', token: t })
+        }
+        return
+      }
+      offeredByPage.add(token)
+      linkSourceOffers.set(token, { path, pageId: input.pageId })
+      broadcastLink({ type: 'offer', token, path, pageId: input.pageId })
+    },
+    claimLinkSource: async (token: string, commit: boolean) => {
+      const source = linkSourceOffers.get(token)
+      if (!source) return null
+      if (!commit) return { path: source.path }
+      return await new Promise<{ path: string; bookmark?: string } | null>((resolve) => {
+        let done = false
+        const finish = (bookmark: string | null) => {
+          if (done) return
+          done = true
+          resolve(bookmark ? { path: source.path, bookmark } : null)
+        }
+        const waiters = linkPendingMarks.get(token) ?? []
+        waiters.push(finish)
+        linkPendingMarks.set(token, waiters)
+        broadcastLink({ type: 'mark-request', token, pageId: source.pageId })
+        // same-page source: invoke directly
+        if (source.pageId === input.pageId) {
+          for (const handler of linkMarkHandlers.get(source.pageId) ?? []) handler(token)
+        }
+        setTimeout(() => finish(null), 2500)
+      })
+    },
+    onLinkSourceMark: (handler: (token: string) => void) => {
+      const set = linkMarkHandlers.get(input.pageId) ?? new Set()
+      set.add(handler)
+      linkMarkHandlers.set(input.pageId, set)
+      return () => {
+        set.delete(handler)
+      }
+    },
+    linkSourceMarked: (token: string, bookmark: string | null) => {
+      const waiters = linkPendingMarks.get(token) ?? []
+      linkPendingMarks.delete(token)
+      for (const resolve of waiters) resolve(bookmark)
+      broadcastLink({ type: 'mark-result', token, bookmark })
+    },
+    listThemes: async () => [],
     pickAttachments: async () => [],
     addAttachmentPaths: async () => [],
     readAttachment: async () => null,

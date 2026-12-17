@@ -550,6 +550,13 @@ export interface DesktopApi {
   signalMcpReady(): void
   getRecentFiles(): Promise<string[]>
   pickImage(): Promise<PickImageResult | null>
+  /** Paste link: copy source registry and range bookmark handshake */
+  offerLinkSource(token: string | null): void
+  claimLinkSource(token: string, commit: boolean): Promise<LinkSourceClaim>
+  onLinkSourceMark(handler: (token: string) => void): () => void
+  linkSourceMarked(token: string, bookmark: string | null): void
+  /** saved theme files (Custom themes gallery) */
+  listThemes(): Promise<SavedThemeEntry[]>
   /** vertical metrics of an installed family (exact name match), null when missing */
   fontMetrics(family: string): Promise<FaceVerticalMetrics | null>
   getAiSettings(): Promise<AiSettings>
@@ -767,3 +774,11 @@ export interface MergeDataSource {
 
 /** 合并结果的去向：一份文档 / 每记录一份 / 标签纸 / 信封 */
 export type MergeOutputMode = 'single' | 'perRecord' | 'labels' | 'envelopes'
+
+/** Paste link source claim */
+export type LinkSourceClaim = { path: string; bookmark?: string } | null
+
+export interface SavedThemeEntry {
+  name: string
+  xml: string
+}
