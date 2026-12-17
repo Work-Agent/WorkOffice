@@ -16686,3 +16686,113 @@ tr > .page-gap-cut {
     display: none !important;
   }
 }
+
+
+/* ---- 项目符号和编号（统一对话框） ---- */
+
+.tco-dialog.bn-dialog {
+  width: min(520px, calc(100vw - 48px));
+}
+
+.bn-dialog .bn-numbering {
+  margin-top: 8px;
+}
+
+.bn-dialog .bn-numbering .tco-check {
+  display: inline-flex;
+  margin-inline-end: 16px;
+}
+
+.bn-dialog .bn-grid {
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  padding: 0;
+  margin-bottom: 4px;
+}
+
+.bn-dialog .bn-grid .list-gallery-card {
+  min-height: 72px;
+  color: var(--text);
+}
+
+.bn-dialog .bn-styles {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-bottom: 4px;
+}
+
+.bn-dialog .bn-styles[hidden],
+.bn-dialog .bn-grid[hidden] {
+  display: none;
+}
+
+.bn-dialog .bn-styles-col {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.bn-dialog .bn-styles-list,
+.bn-dialog .bn-styles-preview {
+  display: flex;
+  flex-direction: column;
+  height: 168px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.bn-dialog .bn-styles-list button {
+  padding: 3px 10px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--text);
+  font-size: 13px;
+  text-align: start;
+}
+
+.bn-dialog .bn-styles-list button:hover {
+  background: var(--hover);
+}
+
+.bn-dialog .bn-styles-list button.active {
+  background: var(--accent-soft);
+}
+
+.bn-dialog .bn-styles-preview {
+  flex: 1;
+  height: auto;
+  gap: 4px;
+  padding: 8px 10px;
+  color: var(--text);
+  font-size: 11px;
+}
+
+.bn-dialog .bn-styles-preview > span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.bn-dialog .bn-styles-preview-line {
+  flex: 1;
+  min-width: 12px;
+  border-top: 2px solid var(--border);
+}
+
+.bn-dialog .bn-styles-tools,
+.bn-dialog .bn-styles-show {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  font-size: 13px;
+}
+
+.bn-dialog .bn-styles-tools button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}

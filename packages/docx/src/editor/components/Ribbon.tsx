@@ -291,6 +291,8 @@ interface RibbonProps {
   createListDef?: (levels: CustomNumberingLevel[]) => string | null
   /** the host owns the list dialogs (define bullet / number / multilevel, numbering value, indents) */
   onListDialog?: (kind: ListDialogKind) => void
+  /** 开始 ▸ 项目符号和编号… 统一对话框 */
+  onBulletsNumbering?: () => void
   /** formats already used in the document, for the "Document …" gallery sections */
   documentListPresets?: Record<ListPresetKind, CustomNumberingLevel[][]>
   /** recently picked presets (localStorage), refreshed by the host after each pick */
@@ -839,6 +841,7 @@ function RibbonInner({
   allocateNumId,
   createListDef,
   onListDialog,
+  onBulletsNumbering,
   documentListPresets,
   recentListPresets,
   onParagraphDialog,
@@ -3955,6 +3958,17 @@ function RibbonInner({
                         >
                           {t('ribbonDefineNewBullet')}…
                         </button>
+                        {onBulletsNumbering && (
+                          <button
+                            className="list-gallery-define"
+                            onClick={() => {
+                              onBulletsNumbering()
+                              setDropdown(null)
+                            }}
+                          >
+                            {t('ribbonBnTitle')}…
+                          </button>
+                        )}
                       </div>
                     )}
                   </div>
@@ -4036,6 +4050,17 @@ function RibbonInner({
                         >
                           {t('ribbonSetNumberingValue')}…
                         </button>
+                        {onBulletsNumbering && (
+                          <button
+                            className="list-gallery-define"
+                            onClick={() => {
+                              onBulletsNumbering()
+                              setDropdown(null)
+                            }}
+                          >
+                            {t('ribbonBnTitle')}…
+                          </button>
+                        )}
                       </div>
                     )}
                   </div>
@@ -4086,6 +4111,17 @@ function RibbonInner({
                         >
                           {t('ribbonDefineNewList')}…
                         </button>
+                        {onBulletsNumbering && (
+                          <button
+                            className="list-gallery-define"
+                            onClick={() => {
+                              onBulletsNumbering()
+                              setDropdown(null)
+                            }}
+                          >
+                            {t('ribbonBnTitle')}…
+                          </button>
+                        )}
                       </div>
                     )}
                   </div>

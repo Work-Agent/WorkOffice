@@ -310,11 +310,15 @@ import {
 } from './components/ListDialogs'
 import {
   bulletPresetLevels,
+  customizeLibraryCard,
   documentListPresets,
+  listLibrary,
   numberPresetLevels,
   recentListPresets,
   rememberListPreset,
 } from './list-presets'
+import { NO_LIST_STYLE_ID, listStyleEdits, listStyleEntries } from './list-styles'
+import { BulletsNumberingDialog } from './components/BulletsNumberingDialog'
 import { computeFormatState } from './components/ribbon-format-state'
 import {
   IconOutlineView,
@@ -701,6 +705,12 @@ import {
   hasPreviousList,
   setNumberingValue as setNumberingValueImpl,
   createCustomListDef as createCustomListDefImpl,
+  listStyleNum as listStyleNumImpl,
+  addListStyle as addListStyleImpl,
+  modifyListStyle as modifyListStyleImpl,
+  deleteListStyle as deleteListStyleImpl,
+  listStylesInUse,
+  listNumberingState,
   restartNumbering as restartNumberingImpl,
   type NumberingContext,
 } from './numbering-actions'
@@ -3079,6 +3089,11 @@ export function App() {
           pPr: { ...(prev[styleId]?.pPr ?? {}), numPr: { numId, ilvl } },
         },
       })),
+    renameStyle: (styleId, name) =>
+      setStyleUpserts((prev) => ({
+        ...prev,
+        [styleId]: { ...(prev[styleId] ?? { styleId }), styleId, name },
+      })),
   }
 
   const createCustomListDef = useCallback(
@@ -3094,6 +3109,10 @@ export function App() {
 
   /** which list dialog is open (ribbon galleries and the right-click menu open them) */
   const [listDialog, setListDialog] = useState<ListDialogKind | null>(null)
+  const [listCard, setListCard] = useState<number | null>(null)
+  const [showBulletsNumbering, setShowBulletsNumbering] = useState(false)
+  const [addedListStyle, setAddedListStyle] = useState<string | undefined>()
+  const [modifiedListStyle, setModifiedListStyle] = useState<string | null>(null)
   const [listRecentsEpoch, setListRecentsEpoch] = useState(0)
   const recentLists = useMemo(
     () => ({
@@ -3116,6 +3135,55 @@ export function App() {
     }
     return documentListPresets(defs.values())
   }, [doc, pendingNumbering.newDefs, editor])
+  const listStyles = useMemo(
+    () =>
+      listStyleEntries(
+        doc?.parsed.listStyles,
+        pendingNumbering.styleDefs,
+        pendingNumbering.removedStyles,
+        doc
+          ? listStyleEdits(
+              doc.parsed,
+              pendingNumbering,
+              new Map(
+                Object.values(styleUpserts).flatMap((up) =>
+                  up.name && !up.remove ? [[up.styleId, up.name] as const] : [],
+                ),
+              ),
+            )
+          : undefined,
+      ),
+    [doc, pendingNumbering, styleUpserts],
+  )
+  const applyListStyle = useCallback(
+    (styleId: string) => {
+      if (!editor) return
+      if (styleId === NO_LIST_STYLE_ID) {
+        if (editor.isActive('docListItem')) editor.chain().focus().setNode('docParagraph').run()
+        return
+      }
+      const style = listStyles.find((s) => s.styleId === styleId)
+      const list = style ? listStyleNumImpl(numberingCtxRef.current, style) : null
+      if (!list) return
+      const levels: Array<[number, number]> = []
+      const { from, to } = editor.state.selection
+      editor.state.doc.nodesBetween(from, to, (node, pos) => {
+        const ilvl = node.type.name === 'docListItem' ? Number(node.attrs.ilvl) || 0 : 0
+        if (ilvl > 0) levels.push([pos, ilvl])
+        return !node.isTextblock
+      })
+      editor
+        .chain()
+        .focus()
+        .setNode('docListItem', { ...list, ilvl: 0 })
+        .command(({ tr }) => {
+          for (const [pos, ilvl] of levels) tr.setNodeAttribute(pos, 'ilvl', ilvl)
+          return true
+        })
+        .run()
+    },
+    [editor, listStyles],
+  )
   const applyDefinedList = useCallback(
     (levels: CustomNumberingLevel[], kind: 'bullets' | 'numbers' | 'multi') => {
       if (!editor) return
@@ -7391,6 +7459,7 @@ export function App() {
       return createCustomListDef(levels)
     },
     onListDialog: (kind: ListDialogKind) => setListDialog(kind),
+    onBulletsNumbering: () => setShowBulletsNumbering(true),
     onParagraphDialog: () => setShowParaDialog(true),
     onBordersShadingDialog: () => {
       // Word's dialog follows the selection: inside a table it formats the
@@ -9552,13 +9621,14 @@ export function App() {
       )}
       {doc && listDialog === 'bullet' && (
         <DefineBulletDialog
-          ilvl={listTarget?.ilvl ?? 0}
+          ilvl={listCard === null ? (listTarget?.ilvl ?? 0) : 0}
+          initial={listCard === null ? undefined : listLibrary('bullets')[listCard]?.[0]}
           onApply={(levels, picture) => {
             if (picture) {
               const id = addPictureBullet(numberingCtxRef.current, picture)
-              const at = listTarget?.ilvl ?? 0
+              const at = listCard === null ? (listTarget?.ilvl ?? 0) : 0
               levels = levels.map((l, i) => (i === at ? { ...l, picBulletId: id } : l))
-            }
+            } else if (listCard !== null) customizeLibraryCard('bullets', listCard, levels)
             applyDefinedList(levels, 'bullets')
           }}
           onClose={() => setListDialog(null)}
@@ -9566,18 +9636,72 @@ export function App() {
       )}
       {doc && listDialog === 'number' && (
         <DefineNumberFormatDialog
-          ilvl={listTarget?.ilvl ?? 0}
-          onApply={(levels) => applyDefinedList(levels, 'numbers')}
+          ilvl={listCard === null ? (listTarget?.ilvl ?? 0) : 0}
+          initial={listCard === null ? undefined : listLibrary('numbers')[listCard]?.[0]}
+          onApply={(levels) => {
+            if (listCard !== null) customizeLibraryCard('numbers', listCard, levels)
+            applyDefinedList(levels, 'numbers')
+          }}
           onClose={() => setListDialog(null)}
         />
       )}
       {doc && listDialog === 'multi' && (
         <DefineMultilevelDialog
           styles={[...doc.parsed.styles.values()]}
-          onApply={(levels) => applyDefinedList(levels, 'multi')}
+          initial={listCard === null ? undefined : listLibrary('multi')[listCard]}
+          onApply={(levels) => {
+            if (listCard !== null) customizeLibraryCard('multi', listCard, levels)
+            applyDefinedList(levels, 'multi')
+          }}
           onClose={() => setListDialog(null)}
         />
       )}
+      {doc && listDialog === 'style' && (
+        <DefineMultilevelDialog
+          styles={[]}
+          takenStyleNames={[
+            ...listStyles.map((s) => s.name.toLowerCase()),
+            ...[...doc.parsed.styles.values()].map((s) => s.name.toLowerCase()),
+          ]}
+          onApply={(levels, name) => {
+            const styleId = addListStyleImpl(numberingCtxRef.current, name, levels, listStyles)
+            if (!styleId) return
+            setListDialog(null)
+            setAddedListStyle(styleId)
+            setShowBulletsNumbering(true)
+          }}
+          onClose={() => setListDialog(null)}
+        />
+      )}
+      {doc &&
+        listDialog === 'styleModify' &&
+        (() => {
+          const style = listStyles.find((s) => s.styleId === modifiedListStyle)
+          if (!style) return null
+          const own = style.name.toLowerCase()
+          return (
+            <DefineMultilevelDialog
+              key={style.styleId}
+              styles={[]}
+              initial={style.levels}
+              modify={{
+                name: style.labelKey ? t(style.labelKey) : (style.label ?? style.name),
+                builtIn: !style.custom,
+              }}
+              takenStyleNames={[
+                ...listStyles.map((s) => s.name.toLowerCase()),
+                ...[...doc.parsed.styles.values()].map((s) => s.name.toLowerCase()),
+              ].filter((name) => name !== own)}
+              onApply={(levels, name) => {
+                if (!modifyListStyleImpl(numberingCtxRef.current, style, name, levels)) return
+                setListDialog(null)
+                setAddedListStyle(style.styleId)
+                setShowBulletsNumbering(true)
+              }}
+              onClose={() => setListDialog(null)}
+            />
+          )
+        })()}
       {doc && listDialog === 'value' && listTarget && (
         <SetNumberingValueDialog
           numFmt={listTarget.level?.numFmt ?? 'decimal'}
@@ -9608,6 +9732,42 @@ export function App() {
         />
       )}
 
+      {showBulletsNumbering && (
+        <BulletsNumberingDialog
+          onApply={({ kind, levels }) => {
+            if (levels) applyDefinedList(levels, kind)
+            else if (editor?.isActive('docListItem')) editor.chain().focus().setNode('docParagraph').run()
+          }}
+          onCustomize={(kind, card) => {
+            setListCard(card ?? null)
+            setShowBulletsNumbering(false)
+            setListDialog(kind)
+          }}
+          listStyles={listStyles}
+          listStylesInUse={listStylesInUse(editor, doc?.parsed.numbering)}
+          initialStyleId={addedListStyle}
+          onAddListStyle={() => {
+            setShowBulletsNumbering(false)
+            setListDialog('style')
+          }}
+          onModifyListStyle={(styleId) => {
+            setShowBulletsNumbering(false)
+            setModifiedListStyle(styleId)
+            setListDialog('styleModify')
+          }}
+          onDeleteListStyle={(styleId) => {
+            const style = listStyles.find((s) => s.styleId === styleId)
+            if (style) deleteListStyleImpl(numberingCtxRef.current, style)
+          }}
+          onApplyListStyle={(styleId) => applyListStyle(styleId)}
+          numbering={listNumberingState(editor)}
+          onNumbering={(mode) => (mode === 'restart' ? restartNumbering() : continueNumbering())}
+          onClose={() => {
+            setShowBulletsNumbering(false)
+            setAddedListStyle(undefined)
+          }}
+        />
+      )}
       {doc && notePrompt && (
         <PromptModal
           title={
