@@ -16851,3 +16851,7 @@ tr > .page-gap-cut {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+.modal-actions .bs-horizontal-line {
+  margin-right: auto;
+}

@@ -357,6 +357,7 @@ import {
 } from './borders-shading'
 import { BordersShadingDialog } from './components/BordersShadingDialog'
 import { CellBordersShadingDialog } from './components/CellBordersShadingDialog'
+import { insertHorizontalLine } from './editor/horizontal-line'
 import {
   DEFAULT_CELL_BORDERS,
   applyCellBordersShading,
@@ -9234,6 +9235,10 @@ export function App() {
           onApply={(value: BordersShadingValue) =>
             setParaAttrs(getActiveSubEditor() ?? editor, bordersShadingAttrs(value))
           }
+          onHorizontalLine={() => {
+            const active = getActiveSubEditor() ?? editor
+            if (active?.isEditable) insertHorizontalLine(active)
+          }}
           onClose={() => setShowBsDialog(false)}
         />
       )}

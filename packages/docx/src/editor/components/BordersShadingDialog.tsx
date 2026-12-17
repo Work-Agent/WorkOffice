@@ -34,10 +34,12 @@ export function BordersShadingDialog({
   initial,
   onApply,
   onClose,
+  onHorizontalLine,
 }: {
   initial: BordersShadingValue
   onApply: (value: BordersShadingValue) => void
   onClose: () => void
+  onHorizontalLine?: () => void
 }) {
   const { t } = useI18n()
   const keys = useModalKeys(onClose)
@@ -241,6 +243,18 @@ export function BordersShadingDialog({
           </fieldset>
         </div>
         <div className="modal-actions">
+          <button
+            type="button"
+            name="horizontalLine"
+            className="bs-horizontal-line"
+            disabled={!onHorizontalLine}
+            onClick={() => {
+              onClose()
+              onHorizontalLine?.()
+            }}
+          >
+            {t('ribbonBsHorizontalLine')}
+          </button>
           <button type="button" onClick={onClose}>
             {t('appCancel')}
           </button>
