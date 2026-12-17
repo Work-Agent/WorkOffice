@@ -397,6 +397,7 @@ import {
   occurrenceEnds,
 } from './editor/index-entry'
 import { mathDefaultsCss, setMathLimits } from './editor/math-defaults'
+import { MATH_WRAP_CHANGED_EVENT, setMathWrapRules } from './editor/math-wrap'
 import { applyRuby, rubyTargetOf, type RubyTarget } from './editor/phonetic-guide'
 import { SortDialog } from './components/SortDialog'
 import { AutoTextDialog } from './components/AutoTextDialog'
@@ -1577,7 +1578,14 @@ export function App() {
   // 公式的文档级默认来自 settings.xml 的 m:mathPr；对话框改过的值优先（session 内）
   const mathPr: MathPr = mathPrEdit ?? doc?.parsed.mathPr ?? DEFAULT_MATH_PR
   // OMML 里没写 m:limLoc 的 n 元算子按文档默认摆上下限
-  useEffect(() => setMathLimits(mathPr), [mathPr])
+  const [mathWrapTick, setMathWrapTick] = useState(0)
+  useEffect(() => {
+    setMathLimits(mathPr)
+    setMathWrapRules(mathPr)
+    const onWrap = () => setMathWrapTick((n) => n + 1)
+    document.addEventListener(MATH_WRAP_CHANGED_EVENT, onWrap)
+    return () => document.removeEventListener(MATH_WRAP_CHANGED_EVENT, onWrap)
+  }, [mathPr])
   const [showHyphDialog, setShowHyphDialog] = useState(false)
   const [showAsianDialog, setShowAsianDialog] = useState(false)
   const [showAsianLayout, setShowAsianLayout] = useState(false)
@@ -6458,6 +6466,7 @@ export function App() {
     revisionDisplay,
     delSectBreaks,
     pendingWatermarkImage,
+    mathWrapTick,
   ])
 
   // section at the cursor: the target the Layout tab acts on

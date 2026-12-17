@@ -17142,3 +17142,8 @@ tr > .page-gap-cut {
   width: 0.5em;
   background: var(--docs-paper-perm-bg, #fff6c2);
 }
+
+
+.doc-formula-math math.doc-math-wrap-rest {
+  margin-top: 0.3em;
+}

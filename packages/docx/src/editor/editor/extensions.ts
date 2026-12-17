@@ -199,6 +199,7 @@ import {
   type PmNode as PmJson,
 } from './convert'
 import { inlineMathML } from './equation'
+import { observeMathWrap } from './math-wrap'
 import { constrainTableWidthAtCell } from './table-sizing'
 import { tableColumnDrag } from './table-column-drag'
 import { tableRowDrag } from './table-row-drag'
@@ -4755,6 +4756,7 @@ export const DocProtected = Node.create({
           textboxes ?? table ?? field ?? formula ?? chart,
         ),
         wireFormulaLatexEdit(dom, getNode, pos),
+        observeMathWrap(dom),
         table?.cleanup,
         field?.cleanup,
         formula?.cleanup,
@@ -5646,6 +5648,7 @@ function protectedDomSpec(node: PmNode): DomSpec {
     attrs.class += ' doc-protected-formula'
     const formula = formulaDisplay as FormulaDisplay
     if (formula.mathml) attrs.class += ' doc-protected-formula-display'
+    if (formula.mathPara) attrs['data-math-para'] = formula.jcDefault ? 'default' : 'own'
     const styles: string[] = []
     if (formula.align)
       styles.push(`text-align:${formula.align === 'centerGroup' ? 'center' : formula.align}`)
