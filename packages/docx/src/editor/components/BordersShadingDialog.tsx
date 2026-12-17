@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactElement } from 'react'
 import { useI18n, type StringKey } from '../i18n/locale'
+import { SHADING_HATCHES, shadingHatchCss } from '../editor/shading-hatch'
 import type { FontSubstitution } from '../font-check'
 import { fontFamiliesFor, systemFamiliesBesidesCandidates } from '../font-list'
 import { useSystemFontFamilies } from '../system-fonts'
@@ -43,7 +44,11 @@ export function BordersShadingDialog({
 }) {
   const { t } = useI18n()
   const keys = useModalKeys(onClose)
-  const [value, setValue] = useState<BordersShadingValue>(initial)
+  const [value, setValue] = useState<BordersShadingValue>({
+    ...initial,
+    pattern: initial.pattern ?? null,
+    patternColor: initial.patternColor ?? '000000',
+  })
   const patch = (next: Partial<BordersShadingValue>): void =>
     setValue((current) => ({ ...current, ...next }))
 
@@ -219,6 +224,56 @@ export function BordersShadingDialog({
                 </span>
               </label>
             </fieldset>
+            <fieldset className="bs-col">
+              <legend>{t('ribbonBsHatches')}</legend>
+              <label className="fld">
+                {t('ribbonBsHatches')}
+                <select
+                  value={value.pattern ?? ''}
+                  onChange={(e) => patch({ pattern: e.target.value || null })}
+                >
+                  <option value="">{t('ribbonNoColor')}</option>
+                  {SHADING_HATCHES.map((val) => (
+                    <option key={val} value={val}>
+                      {t(
+                        val === 'horzStripe'
+                          ? 'ribbonBsHatchHorz'
+                          : val === 'vertStripe'
+                            ? 'ribbonBsHatchVert'
+                            : val === 'reverseDiagStripe'
+                              ? 'ribbonBsHatchDownDiag'
+                              : val === 'diagStripe'
+                                ? 'ribbonBsHatchUpDiag'
+                                : val === 'horzCross'
+                                  ? 'ribbonBsHatchGrid'
+                                  : val === 'diagCross'
+                                    ? 'ribbonBsHatchTrellis'
+                                    : val === 'thinHorzStripe'
+                                      ? 'ribbonBsHatchThinHorz'
+                                      : val === 'thinVertStripe'
+                                        ? 'ribbonBsHatchThinVert'
+                                        : val === 'thinReverseDiagStripe'
+                                          ? 'ribbonBsHatchThinDownDiag'
+                                          : val === 'thinDiagStripe'
+                                            ? 'ribbonBsHatchThinUpDiag'
+                                            : val === 'thinHorzCross'
+                                              ? 'ribbonBsHatchThinGrid'
+                                              : 'ribbonBsHatchThinTrellis',
+                      )}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="fld">
+                {t('ribbonPbColor')}
+                <input
+                  type="color"
+                  value={`#${value.patternColor ?? '000000'}`}
+                  disabled={!value.pattern}
+                  onChange={(e) => patch({ patternColor: e.target.value.slice(1).toUpperCase() })}
+                />
+              </label>
+            </fieldset>
           </div>
 
           <fieldset className="bs-col bs-preview-col">
@@ -231,7 +286,12 @@ export function BordersShadingDialog({
               {edge('l', true)}
               <div
                 className="bs-preview-page"
-                style={value.shading ? { background: `#${value.shading}` } : undefined}
+                style={{
+                  ...(value.shading ? { background: `#${value.shading}` } : {}),
+                  ...(value.pattern
+                    ? { backgroundImage: shadingHatchCss(value.pattern, value.patternColor) ?? undefined }
+                    : {}),
+                }}
               >
                 {t('ribbonBsPreviewText')}
               </div>

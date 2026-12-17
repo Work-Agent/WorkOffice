@@ -168,6 +168,7 @@ import {
   dkTableBorders,
 } from './dark-page'
 import { fillInk } from './shading-ink'
+import { shadingHatchCss } from './shading-hatch'
 import { FloatTableSpacingExtension } from './float-table-spacing'
 import {
   FloatVShiftsExtension,
@@ -355,6 +356,8 @@ const anchorAttrs = {
   shadingDisplay: { default: null as string | null },
   /** explicit w:shd fill=auto: cancels the style's shading (display-only) */
   shadingClear: { default: null as boolean | null },
+  /** JSON {val,color?}: the w:shd pattern behind shadingDisplay */
+  shadingPattern: { default: null as string | null },
   /** sides a direct w:pBdr resets to none: cancels the style-level border (display-only) */
   borderReset: { default: null as string | null },
   /** JSON ParaFrameBox: w:framePr width/height/wrap the paragraph lays out in (display-only) */
@@ -804,6 +807,7 @@ const CLIPBOARD_PARA_ATTR_TYPES: Record<string, 'string' | 'number' | 'boolean'>
   shadingFill: 'string',
   shadingDisplay: 'string',
   shadingClear: 'boolean',
+  shadingPattern: 'string',
   borderReset: 'string',
   frameBox: 'string',
   emptyRunSize: 'number',
@@ -894,6 +898,16 @@ function isPictureOnlyContent(node: {
     return false
   })
   return ok
+}
+
+function paraHatchCss(raw: unknown): string | null {
+  if (typeof raw !== 'string' || !raw) return null
+  try {
+    const pattern = JSON.parse(raw) as { val?: string; color?: string } | null
+    return typeof pattern?.val === 'string' ? shadingHatchCss(pattern.val, pattern.color) : null
+  } catch {
+    return null
+  }
 }
 
 function blockAttrs(
@@ -1090,7 +1104,9 @@ function blockAttrs(
   if (node.attrs.contextualSpacing === true) classes.push('ctx-sp')
   else if (node.attrs.contextualSpacing === false) classes.push('ctx-sp-off')
   if (classes.length > 0) attrs['class'] = classes.join(' ')
-  const shdBg = node.attrs.shadingDisplay ?? node.attrs.shadingFill
+  const hatch = paraHatchCss(node.attrs.shadingPattern)
+  const shdBg = hatch ? node.attrs.shadingFill : (node.attrs.shadingDisplay ?? node.attrs.shadingFill)
+  if (hatch) styles.push(`background-image:${hatch}`, dkBackgroundImage(hatch))
   // authored colors stay the declaration; the --dk-* twins feed the dark page (dark-page.ts)
   if (shdBg)
     styles.push(
@@ -7015,6 +7031,7 @@ export const TextboxParagraph = Node.create({
       shadingFill: { default: null as string | null },
       shadingDisplay: { default: null as string | null },
       shadingClear: { default: null as boolean | null },
+      shadingPattern: { default: null as string | null },
       borders: { default: null as string | null },
       listMarker: { default: null as TextboxListMarker | null },
     }

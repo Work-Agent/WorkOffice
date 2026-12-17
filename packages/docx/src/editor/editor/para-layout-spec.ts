@@ -67,8 +67,9 @@ import {
   paraBorderShadowDecls,
 } from './para-border-css'
 import { paraFrameCss } from './para-frame'
-import { DK_SIDE, dkBackground, dkBorder } from './dark-page'
+import { DK_SIDE, dkBackground, dkBackgroundImage, dkBorder } from './dark-page'
 import { fillInk } from './shading-ink'
+import { shadingHatchCss } from './shading-hatch'
 import { quarterTurnInsetPx } from './image-rotation'
 
 export type LayoutRunAttrs = {
@@ -601,6 +602,7 @@ const CLIPBOARD_PARA_ATTR_TYPES: Record<string, 'string' | 'number' | 'boolean'>
   shadingFill: 'string',
   shadingDisplay: 'string',
   shadingClear: 'boolean',
+  shadingPattern: 'string',
   borderReset: 'string',
   frameBox: 'string',
   emptyRunSize: 'number',
@@ -1369,7 +1371,9 @@ export function fromPmNode(
   classes.push(...box.classes)
   const styles = box.styles
   if (classes.length > 0) attrs['class'] = classes.join(' ')
-  const shdBg = node.attrs.shadingDisplay ?? node.attrs.shadingFill
+  const hatch = paraHatchCss(node.attrs.shadingPattern)
+  const shdBg = hatch ? node.attrs.shadingFill : (node.attrs.shadingDisplay ?? node.attrs.shadingFill)
+  if (hatch) styles.push(`background-image:${hatch}`, dkBackgroundImage(hatch))
   // authored colors stay the declaration; the --dk-* twins feed the dark page (dark-page.ts)
   if (shdBg)
     styles.push(
@@ -1450,6 +1454,11 @@ export function fromPmNode(
     attrs['data-ppr-change'] = 'true'
   }
   return { classes, styles, attrs }
+}
+
+function paraHatchCss(raw: unknown): string | null {
+  const pattern = parseJsonAttr<{ val?: string; color?: string }>(raw)
+  return typeof pattern?.val === 'string' ? shadingHatchCss(pattern.val, pattern.color) : null
 }
 
 function parseJsonAttr<T>(raw: unknown): T | undefined {

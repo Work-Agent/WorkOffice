@@ -212,6 +212,7 @@ function formatAttrs(format: ParaFormat | undefined, runs?: Run[]): Record<strin
     shadingFill: format?.shadingFill ?? null,
     shadingDisplay: format?.shadingDisplay ?? null,
     shadingClear: format?.shadingClear ?? null,
+    shadingPattern: format?.shadingPattern ? JSON.stringify(format.shadingPattern) : null,
     borderReset: format?.borderReset ?? null,
     borders: format?.borders ?? null,
     borderLines: format?.borderLines ? JSON.stringify(format.borderLines) : null,
@@ -3277,6 +3278,14 @@ function nodeFormat(node: PmNode): ParaFormat | undefined {
   if (node.attrs?.textAlignment != null) format.textAlignment = String(node.attrs.textAlignment)
   if (node.attrs?.eaLang) format.eastAsiaLang = String(node.attrs.eaLang)
   if (node.attrs?.shadingFill) format.shadingFill = String(node.attrs.shadingFill)
+  if (node.attrs?.shadingPattern) {
+    try {
+      const pattern = JSON.parse(String(node.attrs.shadingPattern))
+      if (pattern && typeof pattern.val === 'string') format.shadingPattern = pattern
+    } catch {
+      /* ignore malformed */
+    }
+  }
   if (node.attrs?.borders) format.borders = String(node.attrs.borders)
   if (node.attrs?.borderLines) {
     try {
@@ -3943,6 +3952,7 @@ function normalizedFormat(format: ParaFormat | undefined): unknown {
     format.suppressLineNumbers ?? null,
     format.contextualSpacing ?? null,
     format.shadingFill ?? null,
+    format.shadingPattern ? JSON.stringify(format.shadingPattern) : null,
     format.borders ?? null,
     format.borderLines ? JSON.stringify(format.borderLines) : null,
     format.tabStops ? JSON.stringify(format.tabStops) : null,

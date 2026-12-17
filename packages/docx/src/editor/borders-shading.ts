@@ -23,6 +23,10 @@ export interface BordersShadingValue {
   spacePt: number
   /** 段落底纹填充色（不带 #）；null = 无填充 */
   shading: string | null
+  /** w:shd 图案（清空为 null） */
+  pattern?: string | null
+  /** 图案颜色（不带 #） */
+  patternColor?: string
 }
 
 /** Word 的线宽档位（pt） */
@@ -53,7 +57,13 @@ export function bordersShadingAttrs(value: BordersShadingValue): Record<string, 
     borderPad: null,
     borderReset: drawn.length ? null : 'tblr',
     shadingFill: value.shading ? value.shading.toLowerCase() : null,
-    shadingClear: value.shading === null,
+    shadingClear: value.shading === null && !value.pattern,
+    shadingPattern: value.pattern
+      ? JSON.stringify({
+          val: value.pattern,
+          ...(value.patternColor ? { color: value.patternColor.toLowerCase() } : {}),
+        })
+      : null,
   }
 }
 
@@ -71,6 +81,17 @@ export function bordersShadingFromAttrs(attrs: Record<string, unknown>): Borders
   const first = SIDES.map((side) => lines[side]).find((line) => !!line)
   const fill = typeof attrs['shadingFill'] === 'string' ? attrs['shadingFill'] : null
   const shadeDisplay = typeof attrs['shadingDisplay'] === 'string' ? attrs['shadingDisplay'] : null
+  let pattern: string | null = null
+  let patternColor = '000000'
+  if (typeof attrs['shadingPattern'] === 'string') {
+    try {
+      const parsed = JSON.parse(attrs['shadingPattern']) as { val?: string; color?: string }
+      if (typeof parsed?.val === 'string') pattern = parsed.val
+      if (typeof parsed?.color === 'string') patternColor = parsed.color.toUpperCase()
+    } catch {
+      /* ignore malformed */
+    }
+  }
   return {
     sides: {
       // 显式取消的边（borderReset）优先于样式继承来的边
@@ -83,5 +104,7 @@ export function bordersShadingFromAttrs(attrs: Record<string, unknown>): Borders
     szPt: first?.szPt ?? LINE_WIDTHS[0],
     spacePt: first?.spacePt ?? 0,
     shading: (fill ?? shadeDisplay) ? (fill ?? shadeDisplay)!.toUpperCase() : null,
+    pattern,
+    patternColor,
   }
 }
