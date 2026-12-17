@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   type PictureWatermarkSpec,
   type SectionSettings,
@@ -23,6 +23,46 @@ import {
 /** icon size for the big icon-over-label ribbon buttons (slides ribbon parity) */
 import { BIG, TabProps, toggleDropdown } from './ribbon-tabs'
 import { RibbonColorPalette } from './ribbon-color-palette'
+import {
+  styleSetLineCss,
+  styleSetPreviews,
+  type StyleSetPreview,
+  type StyleSetSource,
+} from '../style-set-previews'
+import { styleLabel } from '../style-gallery'
+import type { StyleSetId } from '@genoffice/docx-engine'
+import type { SavedTheme } from '../saved-themes'
+
+const CUSTOM_STYLE_SET = 'custom:'
+const STYLE_SET_NAMES: Record<StyleSetId, StringKey> = {
+  distinctive: 'ribbonStyleSetDistinctive',
+  elegant: 'ribbonStyleSetElegant',
+  fancy: 'ribbonStyleSetFancy',
+  formal: 'ribbonStyleSetFormal',
+  manuscript: 'ribbonStyleSetManuscript',
+  modern: 'ribbonStyleSetModern',
+  newsprint: 'ribbonStyleSetNewsprint',
+  perspective: 'ribbonStyleSetPerspective',
+  simple: 'ribbonStyleSetSimple',
+  thatch: 'ribbonStyleSetThatch',
+  traditional: 'ribbonStyleSetTraditional',
+  word2010: 'ribbonStyleSetWord2010',
+}
+
+function useStyleSetPreviews(source: StyleSetSource | null): StyleSetPreview[] {
+  const [previews, setPreviews] = useState<StyleSetPreview[]>([])
+  useEffect(() => {
+    if (!source) return setPreviews([])
+    let cancelled = false
+    void styleSetPreviews(source).then((p) => {
+      if (!cancelled) setPreviews(p)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [source])
+  return previews
+}
 
 /** Word-like theme presets: font pair + color scheme applied together */
 const THEME_PRESETS: Array<{ nameKey: StringKey; fonts: ThemeFonts; colors: ThemeColors }> = [
@@ -214,6 +254,12 @@ interface DesignTabProps extends TabProps {
   themeFonts: ThemeFonts | null
   onThemeFonts: (fonts: ThemeFonts) => void
   onThemeColors: (colors: ThemeColors) => void
+  styleSetSource?: StyleSetSource | null
+  savedThemes?: readonly import('../saved-themes').SavedTheme[]
+  onStyleSet?: (key: string) => void
+  onStyleSetReset?: () => void
+  onStyleSetSave?: (name: string) => void
+  onStyleSetDelete?: (id: string) => void
 }
 
 export function DesignTab({
@@ -233,6 +279,12 @@ export function DesignTab({
   themeFonts,
   onThemeFonts,
   onThemeColors,
+  styleSetSource = null,
+  savedThemes = [],
+  onStyleSet,
+  onStyleSetReset,
+  onStyleSetSave,
+  onStyleSetDelete,
 }: DesignTabProps) {
   const { t, lang } = useI18n()
   const [pageBorderDialog, setPageBorderDialog] = useState(false)
@@ -262,6 +314,42 @@ export function DesignTab({
         : { ...rest, pageBorder: false },
     )
   }
+  const styleSets = useStyleSetPreviews(hasDoc ? styleSetSource : null)
+  const styleSetCard = (p: StyleSetPreview) => {
+    const key = p.custom ? `${CUSTOM_STYLE_SET}${p.custom.id}` : (p.id ?? 'current')
+    const name = p.custom?.name ?? t(p.id ? STYLE_SET_NAMES[p.id] : 'ribbonStyleSetThisDoc')
+    const line = (info: StyleSetPreview['title'], builtIn: string) => (
+      <span style={styleSetLineCss(info ?? p.body, p.docDefaults)}>
+        {styleLabel(info ?? { name: builtIn }, t)}
+      </span>
+    )
+    return (
+      <button
+        key={key}
+        type="button"
+        className={`style-set-card${key === 'current' ? ' active' : ''}`}
+        data-testid={`style-set-${p.custom ? `custom-${p.custom.name}` : key}`}
+        data-tip={name}
+        aria-label={name}
+        onClick={() => {
+          if (key === 'current') return
+          onStyleSet?.(key)
+          setDropdown(() => null)
+        }}
+      >
+        <span className="style-set-page" style={{ background: '#fff', color: '#000' }}>
+          {line(p.title, 'Title')}
+          {line(p.heading, 'heading 1')}
+          <span style={styleSetLineCss(p.body, p.docDefaults)}>
+            {t('ribbonStyleSetSample')}
+          </span>
+        </span>
+      </button>
+    )
+  }
+  const currentCard = styleSets.filter((p) => !p.id && !p.custom).map(styleSetCard)
+  const customCards = styleSets.filter((p) => p.custom).map(styleSetCard)
+  const builtInCards = styleSets.filter((p) => p.id).map(styleSetCard)
   const applyTheme = (preset: (typeof THEME_PRESETS)[number]) => {
     onThemeFonts(preset.fonts)
     onThemeColors(preset.colors)
@@ -273,6 +361,81 @@ export function DesignTab({
   }
   return (
     <>
+      {onStyleSet && (
+        <>
+          <div className="ribbon-group style-set-group">
+            <div className="ribbon-group-items">
+              <div className="rb-split-wrap">
+                <button
+                  className="rb-big"
+                  disabled={!hasDoc}
+                  data-tip={t('ribbonStyleSets')}
+                  aria-label={t('ribbonStyleSets')}
+                  onClick={() => toggleDropdown(setDropdown, 'stylesets')}
+                >
+                  <span className="rb-big-icon">
+                    <IconTheme size={BIG} />
+                    <IconCaret />
+                  </span>
+                  <span>{t('ribbonStyleSets')}</span>
+                </button>
+                {dropdown === 'stylesets' && (
+                  <div data-rb-panel="" className="style-set-menu">
+                    <div className="layout-menu-head">{t('ribbonStyleSetThisDoc')}</div>
+                    <div className="style-set-grid">{currentCard}</div>
+                    {customCards.length > 0 && (
+                      <>
+                        <div className="layout-menu-head">{t('ribbonStyleSetCustom')}</div>
+                        <div className="style-set-grid">{customCards}</div>
+                      </>
+                    )}
+                    <div className="layout-menu-head">{t('ribbonStyleSetBuiltIn')}</div>
+                    <div className="style-set-grid">{builtInCards}</div>
+                    <div className="rb-menu-sep" />
+                    <div className="style-set-foot">
+                      <button
+                        data-testid="style-set-reset"
+                        onClick={() => {
+                          onStyleSetReset?.()
+                          setDropdown(() => null)
+                        }}
+                      >
+                        {t('ribbonStyleSetReset')}
+                      </button>
+                      <button
+                        data-testid="style-set-save"
+                        onClick={() => {
+                          const name = window.prompt(t('ribbonStyleSetSave'))
+                          if (name?.trim()) onStyleSetSave?.(name)
+                          setDropdown(() => null)
+                        }}
+                      >
+                        {t('ribbonStyleSetSave')}
+                      </button>
+                    </div>
+                    {customCards.length > 0 && onStyleSetDelete && (
+                      <div className="style-set-foot">
+                        {styleSets
+                          .filter((p) => p.custom)
+                          .map((p) => (
+                            <button
+                              key={p.custom!.id}
+                              onClick={() => onStyleSetDelete?.(p.custom!.id)}
+                            >
+                              {t('appNavDelete')} {p.custom!.name}
+                            </button>
+                          ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+            <div className="ribbon-group-label">{t('ribbonGroupStyles')}</div>
+          </div>
+          <div className="ribbon-sep" />
+        </>
+      )}
       <div className="ribbon-group">
         <div className="ribbon-group-items">
           <div className="rb-split-wrap">

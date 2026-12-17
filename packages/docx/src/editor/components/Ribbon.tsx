@@ -400,6 +400,12 @@ interface RibbonProps {
   onThemeFonts: (fonts: ThemeFonts) => void
   themeColors: ThemeColors | null
   onThemeColors: (colors: ThemeColors) => void
+  styleSetSource?: import('../style-set-previews').StyleSetSource | null
+  savedThemes?: readonly import('../saved-themes').SavedTheme[]
+  onStyleSet?: (key: string) => void
+  onStyleSetReset?: () => void
+  onStyleSetSave?: (name: string) => void
+  onStyleSetDelete?: (id: string) => void
   /** Draw → pen / highlighter / eraser */
   inkTool: InkTool
   onInkTool: (tool: InkTool) => void
@@ -920,6 +926,12 @@ function RibbonInner({
   themeFonts,
   onThemeFonts,
   onThemeColors,
+  styleSetSource,
+  savedThemes,
+  onStyleSet,
+  onStyleSetReset,
+  onStyleSetSave,
+  onStyleSetDelete,
   inkTool,
   onInkTool,
   inkPen,
@@ -4582,6 +4594,12 @@ function RibbonInner({
             themeFonts={themeFonts}
             onThemeFonts={onThemeFonts}
             onThemeColors={onThemeColors}
+            styleSetSource={styleSetSource}
+            savedThemes={savedThemes}
+            onStyleSet={onStyleSet}
+            onStyleSetReset={onStyleSetReset}
+            onStyleSetSave={onStyleSetSave}
+            onStyleSetDelete={onStyleSetDelete}
           />
         ) : tab === 'layout' ? (
           <LayoutTab

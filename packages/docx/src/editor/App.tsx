@@ -99,10 +99,17 @@ import {
   pendingHeadingLevel,
   pictureWatermarkPreviewImage,
   previewFontSettings,
+  readDocxStylesXml,
+  styleSetUpserts,
+  customStyleSetUpserts,
+  styleRestoreUpserts,
+  styleSetXmlOf,
+  STYLE_SET_IDS,
   themedDocxBytes,
   type ThemeEdit,
   readSections,
   type StyleInfo,
+  type StyleSetId,
   type StyleUpsert,
   type DefaultFonts,
   type ThemeColors,
@@ -518,6 +525,14 @@ import { blocksToPmDoc, pmDocOptions } from './editor/convert'
 import { parseDocxOffThread } from './parse-off-thread'
 import { setPermRegionsEnabled } from './editor/perm-regions'
 import { syncDraftBreaks } from './editor/draft-view'
+import {
+  customStyleSets,
+  deleteCustomStyleSet,
+  saveCustomStyleSet,
+  type CustomStyleSet,
+} from './custom-style-sets'
+import type { StyleSetSource } from './style-set-previews'
+import { loadSavedThemes, type SavedTheme } from './saved-themes'
 import { StyleArea } from './components/StyleArea'
 import { useStyleAreaTwips } from './use-measurement'
 import {
@@ -7431,6 +7446,11 @@ export function App() {
   // Pending style definitions (Styles pane / AI define_style) show before the
   // save writes them: styles.xml is re-resolved with the patches applied and
   // the live map feeds the gallery, the pane, the format state and the doc CSS.
+  const [customSets, setCustomSets] = useState<CustomStyleSet[]>(customStyleSets)
+  const [savedThemes, setSavedThemes] = useState<SavedTheme[]>([])
+  useEffect(() => {
+    void loadSavedThemes().then(setSavedThemes)
+  }, [])
   const [liveStyles, setLiveStyles] = useState<{
     parsed: ParsedDocFull
     styles: Map<string, StyleInfo>
@@ -7445,6 +7465,19 @@ export function App() {
           }
         : null,
     [themeFonts, themeFontsDirty, themeColors, themeColorsDirty],
+  )
+  const styleSetSource = useMemo<StyleSetSource | null>(
+    () =>
+      doc
+        ? {
+            parsed: doc.parsed,
+            pending: Object.values(styleUpserts),
+            defaultFonts,
+            theme: themeEdit ?? undefined,
+            custom: customSets,
+          }
+        : null,
+    [doc, styleUpserts, defaultFonts, themeEdit, customSets],
   )
   const liveParsed = useCallback((parsed: ParsedDocFull): ParsedDocFull => {
     const live = liveStylesRef.current
@@ -7945,6 +7978,63 @@ export function App() {
       setThemeColors(colors)
       setThemeColorsDirty(true)
       setStatus(t('appThemeColorsApplied', { name: colors.name ?? '' }))
+    },
+    onStyleSet: (key: string) => {
+      const parsed = doc?.parsed
+      if (!parsed) return
+      void readDocxStylesXml(parsed.internal.originalBytes, Object.values(styleUpserts)).then(
+        (xml) => {
+          let upserts: StyleUpsert[] = []
+          if (key.startsWith('custom:')) {
+            const saved = customSets.find((s) => s.id === key.slice('custom:'.length))
+            if (saved) upserts = customStyleSetUpserts(saved.xml, xml)
+          } else if (STYLE_SET_IDS.includes(key as StyleSetId)) {
+            upserts = styleSetUpserts(key as StyleSetId, xml)
+          }
+          if (upserts.length === 0) return
+          setStyleUpserts((prev) => {
+            const next = { ...prev }
+            for (const up of upserts) {
+              const base = next[up.styleId]
+              next[up.styleId] = base
+                ? { ...base, ...up, pPr: up.pPr ?? base.pPr, rPr: up.rPr ?? base.rPr }
+                : up
+            }
+            styleUpsertsRef.current = next
+            return next
+          })
+          setStatus(t('ribbonStyleSets'))
+        },
+      )
+    },
+    onStyleSetReset: () => {
+      const parsed = doc?.parsed
+      if (!parsed) return
+      void readDocxStylesXml(parsed.internal.originalBytes).then((opened) => {
+        const upserts = styleRestoreUpserts(opened)
+        setStyleUpserts((prev) => {
+          const next = { ...prev }
+          for (const up of upserts) next[up.styleId] = up
+          styleUpsertsRef.current = next
+          return next
+        })
+        setStatus(t('appStyleSetReset'))
+      })
+    },
+    onStyleSetSave: (name: string) => {
+      const parsed = doc?.parsed
+      if (!parsed) return
+      void readDocxStylesXml(parsed.internal.originalBytes, Object.values(styleUpserts)).then(
+        (xml) => {
+          if (!saveCustomStyleSet(name, styleSetXmlOf(xml))) return
+          setCustomSets(customStyleSets())
+          setStatus(t('appStyleSetSaved', { name: name.trim() }))
+        },
+      )
+    },
+    onStyleSetDelete: (id: string) => {
+      deleteCustomStyleSet(id)
+      setCustomSets(customStyleSets())
     },
     onInkTool: setInkTool,
     onInkPen: setInkPen,
@@ -8648,6 +8738,8 @@ export function App() {
 .editor-scroll .doc-page.measuring-columns { column-count: auto; width: ${colFlow.colWidthPx + twipsToPx(canvasSection?.marginLeft ?? section?.marginLeft ?? 0) + twipsToPx(canvasSection?.marginRight ?? section?.marginRight ?? 0)}px; }`}</style>
       )}
       <Ribbon
+      styleSetSource={styleSetSource}
+      savedThemes={savedThemes}
         actionsRef={ribbonActionsRef}
         quickActions={quickActions}
         editor={editor}
