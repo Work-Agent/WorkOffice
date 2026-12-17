@@ -16855,3 +16855,70 @@ tr > .page-gap-cut {
 .modal-actions .bs-horizontal-line {
   margin-right: auto;
 }
+
+
+/* ---- 超链接对话框 ---- */
+
+.link-address-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.link-address-row label {
+  flex: 1;
+}
+
+.link-places {
+  display: flex;
+  flex-direction: column;
+  height: 190px;
+  overflow-y: auto;
+  margin-bottom: 12px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+
+.link-place-group {
+  padding: 6px 10px 2px;
+  font-size: 11px;
+  color: var(--text-dim);
+}
+
+.link-place {
+  display: flex;
+  gap: 8px;
+  flex: none;
+  border: 0;
+  background: none;
+  padding: 4px 10px;
+  font-size: 13px;
+  color: var(--text);
+  text-align: start;
+  cursor: pointer;
+}
+
+.link-place:hover {
+  background: var(--hover);
+}
+
+.link-place.active {
+  background: var(--accent-soft);
+}
+
+.link-place-name {
+  flex: none;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.link-place-detail {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-dim);
+}
