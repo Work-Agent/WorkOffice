@@ -322,6 +322,7 @@ import { BulletsNumberingDialog } from './components/BulletsNumberingDialog'
 import { computeFormatState } from './components/ribbon-format-state'
 import {
   IconOutlineView,
+  IconDraftView,
   IconPrintLayout,
   IconReadMode,
   IconRedo,
@@ -495,6 +496,9 @@ import { WordCountDialog, type DocStats } from './components/WordCountDialog'
 import { AutoCorrectDialog } from './components/AutoCorrectDialog'
 import { PreferencesDialog } from './components/PreferencesDialog'
 import { applyCase, nextCaseMode, selectionText } from './editor/case-transform'
+import { syncDraftBreaks } from './editor/draft-view'
+import { StyleArea } from './components/StyleArea'
+import { useStyleAreaTwips } from './use-measurement'
 import {
   extendModeKey,
   extendModeOn,
@@ -1263,6 +1267,7 @@ export function App() {
   const [showNav, setShowNav] = useState(() => localStorage.getItem('aidocs.showNav') === '1')
   const closeNav = useCallback(() => setShowNav(false), [])
   const [viewMode, setViewMode] = useState<ViewMode>('print')
+  const draftBreaksRef = useRef<HTMLDivElement>(null)
   const [readMode, setReadMode] = useState(false)
   // 写作视图自己的字体（视图偏好，不改文档字体）；'' = 视图默认字体栈
   const [storyFace, setStoryFace] = useState(loadStoryFace)
@@ -5932,6 +5937,28 @@ export function App() {
         pm.classList.remove('measuring-natural')
         setPageGaps(editor.view, gaps, firstPageFloats, layoutBatch)
         stage('pageGaps')
+        {
+          const draftLayer = draftBreaksRef.current
+          if (draftLayer) {
+            const tops: number[] = []
+            if (viewMode === 'draft' && colMode === 'none' && !hasVertical) {
+              const layerTop = draftLayer.getBoundingClientRect().top
+              const pmTop = pm.getBoundingClientRect().top
+              const flowTop = blocks[0]?.top ?? 0
+              for (let i = 1; i < slices.length; i++) {
+                const st = slices[i].start
+                if (Math.abs(st - slices[i - 1].start) < 0.5) continue
+                const block = blocks.find((bb) => Math.abs(bb.top - st) < 0.75)
+                const top = block?.el
+                  ? block.el.getBoundingClientRect().top
+                  : pmTop + (st - flowTop) * factor
+                const y = top - layerTop
+                if (tops.length === 0 || Math.abs(tops[tops.length - 1] - y) > 1) tops.push(y)
+              }
+            }
+            syncDraftBreaks(draftLayer, tops)
+          }
+        }
         // mixed-column canvas: paint the engine's regions via per-block width/translate decorations
         const colSpecs =
           viewMode === 'print' && !readMode && colMode === 'mixed' && secList
@@ -8391,6 +8418,9 @@ export function App() {
 
   // 选定的写作字体骑在视图自己的字体栈前面：缺字体就往下掉，跟默认栈一样
   const storyFaceStyle = viewMode === 'story' ? storyFaceRule(storyFace) : ''
+  const styleAreaTwips = useStyleAreaTwips()
+  const styleAreaPx =
+    (viewMode === 'draft' || viewMode === 'outline') && !readMode ? twipsToPx(styleAreaTwips) : 0
 
   return (
     <div
@@ -8587,7 +8617,12 @@ export function App() {
                 />
               )}
               <main
-                className={`editor-scroll${imageDragOver ? ' image-drop-target' : ''}${doc ? '' : ' start-screen-host'}`}
+                className={`editor-scroll${imageDragOver ? ' image-drop-target' : ''}${doc ? '' : ' start-screen-host'}${doc && styleAreaPx > 0 ? ' has-style-area' : ''}`}
+                style={
+                  doc && styleAreaPx > 0
+                    ? ({ '--style-area-w': `${styleAreaPx}px` } as CSSProperties)
+                    : undefined
+                }
                 ref={scrollContainerRef}
                 onScroll={(e) => {
                   scrollPosRef.current = {
@@ -8618,6 +8653,12 @@ export function App() {
                   }
                 }}
               >
+                {doc && viewMode === 'draft' && (
+                  <div className="draft-breaks" ref={draftBreaksRef} />
+                )}
+                {doc && editor && styleAreaPx > 0 && (
+                  <StyleArea editor={editor} widthPx={styleAreaPx} styles={ribbonStyles} />
+                )}
                 {doc ? (
                   <div
                     className={docZoomClass}
@@ -9128,6 +9169,17 @@ export function App() {
             <div className="status-right">
               {doc && (
                 <div className="status-views" role="group">
+                  <button
+                    className={`status-view-btn${viewMode === 'draft' ? ' on' : ''}`}
+                    data-tip={t('ribbonDraft')}
+                    aria-label={t('ribbonDraft')}
+                    onClick={() => {
+                      setViewMode(viewMode === 'draft' ? 'print' : 'draft')
+                      setReadMode(false)
+                    }}
+                  >
+                    <IconDraftView size={14} />
+                  </button>
                   <button
                     className={`status-view-btn${viewMode === 'print' && !readMode ? ' on' : ''}`}
                     data-tip={t('ribbonPrintLayout')}

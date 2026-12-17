@@ -16962,3 +16962,105 @@ tr > .page-gap-cut {
 .doc-textbox.doc-textbox-mongolianvert {
   writing-mode: vertical-lr;
 }
+
+
+/* ---- Draft: page geometry kept for line breaks, page chrome hidden ---- */
+
+.view-draft .doc-page {
+  min-height: 0;
+  box-shadow: 0 0 0 100vmax var(--page-bg, var(--docs-paper));
+}
+
+.view-draft .page-wrap {
+  min-height: 0;
+  background-color: var(--page-bg, var(--docs-paper));
+  margin: calc(-1 * var(--page-mt, 0px)) 0 calc(-1 * var(--page-mb, 0px));
+}
+
+.view-draft .page-hf,
+.view-draft .page-margin-annotations,
+.view-draft .page-line-numbers,
+.view-draft .page-wrap::before,
+.view-draft .page-wrap::after {
+  display: none;
+}
+
+.view-draft .doc-protected-floating > :is(.doc-textbox, .box-rotator),
+.view-draft .doc-img-float > .doc-img-wrap,
+.view-draft .doc-inline-img-anchor,
+.view-draft .doc-inline-img[class*='doc-inline-img--'],
+.view-draft .page-float-host {
+  visibility: hidden;
+}
+
+.draft-breaks {
+  position: sticky;
+  left: calc(-1 * var(--scroll-pad-x, 0px));
+  height: 0;
+  margin: 0 calc(-1 * var(--scroll-pad-x, 0px));
+  z-index: 1;
+  pointer-events: none;
+}
+
+.editor-scroll.has-style-area {
+  padding-left: calc(var(--scroll-pad-x, 0px) + var(--style-area-w, 0px));
+}
+
+.style-area {
+  position: sticky;
+  left: calc(-1 * (var(--scroll-pad-x, 0px) + var(--style-area-w, 0px)));
+  height: 0;
+  margin-left: calc(-1 * (var(--scroll-pad-x, 0px) + var(--style-area-w, 0px)));
+  z-index: 2;
+  pointer-events: none;
+}
+
+.style-area-band {
+  position: absolute;
+  left: 0;
+  width: var(--style-area-w, 0px);
+  box-sizing: border-box;
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+}
+
+.style-area-grip {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: -3px;
+  width: 6px;
+  cursor: col-resize;
+  pointer-events: auto;
+}
+
+.style-area-name {
+  position: absolute;
+  left: 0;
+  width: var(--style-area-w, 0px);
+  box-sizing: border-box;
+  padding: 0 8px;
+  overflow: hidden;
+  color: var(--text-dim);
+  font-size: 11px;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.draft-break {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 1px dotted var(--text-dim);
+}
+
+.view-draft:not(.show-marks) .doc-fmt-glyph {
+  display: none;
+}
+
+.prefs-length {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}

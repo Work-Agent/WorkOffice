@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { useI18n, type StringKey } from './i18n/locale'
+import { styleAreaTwips, subscribeStyleArea } from './style-area'
 import {
   formatLength,
   fromUnit,
@@ -54,4 +55,8 @@ export function useMeasurement(): Measurement {
     toUnit: (twips: number) => toUnit(twips, unit),
     fromUnit: (value: number) => fromUnit(value, unit),
   }
+}
+
+export function useStyleAreaTwips(): number {
+  return useSyncExternalStore(subscribeStyleArea, styleAreaTwips, styleAreaTwips)
 }

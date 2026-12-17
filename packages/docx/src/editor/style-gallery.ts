@@ -348,3 +348,15 @@ export function stylePreviewCss(info: StyleInfo, docDefaults?: DocDefaults): CSS
   if (color && color !== 'auto') css.color = `#${color}`
   return css
 }
+
+
+export function paragraphStyleLabel(
+  styleId: string | null,
+  styles: StyleMap | undefined,
+  t: TFunc,
+): string {
+  const id = styleId ?? defaultParagraphStyleId(styles) ?? 'Normal'
+  const info = styles?.get(id) ?? FALLBACK_STYLES.get(id)
+  if (info) return styleLabel(info, t)
+  return styleLabel({ name: id.replace(/([a-z])([A-Z0-9])|([A-Z])([0-9])/g, '$1$3 $2$4') }, t)
+}

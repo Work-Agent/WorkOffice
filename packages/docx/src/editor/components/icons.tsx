@@ -1487,6 +1487,15 @@ export function IconSplit(props: IconProps) {
   )
 }
 
+/** draft: the text alone, without the page */
+export function IconDraftView(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M2.6 3.2h10.8M2.6 6.4h10.8M2.6 9.6h10.8M2.6 12.8h6.4" />
+    </Svg>
+  )
+}
+
 export function IconPrintLayout(props: IconProps) {
   return (
     <Svg {...props}>

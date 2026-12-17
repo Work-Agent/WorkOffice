@@ -61,6 +61,7 @@ import {
   IconMoon,
   IconNavPane,
   IconOutlineView,
+  IconDraftView,
   IconStoryView,
   IconPageWidth,
   IconGridlines,
@@ -1267,7 +1268,7 @@ export function ReviewTab({
 /* ================= View ================= */
 
 /** document rendering modes: Print Layout / Web Layout / Outline */
-export type ViewMode = 'print' | 'web' | 'outline' | 'story'
+export type ViewMode = 'print' | 'web' | 'outline' | 'story' | 'draft'
 
 interface ViewTabProps {
   hasDoc: boolean
@@ -1373,6 +1374,17 @@ export function ViewTab({
               <IconOutlineView size={BIG} />
             </span>
             <span>{t('ribbonOutlineView')}</span>
+          </button>
+          <button
+            className={`rb-big ${viewMode === 'draft' ? 'active' : ''}`}
+            disabled={!hasDoc}
+            data-tip={t('ribbonDraft')}
+            onClick={() => onViewMode(viewMode === 'draft' ? 'print' : 'draft')}
+          >
+            <span className="rb-big-icon">
+              <IconDraftView size={BIG} />
+            </span>
+            <span>{t('ribbonDraft')}</span>
           </button>
           <button
             className={`rb-big ${viewMode === 'story' ? 'active' : ''}`}
