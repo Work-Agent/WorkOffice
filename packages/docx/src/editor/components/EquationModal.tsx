@@ -5,6 +5,7 @@ import { t, useI18n, type StringKey } from '../i18n/locale'
 import { equationBlockJson, inlineEquationNodeJson } from '../editor/equation'
 import { withAutoCaption } from '../caption'
 import { useModalKeys } from './modal-keys'
+import { equationAutoCorrect } from './equation-autocorrect'
 
 /** Built-in equation library (the common preset set for the "Insert Equation" dropdown) */
 export const BUILTIN_EQUATIONS: Array<{ name: string; nameKey: StringKey; latex: string }> = [
@@ -128,7 +129,7 @@ export function EquationModal({
           LaTeX
           <input
             value={latex}
-            onChange={(e) => setLatex(e.target.value)}
+            onChange={(e) => setLatex(equationAutoCorrect(latex, e.target.value))}
             placeholder={t('appLatexPlaceholder')}
             onKeyDown={(e) => e.key === 'Enter' && insert()}
             autoFocus
