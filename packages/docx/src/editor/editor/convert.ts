@@ -208,6 +208,7 @@ function formatAttrs(format: ParaFormat | undefined, runs?: Run[]): Record<strin
     widowControl: format?.widowControl ?? null,
     suppressLineNumbers: format?.suppressLineNumbers ?? null,
     pageBreakBefore: format?.pageBreakBefore ?? false,
+    collapsed: format?.collapsed ?? null,
     shadingFill: format?.shadingFill ?? null,
     shadingDisplay: format?.shadingDisplay ?? null,
     shadingClear: format?.shadingClear ?? null,
@@ -3263,6 +3264,7 @@ function nodeFormat(node: PmNode): ParaFormat | undefined {
     format.contextualSpacing = node.attrs.contextualSpacing as boolean
   for (const key of PAGINATION_FLAG_KEYS)
     if (node.attrs?.[key] != null) format[key] = node.attrs[key] as boolean
+  if (node.attrs?.collapsed != null) format.collapsed = node.attrs.collapsed as boolean
   if (node.attrs?.pageBreakBefore) format.pageBreakBefore = true
   if (node.attrs?.bidi) format.bidi = true
   if (node.attrs?.autoSpace != null) format.autoSpace = node.attrs.autoSpace as AutoSpace
@@ -3934,6 +3936,7 @@ function normalizedFormat(format: ParaFormat | undefined): unknown {
     format.spaceBefore ?? null,
     format.spaceAfter ?? null,
     format.pageBreakBefore ?? false,
+    format.collapsed ?? null,
     format.keepNext ?? null,
     format.keepLines ?? null,
     format.widowControl ?? null,

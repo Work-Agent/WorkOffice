@@ -16614,3 +16614,75 @@ tr > .page-gap-cut {
 .insert-file-range-dialog .insert-file-link {
   margin: 0 0 12px;
 }
+
+
+/* ---- Collapsed headings: the body is hidden on screen and in print ---- */
+
+.doc-collapsed-body {
+  display: none !important;
+}
+
+/* zero-height spacer after a collapsed body; flow-root keeps its own margins apart */
+.doc-fold-gap {
+  display: flow-root;
+  height: 0;
+}
+
+.heading-toggle {
+  width: 0.6em;
+  height: 0.6em;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+/* the triangle is drawn inside: a clipped box would only take clicks on the drawn half */
+.heading-toggle::before {
+  content: '';
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: var(--text-dim);
+  clip-path: polygon(100% 0, 100% 100%, 0 100%);
+}
+
+.heading-toggle.is-collapsed {
+  position: absolute;
+  margin-left: -1em;
+  margin-top: 0.4em;
+  text-indent: 0;
+}
+
+.heading-toggle.is-collapsed::before {
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+
+.heading-toggle-hover {
+  position: fixed;
+  z-index: 30;
+}
+
+.heading-toggle:hover::before {
+  background: var(--accent);
+}
+
+.heading-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Outline view folds its own rows: a body folded on the page still lists its headings there */
+.view-outline .doc-page > :is(h1, h2, h3, h4, h5, h6).doc-collapsed-body {
+  display: revert !important;
+}
+
+.view-outline .heading-toggle {
+  display: none;
+}
+
+@media print {
+  .heading-toggle {
+    display: none !important;
+  }
+}

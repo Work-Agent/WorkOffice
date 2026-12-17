@@ -90,6 +90,7 @@ import { textAlignDecl } from './text-effects'
 import { noteMarkText } from '../note-format'
 import { t } from '../i18n/locale'
 import { carriedBlock, carriedNoteRef } from './carried-nodes'
+import { HeadingCollapseExtension } from './heading-collapse'
 import { encloseMarkClass, eqLayoutText } from './eq-layout'
 import {
   ommlToMathML,
@@ -302,6 +303,8 @@ const anchorAttrs = {
   lineRawTwips: { default: null as number | null },
   /** w:snapToGrid: false only when explicitly off (opts out of docGrid snapping) */
   snapToGrid: { default: null as boolean | null },
+  /** w15:collapsed on the pPr itself (tri-state): the heading opens with its body folded */
+  collapsed: { default: null as boolean | null, rendered: false, keepOnSplit: false },
   indentLeft: { default: null as number | null },
   indentRight: { default: null as number | null },
   indentFirstLine: { default: null as number | null },
@@ -7378,6 +7381,7 @@ export const editorExtensions = [
   TabStopExtension,
   JustifyShrinkExtension,
   CjkPunctShrinkExtension,
+  HeadingCollapseExtension,
   WsRunLineHeightExtension,
   EaHintQuotesExtension,
   DropCapExtension,

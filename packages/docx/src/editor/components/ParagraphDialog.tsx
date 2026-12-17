@@ -8,6 +8,7 @@ import { setSelectionAlign } from '../editor/direction'
 import { effectiveSizeHalfPoints } from '../editor/text-style-resolve'
 import { textHasCjk } from '../font-seam'
 import { runUiOps } from '../ai/ops'
+import { collapsedByDefaultAt, setCollapsedByDefault } from '../editor/heading-collapse'
 import { useModalKeys } from './modal-keys'
 import { ParagraphAsianTab } from './ParagraphAsianTab'
 import { TabsDialog } from './TabsDialog'
@@ -152,6 +153,10 @@ export function ParagraphDialog({
   const [initialAsian] = useState(asian)
   const initOutline = outlineLevelOf(editor)
   const [outline, setOutline] = useState(initOutline.level)
+  const [initCollapsed] = useState(() => collapsedByDefaultAt(editor))
+  const [collapsed, setCollapsed] = useState(initCollapsed.checked)
+  // Word offers it to paragraphs with an outline level only
+  const canCollapse = initOutline.editable ? outline > 0 : initCollapsed.enabled
   // unset align means "start": visually left in LTR, right in RTL (same as the ribbon)
   const [align, setAlign] = useState<AlignValue>(
     (attrs.align as AlignValue | null) ?? (attrs.bidi === true ? 'right' : 'left'),
@@ -209,6 +214,7 @@ export function ParagraphDialog({
     })
     if (initOutline.editable && outline !== initOutline.level)
       runUiOps(editor, [{ op: 'setOutlineLevel', target: { scope: 'selection' }, level: outline }])
+    if (canCollapse && collapsed !== initCollapsed.checked) setCollapsedByDefault(editor, collapsed)
     onClose()
   }
 
@@ -326,6 +332,18 @@ export function ParagraphDialog({
                   ]}
                   onPick={(v) => setOutline(Number(v))}
                 />
+              </label>
+            </div>
+            <div className="para-checks">
+              <label className="font-check">
+                <input
+                  type="checkbox"
+                  name="collapsed"
+                  disabled={!canCollapse}
+                  checked={canCollapse && collapsed}
+                  onChange={(e) => setCollapsed(e.target.checked)}
+                />
+                {t('appParaCollapsedByDefault')}
               </label>
             </div>
             <div className="font-dialog-row">

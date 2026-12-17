@@ -49,6 +49,7 @@ import { applySpellingSuggestion } from '../editor/spell-replace'
 import { linkRangeAt, linkTarget, removeLink } from '../editor/link-actions'
 import { fieldRangeAt, toggleFieldCodes, type FieldRange } from '../editor/field-codes'
 import { hasRedactionIn } from '../editor/redaction'
+import { foldHeading, headingFoldAt } from '../editor/heading-collapse'
 import type { SpellLanguages } from '../../shared/ipc'
 
 export { FontDialog } from './FontDialog'
@@ -214,6 +215,7 @@ export function EditorContextMenu({
   const { from, to } = editor.state.selection
   const hasSelection = from !== to
   const clickPos = menu.pos ?? from
+  const headingFold = headingFoldAt(editor, clickPos)
   // ---- hyperlink / field under the pointer (Word acts on the run, not the selection) ----
   const linkRange = linkRangeAt(editor.state, clickPos)
   const linkHref = menu.link?.href ?? linkRange?.href ?? null
@@ -411,6 +413,41 @@ export function EditorContextMenu({
       <div className="ctx-sep" />
       {item(t('appFontMenu'), { key: '⌘D', onClick: run(onFontDialog) })}
       {item(t('appParagraphMenu'), { key: '⌥⌘M', onClick: run(onParagraphDialog) })}
+      {headingFold && (
+        <div className="ctx-item-wrap" onMouseLeave={() => setSubmenu(null)}>
+          {item(t('appHeadingExpandCollapse'), { submenuKey: 'headingFold' })}
+          {submenu === 'headingFold' && (
+            <div className="ctx-submenu">
+              <button
+                className="ctx-item"
+                disabled={!headingFold.collapsed}
+                onClick={run(() => foldHeading(editor, 'expand', headingFold.pos))}
+              >
+                <span className="ctx-label">{t('appHeadingExpand')}</span>
+              </button>
+              <button
+                className="ctx-item"
+                disabled={headingFold.collapsed || !headingFold.foldable}
+                onClick={run(() => foldHeading(editor, 'collapse', headingFold.pos))}
+              >
+                <span className="ctx-label">{t('appHeadingCollapse')}</span>
+              </button>
+              <button
+                className="ctx-item"
+                onClick={run(() => foldHeading(editor, 'expand-all'))}
+              >
+                <span className="ctx-label">{t('appHeadingExpandAll')}</span>
+              </button>
+              <button
+                className="ctx-item"
+                onClick={run(() => foldHeading(editor, 'collapse-all'))}
+              >
+                <span className="ctx-label">{t('appHeadingCollapseAll')}</span>
+              </button>
+            </div>
+          )}
+        </div>
+      )}
       {inTable && (
         <>
           <div className="ctx-sep" />

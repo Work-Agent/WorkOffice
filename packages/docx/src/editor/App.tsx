@@ -8,6 +8,7 @@ import {
 } from './ai/tools'
 import { DOC_CSS_COMMITTED_EVENT } from './editor/cjk-punct-shrink'
 import { justifyShrinkPluginKey } from './editor/justify-shrink'
+import { headingCollapseKey } from './editor/heading-collapse'
 import {
   useCallback,
   useEffect,
@@ -2268,6 +2269,21 @@ export function App() {
     if (!editor) return
     editor.commands.setOutlineViewActive(viewMode === 'outline')
   }, [editor, viewMode])
+
+  // Heading folds stop at a section's last paragraph; their triangles use localized labels.
+  useEffect(() => {
+    if (!editor) return
+    const storage = editor.storage.headingCollapse
+    if (!storage) return
+    storage.sectionEnds = new Set(sections.slice(0, -1).map((s) => s.lastBlockIndex))
+    storage.labels = { expand: t('appHeadingExpand'), collapse: t('appHeadingCollapse') }
+    if (headingCollapseKey.getState(editor.state)?.collapsed.length)
+      editor.view.dispatch(
+        editor.state.tr
+          .setMeta(headingCollapseKey, { refresh: true })
+          .setMeta('addToHistory', false),
+      )
+  }, [editor, sections, lang])
 
   // Story view: one column of text, document formatting hidden. Focus dims
   // everything but the caret's sentence, inside the view only.
@@ -6147,7 +6163,19 @@ export function App() {
     // the shrink list covers every justified paragraph; only the entries that
     // differ from the last list moved a wrap point, so the pass resumes there
     let shrinkSig = new Map<number, string>()
-    const onShrinkTr = (props: { transaction: Transaction }) => {
+    const onShrinkTr = (props: {
+      transaction: Transaction
+      appendedTransactions?: Transaction[]
+    }) => {
+      // a heading folded or opened without an edit: the same blocks at other heights
+      const batch = [props.transaction, ...(props.appendedTransactions ?? [])]
+      if (
+        batch.some((tr) => tr.getMeta(headingCollapseKey)) &&
+        !batch.some((tr) => tr.docChanged)
+      ) {
+        resetWidthPassHistory(colWidthPass)
+        onUpdate()
+      }
       const decos = props.transaction.getMeta(justifyShrinkPluginKey) as
         Array<{ from: number; to: number; type?: { attrs?: { style?: string } } }> | undefined
       if (decos && editor) {

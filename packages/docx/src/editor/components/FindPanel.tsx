@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Editor } from '@tiptap/core'
+import { HEADING_BODY_KEEP } from '../editor/heading-collapse'
 import { TextSelection, type Transaction } from '@tiptap/pm/state'
 import { useI18n, type StringKey } from '../i18n/locale'
 import { searchPluginKey } from '../editor/extensions'
@@ -354,7 +355,7 @@ export function FindPanel({
     (tr: Transaction, m: FindMatch) => {
       const segs = expandReplacement(replacement, m, mode)
       const joined = segs.join('\u0000')
-      tr.insertText(joined, m.from, m.to)
+      tr.insertText(joined, m.from, m.to).setMeta(HEADING_BODY_KEEP, true)
       const splitsAt: number[] = []
       let offset = 0
       for (let k = 0; k < segs.length - 1; k++) {
