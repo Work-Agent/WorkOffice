@@ -350,6 +350,8 @@ import {
 } from './components/ribbon-tabs'
 import { ComparePanel } from './components/ComparePanel'
 import { MailMergeDialog } from './components/MailMergeDialog'
+import { createLabelSheet, updateLabels } from './mail-merge/label-sheet'
+import { layoutSection } from './mail-merge/layout'
 import { PageNumbersDialog } from './components/PageNumbersDialog'
 import {
   bordersShadingAttrs,
@@ -7853,6 +7855,11 @@ export function App() {
     onCompare: () => setCompareDialog('compare'),
     onCombine: () => setCompareDialog('combine'),
     onMailMerge: () => setShowMailMerge(true),
+    onUpdateLabels: () => {
+      const ed = getActiveSubEditor() ?? editor
+      if (!ed?.isEditable) return
+      if (updateLabels(ed)) setStatus(t('ribbonUpdateLabels'))
+    },
     onPageNumbers: () => setShowPageNumbers(true),
     onViewMode: setViewMode,
     onReadMode: setReadMode,
@@ -9122,6 +9129,13 @@ export function App() {
                 docName={doc.fileName}
                 onInsertField={insertField}
                 onMerge={mergeMail}
+                onLabelSheet={(layout) => {
+                  if (!editor) return
+                  if (!createLabelSheet(editor, layout)) return
+                  const sec = sections[activeSection]?.settings ?? section ?? null
+                  ribbonActions.onSection(layoutSection(layout, sec))
+                  setShowMailMerge(false)
+                }}
                 onClose={() => setShowMailMerge(false)}
               />
             )}

@@ -35,12 +35,15 @@ export function MailMergeDialog({
   docName,
   onInsertField,
   onMerge,
+  onLabelSheet,
   onClose,
 }: {
   editor: Editor | null
   docName: string
   onInsertField: (instr: string) => void
   onMerge: (request: MailMergeRequest) => Promise<MailMergeResponse>
+  /** turn the current document into a label sheet on this layout */
+  onLabelSheet?: (layout: MergePageLayout) => void
   onClose: () => void
 }) {
   const { t } = useI18n()
@@ -321,6 +324,21 @@ export function MailMergeDialog({
                         onChange={(e) => setGridRows(clampGridCount(Number(e.target.value)))}
                       />
                     </label>
+                  </div>
+                )}
+                {onLabelSheet && (
+                  <div className="modal-row">
+                    <button
+                      type="button"
+                      name="createLabelSheet"
+                      disabled={!editor?.isEditable}
+                      onClick={() => {
+                        const layout = layoutOf()
+                        if (layout) onLabelSheet(layout)
+                      }}
+                    >
+                      {t('ribbonMailingsCreateSheet')}
+                    </button>
                   </div>
                 )}
               </div>

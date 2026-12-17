@@ -496,6 +496,8 @@ interface RibbonProps {
   onCombine: () => void
   /** 邮件 ▸ 邮件合并 */
   onMailMerge?: () => void
+  /** 邮件 ▸ 更新标签 */
+  onUpdateLabels?: () => void
   /** 插入 ▸ 页码… */
   onPageNumbers?: () => void
   /** 审阅 ▸ 语言：设置选区的校对语言 */
@@ -994,6 +996,7 @@ function RibbonInner({
   onCompare,
   onCombine,
   onMailMerge,
+  onUpdateLabels,
   onPageNumbers,
   onProofingLanguage,
   onFontSubstitution,
@@ -4606,7 +4609,7 @@ function RibbonInner({
             onDocumentDialog={onDocumentDialog}
           />
         ) : tab === 'mailings' ? (
-          <MailingsTab hasDoc={canEdit} onOpen={() => onMailMerge?.()} />
+          <MailingsTab hasDoc={canEdit} onOpen={() => onMailMerge?.()} onUpdateLabels={onUpdateLabels} />
         ) : tab === 'references' ? (
           <ReferencesTab
             editor={editor}
