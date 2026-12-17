@@ -16796,3 +16796,28 @@ tr > .page-gap-cut {
   cursor: default;
   opacity: 0.5;
 }
+
+
+/* ---- 页面设置对话框 ---- */
+
+.tco-dialog.doc-dialog {
+  width: min(480px, calc(100vw - 48px));
+}
+
+.doc-dialog .doc-dialog-caption {
+  margin: 8px 0 4px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.tco-dialog.doc-dialog .doc-dialog-links {
+  justify-content: flex-start;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.doc-dialog .doc-dialog-pitch {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}

@@ -242,6 +242,8 @@ export interface FileActionContext {
   evenOddHfDirty: boolean
   mirrorMargins: boolean
   mirrorMarginsDirty: boolean
+  /** settings.xml w:gutterAtTop as set in this session; null when untouched */
+  gutterAtTopEdit: boolean | null
   setTitlePg: (value: boolean) => void
   setTitlePgDirty: (dirty: boolean) => void
   setEvenOddHf: (value: boolean) => void
@@ -749,9 +751,45 @@ async function systemLocale(): Promise<string> {
 }
 
 async function blankDocxBytes(): Promise<Uint8Array> {
-  return buildBlankDocx({
+  const blank = await buildBlankDocx({
     eastAsiaFont: defaultEastAsiaFontFor(getLang()),
     paperSize: paperSizeForLocale(await systemLocale()),
+  })
+  return withPageDefault(blank)
+}
+
+/** the page setup kept by Document ▸ Default…: new blank documents take it when it still fits the paper */
+async function withPageDefault(blank: Uint8Array): Promise<Uint8Array> {
+  const { loadDesignDefault } = await import('./design-default')
+  const { marginsFitPage } = await import('./components/MarginDialog')
+  const page = loadDesignDefault()?.page
+  if (!page) return blank
+  const parsed = await parseDocx(blank)
+  const section = { ...readSectionSettings(parsed), ...page.section }
+  if (
+    !marginsFitPage(
+      {
+        top: section.marginTop,
+        right: section.marginRight,
+        bottom: section.marginBottom,
+        left: section.marginLeft,
+      },
+      section.pageWidth,
+      section.pageHeight,
+    )
+  )
+    return blank
+  const untouched = parsed.blocks.flatMap((block) =>
+    block.hidden || block.docxIndex === null
+      ? []
+      : [{ kind: 'original' as const, docxIndex: block.docxIndex }],
+  )
+  return saveDocx(parsed, untouched, {
+    section,
+    mirrorMargins: page.mirror || undefined,
+    titlePg: page.titlePg || undefined,
+    evenAndOddHeaders: page.evenOdd || undefined,
+    gutterAtTop: page.section.gutterAtTop || undefined,
   })
 }
 
@@ -1023,6 +1061,7 @@ export async function buildDocBytes(
     titlePg: ctx.titlePgDirty ? ctx.titlePg : undefined,
     evenAndOddHeaders: ctx.evenOddHfDirty ? ctx.evenOddHf : undefined,
     mirrorMargins: ctx.mirrorMarginsDirty ? ctx.mirrorMargins : undefined,
+    gutterAtTop: ctx.gutterAtTopEdit ?? undefined,
     mathPr: ctx.mathPrDirty && ctx.mathPr ? ctx.mathPr : undefined,
     defaultTabStopTwips: ctx.defaultTabStopEdit ?? undefined,
     partXml: Object.keys(partXml).length > 0 ? partXml : undefined,

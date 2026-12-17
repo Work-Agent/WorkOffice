@@ -431,6 +431,11 @@ import {
 import { sortScope, sortSelection, type SortOptions, type SortScope } from './editor/sort-paragraphs'
 import { loadBuiltInTableStyleInfos } from './table-style-catalog'
 import { setAutoCaptionBlocks } from './caption'
+import { DocumentDialog } from './components/DocumentDialog'
+import type { SectionScope } from './components/ApplyToSelect'
+import { savePageDefault } from './design-default'
+import { defaultParagraphStyleId } from './style-gallery'
+import { CHAR_GRIDS, LINE_GRIDS } from './char-grid'
 import { formulaPlace, refreshTableFormulas, setFormulaSourceBlocks } from './editor/table-formula'
 import { keyOverrides, runKeyOverride } from './key-overrides'
 import {
@@ -1163,6 +1168,9 @@ export function App() {
   const [evenOddHfDirty, setEvenOddHfDirty] = useState(false)
   const [mirrorMargins, setMirrorMargins] = useState(false)
   const [mirrorMarginsDirty, setMirrorMarginsDirty] = useState(false)
+  /** settings.xml w:gutterAtTop as set in this session; null when untouched */
+  const [gutterAtTopEdit, setGutterAtTopEdit] = useState<boolean | null>(null)
+  const [showDocumentDialog, setShowDocumentDialog] = useState(false)
   const [pageInfo, setPageInfo] = useState({ current: 1, total: 1 })
   // last page's number for the document-end footer: text for the page marker, num for
   // even/odd parity (section restarts / pageNumberFmt make both differ from the physical count)
@@ -2677,6 +2685,7 @@ export function App() {
     setEvenOddHfDirty,
     mirrorMargins,
     mirrorMarginsDirty,
+    gutterAtTopEdit,
     setMirrorMargins,
     setMirrorMarginsDirty,
     pgNumEdit,
@@ -7310,6 +7319,9 @@ export function App() {
   useEffect(() => {
     setAutoCaptionBlocks(() => fileCtxRef.current.doc?.parsed.blocks ?? [])
   }, [])
+  useEffect(() => {
+    setGutterAtTopEdit(null)
+  }, [doc])
   // 表格公式引用的书签要读原 XML 的精确范围，这里接上当前文档的 blocks 来源
   useEffect(() => {
     setFormulaSourceBlocks(() => fileCtxRef.current.doc?.parsed.blocks ?? [])
@@ -7325,6 +7337,128 @@ export function App() {
     [doc, liveStyles],
   )
   const ribbonStylesRef = useRef(ribbonStyles)
+  const gridFont = useMemo(() => {
+    const styleId = defaultParagraphStyleId(ribbonStyles) ?? 'Normal'
+    const d = ribbonStyles?.get(styleId)?.display
+    const dd = doc?.parsed.docDefaults
+    return {
+      latin: d?.fontAscii ?? d?.font ?? dd?.asciiFont ?? '',
+      eastAsia: d?.eastAsiaFont ?? dd?.eastAsiaFont ?? '',
+      sizeHalfPoints: d?.sizeHalfPoints ?? dd?.sizeHalfPoints ?? 24,
+      bold: (d?.bold ?? dd?.bold) === true,
+      italic: (d?.italic ?? dd?.italic) === true,
+    }
+  }, [ribbonStyles, doc])
+  const activeTitlePg =
+    activeSection >= sections.length - 1 ? titlePg : (sections[activeSection]?.titlePg ?? false)
+  const applySectionScoped = (
+    scope: SectionScope | undefined,
+    update: (s: SectionSettings) => SectionSettings,
+  ) => {
+    const current = sections[activeSection]?.settings ?? section
+    if (!current) return
+    if (scope === 'whole' || scope === 'forward') {
+      const indices = sections
+        .map((_, i) => i)
+        .filter((i) => scope === 'whole' || i >= activeSection)
+      setSections((prev) =>
+        prev.map((s, i) => (indices.includes(i) ? { ...s, settings: update(s.settings) } : s)),
+      )
+      const last = sections.length - 1
+      if (indices.includes(last)) {
+        setSection(update(sections[last]!.settings))
+        setSectionDirty(true)
+      }
+      const earlier = indices.filter((i) => i < last)
+      if (earlier.length > 0)
+        setSectionsDirty((d) => [...new Set([...d, ...earlier])])
+      return
+    }
+    const next = update(current)
+    setSections((prev) =>
+      prev.map((s, i) => (i === activeSection ? { ...s, settings: next } : s)),
+    )
+    if (sections.length <= 1 || activeSection === sections.length - 1) {
+      setSection(next)
+      setSectionDirty(true)
+    } else {
+      setSectionsDirty((d) => (d.includes(activeSection) ? d : [...d, activeSection]))
+      setStatus(t('appSectionSettingsApplied', { n: activeSection + 1 }))
+    }
+  }
+  const applyDocumentDialogChanges = (
+    changes: Partial<import('./components/DocumentDialog').DocumentDialogValue> & {
+      scope?: SectionScope
+    },
+  ) => {
+    const {
+      titlePg: nextTitlePg,
+      evenOdd: nextEvenOdd,
+      gridFont: fontChanges,
+      scope,
+      ...sectionChanges
+    } = changes
+    if (fontChanges) {
+      const styleId = defaultParagraphStyleId(ribbonStyles) ?? 'Normal'
+      const { latin, eastAsia, ...rest } = fontChanges
+      upsertStyleDef({
+        styleId,
+        ...(ribbonStyles?.has(styleId) ? {} : { builtIn: true }),
+        rPr: {
+          ...rest,
+          ...(latin !== undefined ? { font: latin } : {}),
+          ...(eastAsia !== undefined ? { eastAsiaFont: eastAsia } : {}),
+        },
+      })
+    }
+    if (sectionChanges.gutterAtTop !== undefined) setGutterAtTopEdit(sectionChanges.gutterAtTop)
+    applySectionScoped(scope, (base) => {
+      const next: SectionSettings = { ...base }
+      const m = sectionChanges.margins
+      if (m) {
+        next.marginTop = m.top
+        next.marginRight = m.right
+        next.marginBottom = m.bottom
+        next.marginLeft = m.left
+      }
+      if (sectionChanges.headerDist !== undefined) next.headerDist = sectionChanges.headerDist
+      if (sectionChanges.footerDist !== undefined) next.footerDist = sectionChanges.footerDist
+      if (sectionChanges.gutter !== undefined) next.gutter = sectionChanges.gutter
+      if (sectionChanges.gutterAtTop !== undefined)
+        next.gutterAtTop = sectionChanges.gutterAtTop || undefined
+      if (sectionChanges.vAlign !== undefined) next.vAlign = sectionChanges.vAlign
+      if (sectionChanges.columns !== undefined) next.columns = sectionChanges.columns
+      if (sectionChanges.textDirection !== undefined)
+        next.textDirection = sectionChanges.textDirection
+      if (sectionChanges.suppressEndnotes !== undefined)
+        next.noEndnote = sectionChanges.suppressEndnotes || undefined
+      const gridType = sectionChanges.gridType
+      if (gridType !== undefined) {
+        const grid = { ...(base.docGrid ?? { type: 'default' as const }), type: gridType }
+        if (LINE_GRIDS.includes(gridType) && sectionChanges.linePitch !== undefined)
+          grid.linePitch = sectionChanges.linePitch
+        if (CHAR_GRIDS.includes(gridType) && sectionChanges.charSpace !== undefined)
+          grid.charSpace = sectionChanges.charSpace
+        next.docGrid = grid
+      } else {
+        if (
+          base.docGrid &&
+          LINE_GRIDS.includes(base.docGrid.type) &&
+          sectionChanges.linePitch !== undefined
+        )
+          next.docGrid = { ...base.docGrid, linePitch: sectionChanges.linePitch }
+        if (
+          base.docGrid &&
+          CHAR_GRIDS.includes(base.docGrid.type) &&
+          sectionChanges.charSpace !== undefined
+        )
+          next.docGrid = { ...(next.docGrid ?? base.docGrid), charSpace: sectionChanges.charSpace }
+      }
+      return next
+    })
+    if (nextTitlePg !== undefined) toggleTitlePg(nextTitlePg)
+    if (nextEvenOdd !== undefined) toggleEvenOddHf(nextEvenOdd)
+  }
   ribbonStylesRef.current = ribbonStyles
 
   /** every function prop of the memoized Ribbon, with stable identities (dispatches into the latest render's closures) */
@@ -7460,6 +7594,7 @@ export function App() {
     },
     onListDialog: (kind: ListDialogKind) => setListDialog(kind),
     onBulletsNumbering: () => setShowBulletsNumbering(true),
+    onDocumentDialog: () => setShowDocumentDialog(true),
     onParagraphDialog: () => setShowParaDialog(true),
     onBordersShadingDialog: () => {
       // Word's dialog follows the selection: inside a table it formats the
@@ -9880,6 +10015,47 @@ export function App() {
       )}
 
       {doc && showPrintDialog && <PrintDialog editor={editor} onClose={closePrintDialog} setStatus={setStatus} />}
+
+      {showDocumentDialog && (sections[activeSection]?.settings ?? section) && (
+        <DocumentDialog
+          key={activeSection}
+          sectionIndex={activeSection}
+          section={(sections[activeSection]?.settings ?? section)!}
+          startType={sections[activeSection]?.startType ?? 'nextPage'}
+          startLocked={true}
+          gutterAtTop={gutterAtTopEdit ?? doc?.parsed.gutterAtTop ?? false}
+          multiSection={sections.length > 1}
+          mirror={mirrorMargins}
+          titlePg={activeTitlePg}
+          titlePgLocked={activeSection < sections.length - 1}
+          evenOdd={evenOddHf}
+          gridFont={gridFont}
+          canApplyForward={false}
+          canSuppressEndnotes={
+            doc?.parsed.endnoteProps?.pos === 'sectEnd' && activeSection < sections.length - 1
+          }
+          onApply={applyDocumentDialogChanges}
+          drawingGrid={drawingGrid}
+          snapToGrid={snapToGridEnabled()}
+          snapToObjects={snapToObjectsEnabled()}
+          showGrid={showGrid}
+          onDrawingGrid={ribbonActions.onDrawingGrid}
+          onDefault={(page) => {
+            savePageDefault(page)
+            setStatus(t('ribbonDocDefaultDone'))
+          }}
+          onPageSetup={() => {
+            setShowDocumentDialog(false)
+            setRibbonTabRequest({ tab: 'layout', nonce: Date.now() })
+          }}
+          onBorders={() => {
+            setShowDocumentDialog(false)
+            setShowBsDialog(true)
+          }}
+          onLineNumbers={() => setShowDocumentDialog(false)}
+          onClose={() => setShowDocumentDialog(false)}
+        />
+      )}
 
       {tableConvert && (getActiveSubEditor() ?? editor) && (
         tableConvert === 'tableToText' ? (

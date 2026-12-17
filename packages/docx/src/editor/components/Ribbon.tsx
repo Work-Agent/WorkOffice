@@ -342,6 +342,8 @@ interface RibbonProps {
   onColumnsDialog?: () => void
   /** 布局 ▸ 中文版式 ▸ 带圈字符… */
   onEncloseDialog?: () => void
+  /** 布局 ▸ 页面设置… 统一页面设置对话框 */
+  onDocumentDialog?: () => void
   /** 布局 ▸ 排列 ▸ 大小和位置… */
   onSizePositionDialog?: () => void
   /** 布局 ▸ 断字 ▸ 手动… */
@@ -863,6 +865,7 @@ function RibbonInner({
   onColumnsDialog,
   onEncloseDialog,
   onSizePositionDialog,
+  onDocumentDialog,
   onManualHyphenation,
   onAutoText,
   onInsertFile,
@@ -4539,6 +4542,7 @@ function RibbonInner({
             onEncloseDialog={onEncloseDialog}
             onSizePositionDialog={onSizePositionDialog}
             onManualHyphenation={onManualHyphenation}
+            onDocumentDialog={onDocumentDialog}
           />
         ) : tab === 'mailings' ? (
           <MailingsTab hasDoc={canEdit} onOpen={() => onMailMerge?.()} />

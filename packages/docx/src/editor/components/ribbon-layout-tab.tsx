@@ -165,6 +165,8 @@ interface LayoutTabProps extends TabProps {
   onColumnsDialog?: () => void
   /** 中文版式 ▸ 带圈字符… */
   onEncloseDialog?: () => void
+  /** 页面设置…（Word 的 Format ▸ Document 对话框） */
+  onDocumentDialog?: () => void
   /** 排列 ▸ 大小和位置…（图片 / 形状 / 文本框） */
   onSizePositionDialog?: () => void
   /** 断字 ▾ ▸ 手动…（逐词插入软连字符） */
@@ -193,6 +195,7 @@ export function LayoutTab({
   onEncloseDialog,
   onSizePositionDialog,
   onManualHyphenation,
+  onDocumentDialog,
 }: LayoutTabProps) {
   const { t } = useI18n()
   const { format } = useMeasurement()
@@ -430,6 +433,16 @@ export function LayoutTab({
                       >
                         <b>{t('ribbonMarginCustom')}</b>
                       </button>
+                      {onDocumentDialog && (
+                        <button
+                          onClick={() => {
+                            setDropdown(() => null)
+                            onDocumentDialog()
+                          }}
+                        >
+                          <b>{t('ribbonDocPageSetup')}</b>
+                        </button>
+                      )}
                     </>
                   )
                 })()}
@@ -548,6 +561,17 @@ export function LayoutTab({
                 </div>
               )}
             </div>
+            {onDocumentDialog && (
+              <button
+                className="rb-small"
+                disabled={!enabled}
+                data-tip={t('ribbonDocPageSetup')}
+                onClick={onDocumentDialog}
+              >
+                <IconPageSize size={14} />
+                <span>{t('ribbonDocPageSetup').replace(/…$/, '')}</span>
+              </button>
+            )}
             <div className="rb-split-wrap">
               <button
                 className="rb-small"
