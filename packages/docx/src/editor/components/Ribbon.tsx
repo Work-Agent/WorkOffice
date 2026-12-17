@@ -164,6 +164,12 @@ import {
 import { RibbonColorPalette } from './ribbon-color-palette'
 import { HeaderFooterTab, type HfAction, type HfEditingInfo } from './ribbon-hf-tab'
 import { PasteSpecialDialog } from './PasteSpecialDialog'
+import {
+  HORIZONTAL,
+  TEXTBOX_DIRECTIONS,
+  setSelectedBoxDirection,
+  textboxDirectionOf,
+} from '../editor/textbox-direction'
 import { fontFamiliesFor, isEastAsianFontName, systemFamiliesBesidesCandidates } from '../font-list'
 import {
   fontSizeLabel,
@@ -592,6 +598,14 @@ const CELL_TEXT_DIRECTIONS: Array<[CellTextDirection, StringKey]> = [
 ]
 const IMAGE_TABS = ['pictureFormat'] as const
 const SHAPE_TABS = ['shapeFormat'] as const
+
+const TEXTBOX_DIRECTION_LABELS: Record<string, StringKey> = {
+  '': 'ribbonTextDirectionHorizontal',
+  eaVert: 'ribbonDocVertical',
+  vert: 'ribbonTextDirectionRotate90',
+  vert270: 'ribbonTextDirectionRotate270',
+  wordArtVert: 'ribbonTextDirectionStacked',
+}
 /** Shape Format ▸ Arrange ordering: label + glyph + command, in Word order */
 const ARRANGE_ORDER_ITEMS: Array<
   [StringKey, (props: { size?: number }) => ReactNode, (editor: Editor) => void]
@@ -2484,6 +2498,26 @@ function RibbonInner({
                       {shapeAlignBtn('center', t('ribbonAlignCenterTip'), <IconAlignCenter />)}
                       {shapeAlignBtn('right', t('ribbonAlignRightTip'), <IconAlignRight />)}
                       {shapeAlignBtn('justify', t('ribbonJustifyTip'), <IconAlignJustify />)}
+                    </div>
+                    <div className="rb-row">
+                      <Dropdown
+                        className="rb-wrap-dd"
+                        disabled={!canEdit}
+                        tip={t('ribbonTextDirection')}
+                        value={
+                          fs.shapeVert && !(fs.shapeVert in TEXTBOX_DIRECTION_LABELS)
+                            ? 'vert'
+                            : (fs.shapeVert ?? '')
+                        }
+                        options={TEXTBOX_DIRECTIONS.map((vert) => ({
+                          value: vert ?? '',
+                          label: t(TEXTBOX_DIRECTION_LABELS[vert ?? '']),
+                        }))}
+                        onPick={(v) => {
+                          const vert = textboxDirectionOf(v || HORIZONTAL)
+                          if (vert !== undefined) setSelectedBoxDirection(editor, vert)
+                        }}
+                      />
                     </div>
                   </div>
                 </div>

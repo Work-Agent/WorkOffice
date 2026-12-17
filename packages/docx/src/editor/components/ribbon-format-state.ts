@@ -3,6 +3,7 @@ import type { Node as PmNode } from '@tiptap/pm/model'
 import { isInTable, mergeCells, selectedRect, splitCell } from '@tiptap/pm/tables'
 import type { DocDefaults, Run, StyleInfo, TextboxDisplay } from '@genoffice/docx-engine'
 import { getActiveSubEditor } from '../editor/active-editor'
+import { selectedBoxIndex } from '../editor/selected-box'
 import { shapeWrapOf } from '../editor/floating-z-order'
 import { tableCellsSelection } from '../editor/table-ops'
 import { effectiveBidi, selectionHasBidi } from '../editor/direction'
@@ -47,6 +48,7 @@ export interface RibbonFormatState {
   shapeFill: string | null
   shapeBorderColor: string | null
   shapePrst: string | null
+  shapeVert: string | null
   /**
    * What the selected shape's own text agrees on, for the Shape Format Text
    * group. Selecting a shape as an object leaves no text selection for a mark to
@@ -122,6 +124,7 @@ export const EMPTY_FORMAT_STATE: RibbonFormatState = {
   shapeFill: null,
   shapeBorderColor: null,
   shapePrst: null,
+  shapeVert: null,
   shapeHasText: false,
   shapeTextBold: false,
   shapeTextItalic: false,
@@ -269,6 +272,13 @@ export function computeFormatState(
   }
 
   const protAttrs = editor.getAttributes('docProtected')
+  const protBoxes = Array.isArray(protAttrs.textboxes)
+    ? (protAttrs.textboxes as TextboxDisplay[])
+    : null
+  const box =
+    protBoxes && protBoxes.length > 0
+      ? protBoxes[Math.min(selectedBoxIndex(editor.state), protBoxes.length - 1)]
+      : undefined
   const imageSelected = protAttrs.blockType === 'image' && !!protAttrs.imageDataUrl
 
   const textAttrs = ed.getAttributes('docTextStyle')
@@ -322,14 +332,9 @@ export function computeFormatState(
     shapeBorderColor: Array.isArray(protAttrs.textboxes)
       ? str((protAttrs.textboxes[0] as { borderColor?: string } | undefined)?.borderColor)
       : null,
-    shapePrst: Array.isArray(protAttrs.textboxes)
-      ? str((protAttrs.textboxes[0] as { prst?: string } | undefined)?.prst)
-      : null,
-    ...shapeTextStateOf(
-      Array.isArray(protAttrs.textboxes)
-        ? (protAttrs.textboxes[0] as TextboxDisplay | undefined)
-        : undefined,
-    ),
+    shapePrst: str(box?.prst),
+    shapeVert: str(box?.vert),
+    ...shapeTextStateOf(box),
     cellKey,
     cellHeightTwips,
     cellWidthPx,

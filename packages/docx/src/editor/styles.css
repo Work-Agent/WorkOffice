@@ -16936,3 +16936,29 @@ tr > .page-gap-cut {
   min-height: 36px;
   color: var(--text);
 }
+
+
+/* ---- Vertical text boxes: the text runs down the box, lines stacking right to left ---- */
+
+.doc-textbox.doc-textbox-vert {
+  writing-mode: vertical-rl;
+  text-orientation: sideways;
+}
+
+.doc-textbox.doc-textbox-eavert {
+  text-orientation: mixed;
+}
+
+.doc-textbox.doc-textbox-vert270 {
+  writing-mode: sideways-lr;
+}
+
+.doc-textbox.doc-textbox-wordartvert,
+.doc-textbox.doc-textbox-wordartvertrtl {
+  text-orientation: upright;
+}
+
+.doc-textbox.doc-textbox-wordartvert,
+.doc-textbox.doc-textbox-mongolianvert {
+  writing-mode: vertical-lr;
+}

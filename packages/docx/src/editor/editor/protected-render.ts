@@ -2003,6 +2003,7 @@ export function renderTextboxSpec(box: TextboxDisplay, opts?: { inCell?: boolean
   const boxAttrs: Record<string, string> = {
     class: textboxIsFilled(box) ? 'doc-textbox doc-textbox-filled' : 'doc-textbox',
   }
+  if (box.vert) boxAttrs.class += ` doc-textbox-vert doc-textbox-${box.vert.toLowerCase()}`
   if (style) boxAttrs.style = style
   // page-absolute V rendered from the anchor: syncFloatShifts re-pins it
   if (box.floating && box.pageRelV) {
