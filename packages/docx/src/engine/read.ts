@@ -111,6 +111,23 @@ function textOf(xml: string): string {
   return out
 }
 
+/**
+ * 修订里的文本：删除侧的文字在 OOXML 里是 `<w:delText>`（不是 `<w:t>`），
+ * 只认 w:t 会把删除内容读成空串——Word 与 WPS 都写 delText。
+ */
+function revisionTextOf(xml: string): string {
+  let out = ''
+  const token =
+    /<w:(?:t|delText)(?:\s[^>]*)?>([\s\S]*?)<\/w:(?:t|delText)>|<w:tab\s*\/>|<w:br\s*\/>|<w:cr\s*\/>/g
+  for (const match of xml.matchAll(token)) {
+    const raw = match[1]
+    if (raw !== undefined) out += unescape(raw)
+    else if (match[0].startsWith('<w:tab')) out += '\t'
+    else out += '\n'
+  }
+  return out
+}
+
 function attr(openTag: string, name: string): string | null {
   const match = new RegExp(`\\b${name}="([^"]*)"`).exec(openTag)
   return match ? unescape(match[1]!) : null
@@ -282,11 +299,11 @@ export function readRevisions(bytes: Uint8Array, parsed: ParsedDocx): string {
   const lines: string[] = []
   for (const [index, match] of inserted.slice(0, 200).entries()) {
     const author = attr(match[1] ?? '', 'w:author') ?? '（未知作者）'
-    lines.push(`+${index + 1} ${author}：${oneLine(textOf(match[2] ?? ''), 300)}`)
+    lines.push(`+${index + 1} ${author}：${oneLine(revisionTextOf(match[2] ?? ''), 300)}`)
   }
   for (const [index, match] of deleted.slice(0, 200).entries()) {
     const author = attr(match[1] ?? '', 'w:author') ?? '（未知作者）'
-    lines.push(`-${index + 1} ${author}：${oneLine(textOf(match[2] ?? ''), 300)}`)
+    lines.push(`-${index + 1} ${author}：${oneLine(revisionTextOf(match[2] ?? ''), 300)}`)
   }
   return clip(
     [
