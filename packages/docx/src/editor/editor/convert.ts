@@ -28,6 +28,7 @@ import {
   NEW_PICTURE_TOKEN_PREFIX,
   symbolGlyph,
   symbolPuaChar,
+  bookmarkNamesOf,
   type Block,
   type EncloseStyle,
   type ChartDisplay,
@@ -1625,6 +1626,18 @@ export function runsToInline(runs: Run[]): PmNode[] {
   for (const run of runs) {
     const marks = runMarks(run)
     const atomMarks = marks.length > 0 ? { marks } : {}
+    if (run.mathTypeFieldXml !== undefined) {
+      nodes.push({
+        type: 'docMathTypeField',
+        ...atomMarks,
+        attrs: {
+          text: run.text,
+          xml: run.mathTypeFieldXml,
+          ...bookmarkNamesOf(run.mathTypeFieldXml),
+        },
+      })
+      continue
+    }
     if (run.math) {
       nodes.push({
         type: 'docInlineMath',
@@ -3542,6 +3555,16 @@ export function inlineToRuns(content: PmNode[]): Run[] {
             ? { linkEnd: true }
             : {}),
       })
+      continue
+    }
+    if (node.type === 'docMathTypeField') {
+      const xml = String(node.attrs?.xml ?? '')
+      if (xml)
+        runs.push({
+          ...atomBase(node),
+          text: String(node.attrs?.text ?? ''),
+          mathTypeFieldXml: xml,
+        })
       continue
     }
     if (node.type === 'docInlineMath') {

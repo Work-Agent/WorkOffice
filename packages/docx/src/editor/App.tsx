@@ -512,6 +512,7 @@ import { PreferencesDialog } from './components/PreferencesDialog'
 import { applyCase, nextCaseMode, selectionText } from './editor/case-transform'
 import { attachCommentUndoSync } from './editor/comment-undo-sync'
 import { offerCopiesAsLinkSource } from './editor/paste-link'
+import { setMathClipboardDocument } from './editor/math-clipboard'
 import { onEditableChange, setEditorEditable } from './editor/editable'
 import { retintThemeRuns } from './editor/theme-retint'
 import { rethemeBody, type BodyReading } from './editor/theme-retheme'
@@ -2369,6 +2370,9 @@ export function App() {
     if (!editor) return
     return offerCopiesAsLinkSource(editor, () => !!fileCtxRef.current.doc?.filePath)
   }, [editor])
+  useEffect(() => {
+    if (editor) setMathClipboardDocument(editor, doc?.parsed.blocks ?? [])
+  }, [editor, doc])
 
   // comment metadata rides PM undo/redo: deleted comments come back whole,
   // undo of an add removes them again (Word parity)

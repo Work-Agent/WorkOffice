@@ -118,6 +118,8 @@ import {
   type TextboxListMarker,
   type ParaFrame,
   type TextFlowDirection,
+  readEquationNumberField,
+  bookmarkNamesOf,
 } from '@genoffice/docx-engine'
 import {
   substituteBullet,
@@ -200,6 +202,7 @@ import {
 } from './convert'
 import { inlineMathML } from './equation'
 import { observeMathWrap } from './math-wrap'
+import { copiedMathKey, mathClipboardPlugin, pastedMathAttrs } from './math-clipboard'
 import { constrainTableWidthAtCell } from './table-sizing'
 import { tableColumnDrag } from './table-column-drag'
 import { tableRowDrag } from './table-row-drag'
@@ -1657,16 +1660,30 @@ export const DocInlineMath = Node.create({
       /** flat token strip (word count / AI read fallback) */
       text: { default: '' },
       sizeHalfPoints: { default: null as number | null },
+      oleXml: { default: null as string | null },
+      oleRawRPr: { default: null as string | null },
+      oleProgId: { default: null as string | null },
+      olePositionHalfPoints: { default: null as number | null },
+      display: { default: false },
     }
   },
   parseHTML() {
-    return [{ tag: 'span[data-inline-math]' }]
+    return [
+      {
+        tag: 'span[data-inline-math]',
+        getAttrs: (el) => pastedMathAttrs(this.editor, el.getAttribute('data-math-copy')),
+      },
+    ]
   },
   renderText({ node }) {
     return String(node.attrs.text ?? '')
   },
   renderHTML({ node }) {
-    return ['span', inlineMathDomAttrs(node), String(node.attrs.text ?? '')]
+    return [
+      'span',
+      { ...inlineMathDomAttrs(node), 'data-math-copy': copiedMathKey(node) },
+      String(node.attrs.text ?? ''),
+    ]
   },
   addNodeView() {
     return ({ node, getPos }) => {
@@ -4534,6 +4551,44 @@ export const ImageCopyExtension = Extension.create({
   },
 })
 
+/** A MathType field's cached label is display text. Its DOCX XML stays in the model. */
+export const DocMathTypeField = Node.create({
+  name: 'docMathTypeField',
+  inline: true,
+  group: 'inline',
+  atom: true,
+  addAttributes() {
+    const attr = { default: null, rendered: false, parseHTML: () => null }
+    return {
+      text: { ...attr, default: '' },
+      xml: attr,
+      bookmarks: attr,
+      hiddenBookmarks: attr,
+    }
+  },
+  parseHTML() {
+    return [
+      {
+        tag: 'span[data-doc-mathtype-field]',
+        getAttrs: (el) => {
+          const field = readEquationNumberField(el.getAttribute('data-doc-mathtype-field') ?? '')
+          const xml = field?.mathTypeFieldXml
+          return xml ? { text: field.text, xml, ...bookmarkNamesOf(xml) } : false
+        },
+      },
+    ]
+  },
+  renderText({ node }) {
+    return String(node.attrs.text ?? '')
+  },
+  renderHTML({ node }) {
+    return ['span', { 'data-doc-mathtype-field': node.attrs.xml }, String(node.attrs.text ?? '')]
+  },
+  addProseMirrorPlugins() {
+    return [mathClipboardPlugin(this.editor)]
+  },
+})
+
 export const DocProtected = Node.create({
   name: 'docProtected',
   group: 'block',
@@ -7338,6 +7393,7 @@ export const editorExtensions = [
   DocXeMark,
   DocRuby,
   DocEqLayout,
+  DocMathTypeField,
   DocInlineImage,
   DocInlineMath,
   DocParagraph,
