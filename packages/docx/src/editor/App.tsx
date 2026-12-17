@@ -496,6 +496,8 @@ import { WordCountDialog, type DocStats } from './components/WordCountDialog'
 import { AutoCorrectDialog } from './components/AutoCorrectDialog'
 import { PreferencesDialog } from './components/PreferencesDialog'
 import { applyCase, nextCaseMode, selectionText } from './editor/case-transform'
+import { attachCommentUndoSync } from './editor/comment-undo-sync'
+import { onEditableChange, setEditorEditable } from './editor/editable'
 import { syncDraftBreaks } from './editor/draft-view'
 import { StyleArea } from './components/StyleArea'
 import { useStyleAreaTwips } from './use-measurement'
@@ -2281,7 +2283,7 @@ export function App() {
   // StreamingTailGuardExtension; saves wait for the full content).
   useEffect(() => {
     if (!editor) return
-    editor.setEditable(!readMode && !isProtected)
+    setEditorEditable(editor, !readMode && !isProtected)
     if (!readMode) return
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setReadMode(false)
@@ -2289,6 +2291,22 @@ export function App() {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [editor, readMode, isProtected])
+
+  useEffect(() => (editor ? onEditableChange(editor, forceRender) : undefined), [editor])
+
+  // comment metadata rides PM undo/redo: deleted comments come back whole,
+  // undo of an add removes them again (Word parity)
+  useEffect(() => {
+    if (!editor) return
+    return attachCommentUndoSync(
+      editor,
+      () => commentsLiveRef.current,
+      (entries) => {
+        setComments(entries)
+        setCommentsDirty(true)
+      },
+    )
+  }, [editor, setComments])
 
   // 取消组合「文件里的组合」要原文件块（w:group 的 XML），打开/存盘后跟着换
   useEffect(() => {

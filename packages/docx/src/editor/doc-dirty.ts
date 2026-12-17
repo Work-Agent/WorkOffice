@@ -6,6 +6,7 @@
 import type { DefaultFonts, HeaderFooter, SectionInfo, StyleUpsert } from '@genoffice/docx-engine'
 
 import { EMPTY_PENDING_NUMBERING } from './doc-state'
+import { resetCommentUndoStore } from './editor/comment-undo-sync'
 import type { PendingNumbering } from './doc-state'
 
 export async function runGuardedDocumentAction(
@@ -154,4 +155,5 @@ export function resetCrossDocEditState(sink: CrossDocEditStateSink): void {
   sink.setNotePropsDirty?.(false)
   sink.setHyphenation?.(null)
   sink.setHyphenationDirty?.(false)
+  resetCommentUndoStore()
 }
