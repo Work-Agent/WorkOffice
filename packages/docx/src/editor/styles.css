@@ -16922,3 +16922,17 @@ tr > .page-gap-cut {
   white-space: nowrap;
   color: var(--text-dim);
 }
+
+
+.reduce-size-dialog .reduce-size-note,
+.reduce-size-dialog .reduce-size-result {
+  margin: 0 0 8px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-dim);
+}
+
+.reduce-size-dialog .reduce-size-result {
+  min-height: 36px;
+  color: var(--text);
+}

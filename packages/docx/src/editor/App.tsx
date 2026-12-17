@@ -435,6 +435,9 @@ import { loadBuiltInTableStyleInfos } from './table-style-catalog'
 import { setAutoCaptionBlocks } from './caption'
 import { DocumentDialog } from './components/DocumentDialog'
 import { ChangeCaseDialog } from './components/ChangeCaseDialog'
+import { ReduceFileSizeDialog } from './components/ReduceFileSizeDialog'
+import { reduceFileSize } from './reduce-file-size'
+import { selectedPictureSources } from './reduce-pictures'
 import { CitationsPane } from './components/CitationsPane'
 import type { SectionScope } from './components/ApplyToSelect'
 import { savePageDefault } from './design-default'
@@ -1176,6 +1179,8 @@ export function App() {
   const [gutterAtTopEdit, setGutterAtTopEdit] = useState<boolean | null>(null)
   const [showDocumentDialog, setShowDocumentDialog] = useState(false)
   const [showChangeCase, setShowChangeCase] = useState(false)
+  const [showReduceFileSize, setShowReduceFileSize] = useState(false)
+  const [reduceSelection, setReduceSelection] = useState<string[]>([])
   const [showCitationsPane, setShowCitationsPane] = useState(false)
   const [pageInfo, setPageInfo] = useState({ current: 1, total: 1 })
   // last page's number for the document-end footer: text for the page marker, num for
@@ -7627,6 +7632,11 @@ export function App() {
     onBulletsNumbering: () => setShowBulletsNumbering(true),
     onDocumentDialog: () => setShowDocumentDialog(true),
     onChangeCaseDialog: () => setShowChangeCase(true),
+    onReduceFileSize: () => {
+      const ed = getActiveSubEditor() ?? editor
+      setReduceSelection(ed ? selectedPictureSources(ed.state) : [])
+      setShowReduceFileSize(true)
+    },
     onParagraphDialog: () => setShowParaDialog(true),
     onBordersShadingDialog: () => {
       // Word's dialog follows the selection: inside a table it formats the
@@ -10067,6 +10077,20 @@ export function App() {
       )}
 
       {doc && showPrintDialog && <PrintDialog editor={editor} onClose={closePrintDialog} setStatus={setStatus} />}
+
+      {doc && showReduceFileSize && (
+        <ReduceFileSizeDialog
+          selectedPictures={reduceSelection.length}
+          onReduce={(ppi, deleteCropped, selectedOnly) =>
+            reduceFileSize(fileCtxRef.current, {
+              ppi,
+              deleteCropped,
+              ...(selectedOnly ? { only: reduceSelection } : {}),
+            })
+          }
+          onClose={() => setShowReduceFileSize(false)}
+        />
+      )}
 
       {showChangeCase && (
         <ChangeCaseDialog

@@ -344,6 +344,8 @@ interface RibbonProps {
   onEncloseDialog?: () => void
   /** Home ▸ 字体 ▸ 更改大小写… 对话框 */
   onChangeCaseDialog?: () => void
+  /** 文件 ▸ 减小文件大小… */
+  onReduceFileSize?: () => void
   /** 布局 ▸ 页面设置… 统一页面设置对话框 */
   onDocumentDialog?: () => void
   /** 布局 ▸ 排列 ▸ 大小和位置… */
@@ -981,6 +983,7 @@ function RibbonInner({
   onPageNumbers,
   onProofingLanguage,
   onFontSubstitution,
+  onReduceFileSize,
   onHighlightChanges,
   onTableConvert,
   onTableFormula,
@@ -2250,6 +2253,17 @@ function RibbonInner({
                     }}
                   >
                     {t('ribbonFontSubTitle')}
+                  </button>
+                )}
+                {onReduceFileSize && (
+                  <button
+                    disabled={!hasDoc}
+                    onClick={() => {
+                      setDropdown(null)
+                      onReduceFileSize()
+                    }}
+                  >
+                    {t('ribbonReduceFileSize')}
                   </button>
                 )}
               </div>
