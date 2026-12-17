@@ -14,7 +14,7 @@
 | --- | --- | --- | --- | --- |
 | **xlsx** | 物化整树跟 pin + 新功能验收 | ✅ 已跟 pin（wasm 重锚 `bc3d5dd`，R3 审计完成） | **0** 项缺口 | `node packages/xlsx/scripts/audit-features.mjs` → ok 11 · 降级 1 · 缺 0；`docs/xlsx-feature-status.md`；65 tests |
 | **pptx** | 页面层跟 pin，AI 全不做 | ✅ 已跟 pin（`b0f3f26`），AI 已拆除（`f1bd04b`）；剩余兜底桩已清零（见优化方案 §4.1.2） | **0** 个缺的宿主成员 | `node packages/pptx/scripts/audit-host-surface.mjs` → 上游 281 / 实现 316 / 缺 0（真实现 290 · 兜底桩 26 = 21 AI + 5 宿主/shell）；`sync-upstream --check` 干净；`check-i18n`、`sync-i18n-shards --check` ok；120 tests |
-| **docx** | 按功能切片跟 pin（不整树 rebaseline） | 🚧 已交付 **15 个功能入口 + 57 个 pin 切片 + 内核三接缝已切默认**（入口逐个核过：组件文件在，且 App/Ribbon 里有渲染点）；最新一批：文本框文字方向、段落底纹图案、超链接对话框（网页/本文档/邮件）、减小文件大小、更改大小写对话框、引文侧栏、水平线、脚注/尾注导航、粘贴为图片、页面设置统一对话框、项目符号和编号统一对话框、表格公式、标题折叠、插入文件、内核切默认、Zotero、链接与域、纵横混排·合并字符、自定义快捷键、中文版式-文档级、表格/行/单元格属性修订（`tblPrChange`/`tblGridChange`/`trPrChange`/`tcPrChange` 收集 + 接受/拒绝回退）、脚注↔尾注转换（Convert Notes）、比较/合并文档（红线段落 docx）、脚注选项「应用于：本节」、边框底纹「应用于：表格」、调整宽度 / 标记目录项 / 日期和时间 / 首字下沉 / 分栏 / 带圈字符 / 大小和位置对话框 | 上游 630 文件 / 本地 557：一致 **205** · **有差异 288**（多为老 fork）· **仅上游 137**（`ai` 15 不做 → 实际 122） | `node packages/docx/scripts/audit-upstream.mjs`（加 `--list` 看清单）；420 tests · verify（13 commands） |
+| **docx** | 按功能切片跟 pin（不整树 rebaseline） | 🚧 已交付 **15 个功能入口 + 58 个 pin 切片 + 内核三接缝已切默认**（入口逐个核过：组件文件在，且 App/Ribbon 里有渲染点）；最新一批：扩展选择模式（F8）、文本框文字方向、段落底纹图案、超链接对话框（网页/本文档/邮件）、减小文件大小、更改大小写对话框、引文侧栏、水平线、脚注/尾注导航、粘贴为图片、页面设置统一对话框、项目符号和编号统一对话框、表格公式、标题折叠、插入文件、内核切默认、Zotero、链接与域、纵横混排·合并字符、自定义快捷键、中文版式-文档级、表格/行/单元格属性修订（`tblPrChange`/`tblGridChange`/`trPrChange`/`tcPrChange` 收集 + 接受/拒绝回退）、脚注↔尾注转换（Convert Notes）、比较/合并文档（红线段落 docx）、脚注选项「应用于：本节」、边框底纹「应用于：表格」、调整宽度 / 标记目录项 / 日期和时间 / 首字下沉 / 分栏 / 带圈字符 / 大小和位置对话框 | 上游 630 文件 / 本地 558：一致 **206** · **有差异 288**（多为老 fork）· **仅上游 136**（`ai` 15 不做 → 实际 121） | `node packages/docx/scripts/audit-upstream.mjs`（加 `--list` 看清单）；423 tests · verify（13 commands） |
 | **pdf** | 查看器 + GenOffice renderer fork + 页面侧编辑；证书签名 / AI 不做 | ✅ P1 六项 + 编辑层 + renderer fork Phase 0/1（标注/便签回复/表单/页操作/对比/附件/基础打印/OCR） | 上游 137 文件 / 同名已接 **47** / **未覆盖 90**（同名口径；3 个 `index.ts` 为假匹配；`src/editor/App.tsx`、`ocr-layer.tsx` 与引擎 wasm-path shim 已 fork，见 §6） | `node packages/pdf/scripts/audit-upstream-coverage.mjs`；186 tests |
 | **壳（宿主）** | 11 项工单，先提 H1/H2 | ⏸ 工单未提交（等本仓功能面收口） | 11 项全未提 | 本文 §7；优化方案 §9 |
 
@@ -22,7 +22,7 @@
 
 ```text
 pnpm typecheck                          0 错误
-docx 420 · pptx 120 · xlsx 65 · pdf 186  全部通过（合计 791）
+docx 423 · pptx 120 · xlsx 65 · pdf 186  全部通过（合计 794）
 docx verify（13 命令）· pptx verify（20 命令 / 8 agent / 8 page）· build 全绿
 docx：sync-i18n-shards --check（i18n 分片 = 上游文案 + 插件自有键）
 pptx：check-i18n / sync-i18n-shards --check / sync-upstream --check 三闸门干净
@@ -158,7 +158,7 @@ AI 文案：`i18n/ai` 分片不动（本地 68 / 上游 203——缺的 135 条�
 
 > **状态更新（2026-12-15）**：docx 没跟 pin，改走「**功能切片**」（原因见优化方案 §3.5：
 > 数量众多的有差异文件里大量是老版本 fork，按依赖闭包物化会炸出 tsc 错误）。
-> 截至本轮已交付 **57 个 pin 切片**，最新一批：**文本框文字方向**、**段落底纹图案**、**超链接对话框**（网页/本文档/邮件）、**减小文件大小**、
+> 截至本轮已交付 **58 个 pin 切片**，最新一批：**扩展选择模式（F8）**、**文本框文字方向**、**段落底纹图案**、**超链接对话框**（网页/本文档/邮件）、**减小文件大小**、
 > **更改大小写对话框**、**引文侧栏**、**水平线**、**脚注/尾注导航**、**粘贴为图片**、
 > **页面设置统一对话框**、**项目符号和编号统一对话框**、**表格公式**、**标题折叠**、**插入文件**。下表里对应的行已改判；仍未做的都注明了卡点。完整切片清单与后续候选见
 > 优化方案 §3.5 / §13。
@@ -210,6 +210,7 @@ AI 文案：`i18n/ai` 分片不动（本地 68 / 上游 203——缺的 135 条�
 | **分栏**（`ColumnsDialog`） | 有 | **已交付**：取上游 `ColumnsDialog` + `ApplyToSelect` + 本地 `section-columns.ts`（等宽/不等宽宽度与间距/分隔线/应用于整篇·本节；布局▸分栏▾▸分栏…）；`sectionColGeom` 读取 live settings 并按 `colSep` 画分隔线；2 条回归 | **已交付** |
 | **带圈字符**（`EncloseCharactersDialog`） | 有 | **已交付**：取上游 `editor/eq-layout.ts` + `EncloseCharactersDialog` + `docEqLayout` 节点/schema/渲染 CSS；convert 双向映射 `Run.eqLayout`（enclose/combine）；布局▸断字▾▸带圈字符…；回归 1 条 | **已交付** |
 | **大小和位置**（`SizePositionDialog` / `ShapeSizeDialog`） | 有 | **已交付**：取上游 `editor/picture-props.ts` 几何部分 + `picture-bytes/picture-density` 与 `editor/shape-size.ts`；`SizePositionDialog`（图片宽高/缩放/旋转/对齐/绝对位置）与 `ShapeSizeDialog`（形状/文本框绝对/相对页边距尺寸）；布局▸排列▾▸大小和位置…；2 条回归 | **已交付** |
+| **扩展选择模式**（`extend-selection`） | 有 | **已交付**：物化上游 `editor/extend-selection.ts`（F8 词→句→段→文档，Shift+F8 回退；模式内方向键/字符扩展，Esc 退出、编辑自动退出）；App 全局 keydown 接线；3 条回归 | **已交付** |
 | **文本框文字方向**（`textbox-direction`） | 有 | **已交付**：物化上游 `editor/textbox-direction.ts`（横排/竖排/旋转 90°/270°/堆叠）；形状格式▸文本组下拉；渲染加 `doc-textbox-vert` 方向类与竖排 CSS；格式状态读选中框 `shapeVert`；3 条回归 | **已交付** |
 | **底纹图案**（`shading-hatch`） | 有 | **已交付**：物化上游 `editor/shading-hatch.ts`（12 种 w:shd 阴影线 → CSS 重复线性渐变）；段落 attrs `shadingPattern` 经 convert 读写并保存；边框和底纹对话框加图案/图案色与预览；3 条回归 | **已交付** |
 | **超链接编辑**（`LinkDialog`） | 有 | **已交付**：物化上游 `LinkDialog` + `editor/link-targets.ts`（网页或文件 / 本文档标题·书签·顶端 / 电子邮件，屏幕提示，编辑时预填并可移除；标题自动建隐藏书签）；替换旧内联 `LinkInsertModal`；3 条回归 | **已交付** |
@@ -431,7 +432,7 @@ pptx-render `+3`、font-metrics `+1`。
 | --- | --- | --- |
 | slides | `node packages/pptx/scripts/audit-host-surface.mjs` | 上游 281 / 我们 294 / **缺 0**；`sync-upstream --check` 干净 |
 | slides | `node packages/pptx/scripts/sync-upstream.mjs --check` | 无漂移（`DEFERRED_DRIFT` 已清空） |
-| docs | `node packages/docx/scripts/audit-upstream.mjs` | 上游 630 / fork 557：一致 205 · 有差异 288 · **仅上游 137**（`ai` 15 不做） |
+| docs | `node packages/docx/scripts/audit-upstream.mjs` | 上游 630 / fork 558：一致 206 · 有差异 288 · **仅上游 136**（`ai` 15 不做） |
 | sheets | `node packages/xlsx/scripts/audit-features.mjs` | ok 10 · degraded 2 · missing 0，见 `xlsx-feature-status.md` |
 | pdf | `node packages/pdf/scripts/audit-upstream-coverage.mjs` | 同名未覆盖 **90**（同名命中 47，其中 3 个 `index.ts` 为假匹配；`src/editor` 已 fork App/ocr-layer；证书签名不做，其余见 §6） |
 
