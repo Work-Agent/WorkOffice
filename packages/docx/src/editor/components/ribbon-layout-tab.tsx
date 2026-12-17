@@ -561,17 +561,6 @@ export function LayoutTab({
                 </div>
               )}
             </div>
-            {onDocumentDialog && (
-              <button
-                className="rb-small"
-                disabled={!enabled}
-                data-tip={t('ribbonDocPageSetup')}
-                onClick={onDocumentDialog}
-              >
-                <IconPageSize size={14} />
-                <span>{t('ribbonDocPageSetup').replace(/…$/, '')}</span>
-              </button>
-            )}
             <div className="rb-split-wrap">
               <button
                 className="rb-small"
@@ -749,6 +738,21 @@ export function LayoutTab({
             )}
           </div>
         </div>
+        {onDocumentDialog && (
+          <button
+            type="button"
+            className="ribbon-dlg-launcher"
+            disabled={!enabled}
+            data-tip={t('ribbonDocPageSetup')}
+            aria-label={t('ribbonDocPageSetup')}
+            onClick={onDocumentDialog}
+          >
+            <svg width="7" height="7" viewBox="0 0 7 7" aria-hidden="true">
+              <path d="M6 0v6H0" fill="none" stroke="currentColor" strokeWidth="1.1" />
+              <path d="M1.6 1.6 6 6" fill="none" stroke="currentColor" strokeWidth="1.1" />
+            </svg>
+          </button>
+        )}
         <div className="ribbon-group-label">{t('ribbonGroupPageSetup')}</div>
       </div>
 

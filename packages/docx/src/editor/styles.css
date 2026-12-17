@@ -17191,3 +17191,36 @@ tr > .page-gap-cut {
   line-height: 1.5;
   color: var(--text-dim);
 }
+
+/* ---- 组对话框启动器（Word 的组右下角小箭头，如 布局 ▸ 页面设置 ▸ 页面设置…） ---- */
+
+.ribbon-group {
+  position: relative;
+}
+
+.ribbon-dlg-launcher {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  border: none;
+  border-radius: 2px;
+  background: none;
+  color: var(--text);
+  opacity: 0.55;
+  cursor: pointer;
+}
+
+.ribbon-dlg-launcher:hover {
+  background: var(--active-bg);
+  opacity: 1;
+}
+
+.ribbon-dlg-launcher:disabled {
+  opacity: 0.25;
+  cursor: default;
+}
