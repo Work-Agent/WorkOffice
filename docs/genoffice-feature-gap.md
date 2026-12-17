@@ -23,7 +23,7 @@
 ```text
 pnpm typecheck                          0 错误
 docx 396 · pptx 120 · xlsx 65 · pdf 186  全部通过（合计 767）
-docx verify（12 命令）· pptx verify（20 命令 / 8 agent / 8 page）· build 全绿
+docx verify（13 命令）· pptx verify（20 命令 / 8 agent / 8 page）· build 全绿
 docx：sync-i18n-shards --check（i18n 分片 = 上游文案 + 插件自有键）
 pptx：check-i18n / sync-i18n-shards --check / sync-upstream --check 三闸门干净
 ```
@@ -156,11 +156,12 @@ AI 文案：`i18n/ai` 分片不动（本地 68 / 上游 203——缺的 135 条�
 
 `0` = 本地 `i18n/ribbon/zh.ts` 里该前缀的键数为 0（入口不存在），组件文件也对不上。
 
-> **状态更新（2026-12-13）**：docx 没跟 pin，改走「**功能切片**」（原因见优化方案 §3.5：
-> 269 个有差异文件里大量是老版本 fork，按依赖闭包物化会炸出 680 条 tsc 错误）。
-> 已交付的切片：**选择窗格**（`5d00894`）、**图标库**（`793a0e2`）、
-> **拼音指南**（`69cc3d5`）、**中文版式-段落级**（`93c6c1f`）、**AI 残留清理**（`086d7f0`）。
-> 下表里对应的行已改判；仍未做的都注明了卡点。
+> **状态更新（2026-12-15）**：docx 没跟 pin，改走「**功能切片**」（原因见优化方案 §3.5：
+> 数量众多的有差异文件里大量是老版本 fork，按依赖闭包物化会炸出 tsc 错误）。
+> 截至本轮已交付 **48 个 pin 切片**，最新一批：**页面设置统一对话框**、**项目符号和编号统一对话框**、
+> **表格公式**、**标题折叠**、**插入文件**、内核三接缝切默认、Zotero 快速引用/文库与字处理集成、
+> 手动断字等。下表里对应的行已改判；仍未做的都注明了卡点。完整切片清单与后续候选见
+> 优化方案 §3.5 / §13。
 
 | 功能（用户看到的） | 上游证据 | 本地 | 判断 |
 | --- | --- | --- | --- |
@@ -205,6 +206,7 @@ AI 文案：`i18n/ai` 分片不动（本地 68 / 上游 203——缺的 135 条�
 | **日期和时间**（`DateTimeDialog`） | 有 | **已交付**：`DateTimeDialog`（插入▸域▾▸日期和时间…）；按语言列格式、可选全角、可选插入 DATE 域（带语言标记）；回归 1 条 | **已交付** |
 | **标记目录项**（`MarkTocEntryDialog`） | 有 | **已交付**：`MarkTocEntryDialog`（引用▸索引▾▸标记目录项…）；走已有 `markTocEntry` + `docXeMark.tc`；回归 1 条 | **已交付** |
 | **首字下沉**（`DropCapDialog`） | 有 | **已交付**：取上游 `editor/drop-cap.ts` + `DropCapDialog`（位置/行数/距正文/字体；插入▸首字下沉▾▸选项…）；`dropCap` JSON 带 `hSpace`，首字字体走 `setDropCapFont`；回归 1 条 | **已交付** |
+| **页面设置**（`DocumentDialog`、字符网格、网格字体、装订线/默认页面设置） | 有 | **已交付**：物化上游 `components/DocumentDialog.tsx` + `char-grid.ts` + `GridFontDialog.tsx` + `design-default.ts`；覆盖页边距/镜像边距/装订线/顶部装订线、页眉页脚距边界、分栏、文档网格（行/字符）、网格字体、文字方向、取消尾注、应用于本节/后续/整篇、默认页面设置（新建空白文档应用）；`gutterAtTop` 写回 `settings.xml`；布局▸页面设置组入口；4 条回归 | **已交付** |
 | **分栏**（`ColumnsDialog`） | 有 | **已交付**：取上游 `ColumnsDialog` + `ApplyToSelect` + 本地 `section-columns.ts`（等宽/不等宽宽度与间距/分隔线/应用于整篇·本节；布局▸分栏▾▸分栏…）；`sectionColGeom` 读取 live settings 并按 `colSep` 画分隔线；2 条回归 | **已交付** |
 | **带圈字符**（`EncloseCharactersDialog`） | 有 | **已交付**：取上游 `editor/eq-layout.ts` + `EncloseCharactersDialog` + `docEqLayout` 节点/schema/渲染 CSS；convert 双向映射 `Run.eqLayout`（enclose/combine）；布局▸断字▾▸带圈字符…；回归 1 条 | **已交付** |
 | **大小和位置**（`SizePositionDialog` / `ShapeSizeDialog`） | 有 | **已交付**：取上游 `editor/picture-props.ts` 几何部分 + `picture-bytes/picture-density` 与 `editor/shape-size.ts`；`SizePositionDialog`（图片宽高/缩放/旋转/对齐/绝对位置）与 `ShapeSizeDialog`（形状/文本框绝对/相对页边距尺寸）；布局▸排列▾▸大小和位置…；2 条回归 | **已交付** |

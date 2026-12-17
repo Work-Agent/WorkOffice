@@ -121,15 +121,15 @@ P0 解阻断点 ────► P1 当前 pin 补功能 ────► P2 分�
 | 分类 | 数量 | 说明 |
 | --- | --- | --- |
 | 上游文件总数 | 630 | `apps/docs` 渲染层 |
-| 本地 fork 文件 | 506 | 其中 56 个上游已无 |
-| 一致 | 172 | 真正的镜像 |
-| 有差异 | 278 | 我们的 fork（含插件自有改动）**或落后版本** |
-| 仅上游有 | 148 | `ai/` 15 不做，其余 133 是潜在缺口 |
+| 本地 fork 文件 | 545 | 其中 63 个本地独有（插件自有/分叉实现） |
+| 一致 | 197 | 真正的镜像 |
+| 有差异 | 285 | 我们的 fork（含插件自有改动）**或落后版本** |
+| 仅上游有 | 148 | `ai/` 15 不做，其余 133 是潜在缺口/上游拆出的辅助模块 |
 
-按目录（仅上游有 / 有差异）：`editor` 80/78、`components` 45/56、
-根目录 27/39、`i18n/*` 0/77（三个语言包分片各 23 + `i18n` 根 8，键集不同）、`commands` 9/0
+按目录（仅上游有 / 有差异）：`editor` 70/83、`components` 30/60、
+根目录 22/37、`i18n/*` 0/76（三个语言包分片各 23 + `i18n` 根 7，键集不同）、`commands` 9/0
 （上游把菜单命令抽成了 `commands/` 目录，我们的 fork 还散在 App 里）；另有 `ai` 15/13、
-`mail-merge` 1/2、`text-layout` 0/6（`font-rules` 1/3）、`table-layout` 0/3、`zotero` 0/1。
+`mail-merge` 1/2、`text-layout` 0/7（`font-rules` 1/3）、`table-layout` 0/4。
 
 键集距离（`node scripts/audit-genoffice-fork.mjs`）：`i18n/app/zh` 本地 902 / 上游 870
 （缺 0，本地独有 32）；`i18n/ribbon/zh` 本地 1798 / 上游 1833（缺 0，本地独有 38；运行时 1871，
@@ -752,7 +752,7 @@ pnpm --filter @workstudio/plugin-pptx bench            # 涉及渲染时
 
 ---
 
-## 13. P1 收口：已交付与剩余（快照 2026-12-14）
+## 13. P1 收口：已交付与剩余（快照 2026-12-15）
 
 已交付（当前 pin，不动 submodule）：
 
@@ -767,6 +767,10 @@ pnpm --filter @workstudio/plugin-pptx bench            # 涉及渲染时
 | docx | 边框和底纹应用于表格 | `tableBordersOf` → `tblBorders` + `tblFill` + 对话框 scope 选择 | 2 |
 | docx | 调整宽度 / 日期和时间 / 标记目录项 | `FitTextDialog` / `DateTimeDialog` / `MarkTocEntryDialog`（+ `fitText` convert 往返） | 2+1+1 |
 | docx | 首字下沉 / 分栏 / 带圈字符 / 大小和位置 | `DropCapDialog` + `editor/drop-cap.ts`；`ColumnsDialog` + `section-columns.ts`；`EncloseCharactersDialog` + `docEqLayout`；`SizePositionDialog`/`ShapeSizeDialog` | 1+2+1+2 |
+| docx | 表格公式 / 标题折叠 / 插入文件 | `editor/table-formula.ts` + `FormulaDialog`；`editor/heading-collapse.ts`；`editor/insert-file.ts` + `InsertFileRangeDialog` | 4+4+4 |
+| docx | 项目符号和编号统一对话框 | `components/BulletsNumberingDialog.tsx` + `list-styles.ts` + 列表样式增删改/自定义库卡片 | 4 |
+| docx | 页面设置统一对话框 | `components/DocumentDialog.tsx` + `char-grid.ts` + `GridFontDialog.tsx` + `design-default.ts`；布局页入口、分节写回、默认页面设置 | 4 |
+| docx | Zotero 快速引用 / 文库 / 字处理集成 | `zotero/quick-cite.ts` + `auto-refresh.ts` + `ZoteroQuickCite`/`ZoteroLibraryPane` + 引擎 TCP 23116 事件桥 | 12 |
 | xlsx | 大筛选面板（wasm filter_rows） | `engine/wasm-read.ts` + page op `filterRows` + 页面桥转发 | 2 |
 | docx | 文字效果（轮廓/发光/旧式） | `editor/text-effects.ts` + `TextEffectsDialog.tsx` | 5 |
 | docx | 排序（段落/表格） | `editor/sort-paragraphs.ts` + `SortDialog.tsx` | 7 |
@@ -810,3 +814,28 @@ pnpm --filter @workstudio/plugin-pptx bench            # 涉及渲染时
 | pdf 打印拼版（书册/海报/多页合一）、证书签名、内容流真删 | 需 main 侧或宿主能力（H7 等）；页面侧编辑 / 便签回复 / 表单 / 页操作 / 对比 / 附件 / OCR 已交付 |
 | xlsx 剩余：查询刷新 / 打印系等宿主能力 | R3 真机手测 26 项全过（见 `docs/xlsx-feature-status.md`）；本地合并工作簿已实现并验收；大筛选已走 wasm `filter_rows`。剩 `refreshWorkbookConnection`（查询刷新）/ `duplex` / 打印与导出 PDF 等宿主能力（页面桥显式降级，均有可读提示） |
 | 宿主 11 项工单 | P3，另行提交 |
+
+### 13.1 剩余可执行候选（docx 切片，2026-12-15 盘点）
+
+审计读数：仅上游 148 个文件中 `ai/` 15 个不做 → 133 个候选；其中包含上游拆出的布局/分页辅助模块
+（本地已有 `next-pagination/` 同名实现）、i18n/命令重构中间层，以及需要宿主能力的拼写/语法项。
+按当前 pin 可直接落地、且用户可见的候选取这里（每片仍按“独立物化 + 本地接缝 + 回归”交付）：
+
+| 优先级 | 候选切片 | 上游依据 | 说明 / 预估 |
+| --- | --- | --- | --- |
+| P1 | 源文献侧栏（Citations） | `components/CitationsPane.tsx` + 本地 `bibliography.ts` | 引用管理侧栏；S–M |
+| P1 | 更改大小写对话框 | `components/ChangeCaseDialog.tsx`；Ribbon 已有 `ribbonChangeCase` | 句首/全大写/全小写/词首/切换；S |
+| P1 | 超链接编辑对话框 | `components/LinkDialog.tsx` | 显示文字/地址/屏幕提示/书签锚点；M |
+| P1 | 脚注/尾注导航与分栏 | `editor/note-nav.ts` + `note-columns.ts` / `note-page-settle.ts` | 上下一条脚注跳转；脚注分栏排版；S–M |
+| P1 | 减小文件大小 | `components/MenuDialogs.tsx` `ReduceFileSizeDialog` + `reduce-pictures.ts` | 已有的整文档压缩入口补齐；M |
+| P1 | 草稿视图 / 样式区 | `editor/draft-view.ts` + `components/StyleArea.tsx` + `style-area.ts`；Ribbon 已有 `ribbonDraft` | 草稿/页面视图切换与左侧样式区；M |
+| P1 | 水平线插入 | `editor/horizontal-line.ts` | 插入▸水平线；S |
+| P2 | 标签 / 信封版式 | `mail-merge/label-sheet.ts` + `MailMergePanel` | 邮件合并标签/信封版面与侧栏；M |
+| P2 | 公式自动更正 / 公式剪贴板 | `components/equation-autocorrect.ts`、`editor/math-clipboard.ts`、`math-wrap.ts` | 输入 `\alpha` 类替换、OMML/MathML 复制粘贴；M |
+| P2 | 底纹图案渲染 | `editor/shading-hatch.ts` + 本地 `cell-borders-shading.ts` | 图案/纹理底纹预览与写回；S |
+| P2 | 粘贴为链接 / 粘贴为图片 | `editor/paste-link.ts`、`paste-picture.ts` | 粘贴选项扩展；S–M |
+| P2 | 主题重着色/样式集 | `editor/theme-retheme*.ts`、`custom-style-sets.ts`、`style-set-previews.ts`、`saved-themes.ts` | 切换主题时重设字体/颜色/样式集并保存主题；M–L |
+| P2 | 表格样式条件格式 / 自动套用格式 | `editor/table-style-apply.ts`、`autoformat-styles.ts` | 首行/末行/镶边行列等条件格式解析；M |
+| P2 | Word 键位兼容层 | `editor/word-keys.ts`、`doc-keymaps.ts`、`key-layer.ts` | 与已有自定义快捷键叠加的 Word 默认键位层；M |
+| P2 | 文本框方向 / 可编辑区域 / 修订同步 | `editor/textbox-direction.ts`、`editable.ts`、`perm-regions.ts`、`comment-undo-sync.ts` | 小切片合集；S–M |
+| P3 | 字距（kerning）新内核 | `text-layout/font-rules/kerning.ts` | 新排版内核字距规则；需跑 `eval:kernels` 对照；M |
