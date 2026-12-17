@@ -492,6 +492,8 @@ interface RibbonProps {
   onHighlightChanges?: () => void
   /** 表格工具 ▸ 布局 ▸ 数据：表格转换成文本 / 文本转换成表格 */
   onTableConvert?: (mode: 'tableToText' | 'textToTable') => void
+  /** 表格布局 ▸ 数据 ▸ 公式… */
+  onTableFormula?: () => void
   /** current document path (View → New Window opens it in another window) */
   filePath: string | null
   viewMode: ViewMode
@@ -972,6 +974,7 @@ function RibbonInner({
   onFontSubstitution,
   onHighlightChanges,
   onTableConvert,
+  onTableFormula,
   filePath,
   viewMode,
   onViewMode,
@@ -3040,6 +3043,20 @@ function RibbonInner({
                   <IconTableProperties size={17} />
                   <span>{t('ribbonTableProperties')}</span>
                 </button>
+                {onTableFormula && (
+                  <button
+                    className="table-command-row"
+                    onClick={() => {
+                      setDropdown(null)
+                      onTableFormula()
+                    }}
+                  >
+                    <span style={{ width: 17, textAlign: 'center', fontStyle: 'italic', fontWeight: 700 }}>
+                      fx
+                    </span>
+                    <span>{t('ribbonFormulaTitle')}</span>
+                  </button>
+                )}
               </div>
               <div className="ribbon-group-label">{t('ribbonTableData')}</div>
             </div>

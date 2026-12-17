@@ -427,6 +427,7 @@ import {
 import { sortScope, sortSelection, type SortOptions, type SortScope } from './editor/sort-paragraphs'
 import { loadBuiltInTableStyleInfos } from './table-style-catalog'
 import { setAutoCaptionBlocks } from './caption'
+import { formulaPlace, refreshTableFormulas, setFormulaSourceBlocks } from './editor/table-formula'
 import { keyOverrides, runKeyOverride } from './key-overrides'
 import {
   DEFAULT_TEXT_EFFECTS,
@@ -556,6 +557,7 @@ import { HighlightChangesDialog, displayForPrint } from './components/HighlightC
 import {
   ConvertTableToTextDialog,
   ConvertTextToTableDialog,
+  FormulaDialog,
 } from './components/TableConvertDialogs'
 import {
   loadTrackChangesOptions,
@@ -3221,16 +3223,17 @@ export function App() {
         jobs.push({ from: pos, to: pos + node.nodeSize, text: next, marks: node.marks })
       }
     })
-    if (jobs.length === 0) {
-      setStatus(t('appNoFieldsToUpdate'))
-      return
-    }
     let tr = state.tr
     for (const j of jobs.sort((a, b) => b.from - a.from)) {
       tr = tr.replaceWith(j.from, j.to, state.schema.text(j.text, [...j.marks]))
     }
+    const formulas = refreshTableFormulas(tr)
+    if (!tr.docChanged) {
+      setStatus(t('appNoFieldsToUpdate'))
+      return
+    }
     view.dispatch(tr)
-    setStatus(t('appFieldsUpdated', { n: jobs.length }))
+    setStatus(t('appFieldsUpdated', { n: jobs.length + formulas }))
   }, [editor, fieldValue])
 
   // editorRef: lets the handlePaste closure (the useEditor config exists before the instance) reach the instance
@@ -7239,6 +7242,10 @@ export function App() {
   useEffect(() => {
     setAutoCaptionBlocks(() => fileCtxRef.current.doc?.parsed.blocks ?? [])
   }, [])
+  // 表格公式引用的书签要读原 XML 的精确范围，这里接上当前文档的 blocks 来源
+  useEffect(() => {
+    setFormulaSourceBlocks(() => fileCtxRef.current.doc?.parsed.blocks ?? [])
+  }, [])
 
   const ribbonStyles = useMemo(
     () =>
@@ -7400,6 +7407,11 @@ export function App() {
         ensureCaretInTable(editor.state, editor.view.dispatch)
       )
         setTableDialog(kind)
+    },
+    onTableFormula: () => {
+      if (!editor || !editableOrToast(editor)) return
+      if (inTableOrSelected(editor.state) || formulaPlace(editor.state)) setTableDialog('formula')
+      else showToast(t('ribbonFormulaNotInCell'), 'error')
     },
     onToggleTableGridlines: toggleTableGridlines,
     onSave: () => void save(false),
@@ -8903,7 +8915,12 @@ export function App() {
         <FieldDialog
           instr={fieldEdit.instr}
           onClose={() => setFieldEdit(null)}
-          onSubmit={(instr) => setFieldInstr(editor, fieldEdit, instr, fieldValue(instr))}
+          onSubmit={(instr) => {
+            if (!editor || !setFieldInstr(editor, fieldEdit, instr, fieldValue(instr))) return
+            const tr = editor.state.tr
+            refreshTableFormulas(tr)
+            if (tr.docChanged) editor.view.dispatch(tr.setMeta('appendedTransaction', tr))
+          }}
         />
       )}
       {showTableModal && (
@@ -9529,6 +9546,9 @@ export function App() {
           sectionContentWidthPx={tableSectionWidthPx}
           onClose={() => setTableDialog(null)}
         />
+      )}
+      {doc && tableDialog === 'formula' && (
+        <FormulaDialog editor={editor} onClose={() => setTableDialog(null)} />
       )}
       {doc && listDialog === 'bullet' && (
         <DefineBulletDialog

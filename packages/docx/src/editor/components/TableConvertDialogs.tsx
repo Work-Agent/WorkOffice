@@ -10,14 +10,24 @@ import {
   textToTableScope,
   type ConvertSeparator,
 } from '../editor/table-convert'
+import {
+  FORMULA_FUNCTIONS,
+  FORMULA_NUMBER_FORMATS,
+  formulaFieldAt,
+  formulaInstr,
+  insertTableFormula,
+  parseFormulaInstr,
+  suggestedFormula,
+  type FormulaRefusal,
+} from '../editor/table-formula'
+import { collectBookmarks, sortBookmarks } from '../editor/cross-reference'
 import { editableOrToast } from '../editor/table-ops'
 import { useI18n, type StringKey } from '../i18n/locale'
 import { FormDialog } from './FormDialog'
 
 /**
  * Word 的「表格转换成文本 / 文本转换成表格」两个对话框。
- * 取上游 `components/TableConvertDialogs.tsx` 的同名导出，本地去掉同一文件里的
- * Formula 对话框（它要 table-formula.ts + 上游 MenuDialogs，等那批再接）。
+ * 取上游 `components/TableConvertDialogs.tsx` 的同名导出，含 Formula 对话框。
  */
 
 const SEPARATORS = [
@@ -231,6 +241,118 @@ export function ConvertTableToTextDialog({ editor, onClose }: DialogProps) {
         />
         {t('ribbonConvertNestedTables')}
       </label>
+    </FormDialog>
+  )
+}
+
+const FORMULA_REFUSALS: Record<FormulaRefusal, StringKey> = {
+  notInCell: 'ribbonFormulaNotInCell',
+  unsupported: 'ribbonFormulaUnsupported',
+  outsideTable: 'ribbonFormulaOutsideTable',
+}
+
+export function FormulaDialog({ editor, onClose }: DialogProps) {
+  const { t } = useI18n()
+  const [initial] = useState(() => {
+    const existing = formulaFieldAt(editor.state)
+    const parsed = existing ? parseFormulaInstr(existing.instr) : null
+    return parsed
+      ? { formula: `=${parsed.expr}`, format: parsed.format ?? '' }
+      : { formula: suggestedFormula(editor.state), format: '' }
+  })
+  const [formula, setFormula] = useState(initial.formula)
+  const [format, setFormat] = useState(initial.format)
+  const [refusal, setRefusal] = useState<FormulaRefusal | null>(null)
+  const empty = formula.trim().replace(/^=/, '').trim() === ''
+  const [bookmarks] = useState(() =>
+    sortBookmarks(collectBookmarks(editor.state.doc), 'name').map((entry) => entry.name),
+  )
+  return (
+    <FormDialog
+      title={t('ribbonFormulaTitle')}
+      name="sort-dialog formula-dialog"
+      okDisabled={empty}
+      onClose={onClose}
+      onSubmit={() => {
+        if (empty || !editableOrToast(editor)) return
+        const refused = insertTableFormula(editor, formulaInstr(formula, format))
+        setRefusal(refused)
+        if (refused) return
+        onClose()
+        editor.view.focus()
+      }}
+    >
+      <label>
+        {t('ribbonFormulaTitle')}
+        <input
+          name="formula"
+          autoFocus
+          spellCheck={false}
+          value={formula}
+          onChange={(e) => {
+            setFormula(e.target.value)
+            setRefusal(null)
+          }}
+        />
+      </label>
+      <label>
+        {t('ribbonFormulaNumberFormat')}
+        <input
+          name="format"
+          list="formula-number-formats"
+          spellCheck={false}
+          value={format}
+          onChange={(e) => setFormat(e.target.value)}
+        />
+        <datalist id="formula-number-formats">
+          {FORMULA_NUMBER_FORMATS.map((picture) => (
+            <option key={picture} value={picture} />
+          ))}
+        </datalist>
+      </label>
+      <label>
+        {t('ribbonFormulaPasteFunction')}
+        <select
+          name="pasteFunction"
+          value=""
+          onChange={(e) => {
+            if (!e.target.value) return
+            setFormula((prev) => `${prev.trim() || '='}${e.target.value}()`)
+            setRefusal(null)
+          }}
+        >
+          <option value="" />
+          {FORMULA_FUNCTIONS.map((name) => (
+            <option key={name} value={name}>
+              {name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        {t('ribbonFormulaPasteBookmark')}
+        <select
+          name="pasteBookmark"
+          value=""
+          onChange={(e) => {
+            if (!e.target.value) return
+            setFormula((prev) => `${prev.trim() || '='}${e.target.value}`)
+            setRefusal(null)
+          }}
+        >
+          <option value="" />
+          {bookmarks.map((name) => (
+            <option key={name} value={name}>
+              {name}
+            </option>
+          ))}
+        </select>
+      </label>
+      {refusal && (
+        <div className="modal-error" role="alert">
+          {t(FORMULA_REFUSALS[refusal])}
+        </div>
+      )}
     </FormDialog>
   )
 }

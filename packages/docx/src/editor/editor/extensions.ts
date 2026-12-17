@@ -91,6 +91,7 @@ import { noteMarkText } from '../note-format'
 import { t } from '../i18n/locale'
 import { carriedBlock, carriedNoteRef } from './carried-nodes'
 import { HeadingCollapseExtension } from './heading-collapse'
+import { TableFormulaExtension } from './table-formula'
 import { encloseMarkClass, eqLayoutText } from './eq-layout'
 import {
   ommlToMathML,
@@ -7382,6 +7383,7 @@ export const editorExtensions = [
   JustifyShrinkExtension,
   CjkPunctShrinkExtension,
   HeadingCollapseExtension,
+  TableFormulaExtension,
   WsRunLineHeightExtension,
   EaHintQuotesExtension,
   DropCapExtension,
