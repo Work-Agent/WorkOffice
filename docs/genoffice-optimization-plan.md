@@ -815,7 +815,13 @@ pnpm --filter @workstudio/plugin-pptx bench            # 涉及渲染时
 | xlsx 剩余：查询刷新 / 打印系等宿主能力 | R3 真机手测 26 项全过（见 `docs/xlsx-feature-status.md`）；本地合并工作簿已实现并验收；大筛选已走 wasm `filter_rows`。剩 `refreshWorkbookConnection`（查询刷新）/ `duplex` / 打印与导出 PDF 等宿主能力（页面桥显式降级，均有可读提示） |
 | 宿主 11 项工单 | P3，另行提交 |
 
-### 13.1 剩余可执行候选（docx 切片，2026-12-15 盘点）
+### 13.1 剩余可执行候选（按插件，2026-12-15 盘点）
+
+**为什么目前候选集中在 docx**：四个插件里只有 docx 还在按“功能切片”跟 pin（整树 rebaseline 会炸 tsc）；
+pptx / xlsx 页面层已经整树对齐 pin，pdf 是“本地重写 ≈ 上游已覆盖、按文件名审计有噪音”。
+其它插件不是没有功能，而是当前 pin 下没有“物化上游切片”这类可执行缺口，剩下的主要卡宿主。
+
+#### docx
 
 审计读数：仅上游 148 个文件中 `ai/` 15 个不做 → 133 个候选；其中包含上游拆出的布局/分页辅助模块
 （本地已有 `next-pagination/` 同名实现）、i18n/命令重构中间层，以及需要宿主能力的拼写/语法项。
@@ -839,3 +845,13 @@ pnpm --filter @workstudio/plugin-pptx bench            # 涉及渲染时
 | P2 | Word 键位兼容层 | `editor/word-keys.ts`、`doc-keymaps.ts`、`key-layer.ts` | 与已有自定义快捷键叠加的 Word 默认键位层；M |
 | P2 | 文本框方向 / 可编辑区域 / 修订同步 | `editor/textbox-direction.ts`、`editable.ts`、`perm-regions.ts`、`comment-undo-sync.ts` | 小切片合集；S–M |
 | P3 | 字距（kerning）新内核 | `text-layout/font-rules/kerning.ts` | 新排版内核字距规则；需跑 `eval:kernels` 对照；M |
+
+#### 其它插件 / 壳
+
+| 插件 | 当前缺口读数 | 可执行项 | 阻塞 / 不做 |
+| --- | --- | --- | --- |
+| **pptx** | 页面层已整树跟 pin；上游 281 个宿主成员 / 实现 316 / 缺 0；页面桥剩余兜底桩 26 = 21 AI + 5 宿主/shell（`applyEditScript` / `moveFile` / `newFromTemplate` / `renameFile` / `saveAsTemplate`）；`sync-upstream --check` 干净 | **无上游切片可做**（功能件没有两套实现） | 第二屏/屏幕枚举、截图取源、打印驱动参数、本地模板库（`newFromTemplate` / `saveAsTemplate`）等宿主能力；AI 不做 |
+| **xlsx** | 整树物化跟 pin；`audit-features` → ok 11 · 显式降级 1 · 缺 0；R3 真机手测 26 项全过 | **无上游切片可做**（pin 后 33 个页面文件已全在树）；可选本地 backlog 只有非迁移项（加密只读、CSV legacy 编码、超大表排序/移动限制等，均已在 README 记录） | `refreshWorkbookConnection`（查询刷新）、`printWorkbook`/`exportPdf`/`listPrinters`/`duplex`（打印系）等宿主 API，页面桥显式降级；大筛选已改走 wasm `filter_rows` |
+| **pdf** | 同名未覆盖 90 是口径噪音（含 `main/`、内部协议、本地换名实现）；用户可感知功能：标注/评论线程/表单填写与设计/页操作/属性/Bates/脱敏/签名（扁平化）/图片/链接/附件/对比/OCR 写回/打印预览/双页/大纲/转换已交付 | 可选兼容项：旧 `shared/edit` 路径的 CJK OCR 文本写回（页侧新路径已支持 CJK；旧路径目前只写拉丁，需字体子集兜底）；其余无明确未完成切片 | 证书/数字签名、加密/权限保护、内容流真删脱敏、保持原字体文本重排（复杂字体）、向量/系统打印、真替换图片对象、自动保存（与“只写副本”边界冲突）需宿主/main 或明确不做 |
+| **壳（宿主）** | B1–B8 硬阻塞；11 项宿主工单中 H1/H3/H4/H6/PDF 标题/比较选文件/样式写回等 L0 已有替代路径并交付 | 无（L0 已在插件侧清完） | L1/L2：打印/PDF 输出管线、第二屏/屏幕枚举、截图取源、关闭前保存确认、外部修改通知、任意路径/多目录写出、字体索引、xlsx 查询刷新/宿主索引；需 WorkStudio / SDK 排期 |
+| **其它应用** | `apps/html` 119 文件、`apps/markdown` 106 文件、`apps/whiteboard` 14 文件本仓无插件；`html2docx` 已进 vendor | 无（不在四插件范围；`html2docx` 需要宿主隐藏浏览器 DOM driver） | 新应用不在迁移范围；`html2docx` 等宿主 driver |
