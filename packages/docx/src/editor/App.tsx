@@ -495,6 +495,12 @@ import { WordCountDialog, type DocStats } from './components/WordCountDialog'
 import { AutoCorrectDialog } from './components/AutoCorrectDialog'
 import { PreferencesDialog } from './components/PreferencesDialog'
 import { applyCase, nextCaseMode, selectionText } from './editor/case-transform'
+import {
+  extendModeKey,
+  extendModeOn,
+  growSelection,
+  shrinkSelection,
+} from './editor/extend-selection'
 import { stepHangingIndent, stepParagraphIndent } from './editor/indent'
 import { PasswordDialog } from './components/PasswordDialog'
 import { ProtectDialog, type ProtectDialogResult } from './components/ProtectDialog'
@@ -6628,6 +6634,22 @@ export function App() {
         })
       )
         return
+      // Word's Extend Selection mode: F8 grows word → sentence → paragraph → document,
+      // Shift+F8 shrinks; while on, arrows/characters extend and Escape leaves it
+      if (e.key === 'F8' && doc && editor && canEdit) {
+        e.preventDefault()
+        const target = getActiveSubEditor() ?? editor
+        if (e.shiftKey) shrinkSelection(target)
+        else growSelection(target)
+        return
+      }
+      if (
+        extendModeOn() &&
+        extendModeKey(e, null, () => {})
+      ) {
+        e.preventDefault()
+        return
+      }
       if (!O.save && (e.metaKey || e.ctrlKey) && isCommandLetter(e, 's')) {
         e.preventDefault()
         void save(false)
