@@ -267,6 +267,7 @@ import { TableBorderPainterExtension } from './table-border-painter'
 import { AutoCorrectExtension } from './autocorrect'
 import { InactiveSelectionExtension } from './inactive-selection'
 import { FieldCodesExtension } from './field-codes'
+import { PermRegionsExtension } from './perm-regions'
 import { AiQueueAnchorsExtension } from './ai-queue-anchors'
 import { CheckboxToggleExtension } from './checkbox-toggle'
 import { PageGapNavExtension } from './page-gap-nav'
@@ -358,6 +359,8 @@ const anchorAttrs = {
   shadingClear: { default: null as boolean | null },
   /** JSON {val,color?}: the w:shd pattern behind shadingDisplay */
   shadingPattern: { default: null as string | null },
+  /** 仅供权限区域（w:permStart）内的段落/单元格可编辑 */
+  permEditable: { default: false },
   /** sides a direct w:pBdr resets to none: cancels the style-level border (display-only) */
   borderReset: { default: null as string | null },
   /** JSON ParaFrameBox: w:framePr width/height/wrap the paragraph lays out in (display-only) */
@@ -3218,6 +3221,7 @@ export const ListNumberingExtension = Extension.create<object, ListNumberingStor
 })
 
 const tableCellAttrs = {
+  permEditable: { default: false },
   vAlign: { default: null as string | null },
   borders: { default: null as Record<string, unknown> | null },
   rawTcPr: { default: null as string | null },
@@ -7321,6 +7325,7 @@ export const DocEqLayout = Node.create({
 
 export const editorExtensions = [
   StreamingTailGuardExtension,
+  PermRegionsExtension,
   ScriptFonts,
   DocDocument,
   BlockIdExtension,

@@ -17079,3 +17079,66 @@ tr > .page-gap-cut {
 .note-columns > .pv-footnote {
   overflow: visible;
 }
+
+
+/* Editing permission regions: open cells/paragraphs of a read-only document */
+.perm-region {
+  background: var(--docs-paper-perm-bg, #fff6c2);
+}
+
+.perm-region-nested .doc-cell-para > span {
+  background: var(--docs-paper-perm-bg, #fff6c2);
+}
+
+.perm-region-bracket {
+  display: inline-block;
+  width: 0;
+  white-space: nowrap;
+  color: var(--docs-paper-perm-bracket, #6b7a00);
+  font-weight: 700;
+  font-style: normal;
+  text-decoration: none;
+  pointer-events: none;
+  user-select: none;
+}
+
+.perm-region-bracket > span {
+  display: inline-block;
+}
+
+.perm-region-bracket-close > span {
+  transform: translateX(-100%);
+}
+
+.perm-region-mark {
+  position: relative;
+  display: inline-block;
+  width: 0;
+  height: 0;
+  vertical-align: baseline;
+  pointer-events: none;
+  user-select: none;
+}
+
+.perm-region-mark::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: var(--perm-mark-drop, -0.25em);
+  width: 0.5em;
+  height: var(--perm-mark-h, 1em);
+  background: var(--docs-paper-perm-bg, #fff6c2);
+}
+
+.perm-region-nested .doc-cell-para:not(:has(> span)) {
+  position: relative;
+}
+
+.perm-region-nested .doc-cell-para:not(:has(> span))::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 0.5em;
+  background: var(--docs-paper-perm-bg, #fff6c2);
+}

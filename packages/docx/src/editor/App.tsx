@@ -500,6 +500,7 @@ import { PreferencesDialog } from './components/PreferencesDialog'
 import { applyCase, nextCaseMode, selectionText } from './editor/case-transform'
 import { attachCommentUndoSync } from './editor/comment-undo-sync'
 import { onEditableChange, setEditorEditable } from './editor/editable'
+import { setPermRegionsEnabled } from './editor/perm-regions'
 import { syncDraftBreaks } from './editor/draft-view'
 import { StyleArea } from './components/StyleArea'
 import { useStyleAreaTwips } from './use-measurement'
@@ -2272,6 +2273,21 @@ export function App() {
     editRestriction === 'comments'
   /** comments restriction: body read-only but adding comments stays allowed */
   const commentsAllowed = !writeLocked && editRestriction === 'comments'
+  /**
+   * Read-only protection with regions open to everyone (Word's editing
+   * exceptions): those regions stay editable and highlighted.
+   */
+  const permRegionsActive = useMemo(
+    () =>
+      !writeLocked &&
+      editRestriction === 'readOnly' &&
+      !!doc?.parsed.blocks.some(
+        (block) =>
+          block.permEditable === true ||
+          !!block.table?.rows.some((row) => row.some((cell) => cell.permEditable === true)),
+      ),
+    [writeLocked, editRestriction, doc],
+  )
   /** trackedChanges restriction: editing allowed, revision recording forced on */
   const trackChangesForced = !writeLocked && editRestriction === 'trackedChanges'
 
@@ -2285,14 +2301,15 @@ export function App() {
   // StreamingTailGuardExtension; saves wait for the full content).
   useEffect(() => {
     if (!editor) return
-    setEditorEditable(editor, !readMode && !isProtected)
+    setEditorEditable(editor, !readMode && (!isProtected || permRegionsActive))
+    setPermRegionsEnabled(editor, !readMode && permRegionsActive)
     if (!readMode) return
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setReadMode(false)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [editor, readMode, isProtected])
+  }, [editor, readMode, isProtected, permRegionsActive])
 
   useEffect(() => (editor ? onEditableChange(editor, forceRender) : undefined), [editor])
 
