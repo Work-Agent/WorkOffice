@@ -1083,6 +1083,24 @@ export function IconEndnote(props: IconProps) {
   )
 }
 
+export function IconNextFootnote(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M2.6 12.6h6M3.4 3.4h3.4M5.1 3.4v6" />
+      <path d="M9.4 5.6h4M11.6 3.6l2 2-2 2" />
+    </Svg>
+  )
+}
+
+export function IconShowNotes(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <rect x="2.6" y="2.4" width="10.8" height="11.2" rx="0.8" />
+      <path d="M2.6 9.4h10.8M4.6 11.4h5" />
+    </Svg>
+  )
+}
+
 export function IconCitationsPane(props: IconProps) {
   return (
     <Svg {...props}>

@@ -50,6 +50,8 @@ import {
   IconCaret,
   IconCitation,
   IconCitationsPane,
+  IconNextFootnote,
+  IconShowNotes,
   IconEndnote,
   IconFootnote,
   IconGear,
@@ -470,6 +472,9 @@ interface ReferencesTabProps extends TabProps {
   /** 引文侧栏开关态 */
   citationsPaneOpen?: boolean
   onToggleCitationsPane?: () => void
+  /** 脚注组：跳到下一条脚注 / 打开光标处脚注/尾注编辑框 */
+  onNextFootnote?: () => void
+  onShowNotes?: () => void
   /** TOC page-number backfill: docHeadings in document order → real page numbers */
   headingPages?: () => number[] | null
   /** 索引和目录…：目录/图表目录/索引/引文目录的选项对话框 */
@@ -494,6 +499,8 @@ export function ReferencesTab({
   onAddSource,
   citationsPaneOpen,
   onToggleCitationsPane,
+  onNextFootnote,
+  onShowNotes,
   headingPages,
   onIndexTables,
 }: ReferencesTabProps) {
@@ -814,6 +821,32 @@ export function ReferencesTab({
               </span>
               <span>{t('ribbonPbOptions')}</span>
             </button>
+          )}
+          {(onNextFootnote || onShowNotes) && (
+            <div className="rb-col rb-pair">
+              {onNextFootnote && (
+                <button
+                  className="rb-small"
+                  disabled={!hasDoc}
+                  data-tip={t('ribbonNextFootnote')}
+                  aria-label={t('ribbonNextFootnote')}
+                  onClick={onNextFootnote}
+                >
+                  <IconNextFootnote size={14} />
+                </button>
+              )}
+              {onShowNotes && (
+                <button
+                  className="rb-small"
+                  disabled={!hasDoc}
+                  data-tip={t('ribbonShowNotes')}
+                  aria-label={t('ribbonShowNotes')}
+                  onClick={onShowNotes}
+                >
+                  <IconShowNotes size={14} />
+                </button>
+              )}
+            </div>
           )}
         </div>
         <div className="ribbon-group-label">{t('ribbonGroupFootnotes')}</div>

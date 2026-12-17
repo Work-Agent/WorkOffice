@@ -358,6 +358,7 @@ import {
 import { BordersShadingDialog } from './components/BordersShadingDialog'
 import { CellBordersShadingDialog } from './components/CellBordersShadingDialog'
 import { insertHorizontalLine } from './editor/horizontal-line'
+import { nextNoteRefPos, noteRefNear } from './editor/note-nav'
 import {
   DEFAULT_CELL_BORDERS,
   applyCellBordersShading,
@@ -3886,6 +3887,31 @@ export function App() {
   const editNote = useCallback((kind: 'footnote' | 'endnote', id: string) => {
     setNotePrompt({ kind, id })
   }, [])
+
+  const nextFootnote = useCallback(() => {
+    const ed = getActiveSubEditor() ?? editor
+    if (!ed || !ed.isEditable || !doc) return
+    const pos = nextNoteRefPos(ed.state.doc, ed.state.selection.to, 'footnote')
+    if (pos === null) {
+      setStatus(t('ribbonNoNotes'))
+      return
+    }
+    ed.view.dispatch(
+      ed.state.tr.setSelection(NodeSelection.create(ed.state.doc, pos)).scrollIntoView(),
+    )
+    ed.commands.focus()
+  }, [editor, doc])
+
+  const showNoteAtCaret = useCallback(() => {
+    const ed = getActiveSubEditor() ?? editor
+    if (!ed || !doc) return
+    const note = noteRefNear(ed.state.doc, ed.state.selection.from)
+    if (!note) {
+      setStatus(t('ribbonNoNotes'))
+      return
+    }
+    editNote(note.kind, note.id)
+  }, [editor, doc, editNote])
 
   const submitNote = useCallback((text: string) => submitNoteImpl(reviewCtxRef.current, text), [])
 
