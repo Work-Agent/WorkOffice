@@ -27,6 +27,7 @@ import {
   ReplaceStep,
 } from '@tiptap/pm/transform'
 import { authorName } from '../author-name'
+import { wordKernsFace } from '../text-layout/font-rules'
 
 export interface RevisionRange {
   from: number
@@ -137,6 +138,10 @@ function formatSnapshot(node: PmNode): Record<string, unknown> {
     strike: node.marks.some((m) => m.type.name === 'strike'),
   }
   for (const field of TEXT_STYLE_FIELDS) {
+    const value = textStyle?.attrs[field]
+    if (value !== null && value !== undefined) snapshot[field] = value
+  }
+  for (const field of ['kernHalfPoints', 'charScalePct', 'positionHalfPoints', 'caps', 'dstrike'] as const) {
     const value = textStyle?.attrs[field]
     if (value !== null && value !== undefined) snapshot[field] = value
   }
@@ -554,6 +559,18 @@ export function applyRevisions(
             const baseAttrs = ts ? { ...ts.attrs } : {}
             const nextAttrs: Record<string, unknown> = { ...baseAttrs }
             for (const field of TEXT_STYLE_FIELDS) nextAttrs[field] = old[field] ?? null
+            for (const field of ['kernHalfPoints', 'charScalePct', 'positionHalfPoints', 'caps', 'dstrike'] as const)
+              nextAttrs[field] = old[field] ?? null
+            // kerning resolves from the recorded face and threshold (Bookman stays off, Garamond under w14 off)
+            nextAttrs.kern =
+              wordKernsFace(
+                (nextAttrs.kernHalfPoints as number | null) ?? undefined,
+                (nextAttrs.sizeHalfPoints as number | null) ?? undefined,
+                (nextAttrs.fontAscii as string | null) ?? undefined,
+                undefined,
+                old.bold === true,
+                old.italic === true,
+              ) ?? null
             // Reject goes back to the modeled old format. rawRPr contains the new
             // format plus the revision record, so rebuild instead of preserving it.
             nextAttrs.rawRPr = null

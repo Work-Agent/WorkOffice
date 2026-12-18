@@ -65,6 +65,7 @@ import {
   textHasComplexScript,
   type FontMetricsProvider,
   wordKerns,
+  wordKernsFace,
 } from '../font-seam'
 import { expandAutofitColWidths as nextExpandAutofitColWidths } from '../table-layout'
 import { usesNextTableLayout } from '../layout-kernel'
@@ -1770,6 +1771,26 @@ function markLeadRule(nodes: PmNode[]): void {
 
 let nextZoteroFieldId = 1
 
+/**
+ * The run's own kerning switch (null = inherit). A run in a face Word cannot
+ * kern stays unkerned under an inherited w:kern too; w14 typography counts
+ * only where the run sets it (style / document w14 reach the style CSS).
+ */
+export function runKerns(run: Run): boolean | null {
+  const face = run.fontAscii ?? run.effective?.fonts.ascii
+  const bold = run.effective?.bold ?? run.bold ?? false
+  const italic = run.effective?.italic ?? run.italic ?? false
+  if (run.kernHalfPoints !== undefined)
+    return (
+      wordKernsFace(run.kernHalfPoints, run.sizeHalfPoints, face, run.otf, bold, italic) ?? null
+    )
+  if (!run.fontAscii && !run.otf) return null
+  const inherited = run.effective?.kernHalfPoints
+  const size = run.sizeHalfPoints ?? run.effective?.sizeHalfPoints
+  if (!wordKerns(inherited, size)) return null
+  return wordKernsFace(inherited, size, face, run.otf, bold, italic) ? null : false
+}
+
 function runMarks(run: Run): PmMark[] {
   const marks: PmMark[] = []
   if (run.bold) marks.push({ type: 'bold' })
@@ -1925,7 +1946,7 @@ function runMarks(run: Run): PmMark[] {
         charScaleEm: run.charScalePct && !scaleX ? charScaleEm(run.text, run.charScalePct) : null,
         charScaleX: scaleX,
         charScalePct: run.charScalePct ?? null,
-        kern: wordKerns(run.kernHalfPoints, run.sizeHalfPoints) ?? null,
+        kern: runKerns(run),
         kernHalfPoints: run.kernHalfPoints ?? null,
         highlight: run.highlight ?? null,
         shading: run.shading ?? null,

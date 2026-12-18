@@ -11,6 +11,13 @@ import { usesNextFonts } from './layout-kernel'
 
 export * from './line-metrics'
 
+export {
+  otfTypographyOn,
+  wordFaceKerning,
+  wordKernsFace,
+  type WordFaceKerning,
+} from './text-layout/font-rules/kerning'
+
 /** 字体 CSS 链（Word 字体名 → font-family 值） */
 export function cssFontFamily(...args: Parameters<typeof legacy.cssFontFamily>): ReturnType<typeof legacy.cssFontFamily> {
   return usesNextFonts()
