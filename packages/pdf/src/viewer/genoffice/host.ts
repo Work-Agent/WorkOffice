@@ -575,13 +575,31 @@ export function createPdfHost(boot: PdfBoot): AnyApi {
       }
     },
     convertOffice: async (format: string): Promise<void> => {
-      const to = format === 'pptx' || format === 'xlsx' ? format : 'docx'
       try {
-        const data = await callEngine<{ bytes: string; warnings?: string[] }>('convertBytes', {
-          base64: bytesToBase64(currentBytes),
-          to,
-        })
-        const next = base64ToBytes(data.bytes)
+        let next: Uint8Array
+        let to: string
+        if (format === 'md' || format === 'html') {
+          const { pages } = await pageTextsOf(currentBytes)
+          const escape = (text: string): string =>
+            text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+          const body =
+            format === 'md'
+              ? pages.map((text, index) => `## Page ${index + 1}\n\n${text}`).join('\n\n') + '\n'
+              : '<!doctype html><html><body>' +
+                pages
+                  .map((text, index) => `<h2>Page ${index + 1}</h2><p>${escape(text).replace(/\n/g, '<br>')}</p>`)
+                  .join('') +
+                '</body></html>'
+          next = new TextEncoder().encode(body)
+          to = format
+        } else {
+          to = format === 'pptx' || format === 'xlsx' ? format : 'docx'
+          const data = await callEngine<{ bytes: string; warnings?: string[] }>('convertBytes', {
+            base64: bytesToBase64(currentBytes),
+            to,
+          })
+          next = base64ToBytes(data.bytes)
+        }
         const name = boot.data.name.replace(/\.pdf$/i, `.${to}`)
         const picked = await window.workStudio.command<{
           cancelled?: boolean
