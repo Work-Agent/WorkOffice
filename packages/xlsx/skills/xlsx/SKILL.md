@@ -32,6 +32,10 @@ description: 读写工作区里的单个 .xlsx（Excel 工作簿）。四个命�
 
 文件正文 `grep` 会返回命中的单元格。`xlsx.read find` 返回 `hits` 和覆盖范围或截断状态。对已打开的工作簿用 `xlsx.locate` 传入该次结果的 `locator`，有页面 `structureEpoch` 时一并传入。跨表汇报时区分磁盘结果与打开页的当前编辑数据。
 
+多个工作簿同时打开时，命令按 `ref` 精确作用于该文件；`xlsx.read` 也读该 `ref` 自己的页面模型。
+要汇报「另一个文件没有改动」，先对它做一次 `xlsx.read`（比对其 hash/内容）再下结论，
+不要只凭「没有对它发命令」就断言它保持原样。
+
 ## 读版式与格式
 
 - `xlsx.read({ what: "layout", sheet })` → 合并区、行高、列宽、**隐藏列 / 隐藏行**；

@@ -4,8 +4,9 @@
 //   attach 发放 token（页面持有）→ 写与结算 op 必须带 token。
 // 助手能调到 `page` 命令，但拿不到 token，也抢不走已有租约（lease.busy）。
 //
-// 请求队列（pending）是 agent → 页面 的单次往返：引擎只把 id/type 通过事件
-// 推给页面，页面再用 `pending` 取正文、`ack` 结算。
+// 请求队列（pending）是 agent → 页面 的单次往返：引擎把 id/type/ref/pageId
+// 通过事件广播给页面（宿主的事件通道是全插件共享的），目标页面按 pageId
+// 认领，再用 `pending` 取正文、`ack` 结算；非目标页面既不领取也不能结算。
 
 import { randomUUID } from 'node:crypto'
 
@@ -99,6 +100,25 @@ export function reportLease(ref: string, input: ReportInput): Lease {
   return lease
 }
 
+/**
+ * 把页面回包里的实时状态同步进租约（read 的 payload 带 version/docRev/structureEpoch）。
+ * 页面读本来就走租约通道，令牌以页面为准；否则租约停旧值会让 `xlsx.read` 的令牌行
+ * 与页面执行校验不一致（合法命令被判 stale-index）。
+ */
+export function syncLeaseState(
+  ref: string,
+  patch: { hash?: string; docRev?: number; structureEpoch?: number; dirty?: boolean },
+): Lease | null {
+  const lease = leaseOf(ref)
+  if (!lease) return null
+  if (typeof patch.hash === 'string' && patch.hash) lease.hash = patch.hash
+  if (typeof patch.docRev === 'number') lease.docRev = patch.docRev
+  if (typeof patch.structureEpoch === 'number') lease.structureEpoch = patch.structureEpoch
+  if (typeof patch.dirty === 'boolean') lease.dirty = patch.dirty
+  lease.updatedAt = Date.now()
+  return lease
+}
+
 export function detachLease(ref: string, token: string): void {
   const lease = verifyLease(ref, token)
   leases.delete(lease.ref)
@@ -117,6 +137,8 @@ export type PageRequestType = 'apply' | 'read' | 'locate'
 export interface PageRequest {
   id: string
   ref: string
+  /** 目标页面的 pageId（租约持有者）：事件广播给所有标签，只有它能领取/结算。 */
+  pageId: string
   type: PageRequestType
   commands?: unknown[]
   what?: string
@@ -159,13 +181,13 @@ function failPending(ref: string, message: string): void {
 
 export function enqueue(
   ref: string,
-  request: Omit<PageRequest, 'id' | 'ref'>,
+  request: Omit<PageRequest, 'id' | 'ref' | 'pageId'>,
 ): Promise<PageAckPayload> {
   const lease = leaseOf(ref)
   if (!lease) return Promise.reject(new CommandError('command.page-unavailable', '页面未打开或租约已过期'))
 
   const id = randomUUID()
-  const full: PageRequest = { id, ref, ...request }
+  const full: PageRequest = { id, ref, pageId: lease.pageId, ...request }
   return new Promise<PageAckPayload>((resolve, reject) => {
     const timer = setTimeout(() => {
       pending.delete(id)

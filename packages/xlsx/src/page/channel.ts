@@ -20,6 +20,24 @@ export class PageError extends Error {
   }
 }
 
+function livePageTokens(): { docRev?: number; structureEpoch?: number } {
+  try {
+    const editor = (
+      window as unknown as {
+        __xlsxEditor?: { docRev?: () => number; structureEpoch?: () => number }
+      }
+    ).__xlsxEditor
+    const docRev = editor?.docRev?.()
+    const structureEpoch = editor?.structureEpoch?.()
+    return {
+      ...(typeof docRev === 'number' ? { docRev } : {}),
+      ...(typeof structureEpoch === 'number' ? { structureEpoch } : {}),
+    }
+  } catch {
+    return {}
+  }
+}
+
 function bridge() {
   const value = window.workStudio
   if (!value) throw new PageError('unavailable', '宿主 bridge 未注入：请从 WorkOffice 打开该文件')
@@ -69,15 +87,20 @@ export class Channel {
 
   async report(patch: Record<string, unknown>): Promise<void> {
     if (!this.token) return
+    // 租约上的 docRev / structureEpoch 是引擎给 `xlsx.read` 拼令牌行用的；页面侧的
+    // 令牌会随用户编辑、自动保存、失败回滚等推进，只有成功 ack 才上报会让租约一直
+    // 停在旧值（读回 structureEpoch=0、执行校验却按 1 判 stale-index 的根因）。
+    // 每次 report（dirty 变化 / 心跳 / ack 后）都带上页面当前的实时令牌。
+    const payload = { ...livePageTokens(), ...patch }
     try {
-      await this.call('report', { token: this.token, ...patch })
+      await this.call('report', { token: this.token, ...payload })
     } catch (error) {
       // 引擎里的租约可能已不存在：插件重载（deactivate 清空 leases）或租约 TTL 过期。
       // 心跳是页面唯一的存活信号，靠 attach(takeover) 重新领一张，否则这个页面
       // 永久失联：写入全部报 page-unavailable，且不会自行恢复。
       if (!(error instanceof PageError) || error.code !== 'lease.missing') throw error
       await this.attach(true)
-      await this.call('report', { token: this.token, ...patch })
+      await this.call('report', { token: this.token, ...payload })
     }
   }
 

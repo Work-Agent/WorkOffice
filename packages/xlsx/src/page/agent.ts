@@ -8,6 +8,7 @@
 import { opTier, tokenNeeds } from '../shared/op-tiers'
 import { cellLocator, cellTarget } from '../shared/search-location'
 import { normalizeSearchText } from '../../../../shared/search'
+import { isPageRequestFor } from '../shared/page-events'
 
 import type { EditorBridge } from './bridge'
 import type { Channel } from './channel'
@@ -77,7 +78,10 @@ export function installAgent(channel: Channel, bridge: EditorBridge): () => void
   const off = bridgeApi.onUpdate((update) => {
     if (update.domain !== 'xlsx' || update.resource !== 'events') return
     if (update.type !== 'event' || update.event !== 'request') return
-    const data = update.data as { id?: unknown; type?: unknown } | null
+    const data = update.data as { id?: unknown; type?: unknown; pageId?: unknown } | null
+    // 事件是广播给所有打开的 xlsx 标签的：只处理发给自己这个页面的请求，
+    // 否则多开时会把别人的请求套用到自己的工作簿上（改错文件）。
+    if (!isPageRequestFor(data, channel.pageId)) return
     const id = typeof data?.id === 'string' ? data.id : ''
     const type = typeof data?.type === 'string' ? data.type : ''
     if (id) void handleRequest(channel, bridge, id, type)
@@ -167,9 +171,64 @@ async function handleRequest(
     }
 
     const depthBefore = handle.undoDepth()
-    const outcome = await handle.applyOps(commands, request.dryRun === true)
-    if (outcome['ok'] !== true)
-      throw new Error(String(outcome['reason'] ?? '命令执行失败'))
+    /** 把页面撤回到本批开始前的撤销深度（一个批次可能拆成多个 undo 单元）。 */
+    const rollbackToDepth = (): boolean => {
+      let guard = 0
+      for (;;) {
+        const current = handle.undoDepth()
+        if (current <= depthBefore) return true
+        if (guard >= 256) return false
+        guard += 1
+        if (!handle.undo()) return false
+        if (handle.undoDepth() >= current) return false
+      }
+    }
+    /** 回滚/失败后把实时令牌与 hash 报回租约，避免租约停旧值导致后续合法命令被误判 stale。 */
+    const reportPageState = async (): Promise<void> => {
+      await channel
+        .report({
+          hash: bridge.hash(),
+          docRev: handle.docRev(),
+          structureEpoch: handle.structureEpoch(),
+        })
+        .catch(() => undefined)
+    }
+    let outcome: Record<string, unknown>
+    try {
+      outcome = await handle.applyOps(commands, request.dryRun === true)
+    } catch (error) {
+      // 执行器抛异常（而不是返回 ok:false）时同样不能把已落下的部分修改留在页面上：
+      // 自动保存会把它写进磁盘，而 agent 只收到错误回执。
+      if (request.dryRun !== true && handle.undoDepth() > depthBefore) {
+        const rolled = rollbackToDepth()
+        await reportPageState()
+        const message = error instanceof Error ? error.message : String(error)
+        throw new Error(
+          message +
+            (rolled ? '（已回滚本批修改）' : '（本批已产生部分修改且回滚失败：请人工确认页面内容）'),
+        )
+      }
+      throw error
+    }
+    if (outcome['ok'] !== true) {
+      const reason = String(outcome['reason'] ?? '命令执行失败')
+      const partial =
+        outcome['partiallyApplied'] === true || handle.undoDepth() > depthBefore
+      let rolledBack = outcome['rolledBack'] === true
+      if (request.dryRun !== true && partial) {
+        if (!rolledBack) rolledBack = rollbackToDepth()
+        await reportPageState()
+      }
+      const note =
+        request.dryRun === true
+          ? ''
+          : rolledBack
+            ? partial
+              ? '（已回滚本批修改）'
+              : ''
+            : '（本批已产生部分修改且回滚失败：请人工确认页面内容）'
+      throw new Error(`${reason}${note}`)
+    }
     if (request.dryRun === true) {
       await ack(true, {
         applied: 0,
@@ -185,9 +244,8 @@ async function handleRequest(
     const saved = await handle.save()
     if (!saved?.ok) {
       // 落盘失败：把本批撤销掉，页面保持 clean（否则 agent 之后的读会看到「已应用」）。
-      let rolledBack = false
-      for (let guard = 0; guard < 3 && handle.undoDepth() > depthBefore; guard += 1)
-        rolledBack = handle.undo() || rolledBack
+      const rolledBack = rollbackToDepth()
+      await reportPageState()
       throw new Error(
         `${saved?.error ?? '保存失败：工作簿未落盘'}` +
           (rolledBack ? '（已回滚本批修改）' : '（回滚失败：请人工确认）'),

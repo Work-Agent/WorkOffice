@@ -4625,13 +4625,50 @@ export function App({
         }
       }
       // 排序与非排序混在一批时按原顺序分组执行（相邻同类合并）。
-      let outcome: ApplyOutcome = { ok: true }
+      // 整批要么全成、要么全撤：applyChangePlan 在批中出错时只返回
+      // partiallyApplied，之前的 op 还留在页面上（随后会被自动保存落盘），
+      // 页面代理把错误回报给 agent 后磁盘却已经被改（现场缺陷：被拒的
+      // set_note 批落下 3 条批注、被拒的 delete_rows 实际已生效）。
+      const depthBefore = undoStackDepth(runtime)
+      const rollbackToDepth = (): boolean => {
+        let guard = 0
+        for (;;) {
+          const current = undoStackDepth(univerRef.current)
+          if (current <= depthBefore) return true
+          if (guard >= 256) return false
+          guard += 1
+          try {
+            workbook.undo()
+          } catch {
+            return false
+          }
+          if (undoStackDepth(univerRef.current) >= current) return false
+        }
+      }
+      type RollbackOutcome = ApplyOutcome & { rolledBack?: boolean }
+      let outcome: RollbackOutcome = { ok: true }
       let ranGroups = 0
       for (const group of groupSortableOps(ops)) {
         outcome = group.sort
           ? await runRangeSorts(runtime, lazyWorkbookRef, workbook, group.ops, setMessage)
           : await runUiOps(group.ops)
-        if (!outcome.ok) return ranGroups > 0 ? { ...outcome, partiallyApplied: true } : outcome
+        if (!outcome.ok) {
+          const hadMutations =
+            outcome.partiallyApplied === true ||
+            ranGroups > 0 ||
+            undoStackDepth(univerRef.current) > depthBefore
+          if (!hadMutations) return outcome
+          const rolledBack = outcome.undoDropped !== true && rollbackToDepth()
+          if (rolledBack)
+            return {
+              ok: false,
+              ...(outcome.reason === undefined ? {} : { reason: outcome.reason }),
+              ...(outcome.notices === undefined ? {} : { notices: outcome.notices }),
+              partiallyApplied: true,
+              rolledBack: true,
+            }
+          return { ...outcome, partiallyApplied: true, rolledBack: false }
+        }
         ranGroups += 1
       }
       // A formula's text lands synchronously but its result is computed
@@ -4710,8 +4747,14 @@ export function App({
       undo: () => {
         const workbook = univerRef.current?.univerAPI.getActiveWorkbook()
         if (!workbook) return false
-        workbook.undo()
-        return true
+        const before = undoStackDepth(univerRef.current)
+        if (before === 0) return false
+        try {
+          workbook.undo()
+        } catch {
+          return false
+        }
+        return undoStackDepth(univerRef.current) < before
       },
       undoDepth: () => undoStackDepth(univerRef.current),
     }

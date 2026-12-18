@@ -9,7 +9,7 @@ import { readLayoutOrFormat } from '../read-layout'
 import { hashOfFile } from '../hash'
 import { wasmUnavailableReason } from '../wasm'
 import { CommandError, invalid } from '../errors'
-import { enqueue, leaseOf } from '../state'
+import { enqueue, leaseOf, syncLeaseState } from '../state'
 
 const WHATS: ReadWhat[] = ['context', 'sheets', 'range', 'formulas', 'find', 'audit', 'layout', 'format']
 
@@ -36,14 +36,26 @@ export async function read(input: Record<string, unknown>): Promise<ReadResult> 
     try {
       const payload = await enqueue(ref, { type: 'read', what, params: input })
       if (payload.error) throw new CommandError(payload.error.code, payload.error.message)
-      const data = (payload.data ?? {}) as { text?: unknown }
+      const data = (payload.data ?? {}) as {
+        text?: unknown
+        version?: unknown
+        docRev?: unknown
+        structureEpoch?: unknown
+      }
       const body = typeof data.text === 'string' ? data.text : JSON.stringify(payload.data)
+      // 令牌与 hash 以页面回包为准并同步回租约：页面上的改动 / 自动保存 / 回滚都会
+      // 推进页面令牌，租约若只靠主动 report 可能落后（读回 0、校验按 1 的现场矛盾）。
+      const live = syncLeaseState(ref, {
+        ...(typeof data.version === 'string' && data.version ? { hash: data.version } : {}),
+        ...(typeof data.docRev === 'number' ? { docRev: data.docRev } : {}),
+        ...(typeof data.structureEpoch === 'number' ? { structureEpoch: data.structureEpoch } : {}),
+      }) ?? lease
       return {
         ref,
         what,
-        hash: lease.hash,
+        hash: live.hash,
         size: file.size,
-        text: `hash=${lease.hash} size=${file.size} docRev=${lease.docRev} structureEpoch=${lease.structureEpoch}\n${body}`,
+        text: `hash=${live.hash} size=${file.size} docRev=${live.docRev} structureEpoch=${live.structureEpoch}\n${body}`,
         data: payload.data,
       }
     } catch (error) {

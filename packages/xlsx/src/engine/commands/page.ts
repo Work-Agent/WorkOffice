@@ -588,6 +588,19 @@ async function formulaValuesForSave(baseline: Uint8Array, request: XlsxSaveReque
   }
 }
 
+/** 请求只属于目标工作簿的目标页面：其它标签即使有有效令牌也不能领取/结算。 */
+function assertRequestTarget(
+  request: { ref: string; pageId: string },
+  lease: { ref: string; pageId: string },
+): void {
+  if (request.ref !== lease.ref || request.pageId !== lease.pageId)
+    throw new CommandError(
+      'denied',
+      `该请求属于其它页面（目标 ${request.ref} / pageId=${request.pageId.slice(0, 8)}…，` +
+        `当前 ${lease.ref} / pageId=${lease.pageId.slice(0, 8)}…）`,
+    )
+}
+
 async function settleOp(op: string, file: XlsxFile, input: AnyRecord, args: AnyRecord): Promise<unknown> {
   const token = String(input.token ?? args.token ?? '')
   if (op === 'detach') {
@@ -596,16 +609,19 @@ async function settleOp(op: string, file: XlsxFile, input: AnyRecord, args: AnyR
   }
 
   if (op === 'pending') {
-    verifyLease(file.ref, token)
+    const lease = verifyLease(file.ref, token)
     const id = String(args.id ?? '')
     const request = pendingOf(id)
     if (!request) throw new CommandError('command.not-found', `pending 不存在：${id}`)
+    assertRequestTarget(request, lease)
     return request
   }
 
   if (op === 'ack') {
-    verifyLease(file.ref, token)
+    const lease = verifyLease(file.ref, token)
     const id = String(args.id ?? '')
+    const pendingRequest = pendingOf(id)
+    if (pendingRequest) assertRequestTarget(pendingRequest, lease)
     const ok = args.ok === true
     let payload: Record<string, unknown> = {}
     const raw = args.payload

@@ -141,8 +141,14 @@ export const workstudio = definePlugin({
     activate(scope) {
       setScope(scope)
       // agent → 页面 的请求只推 id/type；正文由页面用 `pending` 取。
-      bindNotifier((_ref, request) => {
-        scope.events.emit('request', { id: request.id, type: request.type })
+      bindNotifier((ref, request) => {
+        // 广播给所有订阅 xlsx/events 的页面；页面按 pageId 认领自己的请求。
+        scope.events.emit('request', {
+          id: request.id,
+          type: request.type,
+          ref: request.ref ?? ref,
+          pageId: request.pageId,
+        })
       })
     },
     deactivate() {
