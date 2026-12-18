@@ -312,7 +312,7 @@ packages/xlsx/
 2. `attach` 发放随机 `token`；已有未过期租约且 `pageId` 不同 → `lease.busy`（页面 reload 用 `takeover:true` 才替换）；
 3. 写与结算 op（`save` / `saveAs` / `saveBegin` / `saveChunk` / `saveCommit` / `report` / `ack` / `pending` / `detach`）必带 `token`，不匹配 → `denied`；
 4. `save` 额外校验 ZIP 魔数 / 必需 part / 体积 / `baseHash`，不合法一律拒；
-5. `pending` / `ack` 的 `id` 必须属于当前 `pageId`。
+5. `pending` / `ack` 的 `id` 必须属于当前 `pageId`（请求记录目标 `ref` + `pageId`，事件广播带上它们；页面按 `pageId` 过滤，引擎再校验请求的 `ref`/`pageId` 与当前租约一致，否则 `denied` —— 多开工作簿时别的标签不能领取/结算别人的请求）。
 
 额度沿用：`≤200` 命令、`≤2,000` 展开格、页面提交 `≤16 MB`（超出走分块 save）、wasm 文件 `≤150 MB`、TS 回退 `≤64 MB`。
 
@@ -325,8 +325,8 @@ packages/xlsx/
 | 方向 | 通道 | 用途 |
 | ---- | ---- | ---- |
 | 页面 → 引擎 | `command('xlsx','xlsx','page',{ref,pageId,token,op,input})` | 所有页面动作（status/open/chunk/meta/range/save/attach/report…） |
-| 引擎 → 页面 | `subscribe('xlsx','events')` + `ctx.events.emit('request',{id,type})` | 把 agent 请求交给页面执行 |
-| 引擎 → 页面 | `page {op:'pending', input:{id}}` | 页面取请求正文（事件只带 id/type，不塞大 payload） |
+| 引擎 → 页面 | `subscribe('xlsx','events')` + `ctx.events.emit('request',{id,type,ref,pageId})` | 把 agent 请求交给目标页面执行（事件是广播的，页面按 `pageId` 认领） |
+| 引擎 → 页面 | `page {op:'pending', input:{id}}` | 目标页面取请求正文（事件只带 id/type/ref/pageId，不塞大 payload） |
 | 页面 → 引擎 | `page {op:'ack', input:{id,ok,payload}}` | 页面回执（`applied` / `receipt` / `data` / `error`） |
 | 页面 → 引擎 | `page {op:'report', input:{hash,docRev,dirty,selection}}` | 租约续期 + 页面状态（15 s 心跳 / visibility / focus） |
 | 页面 → 宿主 | `subscribe('shell','appearance')` + `onUpdate` | 主题 / 缩放（白名单已开） |
@@ -391,12 +391,14 @@ command xlsx.apply {ref, commands, baseHash, docRev, structureEpoch}
   ├─ leaseOf(ref) 命中
   ├─ baseHash ≠ lease.hash → stale（先 read 再写）
   ├─ 命令合法性与批上限校验（引擎侧，不信任调用方）
-  ├─ enqueue → ctx.events.emit('request', {id, type:'apply'})
+  ├─ enqueue → ctx.events.emit('request', {id, type:'apply', ref, pageId})
   └─ 等 ack（30 s 超时）
-       页面：pending{id} → 校验 docRev/structureEpoch（L1/L2，op 级）
+       页面（按 pageId 认领）：pending{id} → 校验 docRev/structureEpoch（L1/L2，op 级）
              → planFromOps + applyChangePlan（一个撤销项）
-             → save（同 §5.3）→ ack{applied, receipt{hash,size,applied}}
-             → report{dirty:false, hash, docRev}
+             → 失败：整批回滚（撤销栈回 depthBefore；部分已应用也不留在页面）
+             → 成功：save（同 §5.3）→ ack{applied, receipt{hash,size,applied}}
+             → report{dirty:false, hash, docRev, structureEpoch}
+             → 落盘失败同样回滚后 ack 错误
   → 回 {applied, mutated, receipt}
 ```
 
@@ -431,6 +433,10 @@ command xlsx.read {ref, what}
 ```
 
 读结果首行仍回令牌（`hash=… docRev=… structureEpoch=…`），否则 agent 拿不到写所需的新鲜度。
+令牌以页面回包的 `version/docRev/structureEpoch` 为准并同步回租约（`syncLeaseState`）：
+页面上的用户编辑、自动保存、失败回滚都会推进页面令牌，租约若停旧值会出现
+「读回 structureEpoch=0、执行校验却按 1 判 stale-index」的死循环。页面的
+`report`（dirty 上报 / 心跳 / ack 后）也始终携带页面实时 `docRev/structureEpoch`。
 
 ### 5.6 租约与失败语义
 
@@ -441,6 +447,7 @@ command xlsx.read {ref, what}
 | 令牌冲突 | 已有租约 + 不同 `pageId` → `lease.busy` | 只有页面 reload 用 `takeover:true`；助手抢不到 |
 | pending 超时 | 30 s | 超时即拒绝，页面回 `ack` 时回 `not_found`（忽略） |
 | 页面替换 | 同 ref 新 `pageId` attach | 旧 pending 全部作废，报 `页面已更换，请求作废` |
+| 批次失败 | 页面回滚整批（撤销栈回 `depthBefore`，最多 256 个单元）；`applyOps` 批中出错（如后面的 op 未知工作表）不再留下前面已应用的修改 | 错误回执带「已回滚本批修改」；回滚失败才提示人工确认 |
 | 保存失败 | 页面回滚本批（撤销栈深度守卫） | 与旧 `applyOnPage` 同策略，避免"页面已脏、磁盘未变" |
 | 并发写 | 引擎锁 + `baseHash` | 用户保存与 agent 写互斥；后者哈希过期要求重读 |
 | 错误码 | `command.invalid` / `stale` / `page-unavailable` / `stale-index` / `too-large` | 保持旧码，SKILL.md 的处置说明不变 |
@@ -517,7 +524,8 @@ src/engine/index.ts
 - `read.ts` 的 `audit`（包结构诊断）保留；`workbook.ts` 的解析/投影保留（写路径与 wasm 不可用时的兜底解析器）。
 - `layout` / `format` 读投影由 `engine/read-layout.ts` 统一输出；wasm 与 TS 两条路共用 `shared/layout-types.ts` 的文本格式，避免能力漂移。
 - **隐藏列 / 隐藏行**（缺陷：隐藏 E、F 列被答成「没有隐藏列」）：`shared/xlsx-parse.ts` 解析 `<col hidden>` / `<row hidden>`（`shared/hidden.ts` 统一格式化，隐藏空白列也算），`WorkbookView.hiddenCols/hiddenRows` 存起来；`xlsx.read` 的 `context` / `sheets` / `layout` / `audit` 都带 `hiddenCols=…` / `hiddenRows=…`（wasm 路径从 `meta.columnWidths[].hidden` 取列、`read_range.rows` 取行）。`layout` 默认范围并入 `columnWidths` 跨度（隐藏列常在 `<dimension>` 之外），并把 `read_range` 窗口夹进表尺寸（之前越过 `<dimension>` 会被引擎判越界再兜成空结果）。`skills/xlsx/SKILL.md` 增「隐藏列 / 隐藏行」一节。回归见 `tests/hidden.test.mjs` + `tests/large-file.test.mjs` 的 wasm 断言。
-- `state.ts` 里 `docRev`/`structureEpoch` 由**页面**上报（`report`），引擎只做比较，不自己推演页面模型。
+- `state.ts` 里 `docRev`/`structureEpoch` 以**页面**为准：`report` 与 `xlsx.read` 的页面回包都会把实时令牌同步进租约，引擎不自己推演页面模型。
+- **被拒批次不得生效**：`App.applyOps` 在任一分组失败时把撤销栈滚回 `depthBefore`（覆盖 `applyChangePlan` 的 `partiallyApplied` 与 sort/非 sort 多组混合），`page/agent.ts` 对部分应用再兜底回滚并把实时令牌报回租约；回归见 `tests/page-tokens.test.mjs`。
 
 ---
 
