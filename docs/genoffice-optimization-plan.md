@@ -121,10 +121,10 @@ P0 解阻断点 ────► P1 当前 pin 补功能 ────► P2 分�
 | 分类 | 数量 | 说明 |
 | --- | --- | --- |
 | 上游文件总数 | 630 | `apps/docs` 渲染层 |
-| 本地 fork 文件 | 581 | 其中 64 个本地独有（插件自有/分叉实现） |
-| 一致 | 222 | 真正的镜像 |
-| 有差异 | 295 | 我们的 fork（含插件自有改动）**或落后版本** |
-| 仅上游有 | 113 | `ai/` 15 不做，其余 98 是潜在缺口/上游拆出的辅助模块 |
+| 本地 fork 文件 | 582 | 其中 64 个本地独有（插件自有/分叉实现） |
+| 一致 | 224 | 真正的镜像 |
+| 有差异 | 294 | 我们的 fork（含插件自有改动）**或落后版本** |
+| 仅上游有 | 112 | `ai/` 15 不做，其余 97 是潜在缺口/上游拆出的辅助模块 |
 
 按目录（仅上游有 / 有差异）：`editor` 49/86、`components` 25/64、
 根目录 20/37、`i18n/*` 0/76（三个语言包分片各 23 + `i18n` 根 7，键集不同）、`commands` 9/0
@@ -196,6 +196,8 @@ P0 解阻断点 ────► P1 当前 pin 补功能 ────► P2 分�
 | 表格样式条件层 | 物化 `table-style-apply`；schema/convert/渲染支持 styleFill/styleBorders 条件层 | ✅ 本轮（3 条回归） |
 | AutoFormat 样式 | 物化 `autoformat-styles`；日期样式/按格式定义标题样式接入自动更正 Enter | ✅ 本轮（3 条回归） |
 | Word 按键命令 / 文档键位层 | 物化 `word-keys`/`hf-field-lock`/`doc-keymaps`；字段锁定/跳转/大纲/图文场/Go Back，文档键位覆盖本机 | ✅ 本轮（8 条回归） |
+| 文档级键位编辑与写回 | `ShortcutsDialog` 目标切换（本机/文档）；文档键位 assign/remove/reset、保存 `keyCustomizations`、FCI 别名 | ✅ 本轮（5 条回归） |
+| 字距字体面规则 | 物化 `text-layout/font-rules/kerning.ts`；文档/样式/表格/run/FontDialog/修订拒绝接入；`eval:kernels` 130/130+76/76 | ✅ 本轮（6 条回归） |
 | 表格属性修订回退 | `editor/editor/prop-change-restore.ts`（取上游）+ `tblPrChange`/`tblGridChange`/`trPrChange`/`tcPrChange` 两级收集 + 接受/拒绝（拒绝回退旧属性） | ✅ 本轮（6 条 + 4 条前置回归） |
 | 脚注↔尾注转换 | `review-actions.ts` 的 `convertNotes`（toEndnotes / toFootnotes / swap，标记换 kind、列表带 `origin`、编号重排、protected 块不动）+ `FootnoteOptionsDialog` 的 `ConvertNotesDialog` | ✅ 本轮（4 条回归） |
 | 比较 / 合并文档 | 取上游 `compare-request.ts` + `CompareDocumentsDialog.tsx` + `runCompare`（引擎 `compareDocuments` 生成红线段落 docx；有 `openResultTab` 开新标签，否则另存/下载） | ✅ 本轮（4 条回归） |
@@ -672,12 +674,12 @@ pnpm --filter @workstudio/plugin-pptx bench            # 涉及渲染时
 | pptx 页面桥缺口 | `node packages/pptx/scripts/audit-host-surface.mjs` | 上游 281 / 实现 316 / **缺 0**（真实现 286 · 兜底桩 30；剩余 30 = 21 AI 不做 + 9 宿主/shell） | 保持 0 |
 | pptx 镜像漂移 | `node packages/pptx/scripts/sync-upstream.mjs --check` | 干净（`DEFERRED_DRIFT` 已清空） | 保持 |
 | pptx i18n 分片 | `node packages/pptx/scripts/sync-i18n-shards.mjs --check` | 与上游一致（插件自有键 ribbon 98 / app 6 / panes 0） | 保持 |
-| docx 与 pin 的距离 | `node packages/docx/scripts/audit-upstream.mjs` | 上游 630 / fork 581：一致 **222** · 有差异 295 · 仅上游 **113**（`ai` 15 不做） | 切片推进，先把「仅上游」压到 ≤150 |
-| docx 功能切片 | 本文 §3.5 | 已交付 **73 片**（前 26 片 + 链接与域 / 表格属性修订回退 / 中文版式：纵横混排·合并字符 / 自定义快捷键 / 中文版式文档级 / 脚注↔尾注转换 / 比较·合并文档 / 脚注按节 / 边框底纹表格 / 调整宽度 / 日期和时间 / 标记目录项 / 首字下沉 / 分栏 / 带圈字符 / 大小和位置 / 链接更改源 / 手动断字 / Zotero 快速引用·文库与字处理集成 / 插入文件 / 标题折叠 / 表格公式 / 项目符号和编号统一对话框 / 页面设置统一对话框 / 更改大小写对话框 / 引文侧栏 / 水平线 / 脚注·尾注导航 / 粘贴为图片 / 超链接对话框 / 减小文件大小 / 段落底纹图案 / 文本框文字方向 / 扩展选择模式 / 草稿视图与样式区 / 脚注分栏 / 可编辑权限区域 / 批注撤销同步·可编辑状态 / 布局主题重着色 / 公式自动更正 / 标签纸·更新标签 / 公式自动换行 / 粘贴为链接 / 样式集·自定义主题 / 公式剪贴板·MathType 域 / 表格样式条件层 / AutoFormat 样式 / Word 按键命令·文档键位层）+ 内核批次 4 切默认；剩：拼写检查等宿主；表单域/控件不做 | 见 §8.2 |
+| docx 与 pin 的距离 | `node packages/docx/scripts/audit-upstream.mjs` | 上游 630 / fork 582：一致 **224** · 有差异 294 · 仅上游 **112**（`ai` 15 不做） | 切片推进，先把「仅上游」压到 ≤150 |
+| docx 功能切片 | 本文 §3.5 | 已交付 **75 片**（前 26 片 + 链接与域 / 表格属性修订回退 / 中文版式：纵横混排·合并字符 / 自定义快捷键 / 中文版式文档级 / 脚注↔尾注转换 / 比较·合并文档 / 脚注按节 / 边框底纹表格 / 调整宽度 / 日期和时间 / 标记目录项 / 首字下沉 / 分栏 / 带圈字符 / 大小和位置 / 链接更改源 / 手动断字 / Zotero 快速引用·文库与字处理集成 / 插入文件 / 标题折叠 / 表格公式 / 项目符号和编号统一对话框 / 页面设置统一对话框 / 更改大小写对话框 / 引文侧栏 / 水平线 / 脚注·尾注导航 / 粘贴为图片 / 超链接对话框 / 减小文件大小 / 段落底纹图案 / 文本框文字方向 / 扩展选择模式 / 草稿视图与样式区 / 脚注分栏 / 可编辑权限区域 / 批注撤销同步·可编辑状态 / 布局主题重着色 / 公式自动更正 / 标签纸·更新标签 / 公式自动换行 / 粘贴为链接 / 样式集·自定义主题 / 公式剪贴板·MathType 域 / 表格样式条件层 / AutoFormat 样式 / Word 按键命令·文档键位层 / 文档级键位编辑与写回 / 字距字体面规则）+ 内核批次 4 切默认；剩：拼写检查等宿主；表单域/控件不做 | 见 §8.2 |
 | docx i18n 键集 | `node scripts/audit-genoffice-fork.mjs` | `i18n/app/zh` 本地 902 / 上游 870（缺 0，本地独有 32）· `i18n/ribbon/zh` 本地 1798 / 上游 1833（缺 0，本地独有 38）· `i18n/ai` 不做 | 已对齐；新入口照 `sync-i18n-shards.mjs` 重生成 |
 | xlsx 功能缺口 | `node packages/xlsx/scripts/audit-features.mjs` | ok 11 · 降级 1 · 缺 0（大筛选走 wasm `filter_rows`；剩查询刷新/打印等宿主） | 保持缺 0 |
 | pdf 未覆盖 | `node packages/pdf/scripts/audit-upstream-coverage.mjs` | 上游 137 / 同名已接 47 / 未覆盖 **90**（3 个 `index.ts` 为假匹配；renderer fork 已计入；证书签名不做） | 同名口径保持；可做项清零 |
-| 回归条数 | `node --test packages/<p>/tests/*.test.mjs` | docx **470** · pptx **120** · xlsx **65** · pdf **186**（合计 841） | 每个新入口 ≥1 条，保持全绿 |
+| 回归条数 | `node --test packages/<p>/tests/*.test.mjs` | docx **477** · pptx **120** · xlsx **65** · pdf **186**（合计 848） | 每个新入口 ≥1 条，保持全绿 |
 | 闸门 | `pnpm typecheck` + 各包 `verify` | tsc 0 · docx verify 13 命令 · pptx verify 20/8/8 · build 全绿 | 每批合并前全绿 |
 | 宿主工单 | 本文 §9 | 11 项，**已提交 0 项**（P3） | 先提 H1/H2 |
 
@@ -688,7 +690,7 @@ pnpm --filter @workstudio/plugin-pptx bench            # 涉及渲染时
 | xlsx | R0 重基线 → R1 升 pin → wasm 重锚 → R3 审计 | ✅ 完成 | `50577e6` · `bc3d5dd` · `e0cbeba`/`f3ff864` · `docs/xlsx-feature-status.md` |
 | pptx | 页面桥 → ipc → 物化模块 → Ribbon/App → i18n → 清 `DEFERRED_DRIFT` → AI 拆除 → 重复组去重 → 桩不遮蔽真实现 | ✅ 完成 | `b0f3f26` · `f1bd04b` · `7c13e11` · `09e665b` · 本文 §4.3 |
 | pdf | P1-A 查看器六项 → P1-D 编辑层（本地重写）→ 助手 `pdf.apply` → GenOffice renderer fork Phase 0/1 | ✅ 完成（renderer fork 主线已起） | 本文 §6 / §6.1 |
-| docx | 就地补功能（P1-B/C）→ 功能切片跟 pin | 🚧 进行中：**已交付 15 个功能入口**（§13 首表）+ **73 个 pin 切片**（选择窗格 / 图标库 / 拼音指南 / 中文版式-段落级 / 公式选项 / 样式管理器 / 目录索引引文 / AI 清理 / 写作视图 / 校对语言 + 边框画笔 / 制表位 / 字体替换 / 突出显示修订 / 表格↔文本 / 图形对象对齐·组合 / 多选拖拽跟随 / 自动图文集 glossary / 文字效果映像 / 表格样式库 / 完整题注 / 符号对话框 / 自动更正替换表 / 自定义快捷键 / 中文版式文档级 / 纵横混排·合并字符 / 链接与域 / 表格属性修订回退 / 脚注↔尾注转换 / 比较·合并文档 / 脚注按节 / 边框底纹表格 / 调整宽度 / 日期和时间 / 标记目录项 / 首字下沉 / 分栏 / 带圈字符 / 大小和位置 / 链接更改源 / 手动断字 / Zotero 快速引用·文库与字处理集成 / 插入文件 / 标题折叠 / 表格公式 / 项目符号和编号统一对话框 / 页面设置统一对话框 / 更改大小写对话框 / 引文侧栏 / 水平线 / 脚注·尾注导航 / 粘贴为图片 / 超链接对话框 / 减小文件大小 / 段落底纹图案 / 文本框文字方向 / 扩展选择模式 / 草稿视图与样式区 / 脚注分栏 / 可编辑权限区域 / 批注撤销同步·可编辑状态 / 布局主题重着色 / 公式自动更正 / 标签纸·更新标签 / 公式自动换行 / 粘贴为链接 / 样式集·自定义主题 / 公式剪贴板·MathType 域 / 表格样式条件层 / AutoFormat 样式 / Word 按键命令·文档键位层）+ 内核批次 4 已切默认 next（字体 130/130、表格 76/76、行盒 10/10 Word truth；`?layoutKernel=legacy` 回退）；剩：拼写检查（需宿主 API）；表单域/控件上游无插入 UI（不做） | 本文 §3.3 · §3.5 · §13 |
+| docx | 就地补功能（P1-B/C）→ 功能切片跟 pin | 🚧 进行中：**已交付 15 个功能入口**（§13 首表）+ **75 个 pin 切片**（选择窗格 / 图标库 / 拼音指南 / 中文版式-段落级 / 公式选项 / 样式管理器 / 目录索引引文 / AI 清理 / 写作视图 / 校对语言 + 边框画笔 / 制表位 / 字体替换 / 突出显示修订 / 表格↔文本 / 图形对象对齐·组合 / 多选拖拽跟随 / 自动图文集 glossary / 文字效果映像 / 表格样式库 / 完整题注 / 符号对话框 / 自动更正替换表 / 自定义快捷键 / 中文版式文档级 / 纵横混排·合并字符 / 链接与域 / 表格属性修订回退 / 脚注↔尾注转换 / 比较·合并文档 / 脚注按节 / 边框底纹表格 / 调整宽度 / 日期和时间 / 标记目录项 / 首字下沉 / 分栏 / 带圈字符 / 大小和位置 / 链接更改源 / 手动断字 / Zotero 快速引用·文库与字处理集成 / 插入文件 / 标题折叠 / 表格公式 / 项目符号和编号统一对话框 / 页面设置统一对话框 / 更改大小写对话框 / 引文侧栏 / 水平线 / 脚注·尾注导航 / 粘贴为图片 / 超链接对话框 / 减小文件大小 / 段落底纹图案 / 文本框文字方向 / 扩展选择模式 / 草稿视图与样式区 / 脚注分栏 / 可编辑权限区域 / 批注撤销同步·可编辑状态 / 布局主题重着色 / 公式自动更正 / 标签纸·更新标签 / 公式自动换行 / 粘贴为链接 / 样式集·自定义主题 / 公式剪贴板·MathType 域 / 表格样式条件层 / AutoFormat 样式 / Word 按键命令·文档键位层 / 文档级键位编辑与写回 / 字距字体面规则）+ 内核批次 4 已切默认 next（字体 130/130、表格 76/76、行盒 10/10 Word truth；`?layoutKernel=legacy` 回退）；剩：拼写检查（需宿主 API）；表单域/控件上游无插入 UI（不做） | 本文 §3.3 · §3.5 · §13 |
 | 壳 | 11 项宿主工单 | ⏸ 未提交 | 本文 §9 |
 
 看板约定：状态只有五种——未开始 / 进行中 / 待闸门（代码完成、闸门未全绿）/ 完成 / 不做（写明理由）。
@@ -818,6 +820,8 @@ pnpm --filter @workstudio/plugin-pptx bench            # 涉及渲染时
 | docx | 表格样式条件层 | `editor/table-style-apply.ts` + styleFill/styleBorders schema/convert/render | 3 |
 | docx | AutoFormat 样式 | `editor/autoformat-styles.ts` + autocorrect Enter rules | 3 |
 | docx | Word 按键命令 / 文档键位层 | `editor/word-keys.ts` + `hf-field-lock.ts` + `doc-keymaps.ts` | 8 |
+| docx | 文档级键位编辑与写回 | `ShortcutsDialog` document target + `file-actions` keyCustomizations + `doc-keymaps` helpers | 5 |
+| docx | 字距字体面规则 | `text-layout/font-rules/kerning.ts` + doc-style/convert/FontDialog/revisions wiring | 6 |
 | docx | Zotero 快速引用 / 文库 / 字处理集成 | `zotero/quick-cite.ts` + `auto-refresh.ts` + `ZoteroQuickCite`/`ZoteroLibraryPane` + 引擎 TCP 23116 事件桥 | 12 |
 | xlsx | 大筛选面板（wasm filter_rows） | `engine/wasm-read.ts` + page op `filterRows` + 页面桥转发 | 2 |
 | docx | 文字效果（轮廓/发光/旧式） | `editor/text-effects.ts` + `TextEffectsDialog.tsx` | 5 |
@@ -871,15 +875,13 @@ pptx / xlsx 页面层已经整树对齐 pin，pdf 是“本地重写 ≈ 上游�
 
 #### docx
 
-审计读数：仅上游 113 个文件中 `ai/` 15 个不做 → 98 个候选；其中包含上游拆出的布局/分页辅助模块
+审计读数：仅上游 112 个文件中 `ai/` 15 个不做 → 97 个候选；其中包含上游拆出的布局/分页辅助模块
 （本地已有 `next-pagination/` 同名实现）、i18n/命令重构中间层，以及需要宿主能力的拼写/语法项。
 按当前 pin 可直接落地、且用户可见的候选取这里（每片仍按“独立物化 + 本地接缝 + 回归”交付）：
 
 | 优先级 | 候选切片 | 上游依据 | 说明 / 预估 |
 | --- | --- | --- | --- |
-| — | P2 可执行项已清空 | — | 粘贴为链接 / 样式集与自定义主题 / 公式剪贴板 / 表格条件样式与 AutoFormat / Word 按键与文档键位层已在本轮交付（2026-12-17，切片 66→73，docx 470 条回归，verify 13 commands） |
-| P3 | 文档级键位编辑与写回 | `components/CustomizeKeyboardDialog.tsx`、`key-layer.ts`、`keybindings.ts`（本地已有 `doc-keymaps.ts` + `key-overrides.ts`） | 读取叠加已通；补编辑当前文档 Customizations 键位表的 UI，并让 `file-actions.ts` 保存 `keyCustomizations`、标记脏状态；S–M，无宿主依赖 |
-| P3 | 字距（kerning）新内核 | `text-layout/font-rules/kerning.ts` | 新排版内核字距规则；需先跑 `pnpm --filter @workstudio/plugin-docx eval:kernels` 对照 Word truth 再切默认；M，需内核回归 |
+| — | P2 / P3 可执行项已清空 | — | 切片 66→75：P2 粘贴为链接 / 样式集与自定义主题 / 公式剪贴板 / 表格条件样式与 AutoFormat / Word 按键与文档键位层；P3 文档级键位编辑与写回 / 字距字体面规则均已交付（2026-12-17，docx 477 条回归，verify 13 commands） |
 
 > 其余仅上游文件：`ai/*` 15 个不做；`spell-*` / `grammar-*` / `closed-story-spelling` / `proof-stories` 等 11 个卡宿主拼写与语法 API；`commands/*` 9 个是上游命令层拆分，本地功能已由 App/Ribbon 直连覆盖；`text-layout/*`、`table-layout/*` 与分页/布局辅助模块已有本地 `next-pagination/` 与渲染层等价实现（审计同名口径差异，不单列切片）。
 
