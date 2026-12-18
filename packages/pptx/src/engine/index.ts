@@ -148,6 +148,10 @@ interface Lease {
 
 interface Pending {
   ref: string
+  /** 目标页面的 pageId（入队时租约持有者）：事件广播给所有页面，只有它能领取/结算。 */
+  pageId: string
+  /** 已被哪个页面领取（同一页面被事件与 attach 返回的 pending 各送一次时只认第一次）。 */
+  claimedBy?: string
   request: PageRequest
   resolve: (value: unknown) => void
   reject: (error: Error) => void
@@ -535,6 +539,8 @@ function expireLeases(): void {
 
 function requestPage<T>(ref: string, request: PageRequest): Promise<T> {
   if (!scope) fail('command.page-unavailable', '插件未激活')
+  const lease = liveLease(ref)
+  if (!lease) fail('command.page-unavailable', '演示文稿页面未打开')
   return new Promise<T>((resolve, reject) => {
     const timer = setTimeout(() => {
       pending.delete(request.id)
@@ -542,12 +548,19 @@ function requestPage<T>(ref: string, request: PageRequest): Promise<T> {
     }, REQUEST_TIMEOUT_MS)
     pending.set(request.id, {
       ref,
+      pageId: lease.pageId,
       request,
       resolve: resolve as (value: unknown) => void,
       reject,
       timer,
     })
-    scope?.events.emit('request', { id: request.id, ref, type: request.type })
+    // 广播给所有订阅 pptx/events 的页面；事件带目标 pageId，页面按它认领。
+    scope?.events.emit('request', {
+      id: request.id,
+      ref,
+      pageId: lease.pageId,
+      type: request.type,
+    })
   })
 }
 
@@ -1515,12 +1528,22 @@ const commands: Record<string, PluginCommand> = {
   },
 
   'pptx.pending': {
-    summary: '页面取回待处理请求正文',
-    args: { id: { type: 'string', required: true } },
+    summary: '页面取回待处理请求正文（只有目标页面能领，且只能领一次）',
+    args: {
+      id: { type: 'string', required: true },
+      pageId: { type: 'string', required: true },
+    },
     expose: { agent: false },
     run: async (input: Record<string, unknown>) => {
       const entry = pending.get(textOf(input['id']))
       if (!entry) fail('command.not-found', '请求不存在或已超时')
+      const pageId = textOf(input['pageId'])
+      // 请求只属于入队时的租约页面：同 ref 多窗口时别的窗口不能领取，否则会
+      // 在另一份（可能已分叉的）本地模型上执行同一请求。
+      if (!pageId || pageId !== entry.pageId) fail('command.denied', '该请求属于其它页面')
+      // 同一页面会被「事件敲门 + attach 返回的 pending」各送到一次：只认第一次。
+      if (entry.claimedBy !== undefined) fail('command.not-found', '请求已被领取')
+      entry.claimedBy = pageId
       return entry.request
     },
   },
@@ -1584,9 +1607,10 @@ const commands: Record<string, PluginCommand> = {
   },
 
   'pptx.ack': {
-    summary: '页面回执，结算待处理请求',
+    summary: '页面回执，结算待处理请求（只认领取该请求的页面）',
     args: {
       id: { type: 'string', required: true },
+      pageId: { type: 'string', required: true },
       ok: { type: 'boolean', required: true },
       payload: { type: 'string' },
     },
@@ -1595,6 +1619,9 @@ const commands: Record<string, PluginCommand> = {
       const id = textOf(input['id'])
       const entry = pending.get(id)
       if (!entry) return { ok: false }
+      const caller = textOf(input['pageId'])
+      const owner = entry.claimedBy ?? entry.pageId
+      if (!caller || caller !== owner) fail('command.denied', '该请求属于其它页面')
       pending.delete(id)
       clearTimeout(entry.timer)
       const payload = ackPayload(input['payload'])

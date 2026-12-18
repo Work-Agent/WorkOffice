@@ -362,9 +362,13 @@
     },
     {
       "name": "pptx.pending",
-      "summary": "页面取回待处理请求正文",
+      "summary": "页面取回待处理请求正文（只有目标页面能领，且只能领一次）",
       "args": {
         "id": {
+          "type": "string",
+          "required": true
+        },
+        "pageId": {
           "type": "string",
           "required": true
         }
@@ -409,9 +413,13 @@
     },
     {
       "name": "pptx.ack",
-      "summary": "页面回执，结算待处理请求",
+      "summary": "页面回执，结算待处理请求（只认领取该请求的页面）",
       "args": {
         "id": {
+          "type": "string",
+          "required": true
+        },
+        "pageId": {
           "type": "string",
           "required": true
         },

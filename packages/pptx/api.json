@@ -355,6 +355,10 @@
         "id": {
           "type": "string",
           "required": true
+        },
+        "pageId": {
+          "type": "string",
+          "required": true
         }
       }
     },
@@ -397,6 +401,10 @@
       "name": "pptx.ack",
       "args": {
         "id": {
+          "type": "string",
+          "required": true
+        },
+        "pageId": {
           "type": "string",
           "required": true
         },

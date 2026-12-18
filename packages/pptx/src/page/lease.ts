@@ -35,7 +35,7 @@ export function installPageQueue(options: QueueOptions): PageQueue {
       .catch(() => undefined)
   }, HEARTBEAT_MS)
 
-  const { off, ready } = channel.onRequest(ref, (id) => {
+  const { off, ready } = channel.onRequest(ref, pageId, (id) => {
     void handle(id)
   })
 
@@ -43,7 +43,7 @@ export function installPageQueue(options: QueueOptions): PageQueue {
     if (stopped) return
     let request: PageRequest
     try {
-      request = await channel.pending(id)
+      request = await channel.pending(id, pageId)
     } catch {
       // 引擎侧已超时（30s）或页面被接管：这条请求不再归属本页面。
       return
@@ -121,14 +121,14 @@ export function installPageQueue(options: QueueOptions): PageQueue {
   }
 
   async function ackOk(id: string, payload: Record<string, unknown>): Promise<void> {
-    await channel.ack({ id, ok: true, payload }).catch(() => undefined)
+    await channel.ack({ id, pageId, ok: true, payload }).catch(() => undefined)
   }
 
   async function ackFail(
     id: string,
     error: { code: string; message: string; index?: number },
   ): Promise<void> {
-    await channel.ack({ id, ok: false, payload: { error } }).catch(() => undefined)
+    await channel.ack({ id, pageId, ok: false, payload: { error } }).catch(() => undefined)
   }
 
   return {

@@ -100,11 +100,18 @@ export function createHarness(contribution, seed) {
       const id = await waitForRequest(events, from)
       return { id, promise }
     },
-    async pending(id) {
-      return this.run('pending', { id })
+    pageIdOf(id) {
+      for (let i = events.length - 1; i >= 0; i -= 1) {
+        const entry = events[i]
+        if (entry?.name === 'request' && entry.data?.id === id) return entry.data.pageId
+      }
+      return undefined
     },
-    async ack(id, ok, payload) {
-      return this.run('ack', { id, ok, ...(payload ? { payload: JSON.stringify(payload) } : {}) })
+    async pending(id, pageId = this.pageIdOf(id)) {
+      return this.run('pending', { id, pageId })
+    },
+    async ack(id, ok, payload, pageId = this.pageIdOf(id)) {
+      return this.run('ack', { id, pageId, ok, ...(payload ? { payload: JSON.stringify(payload) } : {}) })
     },
     /** 模拟宿主重载插件：deactivate → activate（引擎里的租约随之清空）。 */
     restart() {

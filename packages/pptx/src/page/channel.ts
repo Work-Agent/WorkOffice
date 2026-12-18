@@ -59,11 +59,13 @@ export const channel = {
 
   attach: (input: { ref: string; pageId: string }) => call<AttachResult>('attach', input),
 
-  pending: (id: string) => call<PageRequest>('pending', { id }),
+  pending: (id: string, pageId: string) => call<PageRequest>('pending', { id, pageId }),
 
-  ack: (input: { id: string; ok: boolean; payload?: AckPayload }) =>
+  ack: (input: { id: string; pageId: string; ok: boolean; payload?: AckPayload }) =>
     call<{ ok: boolean }>('ack', {
-      ...input,
+      id: input.id,
+      pageId: input.pageId,
+      ok: input.ok,
       ...(input.payload ? { payload: JSON.stringify(input.payload) } : {}),
     }),
 
@@ -94,14 +96,16 @@ export const channel = {
     return result.data.token ?? null
   },
 
-  /** 订阅插件事件（助手请求）。 */
-  onRequest(ref: string, handler: (id: string) => void) {
+  /** 订阅插件事件（助手请求）：事件是广播的，只处理发给自己这个页面/pageId 的。 */
+  onRequest(ref: string, pageId: string, handler: (id: string) => void) {
     const off = window.workStudio.onUpdate((update: DomainUpdate) => {
       if (update.type !== 'event') return
       if (update.domain !== DOMAIN || update.resource !== 'events') return
       if (update.event !== 'request') return
-      const data = update.data as { id?: unknown; ref?: unknown } | undefined
-      if (data?.ref !== ref || typeof data.id !== 'string') return
+      const data = update.data as
+        | { id?: unknown; ref?: unknown; pageId?: unknown }
+        | undefined
+      if (data?.ref !== ref || data?.pageId !== pageId || typeof data.id !== 'string') return
       handler(data.id)
     })
     return { off, ready: window.workStudio.subscribe(DOMAIN, 'events') }
