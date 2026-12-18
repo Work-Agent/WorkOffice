@@ -164,8 +164,8 @@ WorkStudio 新插件机制：
 （`v<version>` 或 `<version>`，短 tag `0.3` 也接受）。
 
 ```bash
-git tag v0.3.17
-git push origin v0.3.17
+git tag v0.3.18
+git push origin v0.3.18
 ```
 
 `.github/workflows/release.yml` 会：

@@ -9,7 +9,7 @@
 
 | 项 | 值 |
 | --- | --- |
-| 包 | `@workstudio/plugin-pptx` `0.3.17` |
+| 包 | `@workstudio/plugin-pptx` `0.3.18` |
 | 宿主契约 | `@work-studio/sdk` `^0.2.0` |
 | 实现方案 | [`docs/pptx-design.md`](../../docs/pptx-design.md)（范围 / 契约映射 / 通讯 / 页面接缝 / 「先看再修」状态机 / 验收） |
 | 未迁完的上游差异 | [`docs/genoffice-feature-gap.md`](../../docs/genoffice-feature-gap.md) §4（以自动审计为准） |
