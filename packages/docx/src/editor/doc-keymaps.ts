@@ -206,6 +206,13 @@ const FCI_NAMES: Record<string, string> = {
   'window-go:next': 'NextWindow',
   'window-go:prev': 'PrevWindow',
   'go-back': 'GoBack',
+  // local ShortcutsDialog ids that name the same Word command
+  'spacing-1': 'SpacePara1',
+  'spacing-15': 'SpacePara15',
+  'spacing-2': 'SpacePara2',
+  'formatting-marks': 'ShowAll',
+  comment: 'InsertNewComment',
+  link: 'InsertHyperlink',
 }
 
 const BINDING_BY_FCI = new Map(
@@ -219,6 +226,16 @@ export function fciNameOf(id: string): string | undefined {
 
 /** every binding a document can carry a key for */
 export const DOCUMENT_BINDINGS: readonly string[] = Object.keys(FCI_NAMES)
+
+/** whether the document editor can assign this binding (Word command name + local shortcut row) */
+export function documentKeyEditable(id: string): boolean {
+  return fciNameOf(id) !== undefined && SHORTCUTS.some((d) => d.id === id)
+}
+
+/** whether the Customizations part can be rewritten (no part yet, or a wne:tcg we understand) */
+export function documentKeysEditable(source: string | undefined): boolean {
+  return source === undefined || docKeysXml(source, []) !== null
+}
 
 // Windows virtual key codes, which a KCM's low byte holds
 const VIRTUAL_KEYS: Record<string, number> = {

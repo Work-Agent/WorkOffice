@@ -60,6 +60,7 @@ import { hfSaveOptions } from './hf-sections'
 import { applyDrawingGrid, readDrawingGrid, readSettingsXml, type DrawingGrid } from './drawing-grid'
 import { applyNoteProps, notePropsOf, notePropsValue, type NotePropsValues } from './note-props'
 import { applyHyphenation, parseHyphenation, type Hyphenation } from './hyphenation'
+import { docKeysFromXml, docKeysXml, type DocKey } from './doc-keymaps'
 import {
   applyAsianTypography,
   parseAsianTypography,
@@ -294,6 +295,11 @@ export interface FileActionContext {
   sourcesDirty: boolean
   setSources: (value: BibliographySource[]) => void
   setSourcesDirty: (dirty: boolean) => void
+  /** the open document's Customizations key maps (edited by ShortcutsDialog) */
+  docKeys: DocKey[]
+  docKeysDirty: boolean
+  setDocKeys: (value: DocKey[]) => void
+  setDocKeysDirty: (dirty: boolean) => void
   zoteroDocumentData: string
   zoteroDocumentDataDirty: boolean
   setZoteroDocumentData: (value: string) => void
@@ -695,6 +701,8 @@ export async function loadFile(
     ctx.setNotesDirty(false)
     ctx.setSources(parsed.sources)
     ctx.setSourcesDirty(false)
+    ctx.setDocKeys(docKeysFromXml(parsed.keyCustomizations))
+    ctx.setDocKeysDirty(false)
     ctx.setZoteroDocumentData(parsed.zoteroDocumentData)
     ctx.setZoteroDocumentDataDirty(false)
     ctx.setThemeFonts(parsed.themeFonts ?? null)
@@ -867,6 +875,8 @@ export async function newFile(ctx: FileActionContext): Promise<boolean | undefin
     ctx.setNotesDirty(false)
     ctx.setSources([])
     ctx.setSourcesDirty(false)
+    ctx.setDocKeys(docKeysFromXml(parsed.keyCustomizations))
+    ctx.setDocKeysDirty(false)
     ctx.setZoteroDocumentData(parsed.zoteroDocumentData)
     ctx.setZoteroDocumentDataDirty(false)
     ctx.setThemeFonts(parsed.themeFonts ?? null)
@@ -1079,6 +1089,9 @@ export async function buildDocBytes(
     footnotes: ctx.notesDirty ? ctx.footnotes : undefined,
     endnotes: ctx.notesDirty ? ctx.endnotes : undefined,
     sources: ctx.sourcesDirty ? ctx.sources : undefined,
+    keyCustomizations: ctx.docKeysDirty
+      ? (docKeysXml(doc.parsed.keyCustomizations, ctx.docKeys) ?? undefined)
+      : undefined,
     zoteroDocumentData: ctx.zoteroDocumentDataDirty ? ctx.zoteroDocumentData : undefined,
     themeFonts: ctx.themeFontsDirty && ctx.themeFonts ? ctx.themeFonts : undefined,
     themeColors: ctx.themeColorsDirty && ctx.themeColors ? ctx.themeColors : undefined,
@@ -1473,6 +1486,8 @@ async function saveOnce(
     ctx.setNotesDirty(false)
     ctx.setSources(reparsed.sources)
     ctx.setSourcesDirty(false)
+    ctx.setDocKeys(docKeysFromXml(reparsed.keyCustomizations))
+    ctx.setDocKeysDirty(false)
     ctx.setZoteroDocumentData(reparsed.zoteroDocumentData)
     ctx.setZoteroDocumentDataDirty(false)
     ctx.setThemeFonts(reparsed.themeFonts ?? null)

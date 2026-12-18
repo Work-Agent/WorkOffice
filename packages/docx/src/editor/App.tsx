@@ -513,7 +513,7 @@ import { applyCase, nextCaseMode, selectionText } from './editor/case-transform'
 import { attachCommentUndoSync } from './editor/comment-undo-sync'
 import { offerCopiesAsLinkSource } from './editor/paste-link'
 import { setMathClipboardDocument } from './editor/math-clipboard'
-import { docKeysFromXml, layerDocKeys } from './doc-keymaps'
+import { documentKeysEditable, layerDocKeys, type DocKey } from './doc-keymaps'
 import { effectiveKeyOverrides, setDocumentKeyLayer } from './key-overrides'
 import {
   GoBackExtension,
@@ -1436,6 +1436,8 @@ export function App() {
   const [notesDirty, setNotesDirty] = useState(false)
   const [sources, setSources] = useState<BibliographySource[]>([])
   const [sourcesDirty, setSourcesDirty] = useState(false)
+  const [docKeys, setDocKeys] = useState<DocKey[]>([])
+  const [docKeysDirty, setDocKeysDirty] = useState(false)
   const [zoteroDocumentData, setZoteroDocumentDataState] = useState('')
   const [zoteroDocumentDataDirty, setZoteroDocumentDataDirty] = useState(false)
   const zoteroDocumentDataRef = useRef('')
@@ -2867,6 +2869,10 @@ export function App() {
     sourcesDirty,
     setSources,
     setSourcesDirty,
+    docKeys,
+    docKeysDirty,
+    setDocKeys,
+    setDocKeysDirty,
     zoteroDocumentData,
     zoteroDocumentDataDirty,
     setZoteroDocumentData,
@@ -7690,9 +7696,8 @@ export function App() {
   }, [doc])
   // the open document's Customizations key maps sit over this computer's shortcuts
   useEffect(() => {
-    const keys = docKeysFromXml(doc?.parsed.keyCustomizations)
-    setDocumentKeyLayer(keys.length > 0 ? layerDocKeys(keyOverrides(), keys) : null)
-  }, [doc?.parsed])
+    setDocumentKeyLayer(docKeys.length > 0 ? layerDocKeys(keyOverrides(), docKeys) : null)
+  }, [docKeys])
   // 表格公式引用的书签要读原 XML 的精确范围，这里接上当前文档的 blocks 来源
   useEffect(() => {
     setFormulaSourceBlocks(() => fileCtxRef.current.doc?.parsed.blocks ?? [])
@@ -9602,7 +9607,21 @@ export function App() {
         </div>
       </div>
 
-      {showShortcuts && <ShortcutsDialog onClose={() => setShowShortcuts(false)} />}
+      {showShortcuts && (
+        <ShortcutsDialog
+          onClose={() => setShowShortcuts(false)}
+          documentName={doc?.fileName ?? null}
+          docKeys={docKeys}
+          documentEditable={
+            !!doc && documentKeysEditable(doc.parsed.keyCustomizations)
+          }
+          onDocKeysChange={(next) => {
+            setDocKeys(next)
+            setDocKeysDirty(true)
+            dirtyRef.current = true
+          }}
+        />
+      )}
       {showLinkModal && <LinkInsertModal editor={editor} onClose={() => setShowLinkModal(false)} />}
       {fieldEdit && (
         <FieldDialog

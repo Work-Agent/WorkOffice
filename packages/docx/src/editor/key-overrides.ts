@@ -325,10 +325,13 @@ export function resetAllKeyOverrides(): Record<string, string> {
 }
 
 /** 这个键位现在归谁：自定义覆盖优先，其次默认键位；没人用返回 null */
-export function chordOwner(chord: string, exceptId?: string): string | null {
+export function chordOwner(
+  chord: string,
+  exceptId?: string,
+  overrides: Record<string, string> = keyOverrides(),
+): string | null {
   const norm = normalizeChord(chord)
   if (!norm) return null
-  const overrides = keyOverrides()
   for (const def of SHORTCUTS) {
     if (def.id === exceptId) continue
     const eff = overrides[def.id] ?? defaultChord(def.id)
