@@ -42,7 +42,7 @@
     "build:seed": "node scripts/gen-seed.mjs",
     "gen:catalog": "node scripts/gen-op-catalog.mjs",
     "typecheck": "tsc --noEmit",
-    "test": "node --test tests/engine.test.mjs tests/slide-size.test.mjs tests/video-timeline.test.mjs tests/print-html.test.mjs tests/host-seams.test.mjs tests/rubric-severity.test.mjs tests/layout-params.test.mjs tests/art-direction.test.mjs tests/image-effects.test.mjs tests/settings.test.mjs tests/master-edit.test.mjs tests/slide-update.test.mjs tests/picture-adjust.test.mjs tests/host-surface.test.mjs tests/legacy-import.test.mjs tests/outline-import.test.mjs",
+    "test": "node --test tests/engine.test.mjs tests/slide-size.test.mjs tests/video-timeline.test.mjs tests/print-html.test.mjs tests/host-seams.test.mjs tests/rubric-severity.test.mjs tests/layout-params.test.mjs tests/art-direction.test.mjs tests/image-effects.test.mjs tests/settings.test.mjs tests/master-edit.test.mjs tests/slide-update.test.mjs tests/picture-adjust.test.mjs tests/host-surface.test.mjs tests/routing.test.mjs tests/legacy-import.test.mjs tests/outline-import.test.mjs",
     "bench": "node benchmarks/run.mjs && node benchmarks/quality.mjs",
     "bench:quality": "node benchmarks/quality.mjs",
     "render": "node benchmarks/render.mjs",
