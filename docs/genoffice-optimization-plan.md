@@ -113,7 +113,7 @@ P0 解阻断点 ────► P1 当前 pin 补功能 ────► P2 分�
 | docx-5（P2） | 批次 4 接线：行盒 / 字体 / 表格三接缝 | ✅ **已交付**：三接缝默认 next；Word truth 字体 130/130（旧 39/130）、表格 autofit 76/76（旧 18/76）、行盒 10/10 一致；`?layoutKernel=legacy` 回退；7 条接缝回归 |
 | docx-6（P2） | 表格属性修订回退（`tblPrChange`/`tblGridChange`/`trPrChange`/`tcPrChange`） | ✅ **已交付**：`prop-change-restore.ts` 物化 + 两级（表/行·格）收集与接受/拒绝，6 条 + 4 条回归 |
 
-### 3.5 与 pin 的距离（实测，2026-12-15）
+### 3.5 与 pin 的距离（实测，2026-12-17）
 
 工具：`node packages/docx/scripts/audit-upstream.mjs [--list|--json]`
 （逐文件比 `vendor/genoffice/apps/docs/src/renderer/**` 与 `packages/docx/src/editor/**`）
@@ -660,7 +660,7 @@ pnpm --filter @workstudio/plugin-pptx bench            # 涉及渲染时
 
 ## 8. 度量与看板
 
-### 8.1 当前读数（2026-12-15，全部可复跑）
+### 8.1 当前读数（2026-12-17，全部可复跑）
 
 > 读数来源：下表的数字都是**跑仓内脚本/测试得到的**（每条写了命令）。只有两类不是脚本可测、
 > 来自提交记录与文档判断：「功能入口是否已交付」（按文件存在 + App/Ribbon 里的渲染点核过）
@@ -776,7 +776,7 @@ pnpm --filter @workstudio/plugin-pptx bench            # 涉及渲染时
 
 ---
 
-## 13. P1 收口：已交付与剩余（快照 2026-12-15）
+## 13. P1 收口：已交付与剩余（快照 2026-12-17）
 
 已交付（当前 pin，不动 submodule）：
 
@@ -863,7 +863,7 @@ pnpm --filter @workstudio/plugin-pptx bench            # 涉及渲染时
 | xlsx 剩余：查询刷新 / 打印系等宿主能力 | R3 真机手测 26 项全过（见 `docs/xlsx-feature-status.md`）；本地合并工作簿已实现并验收；大筛选已走 wasm `filter_rows`。剩 `refreshWorkbookConnection`（查询刷新）/ `duplex` / 打印与导出 PDF 等宿主能力（页面桥显式降级，均有可读提示） |
 | 宿主 11 项工单 | P3，另行提交 |
 
-### 13.1 剩余可执行候选（按插件，2026-12-15 盘点）
+### 13.1 剩余可执行候选（按插件，2026-12-17 盘点）
 
 **为什么目前候选集中在 docx**：四个插件里只有 docx 还在按“功能切片”跟 pin（整树 rebaseline 会炸 tsc）；
 pptx / xlsx 页面层已经整树对齐 pin，pdf 是“本地重写 ≈ 上游已覆盖、按文件名审计有噪音”。
@@ -877,8 +877,11 @@ pptx / xlsx 页面层已经整树对齐 pin，pdf 是“本地重写 ≈ 上游�
 
 | 优先级 | 候选切片 | 上游依据 | 说明 / 预估 |
 | --- | --- | --- | --- |
-| — | P2 可执行项已清空 | — | 粘贴为链接 / 样式集与自定义主题 / 公式剪贴板 / 表格条件样式与 AutoFormat / Word 按键与文档键位层已在本轮交付；文档键位编辑 UI 暂未接（当前读取 Customizations 并叠加到按键层） |
-| P3 | 字距（kerning）新内核 | `text-layout/font-rules/kerning.ts` | 新排版内核字距规则；需跑 `eval:kernels` 对照；M |
+| — | P2 可执行项已清空 | — | 粘贴为链接 / 样式集与自定义主题 / 公式剪贴板 / 表格条件样式与 AutoFormat / Word 按键与文档键位层已在本轮交付（2026-12-17，切片 66→73，docx 470 条回归，verify 13 commands） |
+| P3 | 文档级键位编辑与写回 | `components/CustomizeKeyboardDialog.tsx`、`key-layer.ts`、`keybindings.ts`（本地已有 `doc-keymaps.ts` + `key-overrides.ts`） | 读取叠加已通；补编辑当前文档 Customizations 键位表的 UI，并让 `file-actions.ts` 保存 `keyCustomizations`、标记脏状态；S–M，无宿主依赖 |
+| P3 | 字距（kerning）新内核 | `text-layout/font-rules/kerning.ts` | 新排版内核字距规则；需先跑 `pnpm --filter @workstudio/plugin-docx eval:kernels` 对照 Word truth 再切默认；M，需内核回归 |
+
+> 其余仅上游文件：`ai/*` 15 个不做；`spell-*` / `grammar-*` / `closed-story-spelling` / `proof-stories` 等 11 个卡宿主拼写与语法 API；`commands/*` 9 个是上游命令层拆分，本地功能已由 App/Ribbon 直连覆盖；`text-layout/*`、`table-layout/*` 与分页/布局辅助模块已有本地 `next-pagination/` 与渲染层等价实现（审计同名口径差异，不单列切片）。
 
 #### 其它插件 / 壳
 
