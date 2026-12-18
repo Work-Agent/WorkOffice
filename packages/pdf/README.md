@@ -36,12 +36,13 @@
 - 安装方式见主 [`README.md`](../../README.md#开发)；zip 自包含，装完**重启 WorkStudio**。
 - OCR 的三级引擎里，`tesseract-wasm` 与语言模型随包分发；外部命令 / 系统 tesseract 需要本机自备。
 
-## 命令（16 条）
+## 命令（17 条）
 
 | 命令 | 通道 | 作用 |
 | --- | --- | --- |
 | `pdf.read` | 助手 | `context / outline / pages / text / blocks / tables / forms / find`；`blocks/tables` 默认 JSON（`format:"md"` 换 Markdown）；扫描件 `ocr:true` 走离线 OCR；找编号用 `mode:"field"` |
 | `pdf.convert` | 助手 | PDF → Office：`to: docx / pptx / xlsx`；`target` 省略时写同目录同名文件；本地 pdf2docx 管线（pdfium 抽取 + 版面重建）；加密 PDF 带 `password`；扫描页保留为整页图片并在 `warnings` / `pageResults` 标注 |
+| `pdf.convertBytes` | 页面 | PDF → Office（当前工作字节，返回新字节；Ribbon「PDF 转换」走这里并另存副本） |
 | `pdf.apply` | 助手 | 改 PDF：页操作 / 表单 / Bates / 文档属性；`ops` `merge` `form` `metadata` `bates` 都是 JSON 字符串；`target` 另存、`baseHash` 防冲突、`dryRun` 只报告 |
 | `pdf.load` | 页面 | 元数据 + hash；≤16 MB 直接把字节一起给 |
 | `pdf.chunk` | 页面 | 大文件按范围读（4 MB/块、预取 3 块、一次性预分配拼装，避免 2× 峰值） |

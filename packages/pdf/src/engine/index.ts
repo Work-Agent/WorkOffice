@@ -784,6 +784,24 @@ const commands: Record<string, PluginCommand> = {
     }),
   },
 
+
+  'pdf.convertBytes': {
+    summary: '把当前工作字节导出为 Office（docx / pptx / xlsx）；返回字节，不写盘。',
+    args: { base64: { type: 'string', required: true }, to: { enum: ['docx', 'pptx', 'xlsx'] } },
+    expose: { agent: false },
+    run: async (input) => {
+      const to = strOf(input['to']) || 'docx'
+      if (to !== 'docx' && to !== 'pptx' && to !== 'xlsx') fail('command.invalid', 'to 必须是 docx / pptx / xlsx')
+      const result = await convertPdfBytes(decodeBase64Bytes(input['base64']), to as PdfConvertTarget)
+      return {
+        bytes: Buffer.from(result.bytes).toString('base64'),
+        pages: result.pages,
+        warnings: result.warnings,
+        scannedDocument: result.scannedDocument,
+      }
+    },
+  },
+
   'pdf.editImages': {
     summary: '页面图片编辑：pdfium 内容流增删/替换/变换图片；只返回新字节。',
     args: { base64: { type: 'string', required: true }, edits: { type: 'string', required: true } },

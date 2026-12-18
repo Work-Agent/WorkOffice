@@ -574,7 +574,31 @@ export function createPdfHost(boot: PdfBoot): AnyApi {
         return { ok: false as const, reason: error instanceof Error ? error.message : String(error) }
       }
     },
-    convertOffice: async (): Promise<void> => undefined,
+    convertOffice: async (format: string): Promise<void> => {
+      const to = format === 'pptx' || format === 'xlsx' ? format : 'docx'
+      try {
+        const data = await callEngine<{ bytes: string; warnings?: string[] }>('convertBytes', {
+          base64: bytesToBase64(currentBytes),
+          to,
+        })
+        const next = base64ToBytes(data.bytes)
+        const name = boot.data.name.replace(/\.pdf$/i, `.${to}`)
+        const picked = await window.workStudio.command<{
+          cancelled?: boolean
+          token?: string
+        }>('shell', 'native', 'saveFile', { name })
+        if (!picked || picked.ok !== true || picked.data?.cancelled || !picked.data?.token) return
+        const result = await window.workStudio.command('pdf', 'pdf', 'saveCopy', {
+          ref: boot.ref,
+          token: picked.data.token,
+          bytes: next,
+        })
+        if (result?.ok !== true) throw new Error(result?.error?.message ?? '转换结果保存失败')
+      } catch (error) {
+        console.warn('[pdf] convertOffice failed', error)
+        throw error
+      }
+    },
     createDocument: async (request: Record<string, unknown>) => {
       try {
         const data = await callEngine<{ bytes: string }>('blank', {})

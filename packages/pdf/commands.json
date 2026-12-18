@@ -172,6 +172,23 @@
       }
     },
     {
+      "name": "pdf.convertBytes",
+      "summary": "把当前工作字节导出为 Office（docx / pptx / xlsx）；返回字节，不写盘。",
+      "args": {
+        "base64": {
+          "type": "string",
+          "required": true
+        },
+        "to": {
+          "enum": [
+            "docx",
+            "pptx",
+            "xlsx"
+          ]
+        }
+      }
+    },
+    {
       "name": "pdf.editImages",
       "summary": "页面图片编辑：pdfium 内容流增删/替换/变换图片；只返回新字节。",
       "args": {

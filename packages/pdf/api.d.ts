@@ -7,6 +7,7 @@ export interface PluginApi {
     "pdf.saveCopy": { input: Record<string, unknown>; output: unknown };
     "pdf.editText": { input: Record<string, unknown>; output: unknown };
     "pdf.validateTextEdits": { input: Record<string, unknown>; output: unknown };
+    "pdf.convertBytes": { input: Record<string, unknown>; output: unknown };
     "pdf.editImages": { input: Record<string, unknown>; output: unknown };
     "pdf.editTextInserts": { input: Record<string, unknown>; output: unknown };
     "pdf.listPageImages": { input: Record<string, unknown>; output: unknown };

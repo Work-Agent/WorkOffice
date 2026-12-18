@@ -78,3 +78,13 @@ test('pdf.convert：拒绝覆盖原 PDF 与错误 target 扩展名', async () =>
     await rm(dir, { recursive: true, force: true })
   }
 })
+
+test('pdf.convertBytes：返回 Office 字节，不落盘', async () => {
+  const bytes = await readFile(fixture)
+  const result = await workstudio.commands['pdf.convertBytes'].run({
+    base64: Buffer.from(bytes).toString('base64'),
+    to: 'docx',
+  })
+  assert.ok(result.pages >= 1)
+  assert.ok(Buffer.from(result.bytes, 'base64').subarray(0, 2).equals(Buffer.from('PK')))
+})

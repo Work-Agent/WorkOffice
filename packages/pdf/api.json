@@ -170,6 +170,22 @@
       }
     },
     {
+      "name": "pdf.convertBytes",
+      "args": {
+        "base64": {
+          "type": "string",
+          "required": true
+        },
+        "to": {
+          "enum": [
+            "docx",
+            "pptx",
+            "xlsx"
+          ]
+        }
+      }
+    },
+    {
       "name": "pdf.editImages",
       "args": {
         "base64": {

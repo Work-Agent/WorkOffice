@@ -94,6 +94,7 @@ test('engine exposes the read + apply SDK contract', () => {
     'pdf.blank',
     'pdf.chunk',
     'pdf.convert',
+    'pdf.convertBytes',
     'pdf.editImages',
     'pdf.editText',
     'pdf.editTextInserts',
@@ -110,7 +111,7 @@ test('engine exposes the read + apply SDK contract', () => {
   for (const name of ['pdf.read', 'pdf.convert', 'pdf.apply']) {
     assert.equal(commands[name].expose?.agent, true)
   }
-  for (const name of ['pdf.load', 'pdf.chunk', 'pdf.saveCopy', 'pdf.editText', 'pdf.editTextInserts', 'pdf.editImages', 'pdf.listPageImages', 'pdf.pageImagePng', 'pdf.pagePreview', 'pdf.shrink', 'pdf.blank', 'pdf.imposePrint', 'pdf.validateTextEdits']) {
+  for (const name of ['pdf.load', 'pdf.chunk', 'pdf.saveCopy', 'pdf.editText', 'pdf.editTextInserts', 'pdf.editImages', 'pdf.listPageImages', 'pdf.pageImagePng', 'pdf.pagePreview', 'pdf.shrink', 'pdf.blank', 'pdf.imposePrint', 'pdf.validateTextEdits', 'pdf.convertBytes']) {
     assert.notEqual(commands[name].expose?.agent, true)
   }
   assert.ok(engine.workstudio.resources?.pdf)
