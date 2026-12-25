@@ -234,7 +234,7 @@ FNV-1a64 + encodedBytes 继续保留在性能 Benchmark 中作为低开销回归
 2. **严格语义门禁通过**：三类 500K×20 各 245 帧，C0/C2a 完整 XRB1 字节逐帧 `Vec` 相等，共 735 帧、549MB 输出；性能 benchmark 仅保留 FNV/encodedBytes 作为回归信号。
 3. **P0 运行路径安全已固化**：主线程 worker 缺失/初始化失败 fail closed；worker 崩溃、取消、release、reopen、多文件连续导出已有回归测试；生产默认 worker 路径通过 500K mixed/strings 验证。
 4. **计时与内存口径统一**：`wasmTotalMs` 是 WASM 内逐帧累计耗时（非端到端墙钟，不含 benchmark-only hash）；`wasmPhaseSumMs` 为非重叠顶层阶段之和；`phaseOverheadMs` 非负且可解释；`jsCallWallMs` 才是 JS/worker 端到端；`wasmLinearMemory*` 是 `memory.buffer.byteLength` 观测高水位，不代表 allocator live bytes 或 JS Buffer 峰值。
-5. **C2b 仍未实现**：strings 500K×20 的 FrameInput 转换占 C2a 约 31%（540.9ms），若需要高字符串密度 ≥50% 收益，下一步做最小 C2b 原型（只消除 `StringBuffer → Vec<Option<String>>`），不重写 XRB1 协议、不改 TS Decoder。
+5. **C2b 已实施**：`DirectFrame` 直接编码 XRB1（不再构造 `StringBuffer → Vec<Option<String>>`），500K×20 strings Direct P50 2337.8ms → 1275.2ms（-45.5%），XRB1 逐帧字节 parity 通过；`maxBytes` 缩行回退 `FrameInput`。
 6. **尚未完成的独立专项**：WASM allocator live bytes / JS Buffer 峰值；Arrow 构建；DuckDB 插入；生产合入评审。继续冻结生产 `chunks.rs` / `export_relation.rs` / XRB1 协议，不在本轮合入 Direct Reader。
 
 ## 7. 下一任务清单

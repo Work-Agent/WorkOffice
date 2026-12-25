@@ -31,15 +31,15 @@ use crate::chunks::{
     FLAG_VALUE_STRING, HEADER_BYTES,
 };
 use crate::xrb1::column::{ColumnData, ColumnInput, SystemColumn};
-use crate::xrb1::encoder::{FrameInput, FrameStatus};
+use crate::xrb1::encoder::{ExportError as Xrb1Error, FrameInput, FrameStatus};
 use crate::xrb1::mixed::MixedValue;
 use crate::xrb1::relation::{
     build_relation_input, is_excel_error, RelationColumnType, RelationWindow, SourceCell,
     SourceValue, MAX_SAFE_INTEGER_F64, SYSTEM_STYLE_INDEX_NAME,
 };
 use crate::xrb1::side_table::{
-    SideRecord, FORMULA_FLAG_AUX_IS_FORMULA_TEXT, FORMULA_FLAG_CACHED_VALUE_EXISTS,
-    FORMULA_FLAG_CACHED_VALUE_EXPORTED,
+    encode_side_table, SideRecord, FORMULA_FLAG_AUX_IS_FORMULA_TEXT,
+    FORMULA_FLAG_CACHED_VALUE_EXISTS, FORMULA_FLAG_CACHED_VALUE_EXPORTED,
 };
 use crate::{RichRun, SidecarError};
 
@@ -1653,6 +1653,481 @@ pub fn load_window_frame_profiled(
         Err(LoadAttemptError::Corrupt(error)) => Err(error),
         Err(LoadAttemptError::UnsortedRows) => {
             load_window_compat(chunk_paths, window, row_end, min_column, max_column)
+        }
+    }
+}
+
+
+// ─── C2b：DirectFrame → XRB1 字节直达编码（不构造 Vec<Option<String>>）────────
+//
+// Direct Column Buffers 已经是 XRB1 列 buffer 的同形 SoA 表示（offsets+data /
+// mixed kinds+slots+bitmap+offsets+data）；这里按既有 encode_frame 的布局直接写帧，
+// 不再为每个字符串创建 String，也不构造 ColumnInput/ColumnData 中间层。
+// 字节布局、schemaHash、validity/flags、side table 与 xrb1::encode_frame 完全一致。
+
+fn direct_column_row_count(data: &DirectColumnData) -> usize {
+    match data {
+        DirectColumnData::Null { row_count }
+        | DirectColumnData::Float64 { row_count, .. }
+        | DirectColumnData::Int64 { row_count, .. }
+        | DirectColumnData::Bool { row_count, .. }
+        | DirectColumnData::Utf8 { row_count, .. }
+        | DirectColumnData::Mixed { row_count, .. } => *row_count,
+    }
+}
+
+fn direct_column_type_code(data: &DirectColumnData) -> u8 {
+    match data {
+        DirectColumnData::Null { .. } => crate::xrb1::frame::TYPE_NULL,
+        DirectColumnData::Float64 { .. } => crate::xrb1::frame::TYPE_FLOAT64,
+        DirectColumnData::Int64 { .. } => crate::xrb1::frame::TYPE_INT64,
+        DirectColumnData::Bool { .. } => crate::xrb1::frame::TYPE_BOOL,
+        DirectColumnData::Utf8 { .. } => crate::xrb1::frame::TYPE_UTF8,
+        DirectColumnData::Mixed { .. } => crate::xrb1::frame::TYPE_MIXED,
+    }
+}
+
+fn direct_schema_hash(columns: &[DirectColumn]) -> Result<u32, Xrb1Error> {
+    let mut stream: Vec<u8> = Vec::new();
+    for (ordinal, column) in columns.iter().enumerate() {
+        let ordinal_u32 = u32::try_from(ordinal)
+            .map_err(|_| Xrb1Error::InvalidInput("列数超过 u32".into()))?;
+        let name_bytes = column.name.as_bytes();
+        let name_len = u32::try_from(name_bytes.len())
+            .map_err(|_| Xrb1Error::InvalidInput("列名过长".into()))?;
+        stream.extend_from_slice(&ordinal_u32.to_le_bytes());
+        stream.extend_from_slice(&column.source_column.to_le_bytes());
+        stream.push(direct_column_type_code(&column.data));
+        stream.push(if column.system == Some(SystemColumn::StyleIndex) {
+            1
+        } else {
+            0
+        });
+        stream.extend_from_slice(&name_len.to_le_bytes());
+        stream.extend_from_slice(name_bytes);
+    }
+    Ok(crate::xrb1::frame::fnv1a32(&stream))
+}
+
+struct DirectEncodedColumn {
+    type_code: u8,
+    flags: u8,
+    validity: Option<Vec<u8>>,
+    buffers: [Vec<u8>; 8],
+}
+
+fn empty_direct_buffers() -> [Vec<u8>; 8] {
+    std::array::from_fn(|_| Vec::new())
+}
+
+fn direct_validity_bytes(
+    row_count: usize,
+    valid_count: usize,
+    validity: &[u8],
+) -> Result<Option<Vec<u8>>, Xrb1Error> {
+    if valid_count > row_count {
+        return Err(Xrb1Error::InvalidInput("valid_count 超过 row_count".into()));
+    }
+    let expected = row_count.div_ceil(8);
+    if validity.len() != expected {
+        return Err(Xrb1Error::InvalidInput("validity bitmap 长度非法".into()));
+    }
+    if valid_count == row_count {
+        Ok(None)
+    } else {
+        Ok(Some(validity.to_vec()))
+    }
+}
+
+fn direct_u32_offsets(offsets: &[u32], expected_len: usize, data_len: usize) -> Result<Vec<u8>, Xrb1Error> {
+    if offsets.len() != expected_len {
+        return Err(Xrb1Error::InvalidInput("字符串 offsets 长度非法".into()));
+    }
+    let last = offsets
+        .last()
+        .copied()
+        .ok_or_else(|| Xrb1Error::InvalidInput("字符串 offsets 为空".into()))?;
+    if usize::try_from(last).map_err(|_| Xrb1Error::InvalidInput("字符串 offset 过大".into()))? != data_len {
+        return Err(Xrb1Error::InvalidInput("字符串 offsets 末尾与 data 不一致".into()));
+    }
+    let mut out = Vec::with_capacity(offsets.len() * 4);
+    for offset in offsets {
+        out.extend_from_slice(&offset.to_le_bytes());
+    }
+    Ok(out)
+}
+
+fn encode_direct_column(column: &DirectColumn) -> Result<DirectEncodedColumn, Xrb1Error> {
+    let mut flags = if column.system == Some(SystemColumn::StyleIndex) {
+        crate::xrb1::frame::COL_FLAG_SYSTEM_STYLE_INDEX
+    } else {
+        0
+    };
+    let mut buffers = empty_direct_buffers();
+    let type_code = direct_column_type_code(&column.data);
+    let validity = match &column.data {
+        DirectColumnData::Null { .. } => {
+            flags |= crate::xrb1::frame::COL_FLAG_HAS_NULLS;
+            None
+        }
+        DirectColumnData::Float64 {
+            row_count,
+            values,
+            validity,
+            valid_count,
+        } => {
+            if values.len() != *row_count {
+                return Err(Xrb1Error::InvalidInput("float64 values 长度非法".into()));
+            }
+            let validity_opt = direct_validity_bytes(*row_count, *valid_count, validity)?;
+            if validity_opt.is_some() {
+                flags |= crate::xrb1::frame::COL_FLAG_HAS_VALIDITY
+                    | crate::xrb1::frame::COL_FLAG_HAS_NULLS;
+            }
+            let mut buffer = Vec::with_capacity(values.len() * 8);
+            for value in values {
+                buffer.extend_from_slice(&value.to_le_bytes());
+            }
+            buffers[0] = buffer;
+            validity_opt
+        }
+        DirectColumnData::Int64 {
+            row_count,
+            values,
+            validity,
+            valid_count,
+        } => {
+            if values.len() != *row_count {
+                return Err(Xrb1Error::InvalidInput("int64 values 长度非法".into()));
+            }
+            let validity_opt = direct_validity_bytes(*row_count, *valid_count, validity)?;
+            if validity_opt.is_some() {
+                flags |= crate::xrb1::frame::COL_FLAG_HAS_VALIDITY
+                    | crate::xrb1::frame::COL_FLAG_HAS_NULLS;
+            }
+            let mut buffer = Vec::with_capacity(values.len() * 8);
+            for value in values {
+                buffer.extend_from_slice(&value.to_le_bytes());
+            }
+            buffers[0] = buffer;
+            validity_opt
+        }
+        DirectColumnData::Bool {
+            row_count,
+            values,
+            validity,
+            valid_count,
+        } => {
+            if values.len() != row_count.div_ceil(8) {
+                return Err(Xrb1Error::InvalidInput("bool bitmap 长度非法".into()));
+            }
+            let validity_opt = direct_validity_bytes(*row_count, *valid_count, validity)?;
+            if validity_opt.is_some() {
+                flags |= crate::xrb1::frame::COL_FLAG_HAS_VALIDITY
+                    | crate::xrb1::frame::COL_FLAG_HAS_NULLS;
+            }
+            buffers[0] = values.clone();
+            validity_opt
+        }
+        DirectColumnData::Utf8 {
+            row_count,
+            strings,
+            validity,
+            valid_count,
+            ..
+        } => {
+            let validity_opt = direct_validity_bytes(*row_count, *valid_count, validity)?;
+            if validity_opt.is_some() {
+                flags |= crate::xrb1::frame::COL_FLAG_HAS_VALIDITY
+                    | crate::xrb1::frame::COL_FLAG_HAS_NULLS;
+            }
+            buffers[0] = direct_u32_offsets(&strings.offsets, row_count + 1, strings.data.len())?;
+            buffers[1] = strings.data.clone();
+            validity_opt
+        }
+        DirectColumnData::Mixed {
+            row_count,
+            kinds,
+            slots,
+            bool_bitmap,
+            offsets,
+            strings,
+            ..
+        } => {
+            if kinds.len() != *row_count {
+                return Err(Xrb1Error::InvalidInput("mixed kinds 长度非法".into()));
+            }
+            if slots.len() != row_count.saturating_mul(8) {
+                return Err(Xrb1Error::InvalidInput("mixed slots 长度非法".into()));
+            }
+            if bool_bitmap.len() != row_count.div_ceil(8) {
+                return Err(Xrb1Error::InvalidInput("mixed bool bitmap 长度非法".into()));
+            }
+            if kinds.iter().any(|kind| *kind == 0 || *kind == 5) {
+                flags |= crate::xrb1::frame::COL_FLAG_HAS_NULLS;
+            }
+            buffers[0] = kinds.clone();
+            buffers[1] = slots.clone();
+            buffers[2] = bool_bitmap.clone();
+            buffers[3] = direct_u32_offsets(offsets, row_count + 1, strings.len())?;
+            buffers[4] = strings.clone();
+            None
+        }
+    };
+    Ok(DirectEncodedColumn {
+        type_code,
+        flags,
+        validity,
+        buffers,
+    })
+}
+
+struct DirectBufferLayout {
+    offset: u32,
+    bytes: u32,
+}
+
+struct DirectColumnLayout {
+    encoded: DirectEncodedColumn,
+    validity: DirectBufferLayout,
+    buffers: [DirectBufferLayout; 8],
+}
+
+impl Default for DirectBufferLayout {
+    fn default() -> Self {
+        Self { offset: 0, bytes: 0 }
+    }
+}
+
+/// C2b：把 DirectFrame 直接编码为与 xrb1::encode_frame 逐字节一致的 XRB1 帧。
+pub fn encode_direct_frame(
+    frame: &DirectFrame,
+    sequence: u32,
+    row_offset: usize,
+    total_rows: usize,
+    max_bytes: Option<usize>,
+) -> Result<Vec<u8>, Xrb1Error> {
+    let row_count = frame.row_count;
+    if frame.columns.is_empty() {
+        return Err(Xrb1Error::InvalidInput("XRB1 帧至少需要一列".into()));
+    }
+    if u32::try_from(row_count).is_err() {
+        return Err(Xrb1Error::InvalidInput("行/列数超过 u32".into()));
+    }
+    for column in &frame.columns {
+        let actual = direct_column_row_count(&column.data);
+        if actual != row_count {
+            return Err(Xrb1Error::RowCountMismatch {
+                column: column.name.clone(),
+                expected: row_count,
+                actual,
+            });
+        }
+    }
+    let column_count = frame.columns.len();
+    if u32::try_from(column_count).is_err() {
+        return Err(Xrb1Error::InvalidInput("行/列数超过 u32".into()));
+    }
+    let row_offset_u32 = u32::try_from(row_offset)
+        .map_err(|_| Xrb1Error::InvalidInput("row_offset 超过 u32".into()))?;
+    let schema_hash = direct_schema_hash(&frame.columns)?;
+    let side_table = encode_side_table(&frame.side_records, column_count, row_count)?;
+
+    let mut encoded_columns = Vec::with_capacity(column_count);
+    for column in &frame.columns {
+        encoded_columns.push(encode_direct_column(column)?);
+    }
+
+    let dir_start = crate::xrb1::frame::HEADER_BYTES;
+    let dir_end = dir_start
+        .checked_add(
+            column_count
+                .checked_mul(crate::xrb1::frame::COLUMN_ENTRY_BYTES)
+                .ok_or_else(|| Xrb1Error::InvalidInput("列目录过大".into()))?,
+        )
+        .ok_or_else(|| Xrb1Error::InvalidInput("列目录过大".into()))?;
+    let data_start = crate::xrb1::frame::align8(dir_end);
+    let mut cursor = data_start;
+    let mut layouts: Vec<DirectColumnLayout> = Vec::with_capacity(column_count);
+    for encoded in encoded_columns {
+        let validity = if let Some(bytes) = &encoded.validity {
+            if bytes.is_empty() {
+                DirectBufferLayout::default()
+            } else {
+                let layout = DirectBufferLayout {
+                    offset: u32::try_from(cursor)
+                        .map_err(|_| Xrb1Error::InvalidInput("帧超过 u32".into()))?,
+                    bytes: u32::try_from(bytes.len())
+                        .map_err(|_| Xrb1Error::InvalidInput("validity 过长".into()))?,
+                };
+                cursor = crate::xrb1::frame::align8(
+                    cursor
+                        .checked_add(bytes.len())
+                        .ok_or_else(|| Xrb1Error::InvalidInput("帧大小溢出".into()))?,
+                );
+                layout
+            }
+        } else {
+            DirectBufferLayout::default()
+        };
+        let mut buffers = [DirectBufferLayout::default(), DirectBufferLayout::default(), DirectBufferLayout::default(), DirectBufferLayout::default(), DirectBufferLayout::default(), DirectBufferLayout::default(), DirectBufferLayout::default(), DirectBufferLayout::default()];
+        for (index, chunk) in encoded.buffers.iter().enumerate() {
+            if chunk.is_empty() {
+                continue;
+            }
+            buffers[index] = DirectBufferLayout {
+                offset: u32::try_from(cursor)
+                    .map_err(|_| Xrb1Error::InvalidInput("帧超过 u32".into()))?,
+                bytes: u32::try_from(chunk.len())
+                    .map_err(|_| Xrb1Error::InvalidInput("列 buffer 过长".into()))?,
+            };
+            cursor = crate::xrb1::frame::align8(
+                cursor
+                    .checked_add(chunk.len())
+                    .ok_or_else(|| Xrb1Error::InvalidInput("帧大小溢出".into()))?,
+            );
+        }
+        layouts.push(DirectColumnLayout {
+            encoded,
+            validity,
+            buffers,
+        });
+    }
+    let data_end = cursor;
+    let (side_offset, side_bytes) = match &side_table {
+        Some(table) => (
+            crate::xrb1::frame::align8(data_end),
+            table.bytes.len(),
+        ),
+        None => (0, 0),
+    };
+    let frame_bytes = if side_offset > 0 {
+        side_offset
+            .checked_add(side_bytes)
+            .ok_or_else(|| Xrb1Error::InvalidInput("帧大小溢出".into()))?
+    } else {
+        data_end
+    };
+    if let Some(max_bytes) = max_bytes {
+        if frame_bytes > max_bytes {
+            return Err(Xrb1Error::MaxBytesExceeded {
+                frame_bytes,
+                max_bytes,
+            });
+        }
+    }
+    let mut frame_buf = vec![0u8; frame_bytes];
+    let to_u32 = |value: usize, label: &str| -> Result<u32, Xrb1Error> {
+        u32::try_from(value).map_err(|_| Xrb1Error::InvalidInput(format!("{label}超过 u32")))
+    };
+    let frame_len_u32 = to_u32(frame_bytes, "帧")?;
+    let row_count_u32 = to_u32(row_count, "行数")?;
+    let column_count_u32 = to_u32(column_count, "列数")?;
+    let dir_start_u32 = to_u32(dir_start, "列目录偏移")?;
+    let data_start_u32 = to_u32(data_start, "数据段偏移")?;
+    let side_offset_u32 = to_u32(side_offset, "side 表偏移")?;
+    let last = row_offset.saturating_add(row_count) >= total_rows;
+    crate::xrb1::frame::write_u16_le(&mut frame_buf, 4, crate::xrb1::frame::VERSION);
+    crate::xrb1::frame::write_u16_le(
+        &mut frame_buf,
+        6,
+        if last { crate::xrb1::frame::FRAME_FLAG_LAST } else { 0 },
+    );
+    frame_buf[0..4].copy_from_slice(&crate::xrb1::frame::MAGIC);
+    crate::xrb1::frame::write_u32_le(&mut frame_buf, 8, crate::xrb1::frame::STATUS_OK);
+    crate::xrb1::frame::write_u32_le(&mut frame_buf, 12, frame_len_u32);
+    crate::xrb1::frame::write_u32_le(
+        &mut frame_buf,
+        16,
+        to_u32(crate::xrb1::frame::HEADER_BYTES, "头部长度")?,
+    );
+    crate::xrb1::frame::write_u32_le(&mut frame_buf, 20, sequence);
+    crate::xrb1::frame::write_u32_le(&mut frame_buf, 24, row_offset_u32);
+    crate::xrb1::frame::write_u32_le(&mut frame_buf, 28, row_count_u32);
+    crate::xrb1::frame::write_u32_le(&mut frame_buf, 32, column_count_u32);
+    crate::xrb1::frame::write_u32_le(&mut frame_buf, 36, dir_start_u32);
+    crate::xrb1::frame::write_u32_le(&mut frame_buf, 40, data_start_u32);
+    crate::xrb1::frame::write_u32_le(
+        &mut frame_buf,
+        44,
+        u32::try_from(data_end - data_start)
+            .map_err(|_| Xrb1Error::InvalidInput("data 段超过 u32".into()))?,
+    );
+    crate::xrb1::frame::write_u32_le(&mut frame_buf, 48, side_offset_u32);
+    crate::xrb1::frame::write_u32_le(
+        &mut frame_buf,
+        52,
+        u32::try_from(side_bytes)
+            .map_err(|_| Xrb1Error::InvalidInput("side 表超过 u32".into()))?,
+    );
+    crate::xrb1::frame::write_u32_le(&mut frame_buf, 56, schema_hash);
+    crate::xrb1::frame::write_u32_le(&mut frame_buf, 60, 0);
+
+    for (index, layout) in layouts.iter().enumerate() {
+        let base = dir_start + index * crate::xrb1::frame::COLUMN_ENTRY_BYTES;
+        crate::xrb1::frame::write_u32_le(
+            &mut frame_buf,
+            base,
+            u32::try_from(index).map_err(|_| Xrb1Error::InvalidInput("列序号超过 u32".into()))?,
+        );
+        frame_buf[base + 4] = layout.encoded.type_code;
+        frame_buf[base + 5] = layout.encoded.flags;
+        crate::xrb1::frame::write_u32_le(&mut frame_buf, base + 8, row_count_u32);
+        crate::xrb1::frame::write_u32_le(&mut frame_buf, base + 16, layout.validity.offset);
+        crate::xrb1::frame::write_u32_le(&mut frame_buf, base + 20, layout.validity.bytes);
+        for k in 0..8 {
+            crate::xrb1::frame::write_u32_le(
+                &mut frame_buf,
+                base + 24 + k * 4,
+                layout.buffers[k].offset,
+            );
+            crate::xrb1::frame::write_u32_le(
+                &mut frame_buf,
+                base + 56 + k * 4,
+                layout.buffers[k].bytes,
+            );
+        }
+        if let Some(bytes) = &layout.encoded.validity {
+            if !bytes.is_empty() {
+                let offset = usize::try_from(layout.validity.offset)
+                    .map_err(|_| Xrb1Error::InvalidInput("validity 偏移过大".into()))?;
+                frame_buf[offset..offset + bytes.len()].copy_from_slice(bytes);
+            }
+        }
+        for (k, chunk) in layout.encoded.buffers.iter().enumerate() {
+            if chunk.is_empty() {
+                continue;
+            }
+            let offset = usize::try_from(layout.buffers[k].offset)
+                .map_err(|_| Xrb1Error::InvalidInput("buffer 偏移过大".into()))?;
+            frame_buf[offset..offset + chunk.len()].copy_from_slice(chunk);
+        }
+    }
+    if let Some(table) = side_table {
+        let offset = side_offset;
+        frame_buf[offset..offset + table.bytes.len()].copy_from_slice(&table.bytes);
+    }
+    Ok(frame_buf)
+}
+
+pub enum DirectWindowFrame {
+    Direct(DirectFrame),
+    Input(FrameInput),
+}
+
+/// 生产 C2b 入口：有序快路径返回 DirectFrame 供直达编码；乱序兼容路径返回 FrameInput。
+pub fn load_window_direct_frame_profiled(
+    chunk_paths: &[PathBuf],
+    window: &RelationWindow,
+) -> Result<(DirectWindowFrame, DirectProfile), SidecarError> {
+    let (row_end, min_column, max_column) = validate_window(window)?;
+    match load_window_fast(chunk_paths, window, row_end, min_column, max_column) {
+        Ok((frame, profile)) => Ok((DirectWindowFrame::Direct(frame), profile)),
+        Err(LoadAttemptError::Corrupt(error)) => Err(error),
+        Err(LoadAttemptError::UnsortedRows) => {
+            let (input, profile) =
+                load_window_compat(chunk_paths, window, row_end, min_column, max_column)?;
+            Ok((DirectWindowFrame::Input(input), profile))
         }
     }
 }

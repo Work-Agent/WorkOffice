@@ -506,7 +506,7 @@ export_relation::next_frame()
 | R1 | Direct scanner 异常/损坏语义对齐 C0（UTF8/公式/array_ref/rich 校验、checked offset/u32、去 `.expect`、列内行序验证、错误映射/文案） | 已修复（Commit B，待提交 C 接入与生产验收） | 提交 C 把 `SidecarError::Io` 映射 `读取 chunk 失败` → `export.session-lost` 并做生产 wasm 全量 parity |
 | R2 | Worker generation/清理竞态（W1/W2/W3/W4/W5/W6/W8） | 已修复（Commit A，W7 平台矩阵保留） | 维持回归门禁 |
 | R3 | `MAX_SAFE_INTEGER_F64` 等语义常量共享方式 / `xrb1/relation.rs` 是否做最小 additive 改动 | 低 | 集成评审确认，无需行为修改 |
-| R4 | C2a `to_frame_input()` 的 String/Vec/side_records 复制成本（strings 500K 540.9ms） | 中（性能优化，不阻塞 C2a） | C2b 独立实验；不作为集成前置 |
+| R4 | C2a `to_frame_input()` 的 String/Vec/side_records 复制成本（strings 500K 540.9ms） | 已优化（C2b） | DirectFrame 直接编码 XRB1，不再构造 `Vec<Option<String>>`；`maxBytes` 缩行回退 FrameInput；字节 parity 通过 |
 | R5 | rich JSON 是否必须严格解析（影响损坏 cache 的错误 parity） | 中（需决策） | 集成评审决定；建议严格校验（rich cell 占比低） |
 | R6 | 生产 WASM 内存口径：allocator live bytes / JS Buffer 峰值尚未采集 | 中（不阻塞功能，阻塞内存安全结论） | P2 独立 profiling 专项 |
 | R7 | 按列行序不变量依赖 engine writer 输出顺序 | 中（需验证/防御） | 集成前写断言/单测验证 writer；扫描端加防御 |
@@ -522,7 +522,7 @@ export_relation::next_frame()
 2. **生产化 Direct Column Reader 模块（不接线或内部开关关闭）**：从 benchmark 提取 `direct_reader.rs`，补齐 R1（损坏校验、checked arithmetic、去 panic、列序验证、错误映射）并加 corrupted-cache/edge fixture 对照测试；验证 `chunks.rs` 其他调用方不变。
 3. **最小接入 `export_relation.rs` + `build-wasm.mjs`**：接入 `next_encoded_frame`，保留 maxBytes/cancel/release/TTL/profile；构建生产 wasm（无 bench overlay 代码），跑全量测试与生产路径 C0/C2a 逐帧字节 parity。
 4. **正式验收**：500K×20 numeric/mixed/strings 性能/内存/生命周期门禁；完成集成评审。
-5. **后续独立专项（不阻塞）**：C2b 字符串转换实验、WASM allocator/JS Buffer 内存细分、Arrow/DuckDB 专项。
+5. **后续独立专项（不阻塞）**：C2b 已完成；WASM allocator/JS Buffer 内存细分、Arrow/DuckDB 专项仍待做。
 
 ---
 
@@ -632,5 +632,19 @@ Direct 阶段耗时 P50（ms，来自 release profile；`scanMs` 为流式解析
 1. **跨 chunk 乱序 XML 行**（非正常 XML 顺序）：引擎索引会按 chunk 覆写导致早期 chunk 丢失；属于索引写入既有行为，Direct Reader 无法恢复，不纳入本次修复；
 2. **validation 与 scan 的时间拆分**：流式 `walk_column` 将解析/校验/列构建交织以避免二次遍历，`scanMs` 包含完整校验；仅 rich JSON 单独计时；未为拆分而增加生产额外遍历；
 3. **长同步 worker export 循环**：验收脚本最初尝试在单条 worker 消息内跑完全部帧，在混合 500K 上触发 Node v22 Windows WASI SIGSEGV（legacy C0 同样复现）；生产路径是逐帧 `export_next` worker IPC，验收脚本已改为严格逐帧路径；后续基准/宿主切不可将全量导出塞进单条同步 worker 消息；
-4. **W7 平台矩阵**、C2b 字符串转换优化、Arrow/DuckDB 优化仍为后续独立项；
+4. **W7 平台矩阵**与 **C2b 字符串转换优化**已完成；WASM allocator live/peak、Arrow/DuckDB 优化仍为后续独立项；
 5. `--alloc-profile` 仅用于内存度量，不改变生产产物；生产 dist 不含任何 allocator probe / benchmark-only 代码。
+
+### 12.8 C2b：DirectFrame 直接编码 XRB1（不构造 `Vec<Option<String>>`）
+
+- **实现**：`direct_reader::encode_direct_frame` 直接按 XRB1 v1 布局编码 Direct Column Buffers（offsets/data、mixed kinds/slots/bitmap/offsets/data），`export_relation` 快路径直接消费 `DirectFrame`；`maxBytes` 缩行与乱序兼容路径回退既有 `FrameInput` 逻辑；未改 XRB1 协议/TS Decoder/生产校验。
+- **字节 parity**：新增 Rust 测试 `production_direct_reader_c2b_encoder_matches_xrb1_bytes`（6 列类型/选项矩阵/空窗口/跨 chunk），并与 legacy C0 生产 wasm 逐帧比对：
+  - numeric 245 帧 / 80,486,165 B / allEqual=true
+  - mixed 245 帧 / 202,220,995 B / allEqual=true
+  - strings 245 帧 / 266,527,856 B / allEqual=true
+- **实测（500K×20，同一脚本随机顺序；C2b wasm 为候选构建，对比 legacy C0）**：
+  - numeric (5 runs): Direct P50 **375.398ms**（此前 429.528ms），C0 P50 1272.166ms，wasm 节省 70.49%
+  - mixed (5 runs): Direct P50 **705.777ms**（此前 1176.997ms），C0 P50 2283.743ms，wasm 节省 69.10%
+  - strings (10 runs): Direct P50 **1275.217ms**（此前 2337.824ms，-45.5%），C0 P50 4065.779ms，wasm 节省 68.64%
+  - strings `convertMs` 从 480.433ms → **0**；linear memory run high-water 11,468,800 → **7,143,424 B**；
+- **wasm 锚定**：`wasm.lock.json` 更新为 C2b 产物（7,573,354 B / sha256 `5827f8f6f851437e…`）；rollback 仍走 `build-wasm.mjs --legacy-reader`。

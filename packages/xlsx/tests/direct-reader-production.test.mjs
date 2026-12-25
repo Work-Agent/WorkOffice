@@ -46,6 +46,6 @@ test(
       0,
       `cargo test 失败：\n${result.stdout ?? ''}\n${result.stderr ?? ''}`,
     )
-    assert.match(result.stdout ?? '', /6 passed/)
+    assert.match(result.stdout ?? '', /7 passed/)
   },
 )

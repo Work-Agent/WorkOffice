@@ -8,7 +8,9 @@ use xrb1::relation::{
     SourceValue,
 };
 
-use crate::direct_reader::load_window_frame;
+use crate::direct_reader::{
+    encode_direct_frame, load_window_direct_frame_profiled, load_window_frame,
+};
 use crate::{
     chunks, CellRecord, CellValue, ChunkData, RichRun, SidecarError,
 };
@@ -428,6 +430,70 @@ fn production_direct_reader_matches_c0_on_boundary_fixtures() {
         // 空窗口（row_count=0）
         let empty = fixture_window(options, 0, 0);
         assert_parity(&paths, &empty, &format!("option-{index}-empty"));
+    }
+}
+
+
+#[test]
+fn production_direct_reader_c2b_encoder_matches_xrb1_bytes() {
+    let dir = TempDir::new("c2b");
+    let paths = build_fixture(dir.path());
+    let option_matrix = [
+        RelationOptions::default(),
+        RelationOptions {
+            include_formula: true,
+            include_cached_value: true,
+            preserve_errors: true,
+            include_style_index: true,
+        },
+        RelationOptions {
+            include_formula: true,
+            include_cached_value: false,
+            preserve_errors: false,
+            include_style_index: true,
+        },
+    ];
+    for (index, options) in option_matrix.into_iter().enumerate() {
+        let windows = [
+            fixture_window(options.clone(), 254, 4),
+            fixture_window(options.clone(), 0, 8),
+            RelationWindow {
+                row_start: 254,
+                row_count: 4,
+                columns: vec![5],
+                column_types: vec![RelationColumnType::Mixed],
+                options: options.clone(),
+            },
+            fixture_window(options, 0, 0),
+        ];
+        for (window_index, window) in windows.iter().enumerate() {
+            let (loaded, _) = load_window_direct_frame_profiled(&paths, window)
+                .expect("load direct frame");
+            let crate::direct_reader::DirectWindowFrame::Direct(frame) = loaded else {
+                panic!("order fixture should take fast direct path");
+            };
+            let total_rows = 300usize;
+            let row_offset = 77usize;
+            let sequence = 3u32;
+            let direct_bytes = encode_direct_frame(
+                &frame,
+                sequence,
+                row_offset,
+                total_rows,
+                Some(1024 * 1024),
+            )
+            .expect("encode direct frame");
+            let mut input = frame.into_frame_input().expect("into_frame_input");
+            input.sequence = sequence;
+            input.row_offset = row_offset as u32;
+            input.last = row_offset.saturating_add(input.row_count()) >= total_rows;
+            input.max_bytes = Some(1024 * 1024);
+            let expected = encode_frame(&input).expect("encode reference frame");
+            assert_eq!(
+                direct_bytes, expected,
+                "C2b bytes differ: option-{index}-window-{window_index}"
+            );
+        }
     }
 }
 

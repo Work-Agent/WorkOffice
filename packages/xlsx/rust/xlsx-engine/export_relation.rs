@@ -798,9 +798,9 @@ fn next_encoded_frame(
         let tLoad = Instant::now();
         let chunk_paths = window_chunk_paths(sessions, state, absolute_start, window_rows)?;
         #[cfg(feature = "direct-reader")]
-        let mut input = {
-            let (input, direct_profile) =
-                crate::direct_reader::load_window_frame_profiled(&chunk_paths, &window)
+        {
+            let (loaded, direct_profile) =
+                crate::direct_reader::load_window_direct_frame_profiled(&chunk_paths, &window)
                     .map_err(direct_reader_failure)?;
             state.profile_load_ns += tLoad.elapsed().as_nanos();
             state.profile_direct.chunk_io_ns += direct_profile.chunk_io_ns;
@@ -809,26 +809,78 @@ fn next_encoded_frame(
             state.profile_direct.side_sort_ns += direct_profile.side_sort_ns;
             state.profile_direct.convert_ns += direct_profile.convert_ns;
             state.profile_direct.compat_fallback |= direct_profile.compat_fallback;
-            input
-        };
+            match loaded {
+                crate::direct_reader::DirectWindowFrame::Direct(frame) => {
+                    // C2b：DirectFrame 直接编码 XRB1，不再构造 Vec<Option<String>>。
+                    let tEncode = Instant::now();
+                    let encoded = crate::direct_reader::encode_direct_frame(
+                        &frame,
+                        sequence,
+                        state.next_row,
+                        state.total_rows,
+                        Some(effective_max_bytes),
+                    );
+                    state.profile_encode_ns += tEncode.elapsed().as_nanos();
+                    match encoded {
+                        Ok(frame_bytes) => {
+                            state.next_row += frame.row_count;
+                            state.next_sequence = state.next_sequence.wrapping_add(1);
+                            state.profile_frames += 1;
+                            state.profile_bytes += frame_bytes.len() as u64;
+                            if state.next_row >= state.total_rows {
+                                state.status = StateStatus::Completed;
+                                state.pending = None;
+                            }
+                            return Ok(frame_bytes);
+                        }
+                        Err(Xrb1Error::MaxBytesExceeded { .. }) => {
+                            // maxBytes 缩行路径沿用现有 FrameInput slice 逻辑。
+                            let mut input = frame
+                                .into_frame_input()
+                                .map_err(direct_reader_failure)?;
+                            set_frame_meta(
+                                &mut input,
+                                sequence,
+                                state.next_row,
+                                state.total_rows,
+                                Some(effective_max_bytes),
+                            );
+                            state.pending = Some(input);
+                        }
+                        Err(error) => {
+                            return Err(failure("export.encode-failed", error.to_string()))
+                        }
+                    }
+                }
+                crate::direct_reader::DirectWindowFrame::Input(mut input) => {
+                    set_frame_meta(
+                        &mut input,
+                        sequence,
+                        state.next_row,
+                        state.total_rows,
+                        Some(effective_max_bytes),
+                    );
+                    state.pending = Some(input);
+                }
+            }
+        }
         #[cfg(not(feature = "direct-reader"))]
-        let mut input = {
+        {
             let cells = load_window_cells_from_paths(&chunk_paths, state, absolute_start, window_rows)?;
             state.profile_load_ns += tLoad.elapsed().as_nanos();
             let tRelation = Instant::now();
-            let input = build_relation_input(&window, &cells)
+            let mut input = build_relation_input(&window, &cells)
                 .map_err(|error| failure("export.encode-failed", error.to_string()))?;
             state.profile_relation_ns += tRelation.elapsed().as_nanos();
-            input
-        };
-        set_frame_meta(
-            &mut input,
-            sequence,
-            state.next_row,
-            state.total_rows,
-            Some(effective_max_bytes),
-        );
-        state.pending = Some(input);
+            set_frame_meta(
+                &mut input,
+                sequence,
+                state.next_row,
+                state.total_rows,
+                Some(effective_max_bytes),
+            );
+            state.pending = Some(input);
+        }
     }
 
     let pending = state.pending.take().expect("pending checked");
