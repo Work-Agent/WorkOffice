@@ -383,7 +383,7 @@ export_relation::next_frame()
 | W4 | **`resetSessions()` 是全局状态**：任何旧 worker 退出都会清空所有 session 缓存，包括新 worker 正在打开的 session；`opening` Promise 也可能被清导致状态竞争 | `wasm.ts` L260–262、L702–720；`sessions.ts` L168–170 | 中（与 W1 同源） | 将 session 缓存按 EngineTransport 实例/代际隔离，或在旧代际退出时只清属于该代际的 session；测试 reset→立即新建→旧 worker exit 的时序 |
 | W5 | **worker ready 后的 exit/error listener 注册小窗口**：`startWorkerEngine` 在 `ready` 后移除启动 listeners，随后 attach 永久 `error/exit`；若 worker 在 ready 后立即异常退出，理论上可能错过事件导致返回已死 engine（事件循环顺序通常安全，但非显式保证） | `wasm.ts` L173–224、L272–316 | 低 | 在等待 ready 前就注册一次性/永久生命周期守卫，或 ready resolve 前完成持久 listener 安装；初始化失败/退出用统一状态机 |
 | W6 | **`postMessage` 失败仅拒绝单请求，不标记 engine dead**：catch 中删除 pending/reject，但 `alive` 仍为 true；若 worker 已失效，后续请求可能继续 post 直到 exit 事件到达 | `wasm.ts` L353–359、L387–398 | 低 | 统一走 `shutdown()`/标记 alive=false，避免半死状态 |
-| W7 | **主线程 in-process WASI 已被禁止，但非主线程 in-process 仍依赖 Node/WASI**：资源 worker 内 `isMainThread=false` 仍执行 WASI；当前只验证了 Node v22 Windows 主线程 SIGSEGV 与 worker 正常，未覆盖所有 Node/WASI/OS 组合 | `wasm.ts` L654–682；`wasm-worker.ts` L44–58 | 低–中（环境覆盖） | 保持现状（worker 内是隔离线程），但记录平台矩阵；新增 CI/回归覆盖 Node 版本/OS，不要把“worker 通过”泛化为所有环境安全 |
+| W7 | **主线程 in-process WASI 已被禁止；worker 内 WASI 需要平台矩阵覆盖** | `wasm.ts` L654–682；`wasm-worker.ts` L44–58 | 低–中（环境覆盖） | 已加入 `.github/workflows/release.yml` 的 `xlsx-wasm-matrix`：Ubuntu Node 22/24 + Windows Node 22 + macOS Node 22，构建 pinned wasm 后运行 `wasm-runtime-safety` / `analysis-duckdb` / `analysis-inspect-query` 回归；主线程继续 fail closed |
 | W8 | **runtime 目录清理失败静默吞掉**：`cleanupRuntimeDir()` catch 空；chunk cache 可达数百 MB，泄漏无观测 | `wasm.ts` L85–95 | 中（资源泄漏） | 记录 diagnostics/事件、重试或启动时清理过期 runtime-*；测试清理失败场景 |
 
 ### 7.2.1 Commit A 修复状态（Worker 生命周期）
@@ -396,7 +396,8 @@ export_relation::next_frame()
 - **W5 已修复**：worker 的 `message/error/exit` listener 从创建 worker 起常驻；用 booted/settled 状态机区分 boot 与 active，不存在 ready 后注册 listener 的窗口；超时后的迟到 ready 因 settled/disposed 被忽略。
 - **W6 已修复**：`invoke`/`exportNext` 的 `postMessage` catch 会调用 `disposeGeneration()` 将 engine 标记 dead、拒绝 pending，后续请求返回 `engine.crashed`，不留半死状态。
 - **W8 已修复**：清理失败通过 `engine-cleanup-failed` 事件暴露（含 dir/context/message/fallbackMessage）。
-- **W7 保留约束**：主线程仍 fail closed；仅 `isMainThread=false`（worker_thread 内）保留进程内 WASI；Node/WASI 平台矩阵仍需持续覆盖。
+- **W7 保留约束**：主线程仍 fail closed；仅 `isMainThread=false`（worker_thread 内）保留进程内 WASI；CI 平台矩阵覆盖 Ubuntu Node 22/24、Windows Node 22、macOS Node 22（`xlsx-wasm-matrix`）。
+- **会话淘汰并发修复**：`sessions.ts` 的 `ensureSession` 现在等待 LRU `evict`（close + 临时文件删除）完成后再返回，避免后台淘汰清理与新会话/release/tempDir 清理竞态。
 
 新增回归（`tests/wasm-runtime-safety.test.mjs`）：
 - reset → 立即创建新 engine → 新 session 可用；旧 worker 退出不广播 `engine-crashed`、不清新 session；

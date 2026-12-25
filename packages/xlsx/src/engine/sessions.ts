@@ -87,10 +87,12 @@ export async function ensureSession(
 
   let wrapped: Promise<Entry>
   wrapped = openSession(engine, registry, ref, version, materialize)
-    .then((entry) => {
+    .then(async (entry) => {
       if (!registry.active) throw new CommandError('engine.crashed', 'wasm 引擎已失效')
       registry.entries.set(key, entry)
-      void evict(engine, registry, key)
+      // 等待 LRU 淘汰完成后再返回：旧会话 close + 临时文件删除不得与新会话/清理
+      // 并发竞态（否则后台 rm 可能撞上 release/reopen 或 tempDir 清理）。
+      await evict(engine, registry, key)
       return entry
     })
     .finally(() => {

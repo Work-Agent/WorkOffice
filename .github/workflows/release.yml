@@ -272,3 +272,79 @@ jobs:
             plugins/pptx.json
             plugins/pdf.json
             plugins/search.json
+
+  xlsx-wasm-matrix:
+    name: xlsx wasm runtime (${{ matrix.os }}, Node ${{ matrix.node }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            node: 22
+          - os: ubuntu-latest
+            node: 24
+          - os: windows-latest
+            node: 22
+          - os: macos-latest
+            node: 22
+    env:
+      XLSX_REQUIRE_WASM: '1'
+    steps:
+      - name: Checkout plugins
+        uses: actions/checkout@v7
+        with:
+          path: plugin
+          fetch-depth: 0
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 10.18.0
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: '${{ matrix.node }}'
+          cache: pnpm
+          cache-dependency-path: plugin/pnpm-lock.yaml
+
+      - name: Init GenOffice vendor
+        working-directory: plugin
+        run: node scripts/setup-genoffice.mjs
+
+      - name: Install dependencies
+        working-directory: plugin
+        run: pnpm install --frozen-lockfile
+
+      - name: Setup Rust (pinned wasm toolchain)
+        shell: bash
+        run: |
+          set -euo pipefail
+          CHANNEL="$(node -e "const l=require('./plugin/packages/xlsx/wasm.lock.json'); const c=l.compile?.rustc; if(!c) throw new Error('wasm.lock.json 缺 compile.rustc'); console.log(c)")"
+          echo "pinned rust channel: ${CHANNEL}"
+          if ! rustup toolchain list | grep -q "^${CHANNEL}-"; then
+            rustup toolchain install "${CHANNEL}" --profile minimal --target wasm32-wasip1 --no-self-update
+          fi
+          echo "RUSTUP_TOOLCHAIN=${CHANNEL}" >> "$GITHUB_ENV"
+
+      - name: Cache cargo (xlsx wasm engine)
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            plugin/packages/xlsx/build/xlsx-engine-wasm/target
+          key: xlsx-wasm-${{ runner.os }}-node${{ matrix.node }}-${{ hashFiles('plugin/packages/xlsx/wasm.lock.json', 'plugin/vendor/genoffice/apps/sheets/native/xlsx-engine/Cargo.lock', 'plugin/packages/xlsx/rust/xlsx-engine/wasm.rs') }}
+          restore-keys: |
+            xlsx-wasm-${{ runner.os }}-
+
+      - name: Build xlsx plugin (pinned wasm required)
+        working-directory: plugin
+        run: pnpm build:xlsx
+
+      - name: W7 WASM runtime safety and DuckDB isolation
+        working-directory: plugin/packages/xlsx
+        run: node --test tests/wasm-runtime-safety.test.mjs tests/analysis-duckdb.test.mjs tests/analysis-inspect-query.test.mjs
