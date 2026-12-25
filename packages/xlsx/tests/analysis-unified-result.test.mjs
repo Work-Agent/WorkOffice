@@ -60,7 +60,7 @@ async function makeWorkbook(name) {
   return { path, ref }
 }
 
-test('统一结果协议：query 与 aggregate 同形字段、显式能力状态、不伪造 T3/T4/T5 字段', async () => {
+test('统一结果协议：query 与 aggregate 同形字段、显式能力状态、T4 未实现不伪造', async () => {
   const { ref } = await makeWorkbook('unified.xlsx')
   const query = await queryCmd.run(
     {
@@ -104,31 +104,32 @@ test('统一结果协议：query 与 aggregate 同形字段、显式能力状态
     assert.equal(result.data.capabilities.execution.status, 'available')
     assert.equal(result.data.capabilities.scanRows.status, 'unavailable')
     assert.equal(result.data.capabilities.scanRows.complete, false)
-    assert.match(result.data.capabilities.scanRows.reason, /T3/)
+    assert.match(result.data.capabilities.scanRows.reason, /effectiveScannedRows/)
     assert.equal(result.data.coverage.kind, 'exact')
     assert.equal(result.data.coverage.complete, true)
     assert.equal(result.data.coverage.status, 'available')
     assert.equal(result.data.coverage.excludedRows, 1)
+    assert.equal(result.data.coverage.effectiveScannedRows, 3)
+    assert.equal(result.data.coverage.effectiveTotalRows, 3)
   }
 
-  // query：T3/T4 未完成 → dependencies/quality partial，semantics unavailable；保留旧 quality 字段。
-  assert.equal(query.data.capabilities.dependencies.status, 'partial')
-  assert.equal(query.data.capabilities.dependencies.complete, false)
-  assert.match(query.data.capabilities.dependencies.reason, /T3/)
+  // query：T3 已实现 → dependencies/quality available；T4 未实现 → semantics unavailable。
+  assert.equal(query.data.capabilities.dependencies.status, 'available')
+  assert.equal(query.data.capabilities.dependencies.complete, true)
   assert.equal(query.data.capabilities.semantics.status, 'unavailable')
   assert.equal(query.data.capabilities.semantics.complete, false)
   assert.match(query.data.capabilities.semantics.reason, /T4/)
-  assert.equal(query.data.capabilities.quality.status, 'partial')
-  assert.equal(query.data.capabilities.quality.complete, false)
-  assert.equal(query.data.dependencies.status, 'partial')
-  assert.equal(query.data.dependencies.complete, false)
+  assert.equal(query.data.capabilities.quality.status, 'available')
+  assert.equal(query.data.capabilities.quality.complete, true)
+  assert.equal(query.data.dependencies.status, 'available')
+  assert.equal(query.data.dependencies.complete, true)
   assert.ok(query.data.dependencies.byRelation.Sales.includes('c1'))
-  assert.equal(query.data.dependencies.byRole, undefined)
+  assert.ok(query.data.dependencies.byRole.measure.includes('Sales.c1'))
   assert.equal(query.data.semantics.status, 'unavailable')
   assert.equal(query.data.semantics.complete, false)
   assert.equal(query.data.semantics.blocking, undefined)
-  assert.equal(query.data.quality.status, 'partial')
-  assert.equal(query.data.quality.complete, false)
+  assert.equal(query.data.quality.status, 'available')
+  assert.equal(query.data.quality.complete, true)
   assert.equal(query.data.quality.skippedRows, 0)
   assert.equal(query.data.quality.needsDiagnose, false)
   assert.deepEqual(query.data.quality.affectedIssues, [])
@@ -138,36 +139,26 @@ test('统一结果协议：query 与 aggregate 同形字段、显式能力状态
   assert.ok(query.data.execution.referencedRelations.includes('Sales'))
   assert.ok(query.data.execution.referencedColumns.Sales.includes('c1'))
 
-  // aggregate：T3/T4 未完成 → dependencies/quality unavailable，且不出现伪造字段。
-  assert.equal(aggregate.data.capabilities.dependencies.status, 'unavailable')
-  assert.equal(aggregate.data.capabilities.dependencies.complete, false)
+  // aggregate：编译 SQL 复用 T3 AST 依赖/质量；T4 语义仍为 partial。
+  assert.equal(aggregate.data.capabilities.dependencies.status, 'available')
+  assert.equal(aggregate.data.capabilities.dependencies.complete, true)
   assert.equal(aggregate.data.capabilities.semantics.status, 'partial')
   assert.equal(aggregate.data.capabilities.semantics.complete, false)
-  assert.equal(aggregate.data.capabilities.quality.status, 'unavailable')
-  assert.equal(aggregate.data.capabilities.quality.complete, false)
-  assert.equal(aggregate.data.dependencies.status, 'unavailable')
-  assert.equal(aggregate.data.dependencies.complete, false)
-  assert.equal(aggregate.data.dependencies.byRelation, undefined)
-  assert.equal(aggregate.data.dependencies.byRole, undefined)
+  assert.equal(aggregate.data.capabilities.quality.status, 'available')
+  assert.equal(aggregate.data.capabilities.quality.complete, true)
+  assert.equal(aggregate.data.dependencies.status, 'available')
+  assert.equal(aggregate.data.dependencies.complete, true)
+  assert.ok(aggregate.data.dependencies.byRelation.Sales.includes('c1'))
+  assert.ok(aggregate.data.dependencies.byRole.measure.includes('Sales.c1'))
   assert.equal(aggregate.data.semantics.status, 'partial')
   assert.equal(aggregate.data.semantics.complete, false)
-  assert.equal(aggregate.data.quality.status, 'unavailable')
-  assert.equal(aggregate.data.quality.complete, false)
-  for (const forbidden of [
-    'affectedWarnings',
-    'unrelatedWarnings',
-    'affectedIssues',
-    'skippedRows',
-    'skippedCells',
-    'coercedRows',
-    'needsDiagnose',
-  ]) {
-    assert.equal(
-      forbidden in aggregate.data.quality,
-      false,
-      `aggregate 不应伪造 quality.${forbidden}`,
-    )
-  }
+  assert.equal(aggregate.data.quality.status, 'available')
+  assert.equal(aggregate.data.quality.complete, true)
+  assert.equal(aggregate.data.quality.skippedRows, 0)
+  assert.equal(aggregate.data.quality.needsDiagnose, false)
+  assert.deepEqual(aggregate.data.quality.affectedIssues, [])
+  assert.ok(Array.isArray(aggregate.data.quality.affectedWarnings))
+  assert.ok(Array.isArray(aggregate.data.quality.unrelatedWarnings))
   assert.ok(aggregate.data.execution.referencedRelations.includes('Sales'))
   assert.equal(typeof aggregate.data.engineVersion, 'string')
   assert.ok(Array.isArray(aggregate.data.select))
@@ -184,8 +175,8 @@ test('complete 与 quality 解耦：query limit 截断 / aggregate 分页截断�
   assert.equal(query.data.truncated, true)
   assert.equal(query.data.complete, false)
   assert.equal(query.data.execution.truncated, true)
-  assert.equal(query.data.quality.status, 'partial')
-  assert.equal(query.data.quality.complete, false)
+  assert.equal(query.data.quality.status, 'available')
+  assert.equal(query.data.quality.complete, true)
 
   const aggregate = await analyzeCmd.run(
     {
@@ -206,8 +197,9 @@ test('complete 与 quality 解耦：query limit 截断 / aggregate 分页截断�
   assert.equal(aggregate.data.execution.truncated, true)
   assert.equal(aggregate.data.execution.limit, 1)
   assert.equal(typeof aggregate.data.nextCursor, 'string')
-  assert.equal(aggregate.data.quality.status, 'unavailable')
-  assert.equal('needsDiagnose' in aggregate.data.quality, false)
+  assert.equal(aggregate.data.quality.status, 'available')
+  assert.equal(aggregate.data.quality.complete, true)
+  assert.equal(aggregate.data.quality.needsDiagnose, false)
 })
 
 test('QueryService 单元：统一注册关系 + 执行 SQL + 返回引擎版本/告警', async () => {

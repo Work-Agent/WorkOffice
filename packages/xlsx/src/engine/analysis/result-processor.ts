@@ -28,9 +28,13 @@ export interface UnifiedCapabilities {
 
 export interface UnifiedCoverageInput {
   kind: 'exact' | 'sampled' | 'partial'
+  /** 数据源实际覆盖行数（含 excludedRows；有效数据行见 effectiveScannedRows） */
   scannedRows?: number
+  /** 数据源预期总行数（含 excludedRows；有效数据行见 effectiveTotalRows） */
   totalRows?: number
   excludedRows?: number
+  effectiveScannedRows?: number
+  effectiveTotalRows?: number
   complete: boolean
   status?: AnalysisCapabilityStatus
   reason?: string
@@ -155,8 +159,21 @@ function capabilityOf(section: {
 }
 
 export function buildUnifiedResult(input: UnifiedResultInput): UnifiedResultData {
+  const excludedRows = input.coverage.excludedRows
+  const effectiveScannedRows =
+    input.coverage.effectiveScannedRows ??
+    (typeof input.coverage.scannedRows === 'number' && typeof excludedRows === 'number'
+      ? Math.max(0, input.coverage.scannedRows - excludedRows)
+      : undefined)
+  const effectiveTotalRows =
+    input.coverage.effectiveTotalRows ??
+    (typeof input.coverage.totalRows === 'number' && typeof excludedRows === 'number'
+      ? Math.max(0, input.coverage.totalRows - excludedRows)
+      : undefined)
   const coverage: UnifiedCoverage = {
     ...input.coverage,
+    ...(effectiveScannedRows === undefined ? {} : { effectiveScannedRows }),
+    ...(effectiveTotalRows === undefined ? {} : { effectiveTotalRows }),
     status: input.coverage.status ?? 'available',
   }
   const execution: UnifiedExecution = {
@@ -178,7 +195,8 @@ export function buildUnifiedResult(input: UnifiedResultInput): UnifiedResultData
     scanRows: {
       status: 'unavailable',
       complete: false,
-      reason: 'DuckDB 实际扫描行数未准确暴露；统计口径在 T3 冻结（coverage.scannedRows 仅为数据源覆盖行数）',
+      reason:
+        'DuckDB 实际扫描/处理行数未准确暴露，不返回伪数值；coverage.scannedRows/totalRows 为数据源范围行数，effectiveScannedRows/effectiveTotalRows 为扣除 excludedRows 后的有效数据行',
     },
   }
   const data: UnifiedResultData = {

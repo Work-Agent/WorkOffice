@@ -30,7 +30,6 @@ import {
   materializeRelation,
   runAggregate,
   runProfile,
-  relationSemanticWarnings,
   renderTableText,
   schemaEnvelope,
   type AnalysisCoverage,
@@ -45,6 +44,15 @@ import {
   buildUnifiedResult,
   refreshUnifiedResultPaging,
 } from './result-processor'
+import {
+  analyzeSqlDependencies,
+  dependencyMapOf,
+} from './sql-dependencies'
+import {
+  buildQueryQuality,
+  type QueryQuality,
+  type QueryQualityIssue,
+} from './query-quality'
 import {
   buildRelation,
   findRelationColumn,
@@ -79,9 +87,7 @@ import {
 } from './schema'
 import type { ExportRelationRange } from './export-relation'
 import {
-  extractPlanDependencies,
   guardReadOnlySql,
-  inferSqlDependencies,
   resolveSqlAst,
   SqlQueryError,
   wrapBoundedSql,
@@ -2696,155 +2702,6 @@ async function buildQueryRelations(
   return built
 }
 
-function actualRelationIssueCounts(
-  relation: Relation,
-): Map<string, { mismatch: number; error: number; rows: Set<number> }> {
-  const excluded = new Set(relation.excludedRows)
-  const idByOrdinal = new Map<number, string>()
-  for (const column of relation.columns) idByOrdinal.set(column.ordinal, column.id)
-  const counts = new Map<string, { mismatch: number; error: number; rows: Set<number> }>()
-  for (const column of relation.columns)
-    counts.set(column.id, { mismatch: 0, error: 0, rows: new Set() })
-  for (const record of relation.sideRecords) {
-    if (excluded.has(record.absoluteRow)) continue
-    if (record.kind !== Xrb1SideKind.Error && record.kind !== Xrb1SideKind.TypeMismatch)
-      continue
-    const id = idByOrdinal.get(record.columnOrdinal)
-    if (!id) continue
-    const entry = counts.get(id)
-    if (!entry) continue
-    if (record.kind === Xrb1SideKind.Error) entry.error += 1
-    else entry.mismatch += 1
-    entry.rows.add(record.absoluteRow)
-  }
-  return counts
-}
-
-function warningColumnIds(warning: string): string[] {
-  const found = new Set<string>()
-  for (const part of warning.split(':')) {
-    if (/^c\d+$/.test(part)) found.add(part)
-  }
-  if (found.size === 0) {
-    for (const match of warning.matchAll(/\bc\d+\b/g)) found.add(match[0])
-  }
-  return [...found]
-}
-
-interface QueryQualityIssue {
-  relation: string
-  column: string
-  name: string
-  typeMismatchCount: number
-  errorCount: number
-  skippedRows: number
-}
-
-interface QueryQuality {
-  status: 'partial'
-  complete: false
-  reason: string
-  affectedWarnings: string[]
-  unrelatedWarnings: string[]
-  globalWarnings: string[]
-  affectedIssues: QueryQualityIssue[]
-  unrelatedIssues: QueryQualityIssue[]
-  skippedRows: number
-  skippedCells: number
-  coercedRows: number
-  needsDiagnose: boolean
-}
-
-function buildQueryQuality(
-  relations: readonly Relation[],
-  dependencies: ReadonlyMap<string, ReadonlySet<string>>,
-): QueryQuality {
-  const affectedWarnings: string[] = []
-  const unrelatedWarnings: string[] = []
-  const globalWarnings: string[] = []
-  const affectedIssues: QueryQualityIssue[] = []
-  const unrelatedIssues: QueryQualityIssue[] = []
-  const skippedRowKeys = new Set<string>()
-  let skippedCells = 0
-  for (const relation of relations) {
-    const referencedColumns = dependencies.get(relation.name)
-    const counts = actualRelationIssueCounts(relation)
-    const generatedWarnings: string[] = []
-    for (const column of relation.columns) {
-      const count = counts.get(column.id)
-      if (!count) continue
-      if (count.mismatch > 0)
-        generatedWarnings.push(
-          `relation.column-type-mismatch:${column.id}:${count.mismatch}`,
-        )
-      if (count.error > 0)
-        generatedWarnings.push(`relation.column-errors:${column.id}:${count.error}`)
-    }
-    const baseWarnings = relation.warnings.filter(
-      (warning) =>
-        !warning.startsWith('relation.column-type-mismatch:') &&
-        !warning.startsWith('relation.column-errors:'),
-    )
-    const warnings = [
-      ...new Set([...baseWarnings, ...generatedWarnings, ...relationSemanticWarnings(relation)]),
-    ]
-    for (const warning of warnings) {
-      const columns = warningColumnIds(warning)
-      if (columns.length === 0) {
-        globalWarnings.push(warning)
-        continue
-      }
-      const affected =
-        referencedColumns !== undefined &&
-        columns.some((column) => referencedColumns.has(column))
-      if (affected) affectedWarnings.push(warning)
-      else unrelatedWarnings.push(warning)
-    }
-    for (const column of relation.columns) {
-      const count = counts.get(column.id)
-      if (!count || (count.mismatch === 0 && count.error === 0)) continue
-      const issue: QueryQualityIssue = {
-        relation: relation.name,
-        column: column.id,
-        name: column.name,
-        typeMismatchCount: count.mismatch,
-        errorCount: count.error,
-        skippedRows: count.rows.size,
-      }
-      const referenced = referencedColumns?.has(column.id) === true
-      if (referenced) {
-        affectedIssues.push(issue)
-        skippedCells += count.mismatch + count.error
-        for (const row of count.rows) skippedRowKeys.add(`${relation.name}:${row}`)
-      } else {
-        unrelatedIssues.push(issue)
-      }
-    }
-  }
-  const dedupe = (items: string[]): string[] => [...new Set(items)]
-  const affectedWarningsUnique = dedupe(affectedWarnings)
-  return {
-    status: 'partial',
-    complete: false,
-    reason: '查询级质量基于当前部分依赖分析（词法+计划）；完整 AST 依赖与质量统计待 T3',
-    affectedWarnings: affectedWarningsUnique,
-    unrelatedWarnings: dedupe(unrelatedWarnings),
-    globalWarnings: dedupe(globalWarnings),
-    affectedIssues,
-    unrelatedIssues: unrelatedIssues.slice(0, 100),
-    skippedRows: skippedRowKeys.size,
-    skippedCells,
-    coercedRows: 0,
-    needsDiagnose:
-      skippedCells > 0 ||
-      affectedWarningsUnique.some(
-        (warning) =>
-          warning.startsWith('value.skipped-') ||
-          warning.startsWith('relation.column-errors'),
-      ),
-  }
-}
-
 interface QueryItem {
   name?: string
   guarded: GuardedSql
@@ -2915,44 +2772,17 @@ async function executeReadOnlyQueries(
         `查询引用了未注册关系：${resolution.unresolvedRelations.join(' / ')}`,
       )
     }
-    let planDependencies = new Map<string, Set<string>>()
     try {
-      const explain = await queryService.execute(explainSql, {
+      await queryService.execute(explainSql, {
         timeoutMs: timeoutMs(),
         maxRows: 8,
         maxBytes: 2 * 1024 * 1024,
       })
-      const row =
-        explain.rows.find((entry) => entry['explain_key'] === 'physical_plan') ??
-        explain.rows.find((entry) => entry['explain_key'] === 'logical_plan') ??
-        explain.rows[0]
-      const rawPlan = row?.['explain_value']
-      let plan: unknown = rawPlan
-      if (typeof rawPlan === 'string') {
-        try {
-          plan = JSON.parse(rawPlan)
-        } catch {
-          plan = rawPlan
-        }
-      }
-      planDependencies = extractPlanDependencies(
-        plan,
-        relationSpecs,
-        item.guarded.tokens,
-      )
     } catch (error) {
       mapQueryFailure(error)
     }
-    const inferredDependencies = inferSqlDependencies(item.guarded, relationSpecs)
-    const dependencies = new Map<string, Set<string>>()
-    for (const [name, columns] of inferredDependencies)
-      dependencies.set(name, new Set(columns))
-    for (const [name, columns] of planDependencies) {
-      const inherited = dependencies.get(name)
-      if (!inherited) dependencies.set(name, new Set(columns))
-      else if (inherited.size === 0 && columns.size > 0)
-        for (const column of columns) inherited.add(column)
-    }
+    const dependencyAnalysis = analyzeSqlDependencies(item.guarded.ast, relationSpecs)
+    const dependencies = dependencyMapOf(dependencyAnalysis)
     const wrapped = wrapBoundedSql(item.guarded.sql, item.limit + 1)
     let raw
     try {
@@ -2966,7 +2796,12 @@ async function executeReadOnlyQueries(
     }
     const truncated = raw.rows.length > item.limit
     const rows = truncated ? raw.rows.slice(0, item.limit) : raw.rows
-    const quality = buildQueryQuality(relations, dependencies)
+    const quality = buildQueryQuality(relations, dependencies, {
+      dependenciesComplete: dependencyAnalysis.complete,
+      ...(dependencyAnalysis.reasons.length > 0
+        ? { reason: dependencyAnalysis.reasons.join('; ') }
+        : {}),
+    })
     const referencedRelations = relations.filter((relation) =>
       dependencies.has(relation.name),
     )
@@ -2996,9 +2831,7 @@ async function executeReadOnlyQueries(
         ...raw.engineWarnings,
       ]),
     ]
-    const referencedColumns = Object.fromEntries(
-      [...dependencies.entries()].map(([name, columns]) => [name, [...columns]]),
-    )
+    const referencedColumns = dependencyAnalysis.byRelation
     const execution = {
       engine: 'duckdb',
       engineVersion: raw.engineVersion,
@@ -3057,10 +2890,13 @@ async function executeReadOnlyQueries(
       },
       execution,
       dependencies: {
-        status: 'partial',
-        complete: false,
-        byRelation: referencedColumns,
-        reason: '完整 AST 作用域/角色依赖分析待 T3；byRelation 来自当前词法+计划推导',
+        status: dependencyAnalysis.status,
+        complete: dependencyAnalysis.complete,
+        byRelation: dependencyAnalysis.byRelation,
+        byRole: dependencyAnalysis.byRole,
+        ...(dependencyAnalysis.reasons.length > 0
+          ? { reason: dependencyAnalysis.reasons.join('; ') }
+          : {}),
       },
       semantics: {
         status: 'unavailable',

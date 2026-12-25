@@ -14,6 +14,18 @@ import type { DuckDbEngine } from './duckdb'
 import { QueryService } from './query-service'
 import { buildUnifiedResult } from './result-processor'
 import {
+  buildQueryQuality,
+  relationSemanticWarnings,
+  type QueryQuality,
+} from './query-quality'
+import { parseSql, validateSqlAst } from './sql-ast'
+import {
+  analyzeSqlDependencies,
+  dependencyMapOf,
+  type SqlDependencyAnalysis,
+} from './sql-dependencies'
+import type { UnifiedDependencies } from './result-processor'
+import {
   beginExportRelation,
   collectExportRelation,
   collectExportRelationWithFrames,
@@ -707,34 +719,6 @@ export async function registerRelations(
   return results
 }
 
-export function relationSemanticWarnings(relation: Relation): string[] {
-  const warnings: string[] = []
-  const columnIdByOrdinal = new Map<number, string>()
-  for (const column of relation.columns) columnIdByOrdinal.set(column.ordinal, column.id)
-  const excluded = new Set(relation.excludedRows)
-  const errorCounts = new Map<string, number>()
-  const mismatchCounts = new Map<string, number>()
-  for (const record of relation.sideRecords) {
-    if (excluded.has(record.absoluteRow)) continue
-    const id = columnIdByOrdinal.get(record.columnOrdinal)
-    if (!id) continue
-    if (record.kind === Xrb1SideKind.Error) errorCounts.set(id, (errorCounts.get(id) ?? 0) + 1)
-    else if (record.kind === Xrb1SideKind.TypeMismatch)
-      mismatchCounts.set(id, (mismatchCounts.get(id) ?? 0) + 1)
-  }
-  for (const column of relation.columns) {
-    const mismatches = mismatchCounts.get(column.id) ?? 0
-    const errors = errorCounts.get(column.id) ?? 0
-    if (column.provenance.cachedFormulaExported > 0)
-      warnings.push(`value.cached-formula:${column.id}:${column.provenance.cachedFormulaExported}`)
-    const uncached = column.provenance.formulaCount - column.provenance.cachedFormulaExported
-    if (uncached > 0) warnings.push(`value.formula-uncached:${column.id}:${uncached}`)
-    if (errors > 0) warnings.push(`value.skipped-error:${column.id}:${errors}`)
-    if (mismatches > 0) warnings.push(`value.skipped-type-mismatch:${column.id}:${mismatches}`)
-  }
-  return warnings
-}
-
 function semanticWarnings(relations: readonly Relation[]): string[] {
   return relations.flatMap((relation) => relationSemanticWarnings(relation))
 }
@@ -805,12 +789,57 @@ export async function runAggregate(
       ...result.engineWarnings,
     ]),
   ]
-  const coverage = {
-    kind: fromRelation.coverage.kind,
-    scannedRows: fromRelation.coverage.scannedRows,
-    totalRows: fromRelation.coverage.totalRows,
-    complete: fromRelation.coverage.complete,
+  const relationMetas = relations.list().map((relation) => ({
+    name: relation.name,
+    columns: relation.columns.map((column) => ({
+      id: column.id,
+      name: column.name,
+    })),
+  }))
+  let dependencyAnalysis: SqlDependencyAnalysis | null = null
+  let dependencyFailure: string | undefined
+  try {
+    const parsedCompiled = parseSql(compiled.sql)
+    validateSqlAst(parsedCompiled)
+    dependencyAnalysis = analyzeSqlDependencies(parsedCompiled.ast, relationMetas)
+  } catch (error) {
+    dependencyFailure = error instanceof Error ? error.message : String(error)
   }
+  const referencedRelations = new Set(compiled.referencedRelations)
+  if (dependencyAnalysis) {
+    for (const name of Object.keys(dependencyAnalysis.byRelation)) referencedRelations.add(name)
+  }
+  // T3 coverage 口径：coverage.scannedRows/totalRows 为数据源范围行数；
+  // effectiveScannedRows/effectiveTotalRows 由 Result Processor 扣除 excludedRows 得出。
+  const coverageRelations = relations
+    .list()
+    .filter((relation) =>
+      dependencyAnalysis
+        ? referencedRelations.size === 0 || referencedRelations.has(relation.name)
+        : relation.name === fromRelation.name,
+    )
+  const coverageRelationsFinal =
+    coverageRelations.length > 0
+      ? coverageRelations
+      : relations.list().filter((relation) => relation.name === fromRelation.name)
+  const coverage = {
+    kind: coverageRelationsFinal.some((relation) => relation.coverage.kind !== 'exact')
+      ? ('partial' as const)
+      : ('exact' as const),
+    scannedRows: coverageRelationsFinal.reduce(
+      (sum, relation) => sum + relation.coverage.scannedRows,
+      0,
+    ),
+    totalRows: coverageRelationsFinal.reduce(
+      (sum, relation) => sum + relation.coverage.totalRows,
+      0,
+    ),
+    complete: coverageRelationsFinal.every((relation) => relation.coverage.complete),
+  }
+  const excludedRowsCount = coverageRelationsFinal.reduce(
+    (sum, relation) => sum + relation.excludedRows.length,
+    0,
+  )
   const lineage = {
     relations: relations.list().map((relation) => ({
       name: relation.name,
@@ -834,8 +863,53 @@ export async function runAggregate(
     excludedRows: fromRelation.excludedRows,
     spec,
   }
-  // T2：query 与 aggregate 共用 Result Processor 的统一协议。
-  // T3/T4/T5 尚未实现的能力显式标 partial/unavailable，不伪造空数组/0/false。
+  let dependenciesSection: UnifiedDependencies
+  let qualitySection: QueryQuality
+  if (dependencyAnalysis) {
+    dependenciesSection = {
+      status: dependencyAnalysis.status,
+      complete: dependencyAnalysis.complete,
+      byRelation: dependencyAnalysis.byRelation,
+      byRole: dependencyAnalysis.byRole,
+      ...(dependencyAnalysis.reasons.length > 0
+        ? { reason: dependencyAnalysis.reasons.join('; ') }
+        : {}),
+    }
+    qualitySection = buildQueryQuality(
+      relations.list(),
+      dependencyMapOf(dependencyAnalysis),
+      {
+        dependenciesComplete: dependencyAnalysis.complete,
+        ...(dependencyAnalysis.reasons.length > 0
+          ? { reason: dependencyAnalysis.reasons.join('; ') }
+          : {}),
+      },
+    )
+  } else {
+    dependenciesSection = {
+      status: 'unavailable',
+      complete: false,
+      reason: `编译 SQL 依赖分析失败：${dependencyFailure ?? 'unknown'}`,
+    }
+    qualitySection = {
+      status: 'unavailable',
+      complete: false,
+      reason: '依赖分析失败，未计算查询级质量（不伪造空数组/needsDiagnose）',
+      affectedWarnings: [],
+      unrelatedWarnings: [],
+      globalWarnings: [],
+      affectedIssues: [],
+      unrelatedIssues: [],
+      skippedRows: 0,
+      skippedCells: 0,
+      coercedRows: 0,
+      needsDiagnose: false,
+    }
+  }
+  const effectiveReferencedRelations = dependencyAnalysis
+    ? Object.keys(dependencyAnalysis.byRelation)
+    : compiled.referencedRelations
+  // T2/T3：query 与 aggregate 共用 Result Processor 统一协议。
   const unified = buildUnifiedResult({
     what: 'aggregate',
     rows: result.rows,
@@ -846,36 +920,22 @@ export async function runAggregate(
     sql: compiled.sql,
     coverage: {
       ...coverage,
-      excludedRows: fromRelation.excludedRows.length,
-      ...(compiled.referencedRelations.length > 1
-        ? {
-            status: 'partial',
-            reason: '多关系 JOIN 的 coverage 暂只统计 FROM 主关系；完整覆盖统计待 T3',
-          }
-        : {}),
+      excludedRows: excludedRowsCount,
     },
     execution: {
       engine: 'duckdb',
       engineVersion: result.engineVersion,
       durationMs: result.elapsedMs,
       truncated: result.truncated,
-      referencedRelations: compiled.referencedRelations,
+      referencedRelations: effectiveReferencedRelations,
     },
-    dependencies: {
-      status: 'unavailable',
-      complete: false,
-      reason: '聚合结构化 spec 的完整依赖/角色分析待 T3；当前不输出伪造的依赖映射',
-    },
+    dependencies: dependenciesSection,
     semantics: {
       status: 'partial',
       complete: false,
       reason: '聚合沿用旧语义校验；统一 Semantic Validator 待 T4',
     },
-    quality: {
-      status: 'unavailable',
-      complete: false,
-      reason: '查询级质量/跳过统计待 T3；当前不输出 needsDiagnose 等未校验字段',
-    },
+    quality: qualitySection,
     warnings,
     lineage,
     elapsedMs: result.elapsedMs,
