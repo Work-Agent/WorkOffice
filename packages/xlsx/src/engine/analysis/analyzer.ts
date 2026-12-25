@@ -11,6 +11,8 @@ import {
   structureCacheKey,
 } from './cache'
 import type { DuckDbEngine } from './duckdb'
+import { QueryService } from './query-service'
+import { buildUnifiedResult } from './result-processor'
 import {
   beginExportRelation,
   collectExportRelation,
@@ -760,6 +762,8 @@ export interface RunAggregateOptions extends CompileOptions {
   timeoutMs?: number
   maxRows?: number
   maxBytes?: number
+  /** 统一 Query Service（与 pivot 预检/其他 SQL 共享同一注册表） */
+  queryService?: QueryService
 }
 
 export interface AggregateData {
@@ -787,7 +791,8 @@ export async function runAggregate(
   options: RunAggregateOptions = {},
 ): Promise<AnalysisEnvelope<AggregateData>> {
   const compiled = compileAnalysisSpec(spec, relations, options)
-  const result = await duck.query(compiled.sql, {
+  const queryService = options.queryService ?? new QueryService(duck)
+  const result = await queryService.execute(compiled.sql, {
     ...(options.timeoutMs === undefined ? {} : { timeoutMs: options.timeoutMs }),
     ...(options.maxRows === undefined ? {} : { maxRows: options.maxRows }),
     ...(options.maxBytes === undefined ? {} : { maxBytes: options.maxBytes }),
@@ -797,54 +802,102 @@ export async function runAggregate(
     ...new Set([
       ...relations.list().flatMap((relation) => relation.warnings),
       ...semanticWarnings(relations.list()),
-      ...duck.warnings,
+      ...result.engineWarnings,
     ]),
   ]
-  const data: AggregateData = {
+  const coverage = {
+    kind: fromRelation.coverage.kind,
+    scannedRows: fromRelation.coverage.scannedRows,
+    totalRows: fromRelation.coverage.totalRows,
+    complete: fromRelation.coverage.complete,
+  }
+  const lineage = {
+    relations: relations.list().map((relation) => ({
+      name: relation.name,
+      id: relation.id,
+      source: relation.source,
+      coverage: relation.coverage,
+      excludedRows: relation.excludedRows,
+      columns: relation.columns.map((column) => ({
+        id: column.id,
+        name: column.name,
+        role: column.role,
+        type: column.type,
+        unit: column.unit,
+        provenance: column.provenance,
+      })),
+    })),
+    from: spec.from,
+    referencedRelations: compiled.referencedRelations,
+    sql: compiled.sql,
+    select: compiled.select,
+    excludedRows: fromRelation.excludedRows,
+    spec,
+  }
+  // T2：query 与 aggregate 共用 Result Processor 的统一协议。
+  // T3/T4/T5 尚未实现的能力显式标 partial/unavailable，不伪造空数组/0/false。
+  const unified = buildUnifiedResult({
+    what: 'aggregate',
     rows: result.rows,
     columns: result.columns,
     rowCount: result.rows.length,
     totalRows: result.totalRows,
     truncated: result.truncated,
     sql: compiled.sql,
+    coverage: {
+      ...coverage,
+      excludedRows: fromRelation.excludedRows.length,
+      ...(compiled.referencedRelations.length > 1
+        ? {
+            status: 'partial',
+            reason: '多关系 JOIN 的 coverage 暂只统计 FROM 主关系；完整覆盖统计待 T3',
+          }
+        : {}),
+    },
+    execution: {
+      engine: 'duckdb',
+      engineVersion: result.engineVersion,
+      durationMs: result.elapsedMs,
+      truncated: result.truncated,
+      referencedRelations: compiled.referencedRelations,
+    },
+    dependencies: {
+      status: 'unavailable',
+      complete: false,
+      reason: '聚合结构化 spec 的完整依赖/角色分析待 T3；当前不输出伪造的依赖映射',
+    },
+    semantics: {
+      status: 'partial',
+      complete: false,
+      reason: '聚合沿用旧语义校验；统一 Semantic Validator 待 T4',
+    },
+    quality: {
+      status: 'unavailable',
+      complete: false,
+      reason: '查询级质量/跳过统计待 T3；当前不输出 needsDiagnose 等未校验字段',
+    },
+    warnings,
+    lineage,
+    elapsedMs: result.elapsedMs,
+    extras: {
+      select: compiled.select,
+      spec,
+      engineVersion: result.engineVersion,
+    },
+  })
+  const data = {
+    ...unified,
     select: compiled.select,
     spec,
-    engineVersion: duck.version,
-  }
+    engineVersion: result.engineVersion,
+  } as AggregateData & Record<string, unknown>
   return {
     what: 'aggregate',
     text: renderTableText(result.columns, result.rows),
     data,
     warnings,
-    coverage: {
-      kind: fromRelation.coverage.kind,
-      scannedRows: fromRelation.coverage.scannedRows,
-      totalRows: fromRelation.coverage.totalRows,
-      complete: fromRelation.coverage.complete,
-    },
-    lineage: {
-      relations: relations.list().map((relation) => ({
-        name: relation.name,
-        id: relation.id,
-        source: relation.source,
-        coverage: relation.coverage,
-        excludedRows: relation.excludedRows,
-        columns: relation.columns.map((column) => ({
-          id: column.id,
-          name: column.name,
-          role: column.role,
-          type: column.type,
-          unit: column.unit,
-          provenance: column.provenance,
-        })),
-      })),
-      from: spec.from,
-      referencedRelations: compiled.referencedRelations,
-      sql: compiled.sql,
-      select: compiled.select,
-      excludedRows: fromRelation.excludedRows,
-      spec,
-    },
+    coverage,
+    lineage,
     truncated: result.truncated,
     elapsedMs: result.elapsedMs,
   }

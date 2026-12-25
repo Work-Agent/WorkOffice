@@ -50,6 +50,20 @@ export interface ReadResult {
   data?: unknown
 }
 
+function mergeEnvelopeCoverage(
+  base: unknown,
+  fromData: unknown,
+): Record<string, unknown> | unknown {
+  if (fromData && typeof fromData === 'object' && !Array.isArray(fromData)) {
+    const baseRecord =
+      base && typeof base === 'object' && !Array.isArray(base)
+        ? (base as Record<string, unknown>)
+        : {}
+    return { ...baseRecord, ...(fromData as Record<string, unknown>) }
+  }
+  return base
+}
+
 function applyRangeFallback<T extends { text: string; data?: unknown }>(
   projection: T,
   fallback: boolean,
@@ -156,7 +170,7 @@ export async function read(input: Record<string, unknown>): Promise<ReadResult> 
             what: envelope.what,
             text: envelope.text,
             warnings: envelope.warnings,
-            coverage: envelope.coverage,
+            coverage: mergeEnvelopeCoverage(envelope.coverage, envelopeData.coverage),
             lineage,
             source: 'page',
             live: 'page',
@@ -319,7 +333,7 @@ export async function read(input: Record<string, unknown>): Promise<ReadResult> 
       what: envelope.what,
       text: envelope.text,
       warnings: envelope.warnings,
-      coverage: envelope.coverage,
+      coverage: mergeEnvelopeCoverage(envelope.coverage, envelopeData.coverage),
       lineage: envelope.lineage,
       source: 'disk',
       ...(lease ? { live: 'disk-fallback' } : {}),

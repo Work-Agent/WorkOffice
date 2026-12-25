@@ -40,6 +40,11 @@ import {
   type ProfileData,
 } from './analyzer'
 import { DuckDbEngine } from './duckdb'
+import { QueryService } from './query-service'
+import {
+  buildUnifiedResult,
+  refreshUnifiedResultPaging,
+} from './result-processor'
 import {
   buildRelation,
   findRelationColumn,
@@ -1747,10 +1752,9 @@ async function executeAggregateWithDuck(
     ? [...(relationInput as readonly Relation[])]
     : [relationInput as Relation]
   const relations = new RelationSet()
-  for (const relation of relationList) {
-    relations.add(relation)
-    await duck.registerRelation(relation)
-  }
+  for (const relation of relationList) relations.add(relation)
+  const queryService = new QueryService(duck)
+  await queryService.registerRelations(relationList)
   let finalSpec: AnalysisSpec = normalizedSpec
       let pivotMeta: PivotMeta | undefined
       const pivotWarnings: string[] = []
@@ -1805,7 +1809,7 @@ async function executeAggregateWithDuck(
           defaultLimit: maxColumns + 1,
           maxLimit: 10_000,
         })
-        const preview = await duck.query(compiledPreflight.sql, {
+        const preview = await queryService.execute(compiledPreflight.sql, {
           timeoutMs: timeoutMs(),
           maxRows: maxColumns + 1,
           maxBytes: 4 * 1024 * 1024,
@@ -1907,6 +1911,7 @@ async function executeAggregateWithDuck(
         maxLimit: 10_000,
         maxRows: limitsNow.analysisMaxResultRows,
         maxBytes: limitsNow.analysisMaxResultBytes,
+        queryService,
       })
       if (pivotMeta) {
         result.data.pivot = pivotMeta
@@ -2039,6 +2044,12 @@ function finalizeAggregateEnvelope(
   data.sql = data.sql.replace(/LIMIT \d+(?=\s+OFFSET|$)/, `LIMIT ${limit}`)
   data.truncated = hasMore
   envelope.truncated = hasMore
+  const unifiedData = data as unknown as Record<string, unknown>
+  refreshUnifiedResultPaging(unifiedData, hasMore)
+  const execution = unifiedData['execution']
+  if (execution && typeof execution === 'object' && !Array.isArray(execution)) {
+    ;(execution as Record<string, unknown>)['limit'] = limit
+  }
   if (hasMore) {
     const nextCursor = encodeAggregateCursor({
       v: 1,
@@ -2730,6 +2741,9 @@ interface QueryQualityIssue {
 }
 
 interface QueryQuality {
+  status: 'partial'
+  complete: false
+  reason: string
   affectedWarnings: string[]
   unrelatedWarnings: string[]
   globalWarnings: string[]
@@ -2810,6 +2824,9 @@ function buildQueryQuality(
   const dedupe = (items: string[]): string[] => [...new Set(items)]
   const affectedWarningsUnique = dedupe(affectedWarnings)
   return {
+    status: 'partial',
+    complete: false,
+    reason: '查询级质量基于当前部分依赖分析（词法+计划）；完整 AST 依赖与质量统计待 T3',
     affectedWarnings: affectedWarningsUnique,
     unrelatedWarnings: dedupe(unrelatedWarnings),
     globalWarnings: dedupe(globalWarnings),
@@ -2879,7 +2896,8 @@ async function executeReadOnlyQueries(
 ): Promise<{ results: ExecutedQuery[] }> {
   const relations = built.map((item) => item.relation)
   const limitsNow = limits()
-  for (const relation of relations) await duck.registerRelation(relation)
+  const queryService = new QueryService(duck)
+  await queryService.registerRelations(relations)
   const outputs: ExecutedQuery[] = []
   for (const item of items) {
     const explainSql = `EXPLAIN (FORMAT json) ${item.guarded.sql}`
@@ -2899,7 +2917,7 @@ async function executeReadOnlyQueries(
     }
     let planDependencies = new Map<string, Set<string>>()
     try {
-      const explain = await duck.query(explainSql, {
+      const explain = await queryService.execute(explainSql, {
         timeoutMs: timeoutMs(),
         maxRows: 8,
         maxBytes: 2 * 1024 * 1024,
@@ -2938,7 +2956,7 @@ async function executeReadOnlyQueries(
     const wrapped = wrapBoundedSql(item.guarded.sql, item.limit + 1)
     let raw
     try {
-      raw = await duck.query(wrapped, {
+      raw = await queryService.execute(wrapped, {
         timeoutMs: timeoutMs(),
         maxRows: item.limit + 1,
         maxBytes: limitsNow.analysisMaxResultBytes,
@@ -2971,12 +2989,11 @@ async function executeReadOnlyQueries(
       totalRows,
       complete: coverageComplete,
     }
-    const complete = coverageComplete && !truncated
     const warnings = [
       ...new Set([
         ...quality.affectedWarnings,
         ...quality.globalWarnings,
-        ...duck.warnings,
+        ...raw.engineWarnings,
       ]),
     ]
     const referencedColumns = Object.fromEntries(
@@ -2984,10 +3001,10 @@ async function executeReadOnlyQueries(
     )
     const execution = {
       engine: 'duckdb',
-      engineVersion: duck.version,
-      elapsedMs: raw.elapsedMs,
-      scannedRows,
-      totalRows,
+      engineVersion: raw.engineVersion,
+      durationMs: raw.elapsedMs,
+      limit: item.limit,
+      truncated,
       relations: relations.map((relation) => ({
         name: relation.name,
         ref: relation.source.ref,
@@ -3000,8 +3017,6 @@ async function executeReadOnlyQueries(
       })),
       referencedRelations: [...dependencies.keys()],
       referencedColumns,
-      limit: item.limit,
-      truncated,
     }
     const lineage = {
       relations: relations.map((relation) => ({
@@ -3024,9 +3039,8 @@ async function executeReadOnlyQueries(
       sql: item.guarded.sql,
       executedSql: wrapped,
     }
-    const data: Record<string, unknown> = {
-      success: true,
-      complete,
+    const data = buildUnifiedResult({
+      what: 'query',
       rows,
       columns: raw.columns,
       rowCount: rows.length,
@@ -3034,12 +3048,33 @@ async function executeReadOnlyQueries(
       truncated,
       sql: item.guarded.sql,
       executedSql: wrapped,
+      coverage: {
+        ...coverage,
+        excludedRows: referencedRelations.reduce(
+          (sum, relation) => sum + relation.excludedRows.length,
+          0,
+        ),
+      },
       execution,
+      dependencies: {
+        status: 'partial',
+        complete: false,
+        byRelation: referencedColumns,
+        reason: '完整 AST 作用域/角色依赖分析待 T3；byRelation 来自当前词法+计划推导',
+      },
+      semantics: {
+        status: 'unavailable',
+        complete: false,
+        reason: '统一 Semantic Validator 待 T4；当前 query 未做单位/可聚合门禁',
+      },
       quality,
-      coverage,
+      warnings,
       lineage,
-      ...(options.liveFallback === true ? { live: 'disk-fallback' } : {}),
-    }
+      elapsedMs: raw.elapsedMs,
+      extras: {
+        ...(options.liveFallback === true ? { live: 'disk-fallback' } : {}),
+      },
+    })
     const lines = [
       renderTableText(raw.columns, rows),
       `quality: skippedRows=${quality.skippedRows} skippedCells=${quality.skippedCells} affectedWarnings=${quality.affectedWarnings.length} unrelatedWarnings=${quality.unrelatedWarnings.length} needsDiagnose=${quality.needsDiagnose}`,
