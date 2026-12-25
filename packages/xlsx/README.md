@@ -53,7 +53,7 @@ DuckDB-Wasm 分析引擎（`schema` / `profile` / `aggregate`、多区域规范�
 | `xlsx.guide` | 助手 | 56 条 op 目录（cells 12 / structure 10 / sheets 6 / objects 28） |
 | `xlsx.read` | 助手 | 原始读取：`context/sheets/range/formulas/find/audit/layout/format`，只读不写盘；结果首行带 hash/size 基线令牌；`range` 支持 `cols/maxRows/where/cursor` 分页；兼容保留旧分析 what |
 | `xlsx.inspect` | 助手 | 分析先调：一次返回全部 Sheet/relation/表头/数据区/列语义/预览质量与确认项；支持多文件 `sources`；不默认扫描全表 profile |
-| `xlsx.query` | 助手 | 只读 SQL（单条 SELECT/WITH；表名=relation、列名=`c*`），返回查询级 `quality.affectedWarnings`/`unrelatedWarnings`/`skippedRows`/`coercedRows` 与 `execution/coverage/lineage`；支持 `GROUPING SETS` 与 `queries` 批量；禁止 DDL/DML/多语句/文件表函数 |
+| `xlsx.query` | 助手 | 只读 SQL（单条 SELECT/WITH；表名=relation、列名=`c*`），返回查询级 `quality.affectedWarnings`/`unrelatedWarnings`/`skippedRows`/`coercedRows` 与 `execution/coverage/lineage`；支持 `GROUPING SETS` 与 `queries` 批量（条数/总行/总字节预算、子查询 L3 缓存、运行时失败按条隔离）；禁止 DDL/DML/多语句/文件表函数 |
 | `xlsx.diagnose` | 助手 | 按需诊断：只定位指定列（或 `quality.affectedIssues`）的 typeMismatch/error 单元格，返回 address/locator/value；不做整表 profile |
 | `xlsx.analyze` | 助手 | 兼容/高级结构化分析：`what=schema/profile/aggregate`；`spec` 支持 `from/sources[{name,ref?}]/joins/groupBy/measures/where/having/orderBy/pivot/overrides`、跨文件只读源 |
 | `xlsx.locate` | 助手 | 在已打开工作簿里定位单元格 / 区域，不重载 |
@@ -111,8 +111,8 @@ xlsx.apply → (有租约) 事件 → Univer 事务 → save → ack
   XLSX 仍是唯一事实来源，公式缓存值/错误值/1904 日期/样式索引等语义在 TS 层处理。
 - 缓存：L1 schema（结构与 overrides）、L2 Relation（`XRL2` 原始 XRB1 帧，流式写盘，按 `analysisCacheMaxBytes` 预算）、
   L3 查询结果；缓存是派生性能层，清理/损坏不影响正确性。
-- 页面 live 优先：已打开页面且快照完整覆盖请求范围/整表（≤20000 格）时分析/高级 range 使用页面 live 数据（`source:'page'`、`live:'page'`）；
-  超限、懒加载页面仅加载预览窗口（`loadedRange` 不覆盖）、跨文件 sources 或页面不支持时回退磁盘并显式带 `live-edits-not-included` / `live:'disk-fallback'`；
+- 页面 live 优先：已打开页面且快照完整覆盖请求范围/整表（≤20000 格）时 `inspect/query/diagnose`、分析及高级 range 使用页面 live 数据（`source:'page'`、`live:'page'`），liveSnapshot 物化为同一 Relation 后走同一 QueryService/ResultProcessor；
+  超限、懒加载页面仅加载预览窗口（`loadedRange` 不覆盖）、跨文件 sources、多 Sheet 未指定 sheet 或页面不支持时回退磁盘并显式带 `live-edits-not-included` / `live:'disk-fallback'`；
   普通 `range`/`find` 越出已加载范围或页面搜索不完整时同样回退磁盘，避免空白/假 0 命中。
 - 渐进式技能（`skills/`）：`xlsx` 主技能只保留全局边界/命令总表/令牌/路由；按需加载
   `xlsx-read`（读取/格式/locate）、`xlsx-write`（create/apply/排序/公式/CSV 写入）、

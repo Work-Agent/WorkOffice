@@ -1,6 +1,6 @@
 # XLSX 分析架构边界与接口契约（冻结稿）
 
-状态：**冻结 v1（2026-12-25）；实施进展：T1/T2/T3/T4/T1.5/T5/T6 已完成，T7 待实施**  
+状态：**冻结 v1（2026-12-25）；实施进展：T1/T2/T3/T4/T1.5/T5/T6/T7 全部完成**  
 适用范围：`@workstudio/plugin-xlsx` 分析能力（`inspect / query / diagnose / analyze`）。  
 本文件冻结**职责边界、接口契约、统一结果协议与实施拆分**；在任务实施前不改动命令、SQL 执行器与 Relation 物化层。若与 `docs/xlsx-analysis-inspect-query-design.md` 的实现细节冲突，以本契约为准并回写设计文档。
 
@@ -299,6 +299,12 @@ interface RelationAnomaly {
   - 异常计数永远完整保存（不因预算丢弃计数；`skippedRows/needsDiagnose` 仍须准确）；
   - 结构化样例索引设内存预算（条数上限 + 估算字节上限 + `rawValue` 最大长度截断 + `normalizedValue` 仅保存必要可归一化结果 + 异常样例返回 limit）；
   - 预算不足时显式返回 `diagnosticsComplete=false` / `truncated=true` / `omittedCount` 与原因，不得静默丢弃或伪装完整。
+- **T7 实施记录（commit `4eb739c`）**：
+  `xlsx.inspect / xlsx.query / xlsx.diagnose` 在页面租约下优先请求页面 liveSnapshot，
+  经 `buildLiveRelation` 物化为与磁盘相同的 `Relation`（含统一 `anomalyIndex`），再走同一 `QueryService` / `executeReadOnlyQueries` / `ResultProcessor` / `buildQueryQuality` / `validateQuerySemantics`；
+  结果 `source:'page'`/`live:'page'` 并带 `docRev`/`structureEpoch` 与页面 hash，未保存修改参与 SQL；
+  页面不支持/懒加载范围不足/快照超 20,000 格/跨文件 sources/多 Sheet 未指定 sheet/关系不在快照内/非 flat 时，自动回退磁盘并带 `live-edits-not-included`（`live:'disk-fallback'`）；
+  `test/analysis-page-live-query.test.mjs` 覆盖 live SQL/inspect/diagnose/batch、令牌与回退 warning。
 - **T6 实施记录（commit `63c5f6f`）**：
   批量 `queries` 顶层返回 `resultProtocol/success/complete/partial/results/summary/budget/capabilities/warnings`，每条子结果保持统一协议；
   limits 新增 `analysisBatchMaxQueries`（20）/ `analysisBatchMaxTotalRows`（100,000）/ `analysisBatchMaxTotalBytes`（16MB）；
@@ -323,14 +329,14 @@ interface RelationAnomaly {
   ```
 - `query` 与 `aggregate` 的 SQL 都通过同一个 `execute(plan)` 接口执行；`aggregate` 不再自行拼装执行/结果/质量逻辑；
 - Relation Provider 统一负责：按内容哈希 + Range/Sheet/Overrides/列裁剪计划物化、L2 复用、按需注册表；
-- **实施状态**：T2 QueryService/ResultProcessor、T3 依赖/质量、T4 语义门禁、T6 批处理/缓存预算均已落地；T7 页面 live 仍待实施。
+- **实施状态**：T2 QueryService/ResultProcessor、T3 依赖/质量、T4 语义门禁、T6 批处理/缓存预算、T7 页面 live 统一物化均已落地；全部任务完成。
 - 缓存统一归 Analysis Service：
   - L1 结构缓存（DetectedSchema + preview 元数据）；
   - L2 Relation 缓存（按计划/列裁剪/内容哈希）；
   - L3 结果缓存（按关系指纹 + SQL/spec + 参数 + 引擎版本）；
   - 缓存是派生层，损坏/失效自动重算，不影响正确性；
 - 批处理（P1，T6，已实施）：`queries` / `GROUPING SETS` 复用已注册关系；关系注册顺序与失败边界可观测；批量结果每个子查询均含统一结果协议；顶层 `summary/budget/capabilities` 可审计；请求级安全/预算失败整体拒绝，运行时子查询失败按条隔离；
-- 页面 live（P2，T7）：如支持未保存页面数据上的 SQL，必须将 live snapshot 物化为同一 `Relation` 后走同一 Query Service/Result Processor；不在页面层另写 SQL/质量逻辑。
+- 页面 live（P2，T7，已实施）：live snapshot 经 `buildLiveRelation` 物化为同一 `Relation`，inspect/query/diagnose 复用同一 Query Service/Result Processor/质量/语义逻辑；页面回退（unsupported/懒加载/超限/跨文件/多 Sheet/非 flat）显式带 `live-edits-not-included`。
 
 ---
 
@@ -346,7 +352,7 @@ interface RelationAnomaly {
 | Relation 异常索引 | ✅ T5 完成：`RelationAnomaly` 统一索引 + 内存预算 + 诊断不完整报告；`row` 1-based、`rowIndex` 0-based；query/diagnose/profile 复用 | 无（异常样例超预算时明确 `diagnosticsComplete=false`，计数仍完整） |
 | 统一结果协议 | ✅ T2/T3 完成：query/aggregate 同形协议；覆盖度/质量/语义/能力状态一致 | 无 |
 | 批处理/缓存复用 | ✅ T6 完成：批量顶层统一协议 + summary/budget；条数/总行/总字节预算；运行时失败按条隔离；子查询 L3 缓存跨 batch↔single 复用；GROUPING SETS 验收 | 无（共享字节预算导致的截断不写缓存） |
-| 页面 live | ⏳ T7 待实施：analyze 支持 live snapshot；inspect/query/diagnose 磁盘回退 | 页面 live 统一物化到 Relation 后走 Query Service |
+| 页面 live | ✅ T7 完成：inspect/query/diagnose 在页面租约下将 liveSnapshot 物化为同一 Relation 并走 QueryService/ResultProcessor；schema/profile/aggregate/range 既有 live 能力保留 | 无（页面不支持/超限/跨文件/多 Sheet/非 flat 明确回退磁盘并带 warning） |
 
 ---
 
@@ -386,7 +392,7 @@ interface RelationAnomaly {
 - 范围：`queries` 批量预算/失败隔离/统一结果；GROUPING SETS/缓存命中验收；
 - 验收：多分组一次扫描/复用关系；截断/预算/失败边界清晰；性能基线对比。
 
-### T7（P2）页面 live 数据统一物化 —— ⏳ 待实施
+### T7（P2）页面 live 数据统一物化 —— ✅ 已完成（`4eb739c`）
 - 范围：live snapshot → Relation → Query Service/Result Processor；页面租约回退规则；
 - 验收：未保存修改参与 SQL 且令牌语义一致；超限/跨文件回退带明确 warning。
 
