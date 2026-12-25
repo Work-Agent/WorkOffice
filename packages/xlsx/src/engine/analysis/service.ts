@@ -15,15 +15,18 @@ import { tmpdir } from 'node:os'
 import { CommandError, invalid } from '../errors'
 import { hashOfFile } from '../hash'
 import { limits } from '../limits'
-import { assertXlsxFile, type XlsxFile } from '../ref'
+import { assertXlsxFile, isCsvPath, type XlsxFile } from '../ref'
 import { getScope } from '../scope'
 import type { EngineTransport } from '../transport'
 import { wasmSession } from '../wasm-read'
+import { csvInspectPreview } from '../csv-source'
+import { isNumericCell } from '@genoffice/xlsx-gateway/gateway/csv-import'
 import type { WasmSheetMeta, WasmWorkbookMeta } from '../wasm-contract'
 import {
   AnalysisCache,
   ANALYSIS_CACHE_VERSIONS,
   queryCacheKey,
+  structureCacheKey,
 } from './cache'
 import {
   detectAnalysisSchema,
@@ -2380,6 +2383,177 @@ function inspectSheetFromSchema(
   }
 }
 
+const INSPECT_PREVIEW_ROWS = 100
+
+function expandPreviewSchemaToRows(
+  schema: DetectedSchema,
+  sheetName: string,
+  totalRows: number,
+): DetectedSchema {
+  if (totalRows <= schema.range.endRow + 1) return schema
+  const primaryModel = schema.regionModels.find((model) => model.id === schema.primaryRegionId)
+  if (
+    !primaryModel ||
+    primaryModel.kind !== 'flat' ||
+    primaryModel.range.endRow !== schema.range.endRow
+  )
+    return schema
+  const fullRange: ExportRelationRange = {
+    ...primaryModel.range,
+    endRow: totalRows - 1,
+  }
+  const canonicalRange = (() => {
+    const first = formatAddress(fullRange.startRow, fullRange.startColumn)
+    const last = formatAddress(fullRange.endRow, fullRange.endColumn)
+    return first === last ? first : `${first}:${last}`
+  })()
+  const oldId = primaryModel.id
+  const newId = `${sheetName}!${canonicalRange}`
+  primaryModel.id = newId
+  primaryModel.range = fullRange
+  primaryModel.views = primaryModel.views.map((view) => ({
+    ...view,
+    sourceRanges: [canonicalRange],
+  }))
+  schema.primaryRegionId = newId
+  schema.range = fullRange
+  const publicRegion = schema.regions.find((region) => region.id === oldId)
+  if (publicRegion) {
+    publicRegion.id = newId
+    publicRegion.range = canonicalRange
+    publicRegion.views = primaryModel.views
+    const excludedSet = new Set(primaryModel.excludedRows)
+    let firstData = -1
+    let lastData = -1
+    let count = 0
+    for (let row = fullRange.startRow; row <= fullRange.endRow; row += 1) {
+      if (excludedSet.has(row)) continue
+      count += 1
+      if (firstData < 0) firstData = row
+      lastData = row
+    }
+    if (firstData >= 0) {
+      const first = formatAddress(firstData, fullRange.startColumn)
+      const last = formatAddress(lastData, fullRange.endColumn)
+      publicRegion.dataRange = first === last ? first : `${first}:${last}`
+      publicRegion.dataRowCount = count
+    }
+  }
+  return schema
+}
+
+async function inspectCsvSheetData(
+  file: XlsxFile,
+  hash: string,
+  relationNameInput: string,
+  requestedSheet: string,
+  spec: AnyRecord,
+  localWarnings: string[],
+  cache: AnalysisCache | undefined,
+): Promise<AnyRecord> {
+  const preview = await csvInspectPreview(file, hash, INSPECT_PREVIEW_ROWS)
+  if (!preview) throw new CommandError('command.invalid', `不是 CSV 文件：${file.ref}`)
+  const relationName = relationNameInput || preview.sheetName
+  if (preview.rowCount <= 0 || preview.columnCount <= 0)
+    throw new CommandError('command.invalid', `工作表 ${preview.sheetName} 为空，无法分析`)
+  if (
+    requestedSheet &&
+    requestedSheet !== preview.sheetName &&
+    requestedSheet.toLowerCase() !== preview.sheetName.toLowerCase() &&
+    requestedSheet !== 'sheet-1'
+  )
+    throw new CommandError('command.not-found', `工作表不存在：${requestedSheet}（可用：${preview.sheetName}）`)
+  const overrides = schemaOverridesFromSpec(spec)
+  const cacheKey = cache
+    ? structureCacheKey(
+        `${hash}|csv-inspect|${preview.sheetName}|preview=${INSPECT_PREVIEW_ROWS}|overrides=${stableStringify(overrides)}`,
+        ANALYSIS_CACHE_VERSIONS.structure,
+      )
+    : null
+  let schema: DetectedSchema | null = null
+  if (cache && cacheKey) {
+    const cached = await cache.getJson<DetectedSchema>(cacheKey)
+    if (
+      cached &&
+      cached.schemaVersion === 1 &&
+      Array.isArray(cached.regionModels) &&
+      cached.sheetName === preview.sheetName
+    )
+      schema = cached
+  }
+  if (!schema) {
+    const maxColumnsRaw = Number(spec['maxColumns'] ?? 200)
+    const maxColumns = Number.isInteger(maxColumnsRaw) && maxColumnsRaw > 0 ? maxColumnsRaw : 200
+    let columnCount = preview.columnCount
+    if (columnCount > maxColumns) {
+      localWarnings.push(`schema.columns-truncated:${columnCount}>${maxColumns}`)
+      columnCount = maxColumns
+    }
+    const cells: LiveCell[] = []
+    for (let rowIndex = 0; rowIndex < preview.preview.length; rowIndex += 1) {
+      const row = preview.preview[rowIndex] ?? []
+      for (let column = 0; column < Math.min(columnCount, row.length); column += 1) {
+        const text = row[column] ?? ''
+        if (text === '') continue
+        cells.push({
+          row: rowIndex,
+          column,
+          value: isNumericCell(text) ? Number(text) : text,
+        })
+      }
+    }
+    const snapshot: LiveSnapshot = {
+      sheetId: 'sheet-1',
+      sheetName: preview.sheetName,
+      range: {
+        startRow: 0,
+        endRow: Math.max(0, preview.preview.length - 1),
+        startColumn: 0,
+        endColumn: columnCount - 1,
+      },
+      cells,
+    }
+    const built = buildLivePreview(snapshot)
+    schema = detectSchema({
+      descriptor: { ...built.descriptor, totalRows: preview.rowCount },
+      batches: built.batches,
+      ...(overrides ? { overrides } : {}),
+    })
+    schema = expandPreviewSchemaToRows(schema, preview.sheetName, preview.rowCount)
+    const quality: NonNullable<DetectedSchema['preview']>['quality'] = {}
+    for (const column of schema.columns) {
+      quality[column.id] = {
+        typeMismatchCount: 0,
+        errorCount: 0,
+        formulaCount: 0,
+        cachedFormulaExported: 0,
+      }
+    }
+    schema.preview = {
+      rows: preview.preview.length,
+      complete: preview.rowCount <= preview.preview.length,
+      quality,
+    }
+    if (cache && cacheKey) await cache.putJson(cacheKey, schema)
+  }
+  const sheetMeta: WasmSheetMeta = {
+    id: 'sheet-1',
+    name: preview.sheetName,
+    rowCount: preview.rowCount,
+    columnCount: preview.columnCount,
+    columnWidths: [],
+    defaultRowHeight: null,
+    defaultColumnWidth: null,
+    valueRowCount: preview.rowCount,
+    valueColumnCount: preview.columnCount,
+  }
+  return {
+    ...inspectSheetFromSchema(sheetMeta, relationName, schema, localWarnings),
+    source: file.ref,
+    sourceName: relationName,
+  }
+}
+
 export async function analyzeInspect(
   file: XlsxFile,
   hash: string,
@@ -2407,6 +2581,31 @@ export async function analyzeInspect(
           ...(mergedOverrides ? { overrides: mergedOverrides } : {}),
           ...(spec['maxColumns'] !== undefined ? { maxColumns: spec['maxColumns'] } : {}),
         }
+        const requestedSheet =
+          typeof buildSpec['sheet'] === 'string' ? String(buildSpec['sheet']) : ''
+        if (
+          isCsvPath(identity.file.path) &&
+          buildSpec['range'] === undefined &&
+          buildSpec['region'] === undefined &&
+          (buildSpec['view'] === undefined || buildSpec['view'] === 'flat')
+        ) {
+          const sheet = await inspectCsvSheetData(
+            identity.file,
+            identity.hash,
+            def.name,
+            requestedSheet,
+            buildSpec,
+            localWarnings,
+            cache,
+          )
+          extraWarnings.push(...localWarnings)
+          sheets.push({
+            ...sheet,
+            sourceName: def.name,
+            includeSummaryRows: def.includeSummaryRows === true,
+          })
+          continue
+        }
         const context = await buildSource(
           identity.file,
           identity.hash,
@@ -2429,6 +2628,29 @@ export async function analyzeInspect(
         })
       }
     } else {
+      const mainSheetRequested =
+        typeof spec['sheet'] === 'string' ? spec['sheet'] : ''
+      const mainRangeRaw = rangeRawFromSpec(input, spec)
+      if (
+        isCsvPath(file.path) &&
+        mainRangeRaw === undefined &&
+        spec['region'] === undefined &&
+        (spec['view'] === undefined || spec['view'] === 'flat')
+      ) {
+        const localWarnings: string[] = []
+        const sheet = await inspectCsvSheetData(
+          file,
+          hash,
+          '',
+          mainSheetRequested,
+          spec,
+          localWarnings,
+          cache,
+        )
+        extraWarnings.push(...localWarnings)
+        sheets.push({ ...sheet, sourceName: sheet['name'] })
+      }
+      if (sheets.length === 0) {
       const battery = await wasmSession(file, hash)
       if (!battery)
         throw new CommandError(
@@ -2474,6 +2696,7 @@ export async function analyzeInspect(
           source: file.ref,
           sourceName: sheet.name,
         })
+      }
       }
     }
     const relations = sheets.map((sheet) => ({

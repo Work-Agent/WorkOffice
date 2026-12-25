@@ -196,6 +196,55 @@ export async function sourceOf(file: XlsxFile, knownHash?: string): Promise<CsvS
   return source
 }
 
+export interface CsvInspectPreview {
+  sheetName: string
+  hash: string
+  /** 源 CSV 总行数（含表头/空行由 csvRows 规则决定） */
+  rowCount: number
+  columnCount: number
+  preview: string[][]
+}
+
+/**
+ * T1.5：inspect 专用轻量 CSV 预览。
+ * 只读取文本 + 扫描行数/列数 + 保留前 maxPreviewRows 行，不物化 XLSX 基线；
+ * 避免多源 inspect 为结构发现触发整份 CSV 基线生成。
+ */
+export async function csvInspectPreview(
+  file: XlsxFile,
+  knownHash?: string,
+  maxPreviewRows = 100,
+): Promise<CsvInspectPreview | null> {
+  if (!isCsvPath(file.path)) return null
+  const maxSourceBytes = limits().maxCsvSourceBytes
+  if (file.size > maxSourceBytes)
+    throw new CommandError(
+      'command.too-large',
+      `CSV 源文件 ${(file.size / 1048576).toFixed(1)} MB 超过上限 ` +
+        `${(maxSourceBytes / 1048576).toFixed(0)} MB（CSV 需要整份物化为 XLSX 基线）：无法打开。`,
+    )
+  const hash = knownHash ?? (await hashOfFile(file))
+  const bytes = new Uint8Array(await readFile(file.path))
+  const text = decodeCsvBuffer(bytes)
+  const dialect = dialectOf(bytes, text, isTsvPath(file.path))
+  const preview: string[][] = []
+  let rowCount = 0
+  let columnCount = 0
+  const limitRows = Math.max(1, Math.floor(maxPreviewRows))
+  for (const row of csvRows(text, dialect.delimiter)) {
+    rowCount += 1
+    if (row.length > columnCount) columnCount = row.length
+    if (preview.length < limitRows) preview.push([...row])
+  }
+  return {
+    sheetName: csvSheetName(file.path),
+    hash,
+    rowCount,
+    columnCount,
+    preview,
+  }
+}
+
 /**
  * 把权威字节落到 wasm 会话的临时文件里（首次 open 用）。
  * 普通 xlsx 直接 `copyFile` —— 87 MB 的文件不必先整份读进 Node 内存再写出去。
