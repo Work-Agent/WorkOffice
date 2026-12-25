@@ -372,3 +372,79 @@ test('xlsx.query：表头/汇总行不产生假 typeMismatch 告警（数据行�
     false,
   )
 })
+
+test('xlsx.query：DuckDB 方言（CTE/窗口/QUALIFY/TRY_CAST/子查询）与资源隔离', async () => {
+  const { ref } = await makeSalesWorkbook('dialect.xlsx')
+  const cte = await queryCmd.run(
+    {
+      ref,
+      sql: 'WITH x AS (SELECT "c0" AS region, "c1" AS amount FROM "Sales") SELECT region, SUM(amount) AS total FROM x GROUP BY region ORDER BY region',
+    },
+    {},
+  )
+  assert.equal(cte.data.complete, true)
+  assert.equal(cte.data.rows.length, 2)
+  assert.equal(
+    cte.data.rows.reduce((sum, row) => sum + Number(row.total), 0),
+    126025,
+  )
+
+  const window = await queryCmd.run(
+    {
+      ref,
+      sql: 'SELECT "c0" AS region, COUNT(*) OVER (PARTITION BY "c0") AS n FROM "Sales" LIMIT 2',
+    },
+    {},
+  )
+  assert.equal(window.data.rows.length, 2)
+  assert.equal(Number(window.data.rows[0].n), 60)
+
+  const qualify = await queryCmd.run(
+    {
+      ref,
+      sql: 'SELECT "c0" AS region, ROW_NUMBER() OVER (PARTITION BY "c0" ORDER BY "c1") AS rn FROM "Sales" QUALIFY rn = 1',
+    },
+    {},
+  )
+  assert.equal(qualify.data.rows.length, 2)
+  assert.ok(qualify.data.rows.every((row) => Number(row.rn) === 1))
+
+  const cast = await queryCmd.run(
+    { ref, sql: `SELECT TRY_CAST('12.5' AS DOUBLE) AS v` },
+    {},
+  )
+  assert.equal(Number(cast.data.rows[0].v), 12.5)
+
+  const nested = await queryCmd.run(
+    {
+      ref,
+      sql: 'SELECT DISTINCT t.region FROM (SELECT "c0" AS region FROM "Sales") AS t ORDER BY t.region',
+    },
+    {},
+  )
+  assert.deepEqual(
+    new Set(nested.data.rows.map((row) => row.region)),
+    new Set(['华东', '华北']),
+  )
+
+  const isolation = await queryCmd.run(
+    {
+      ref,
+      sql: `SELECT current_setting('enable_external_access') AS external, current_setting('memory_limit') AS memory`,
+    },
+    {},
+  )
+  assert.equal(String(isolation.data.rows[0].external).toLowerCase(), 'false')
+  const memory = String(isolation.data.rows[0].memory)
+  assert.doesNotMatch(memory, /unlimited/i)
+  assert.match(memory, /MiB|GiB|MB|GB/i)
+
+  await assert.rejects(
+    () => queryCmd.run({ ref, sql: 'SELECT * FROM range(10)' }, {}),
+    (error) => error.code === 'analysis.invalid-sql',
+  )
+  await assert.rejects(
+    () => queryCmd.run({ ref, sql: 'SELECT * FROM "MissingRelation"' }, {}),
+    (error) => error.code === 'analysis.query-failed',
+  )
+})

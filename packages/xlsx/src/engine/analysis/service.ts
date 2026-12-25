@@ -77,6 +77,7 @@ import {
   extractPlanDependencies,
   guardReadOnlySql,
   inferSqlDependencies,
+  resolveSqlAst,
   SqlQueryError,
   wrapBoundedSql,
   type GuardedSql,
@@ -110,6 +111,7 @@ async function createDuck(): Promise<DuckDbEngine> {
     timeoutMs: timeoutMs(),
     maxResultRows: limitsNow.analysisMaxResultRows,
     maxResultBytes: limitsNow.analysisMaxResultBytes,
+    memoryLimitMb: limitsNow.analysisMemoryLimitMb,
   })
 }
 
@@ -2888,6 +2890,13 @@ async function executeReadOnlyQueries(
         name: column.name,
       })),
     }))
+    const resolution = resolveSqlAst(item.guarded.ast, relationSpecs)
+    if (resolution.unresolvedRelations.length > 0) {
+      throw new CommandError(
+        'analysis.query-failed',
+        `查询引用了未注册关系：${resolution.unresolvedRelations.join(' / ')}`,
+      )
+    }
     let planDependencies = new Map<string, Set<string>>()
     try {
       const explain = await duck.query(explainSql, {

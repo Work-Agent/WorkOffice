@@ -1,115 +1,40 @@
 // ─── 只读 SQL 查询守卫 + 查询依赖/质量辅助 ──────────────────────────────
 //
-// `xlsx.query` 允许 Agent 生成只读 SELECT/WITH SQL，但服务端必须做硬约束：
-//   - 单条语句、只读（禁止 DDL/DML/ATTACH/COPY/PRAGMA/SET/事务等）；
-//   - 禁止 DuckDB 文件/网络/外部扫描表函数（配合 enable_external_access=false）；
-//   - SQL 由程序包裹 LIMIT 执行，结果仍受 maxResultRows / maxResultBytes 限制；
-//   - 通过 `EXPLAIN (FORMAT json)` 的实际逻辑/物理计划提取查询真正依赖的
-//     relation / column，用于查询级质量提示（而不是无差别返回所有 warning）。
+// T1：guardReadOnlySql 现在基于 sql-ast 的 AST 解析 + 白名单校验
+//   parseSql → validateSqlAst → resolveSqlAst（resolve 由 service 调用）
+// 并在 GuardedSql 中保留 AST；inferSqlDependencies 暂时保留作为查询级质量的
+// 词法辅助，T3 会改为完整 AST 作用域/角色依赖分析。
 //
 // 该模块不依赖 DuckDB 实例，便于单测；DuckDB 执行由 service 负责。
 
-export class SqlQueryError extends Error {
-  readonly code: string
-  constructor(message: string, code = 'analysis.invalid-sql') {
-    super(message)
-    this.name = 'SqlQueryError'
-    this.code = code
-  }
-}
+import {
+  lexSqlTokens,
+  parseSql,
+  resolveSqlAst,
+  SqlQueryError,
+  validateSqlAst,
+  type ParsedSql,
+  type PlanRelation,
+  type SqlLexToken,
+  type SqlQuery,
+  type SqlQueryBody,
+  type SqlResolution,
+} from './sql-ast'
 
-export interface SqlLexToken {
-  kind: 'word' | 'quoted' | 'string' | 'number' | 'punct'
-  value: string
-  start: number
-  end: number
-}
+export { lexSqlTokens, parseSql, resolveSqlAst, SqlQueryError, validateSqlAst }
+export type { ParsedSql, PlanRelation, SqlLexToken, SqlQuery, SqlResolution }
 
 export interface GuardedSql {
   /** 去掉尾部单个分号后的可执行 SQL（保留原始注释/空白） */
   sql: string
   /** 小写标识符 token（含 quoted identifier），用于关系/列匹配 */
   tokens: string[]
-  /** 词法 token（含标点/字符串），用于解析 FROM/JOIN 别名与列依赖 */
+  /** 词法 token（含标点/字符串），用于旧词法依赖辅助 */
   lex: SqlLexToken[]
-  /** 是否存在投影通配符 `*` */
+  /** 只读 SQL AST（parseSql 结果） */
+  ast: SqlQuery
+  /** 是否存在投影通配符 `*` / `alias.*` */
   hasStar: boolean
-}
-
-type LexToken = SqlLexToken
-
-const MAX_SQL_LENGTH = 100_000
-
-const FORBIDDEN_WORDS = new Set([
-  'INSERT',
-  'UPDATE',
-  'DELETE',
-  'DROP',
-  'ALTER',
-  'CREATE',
-  'REPLACE',
-  'TRUNCATE',
-  'MERGE',
-  'UPSERT',
-  'ATTACH',
-  'DETACH',
-  'COPY',
-  'EXPORT',
-  'IMPORT',
-  'PRAGMA',
-  'CALL',
-  'EXECUTE',
-  'PREPARE',
-  'DEALLOCATE',
-  'SET',
-  'RESET',
-  'INSTALL',
-  'LOAD',
-  'VACUUM',
-  'CHECKPOINT',
-  'USE',
-  'GRANT',
-  'REVOKE',
-  'BEGIN',
-  'COMMIT',
-  'ROLLBACK',
-  'TRANSACTION',
-  'SAVEPOINT',
-  'RELEASE',
-  'INTO',
-  'EXPLAIN',
-  'DESCRIBE',
-  'SHOW',
-])
-
-const FORBIDDEN_FUNCTIONS = new Set([
-  'read_csv',
-  'read_csv_auto',
-  'read_json',
-  'read_json_auto',
-  'read_ndjson',
-  'read_ndjson_auto',
-  'read_parquet',
-  'read_text',
-  'read_blob',
-  'glob',
-  'parquet_scan',
-  'parquet_metadata',
-  'parquet_schema',
-  'sqlite_scan',
-  'sqlite_attach',
-  'postgres_scan',
-  'postgres_attach',
-  'mysql_scan',
-  'httpfs',
-  'delta_scan',
-  'iceberg_scan',
-  'sniff_csv',
-  'duckdb_extensions',
-])
-
-function fail(message: string): never {
-  throw new SqlQueryError(message)
 }
 
 function isWordStart(ch: string): boolean {
@@ -120,183 +45,52 @@ function isWordPart(ch: string): boolean {
   return ch === '_' || ch === '$' || /[\p{L}\p{N}]/u.test(ch)
 }
 
-function lexSql(sql: string): LexToken[] {
-  const tokens: LexToken[] = []
-  let index = 0
-  const length = sql.length
-  while (index < length) {
-    const ch = sql[index]!
-    if (/\s/.test(ch)) {
-      index += 1
-      continue
+function queryHasWildcard(query: SqlQuery): boolean {
+  const visitBody = (body: SqlQueryBody): boolean => {
+    if (body.type === 'parenQuery') return queryHasWildcard(body.query)
+    if (body.type === 'setOperation') {
+      return visitBody(body.left) || visitBody(body.right)
     }
-    if (ch === '-' && sql[index + 1] === '-') {
-      index += 2
-      while (index < length && sql[index] !== '\n' && sql[index] !== '\r') index += 1
-      continue
-    }
-    if (ch === '/' && sql[index + 1] === '*') {
-      const end = sql.indexOf('*/', index + 2)
-      if (end < 0) fail('SQL 注释未闭合')
-      index = end + 2
-      continue
-    }
-    if (ch === "'") {
-      const start = index
-      index += 1
-      let closed = false
-      while (index < length) {
-        if (sql[index] === "'") {
-          if (sql[index + 1] === "'") {
-            index += 2
-            continue
-          }
-          index += 1
-          closed = true
-          break
-        }
-        index += 1
-      }
-      if (!closed) fail('SQL 字符串未闭合')
-      tokens.push({ kind: 'string', value: sql.slice(start, index), start, end: index })
-      continue
-    }
-    if (ch === '"' || ch === '[') {
-      const closer = ch === '"' ? '"' : ']'
-      const start = index
-      index += 1
-      let value = ''
-      let closed = false
-      while (index < length) {
-        const current = sql[index]!
-        if (current === closer) {
-          if (ch === '"' && sql[index + 1] === '"') {
-            value += '"'
-            index += 2
-            continue
-          }
-          index += 1
-          closed = true
-          break
-        }
-        value += current
-        index += 1
-      }
-      if (!closed) fail('SQL 标识符未闭合')
-      tokens.push({ kind: 'quoted', value, start, end: index })
-      continue
-    }
-    if (ch === '$') {
-      // PostgreSQL 风格 dollar-quoted 字符串：$tag$ ... $tag$
-      const match = /^\$[A-Za-z_0-9]*\$/.exec(sql.slice(index))
-      if (!match) fail('SQL 含不支持的 $ 语法')
-      const delimiter = match[0]
-      const start = index
-      const end = sql.indexOf(delimiter, index + delimiter.length)
-      if (end < 0) fail('SQL dollar-quoted 字符串未闭合')
-      index = end + delimiter.length
-      tokens.push({ kind: 'string', value: sql.slice(start, index), start, end: index })
-      continue
-    }
-    if (/[0-9]/.test(ch)) {
-      const start = index
-      index += 1
-      while (index < length && /[0-9A-Za-z_.]/.test(sql[index]!)) index += 1
-      tokens.push({ kind: 'number', value: sql.slice(start, index), start, end: index })
-      continue
-    }
-    if (isWordStart(ch)) {
-      const start = index
-      index += 1
-      while (index < length && isWordPart(sql[index]!)) index += 1
-      tokens.push({ kind: 'word', value: sql.slice(start, index), start, end: index })
-      continue
-    }
-    tokens.push({ kind: 'punct', value: ch, start: index, end: index + 1 })
-    index += 1
+    if (body.items.some((item) => item.wildcard !== undefined)) return true
+    if (
+      body.joins.some((join) => join.relation.subquery && queryHasWildcard(join.relation.subquery))
+    )
+      return true
+    if (body.from.some((ref) => ref.subquery && queryHasWildcard(ref.subquery))) return true
+    const exprWildcards: Array<import('./sql-ast').SqlExpression | undefined> = [
+      body.where,
+      body.having,
+      body.qualify,
+      ...(body.groupBy?.items ?? []),
+      ...(body.window ?? []),
+      ...(body.joins.map((join) => join.on) ?? []),
+      ...(body.items.map((item) => item.expression) ?? []),
+    ]
+    return exprWildcards.some(
+      (expr) => expr !== undefined && expr.subqueries.some((sub) => queryHasWildcard(sub)),
+    )
   }
-  return tokens
+  if (query.with?.some((cte) => queryHasWildcard(cte.query))) return true
+  return visitBody(query.body)
 }
 
-/** 校验只读单语句 SQL，返回可执行文本与标识符 token。 */
+/** 校验只读单语句 SQL，返回可执行文本、标识符 token 与 AST。 */
 export function guardReadOnlySql(raw: unknown): GuardedSql {
-  if (typeof raw !== 'string') fail('SQL 必须是字符串')
-  const sql = raw.trim()
-  if (!sql) fail('SQL 不能为空')
-  if (sql.length > MAX_SQL_LENGTH) fail(`SQL 过长（上限 ${MAX_SQL_LENGTH} 字符）`)
-  if (sql.includes('\u0000')) fail('SQL 含非法 NUL 字符')
-  const tokens = lexSql(sql)
-  const significant = tokens
-  if (significant.length === 0) fail('SQL 不能为空')
-
-  const semicolons = significant.filter((token) => token.kind === 'punct' && token.value === ';')
-  if (semicolons.length > 1) fail('只允许单条 SQL 语句（检测到多个分号）')
-  if (semicolons.length === 1) {
-    const last = significant[significant.length - 1]!
-    if (last.kind !== 'punct' || last.value !== ';')
-      fail('只允许单条 SQL 语句（分号后还有内容）')
-  }
-  let clean = sql
-  if (semicolons.length === 1) {
-    const at = semicolons[0]!.start
-    clean = `${sql.slice(0, at)}${sql.slice(at + 1)}`.trim()
-  }
-
-  const firstWord = significant.find((token) => token.kind === 'word' || token.kind === 'quoted')
-  // 允许以括号开头的 SELECT；找到第一个真正的关键字。
-  const leadingPunct = significant[0]
-  if (
-    leadingPunct?.kind === 'punct' &&
-    leadingPunct.value !== '(' &&
-    leadingPunct.value !== ')' &&
-    leadingPunct.value !== ';'
-  ) {
-    fail(`SQL 必须以 SELECT 或 WITH 开头`)
-  }
-  if (
-    firstWord?.kind === 'word' &&
-    !['SELECT', 'WITH'].includes(firstWord.value.toUpperCase()) &&
-    !significant.slice(0, significant.indexOf(firstWord)).every((token) => token.kind === 'punct' && token.value === '(')
-  ) {
-    fail(`SQL 必须以 SELECT 或 WITH 开头（当前：${firstWord.value}）`)
-  }
-  if (!firstWord) fail('SQL 必须以 SELECT 或 WITH 开头')
-  // 更严格：第一个非括号有效 word 必须是 SELECT/WITH。
-  const firstKeyword = significant.find(
-    (token) => token.kind === 'word',
-  )
-  if (!firstKeyword || !['SELECT', 'WITH'].includes(firstKeyword.value.toUpperCase())) {
-    fail(`SQL 必须以 SELECT 或 WITH 开头${firstKeyword ? `（当前：${firstKeyword.value}）` : ''}`)
-  }
-
-  const forbidden: string[] = []
-  for (let index = 0; index < significant.length; index += 1) {
-    const token = significant[index]!
-    if (token.kind === 'word') {
-      const upper = token.value.toUpperCase()
-      if (FORBIDDEN_WORDS.has(upper)) forbidden.push(upper)
-      const next = significant[index + 1]
-      if (
-        next?.kind === 'punct' &&
-        next.value === '(' &&
-        FORBIDDEN_FUNCTIONS.has(token.value.toLowerCase())
-      ) {
-        forbidden.push(token.value)
-      }
+  const parsed = parseSql(raw)
+  validateSqlAst(parsed)
+  const identifierTokens: string[] = []
+  for (const token of parsed.tokens) {
+    if (token.kind === 'word' || token.kind === 'quoted') {
+      identifierTokens.push(token.value.toLowerCase())
     }
   }
-  if (forbidden.length > 0) {
-    fail(`只允许只读 SELECT/WITH 查询，禁止：${[...new Set(forbidden)].join(' / ')}`)
+  return {
+    sql: parsed.sql,
+    tokens: identifierTokens,
+    lex: parsed.tokens,
+    ast: parsed.ast,
+    hasStar: queryHasWildcard(parsed.ast),
   }
-
-  const identifierTokens: string[] = []
-  let hasStar = false
-  for (const token of significant) {
-    if (token.kind === 'word') identifierTokens.push(token.value.toLowerCase())
-    else if (token.kind === 'quoted') identifierTokens.push(token.value.toLowerCase())
-    else if (token.kind === 'punct' && token.value === '*') hasStar = true
-  }
-  return { sql: clean, tokens: identifierTokens, lex: significant, hasStar }
 }
 
 /** 提取一段文本/计划字段中的标识符（小写），用于匹配 relation 列 id/name。 */
@@ -334,11 +128,6 @@ export function sqlIdentifiersOf(text: string): string[] {
     index += 1
   }
   return out
-}
-
-export interface PlanRelation {
-  name: string
-  columns: ReadonlyArray<{ id: string; name?: string }>
 }
 
 interface PlanScan {

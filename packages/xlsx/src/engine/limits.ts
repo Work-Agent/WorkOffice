@@ -50,6 +50,8 @@ export interface XlsxLimits {
   /** Phase 2/3 分析引擎预算。 */
   analysisMaxResultRows: number
   analysisMaxResultBytes: number
+  /** DuckDB-Wasm 分析引擎单实例内存上限（MB，SET memory_limit） */
+  analysisMemoryLimitMb: number
   analysisCacheMaxBytes: number
   analysisCacheMaxEntries: number
   analysisCacheTtlMs: number
@@ -79,6 +81,7 @@ export const DEFAULT_LIMITS: XlsxLimits = {
   maxStreamPatchCells: 4_000_000,
   analysisMaxResultRows: 10_000,
   analysisMaxResultBytes: 4 * 1024 * 1024,
+  analysisMemoryLimitMb: 512,
   analysisCacheMaxBytes: 128 * 1024 * 1024,
   analysisCacheMaxEntries: 1000,
   analysisCacheTtlMs: 30 * 24 * 60 * 60 * 1000,
@@ -155,6 +158,8 @@ export function limits(): XlsxLimits {
       positive(raw.analysisMaxResultRows) ?? DEFAULT_LIMITS.analysisMaxResultRows,
     analysisMaxResultBytes:
       positive(raw.analysisMaxResultBytes) ?? DEFAULT_LIMITS.analysisMaxResultBytes,
+    analysisMemoryLimitMb:
+      positive(raw.analysisMemoryLimitMb) ?? DEFAULT_LIMITS.analysisMemoryLimitMb,
     analysisCacheMaxBytes:
       positive(raw.analysisCacheMaxBytes) ?? DEFAULT_LIMITS.analysisCacheMaxBytes,
     analysisCacheMaxEntries:
