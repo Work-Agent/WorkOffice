@@ -10,6 +10,7 @@ import { basename, extname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { invalid, notFound } from './errors'
+import { limits } from './limits'
 import { isLegacyXlsxPath, resolveLegacyWorkbook } from './legacy-source'
 
 export const XLSX_EXTS = new Set(['.xlsx', '.xlsm', '.xltx'])
@@ -23,6 +24,11 @@ export const TSV_EXTS = new Set(['.tsv'])
 
 /** wasm 底座的上限（实测 150 MB 舒适）；TS 解析低于此值。 */
 export const MAX_FILE_BYTES = 150 * 1024 * 1024
+
+/** 当前引擎允许的单文件体积上限（纯 wasm 引擎，默认 150 MB）。 */
+export function maxFileBytes(): number {
+  return limits().maxFileBytes
+}
 /** 页面走 TS 解析时的舒适上限。 */
 export const PAGE_PARSE_BYTES = 64 * 1024 * 1024
 
@@ -85,8 +91,9 @@ export async function assertXlsxFile(ref: string): Promise<XlsxFile> {
   if (!info) notFound(`文件不存在：${ref}`)
   if (!info.isFile()) invalid(`不是单个文件：${ref}`)
   assertReadableExt(path)
-  if (info.size > MAX_FILE_BYTES)
-    invalid(`工作簿 ${info.size} 字节超过 ${MAX_FILE_BYTES} 上限`)
+  const sizeLimit = maxFileBytes()
+  if (info.size > sizeLimit)
+    invalid(`工作簿 ${info.size} 字节超过 ${sizeLimit} 上限`)
   const file: XlsxFile = { ref, path, name: basename(path), size: info.size, mtime: info.mtimeMs }
   if (isLegacyXlsxPath(path)) return await resolveLegacyWorkbook(file)
   return file

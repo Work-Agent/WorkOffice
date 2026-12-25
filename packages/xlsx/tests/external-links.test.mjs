@@ -159,3 +159,63 @@ test('保存带 externalLinkOps.broken：引用/关系/部件消失，公式冻�
   // 列表也应为空
   assert.deepEqual((await call(ref, 'externalLinks')).links, [])
 })
+
+test('externalLinkUsage：大文件走 wasm 分页查找（不整包 parseWorkbook）', async () => {
+  // 生成 20000×8 = 16 万格（超过 TS 解析 15 万格预算）的极简工作簿，其中
+  // A1 带 [1] 外部链接公式、B1 是普通数字、A2 带 [1] 文本缓存值。
+  const ROWS = 20_000
+  const COLS = 8
+  const letters = 'ABCDEFGH'.split('')
+  const parts = [
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
+    '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">',
+    `<dimension ref="A1:H${ROWS}"/><sheetData>`,
+  ]
+  for (let r = 1; r <= ROWS; r += 1) {
+    const cells = []
+    for (let c = 0; c < COLS; c += 1) {
+      const addr = `${letters[c]}${r}`
+      if (r === 1 && c === 0) cells.push(`<c r="${addr}"><f>[1]Sheet1!A1</f><v>42</v></c>`)
+      else if (r === 1 && c === 1) cells.push(`<c r="${addr}"><v>7</v></c>`)
+      else if (r === 2 && c === 0) cells.push(`<c r="${addr}" t="str"><f>[1]Sheet1!B1</f><v>hello</v></c>`)
+      else cells.push(`<c r="${addr}"><v>${(r * 31 + c * 7) % 100000}</v></c>`)
+    }
+    parts.push(`<row r="${r}">${cells.join('')}</row>`)
+  }
+  parts.push('</sheetData></worksheet>')
+
+  const entries = unzipSync(new Uint8Array(await readFile(join(root, 'assets/seed.xlsx'))))
+  const text = (name) => strFromU8(entries[name])
+  entries['xl/workbook.xml'] = strToU8(
+    text('xl/workbook.xml').replace(
+      '</sheets>',
+      '</sheets><externalReferences><externalReference r:id="rId20"/></externalReferences>',
+    ),
+  )
+  entries['xl/_rels/workbook.xml.rels'] = strToU8(
+    text('xl/_rels/workbook.xml.rels').replace(
+      '</Relationships>',
+      '<Relationship Id="rId20" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/externalLink" Target="externalLinks/externalLink1.xml"/></Relationships>',
+    ),
+  )
+  entries[LINK_PART] = strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<externalLinks xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+  <externalBook r:id="rId1"><sheetNames><sheetName val="Data"/></sheetNames></externalBook>
+</externalLinks>`)
+  entries[LINK_RELS] = strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/externalLinkPath" Target="file:///C:/data/source.xlsx" TargetMode="External"/>
+</Relationships>`)
+  entries['xl/worksheets/sheet1.xml'] = strToU8(parts.join(''))
+  const path = join(tempDir, 'usage-large.xlsx')
+  await writeFile(path, zipSync(entries))
+  const ref = pathToFileURL(path).href
+
+  const result = await call(ref, 'externalLinkUsage')
+  assert.equal(result.links.length, 1)
+  const byCell = new Map(result.links[0].cells.map((cell) => [`${cell.row}:${cell.column}`, cell.value]))
+  assert.deepEqual(byCell.get('0:0'), { kind: 'number', value: 42 })
+  assert.deepEqual(byCell.get('1:0'), { kind: 'text', value: 'hello' })
+  // 普通数字不引用链接
+  assert.equal(byCell.has('0:1'), false)
+})

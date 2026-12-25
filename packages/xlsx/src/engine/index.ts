@@ -13,11 +13,26 @@ import { apply } from './commands/apply'
 import { createWorkbook } from './commands/create'
 import { guide } from './commands/guide'
 import { page, PAGE_OPS } from './commands/page'
-import { read } from './commands/read'
+import { analyze, read } from './commands/read'
 import { resetHashes } from './hash'
-import { resetSessions } from './sessions'
-import { resetWasmEngine } from './wasm'
+import { resetSessions, sessionKeys } from './sessions'
+import {
+  activeEngineKind,
+  killActiveWorkerForTest,
+  resetWasmEngine,
+  wasmUnavailableDetail,
+  wasmUnavailableReason,
+} from './wasm'
 import { resetViews } from './read'
+import {
+  analysisCacheStats,
+  clearAnalysisCache,
+  invalidateAnalysisCache,
+  killAnalysisDuckDbForTest,
+  timeoutAnalysisDuckDbForTest,
+  resetAnalysisService,
+  resetOverrideSessions,
+} from './analysis/service'
 import { xlsxResource, xlsxResourcesWorker } from './resource'
 import { clearScope, setScope } from './scope'
 import { bindNotifier, enqueue, resetLeases } from './state'
@@ -48,13 +63,28 @@ export const workstudio = definePlugin({
 
     'xlsx.read': {
       summary:
-        '读单个工作簿：overview（context）、工作表清单（sheets）、区域值（range）、' +
-        '公式（formulas）、查找（find）、包结构诊断（audit）、版式（layout：合并区/行高/列宽）、' +
-        '单元格格式（format：字体/填充/数字格式/对齐/边框）。只读，不写盘；' +
-        '结果首行带 hash/size 令牌，写命令用它做基线。',
+        '读单个工作簿的原始内容：context（概览）、sheets（工作表清单）、range（区域值，支持 ' +
+        'cols（A,C:E）、maxRows（默认 500 / ≤5000 格）、where（formula/error/blank/nonEmpty/number/text/all）与 cursor 分页）、' +
+        'formulas、find、audit（诊断）、layout（合并区/行高/列宽）、format（字体/填充/数字格式/对齐/边框）。' +
+        '只读不写盘；结果首行带 hash/size 令牌，写命令用它做基线。' +
+        '兼容保留 schema/profile/aggregate（新代码请用 xlsx.analyze）。',
       args: {
         ref: REF,
-        what: { enum: ['context', 'sheets', 'range', 'formulas', 'find', 'audit', 'layout', 'format'] },
+        what: {
+          enum: [
+            'context',
+            'sheets',
+            'range',
+            'formulas',
+            'find',
+            'audit',
+            'layout',
+            'format',
+            'schema',
+            'profile',
+            'aggregate',
+          ],
+        },
         sheet: { type: 'string' },
         range: { type: 'string' },
         start: { type: 'string' },
@@ -63,9 +93,39 @@ export const workstudio = definePlugin({
         regex: { type: 'boolean' },
         matchCase: { type: 'boolean' },
         limit: { type: 'number' },
+        cols: { type: 'string' },
+        maxRows: { type: 'number' },
+        where: {
+          enum: ['all', 'formula', 'error', 'blank', 'nonEmpty', 'number', 'text'],
+        },
+        cursor: { type: 'string' },
       },
       expose: { agent: true },
       run: (input) => read(input as Record<string, unknown>),
+    },
+
+    'xlsx.analyze': {
+      summary:
+        '分析单个工作簿（只读）：what=schema（表头/汇总行/区域/列类型角色单位/置信度）、' +
+        'profile（列画像/采样/错误定位）、aggregate（结构化分组聚合）。' +
+        '结构化参数放在 spec（对象或 JSON 字符串，透传，不声明）：' +
+        'from/sources[{name,ref?,sheet?,range?,region?,view?,overrides?}]/measures[{column,op:sum|avg|median|min|max|count|countDistinct,alias,caseWhen?}]/' +
+        'groupBy[{column,bucket?,alias?}]/where/having/orderBy/pivot/limit/offset/cursor/joins/overrides；' +
+        'sources[].ref 可只读引用工作区其它 xlsx/csv 文件做跨文件 JOIN 分析（不暴露任意 SQL）。' +
+        '结果含 coverage/warnings/lineage，支持页面 live 快照与磁盘回退。',
+      args: {
+        ref: REF,
+        what: {
+          enum: ['schema', 'profile', 'aggregate'],
+          required: true,
+        },
+        sheet: { type: 'string' },
+        range: { type: 'string' },
+        cols: { type: 'string' },
+        cursor: { type: 'string' },
+      },
+      expose: { agent: true },
+      run: (input) => analyze(input as Record<string, unknown>),
     },
 
     'xlsx.locate': {
@@ -155,6 +215,7 @@ export const workstudio = definePlugin({
       xlsxResourcesWorker.close()
       resetLeases()
       resetViews()
+      void resetAnalysisService()
       resetHashes()
       resetWasmEngine()
       resetSessions()
@@ -162,5 +223,26 @@ export const workstudio = definePlugin({
     },
   },
 })
+
+/**
+ * 测试/诊断钩子：不进入 `commands.json`，只供测试验证引擎生命周期/会话缓存
+ * （例如模拟 worker 崩溃后旧 session 缓存是否会被清掉）。
+ */
+export const __xlsxTest = {
+  killActiveWorker: killActiveWorkerForTest,
+  resetEngine: resetWasmEngine,
+  resetSessions,
+  sessionKeys,
+  wasmUnavailableReason,
+  wasmUnavailableDetail,
+  activeEngineKind,
+  resetAnalysis: resetAnalysisService,
+  resetOverrides: resetOverrideSessions,
+  cacheStats: analysisCacheStats,
+  clearAnalysisCache,
+  invalidateAnalysisCache,
+  killAnalysisDuckDb: killAnalysisDuckDbForTest,
+  timeoutAnalysisDuckDb: timeoutAnalysisDuckDbForTest,
+}
 
 export default workstudio

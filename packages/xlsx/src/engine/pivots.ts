@@ -7,10 +7,9 @@
 // 解析本身在 gateway：
 //   `parsePivotDefinition(pivotTableXml, cacheDefinitionXml)`
 //   `parseSlicerState(reader)`（需要遍历包内部件）
-// 这里只负责从包里取文本。
+// 这里只负责从包里取文本。大文件走按路径随机读，只解压目标部件；
+// zip64 / 已解锁加密包回退旧的整份字节路径。
 
-import { readFile } from 'node:fs/promises'
-import { bytesOfPath } from './crypto'
 import { inflateSync } from 'fflate'
 
 import { parsePivotDefinition } from '@genoffice/xlsx-gateway/gateway/xlsx-pivot'
@@ -19,8 +18,14 @@ import {
   type SlicerPartState,
 } from '@genoffice/xlsx-gateway/gateway/xlsx-slicer'
 
-import { rawZipEntries, type RawZipEntry } from '../shared/zip-raw'
-import { CommandError, invalid, notFound } from './errors'
+import { bytesOfPath, unlockedBytes } from './crypto'
+import {
+  openZipReader,
+  rawZipEntries,
+  Zip64UnsupportedError,
+  type RawZipEntry,
+} from '../shared/zip-raw'
+import { CommandError, invalid } from './errors'
 import { isCsvPath } from './ref'
 
 /** 部件路径白名单：只允许包内 xml，拒绝任何路径穿越写法。 */
@@ -32,11 +37,6 @@ function partPath(value: unknown, label: string): string {
   return value
 }
 
-async function readBytes(path: string): Promise<Uint8Array> {
-  // 加密工作簿走解密缓存；未解密时 bytesOfPath 会抛 password-required。
-  return bytesOfPath(path)
-}
-
 function entriesOf(bytes: Uint8Array): Map<string, RawZipEntry> {
   try {
     return rawZipEntries(bytes)
@@ -45,10 +45,17 @@ function entriesOf(bytes: Uint8Array): Map<string, RawZipEntry> {
   }
 }
 
-/** 部件文本（带缓存：parseSlicerState 会对同一部件反复 readText）。 */
-function textReader(entries: Map<string, RawZipEntry>): (part: string) => string {
+interface PartSource {
+  paths(): Promise<string[]>
+  readText(part: string): Promise<string>
+  close(): Promise<void>
+}
+
+/** 旧的整份字节路径（加密已解锁 / zip64 / 兼容兜底）。 */
+async function legacyPartSource(path: string): Promise<PartSource> {
+  const entries = entriesOf(await bytesOfPath(path))
   const cache = new Map<string, string>()
-  return (part) => {
+  const readText = (part: string): string => {
     const hit = cache.get(part)
     if (hit !== undefined) return hit
     const entry = entries.get(part)
@@ -66,6 +73,51 @@ function textReader(entries: Map<string, RawZipEntry>): (part: string) => string
     cache.set(part, text)
     return text
   }
+  return {
+    async paths() {
+      return [...entries.keys()]
+    },
+    async readText(part) {
+      return readText(part)
+    },
+    async close() {},
+  }
+}
+
+async function openPartSource(path: string): Promise<PartSource> {
+  if (unlockedBytes(path)) return legacyPartSource(path)
+  let reader
+  try {
+    reader = await openZipReader(path)
+  } catch (error) {
+    if (error instanceof Zip64UnsupportedError) return legacyPartSource(path)
+    invalid(`工作簿包结构损坏：${error instanceof Error ? error.message : String(error)}`)
+  }
+  const cache = new Map<string, string>()
+  return {
+    async paths() {
+      return [...reader.parts.keys()]
+    },
+    async readText(part) {
+      const hit = cache.get(part)
+      if (hit !== undefined) return hit
+      let bytes: Uint8Array | null
+      try {
+        bytes = await reader.read(part)
+      } catch (error) {
+        invalid(
+          `部件无法解压：${part}（${error instanceof Error ? error.message : String(error)}）`,
+        )
+      }
+      if (bytes === null) invalid(`工作簿里没有部件：${part}`)
+      const text = new TextDecoder('utf-8').decode(bytes)
+      cache.set(part, text)
+      return text
+    },
+    async close() {
+      await reader.close()
+    },
+  }
 }
 
 export async function readPivotDefinition(
@@ -77,14 +129,18 @@ export async function readPivotDefinition(
   if (isCsvPath(path)) invalid('CSV 会话没有透视表部件')
   const pivotPath = partPath(pivotPart, 'path')
   const cachePath = partPath(cachePart, 'cachePath')
-  const readText = textReader(entriesOf(await readBytes(path)))
-  const pivotText = readText(pivotPath)
-  const cacheText = readText(cachePath)
+  const source = await openPartSource(path)
   try {
-    return parsePivotDefinition(pivotText, cacheText)
-  } catch (error) {
-    if (error instanceof CommandError) throw error
-    invalid(`透视表定义无法解析：${error instanceof Error ? error.message : String(error)}`)
+    const pivotText = await source.readText(pivotPath)
+    const cacheText = await source.readText(cachePath)
+    try {
+      return parsePivotDefinition(pivotText, cacheText)
+    } catch (error) {
+      if (error instanceof CommandError) throw error
+      invalid(`透视表定义无法解析：${error instanceof Error ? error.message : String(error)}`)
+    }
+  } finally {
+    await source.close()
   }
 }
 
@@ -94,16 +150,16 @@ export async function readPivotDefinition(
  */
 export async function readSlicerState(path: string): Promise<SlicerPartState[]> {
   if (isCsvPath(path)) return []
-  const entries = entriesOf(await readBytes(path))
-  const readText = textReader(entries)
-  const paths = [...entries.keys()]
+  const source = await openPartSource(path)
   try {
     return await parseSlicerState({
-      paths: async () => paths,
-      readText: async (part) => readText(part),
+      paths: () => source.paths(),
+      readText: (part) => source.readText(part),
     })
   } catch (error) {
     if (error instanceof CommandError) throw error
     invalid(`切片器部件无法解析：${error instanceof Error ? error.message : String(error)}`)
+  } finally {
+    await source.close()
   }
 }

@@ -69,8 +69,13 @@ test('两个工作簿同时打开：非目标页面不能领取/结算请求', a
     noopCtx,
   )
 
-  // 等事件广播（enqueue 在 apply 里异步到达）
-  for (let attempt = 0; attempt < 100 && events.length === 0; attempt += 1)
+  // 等事件广播（enqueue 在 apply 里异步到达）；同时会有 open-progress 进度事件，
+  // 必须按事件名等 request，不能拿 events.length 当作已到达。
+  for (
+    let attempt = 0;
+    attempt < 100 && !events.some((entry) => entry.name === 'request');
+    attempt += 1
+  )
     await new Promise((resolve) => setTimeout(resolve, 10))
   const event = events.find((entry) => entry.name === 'request')
   assert.ok(event, 'apply 应广播 request 事件')

@@ -113,9 +113,17 @@ for (const id of pluginIds) {
     if (file.startsWith('shared/')) continue
     entries[`dist/${file}`] = new Uint8Array(await readFile(join(pkgRoot, 'dist', file)))
   }
-  for (const file of ['commands.json', 'api.json', 'api.d.ts']) {
+  for (const file of ['commands.json', 'api.json', 'api.d.ts', 'NOTICE', 'LICENSE']) {
     const info = await stat(join(pkgRoot, file)).catch(() => null)
     if (info?.isFile()) entries[file] = new Uint8Array(await readFile(join(pkgRoot, file)))
+  }
+  // 第三方许可证完整文本（如果包根目录提供 third-party/ 目录）随 zip 分发。
+  const thirdParty = join(pkgRoot, 'third-party')
+  const thirdPartyInfo = await stat(thirdParty).catch(() => null)
+  if (thirdPartyInfo?.isDirectory()) {
+    for (const file of await walk(thirdParty)) {
+      entries[`third-party/${file}`] = new Uint8Array(await readFile(join(thirdParty, file)))
+    }
   }
   // 技能目录必须随包：清单声明了 skills，缺目录时宿主会静默跳过该技能。
   for (const entry of ws.skills ?? []) {
@@ -150,6 +158,40 @@ for (const id of pluginIds) {
         '（node scripts/fetch-wasm.mjs 补齐）',
     )
   }
+  // DuckDB-Wasm 资产自证：dist/duckdb/manifest.json 的体积/sha256 必须与随包文件一致。
+  // 分析功能依赖这些运行时资产，xlsx 缺资产或 hash 漂移禁止发包。
+  const duckdbDir = join(pkgRoot, 'dist/duckdb')
+  const duckdbManifestPath = join(duckdbDir, 'manifest.json')
+  const duckdbInfo = await stat(duckdbManifestPath).catch(() => null)
+  if (duckdbInfo?.isFile()) {
+    const manifest = JSON.parse(await readFile(duckdbManifestPath, 'utf8'))
+    const expectedVersion = pkg.dependencies?.['@duckdb/duckdb-wasm']
+    if (expectedVersion && manifest.version !== expectedVersion.replace(/^[^0-9]*/, ''))
+      throw new Error(
+        `${id}: duckdb manifest 版本 ${manifest.version} 与 package.json (${expectedVersion}) 不一致`,
+      )
+    for (const name of [
+      'duckdb-node.cjs',
+      'duckdb-node-mvp.worker.cjs',
+      'duckdb-mvp.wasm',
+    ]) {
+      const entry = manifest.files?.[name]
+      if (!entry) throw new Error(`${id}: duckdb manifest 缺少 ${name}`)
+      const filePath = join(duckdbDir, name)
+      const bytes = new Uint8Array(await readFile(filePath))
+      const actual = createHash('sha256').update(bytes).digest('hex')
+      if (entry.size !== bytes.byteLength || entry.sha256 !== actual)
+        throw new Error(`${id}: duckdb 资产 ${name} 与 manifest 体积/sha256 不一致，请重新构建`)
+    }
+  } else if (ws.id === 'xlsx') {
+    throw new Error(`${id}: 缺少 dist/duckdb/manifest.json（先跑 pnpm build:${id}）`)
+  }
+  if (ws.id === 'xlsx') {
+    for (const file of ['NOTICE', 'LICENSE']) {
+      if (!entries[file]) throw new Error(`${id}: 缺少 ${file}（第三方许可与声明必须随包）`)
+    }
+  }
+
   // 技能目录随插件分发（v2 清单的 skills[].dir 指向它）。
   for (const skill of ws.skills ?? []) {
     const dir = typeof skill === 'string' ? skill : skill?.dir

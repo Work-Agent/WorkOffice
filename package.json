@@ -17,11 +17,13 @@
     "test": "pnpm --filter \"./packages/*\" run test",
     "test:docx": "pnpm --filter @workstudio/plugin-docx test",
     "test:xlsx": "pnpm --filter @workstudio/plugin-xlsx test",
+    "test:xlsx:large": "pnpm --filter @workstudio/plugin-xlsx test:large",
     "test:pptx": "pnpm --filter @workstudio/plugin-pptx test",
     "test:pdf": "pnpm --filter @workstudio/plugin-pdf test",
     "verify": "pnpm --filter \"./packages/*\" run verify",
     "verify:docx": "pnpm --filter @workstudio/plugin-docx verify",
     "verify:xlsx": "pnpm --filter @workstudio/plugin-xlsx verify",
+    "benchmark:analysis:e2e": "pnpm --filter @workstudio/plugin-xlsx benchmark:analysis:e2e",
     "verify:pptx": "pnpm --filter @workstudio/plugin-pptx verify",
     "verify:pdf": "pnpm --filter @workstudio/plugin-pdf verify",
     "verify:readme": "node scripts/check-readme.mjs",
@@ -37,7 +39,9 @@
     "install:dev": "node scripts/install.mjs --profile \"WorkStudio Dev\"",
     "install:builtin": "node scripts/install.mjs --target ../WorkStudio/src/plugins",
     "verify:zips": "node scripts/verify-zips.mjs",
-    "doctor": "node scripts/doctor.mjs"
+    "doctor": "node scripts/doctor.mjs",
+    "eval:skill-routing": "node scripts/eval-skill-routing.mjs",
+    "analyze:skill-routing": "node scripts/analyze-skill-routing.mjs"
   },
   "devDependencies": {
     "typescript": "^5.9.3",

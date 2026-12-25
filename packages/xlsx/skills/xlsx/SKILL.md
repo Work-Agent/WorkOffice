@@ -1,117 +1,102 @@
 ---
 name: xlsx
-description: 读写工作区里的单个 .xlsx（Excel 工作簿）。四个命令：xlsx.guide 查命令目录、xlsx.read 读、xlsx.create 新建、xlsx.apply 提交命令批。禁止用 write/edit 改 .xlsx。
+description: 读写工作区里的单个 .xlsx / .xlsm / .xltx / .csv 工作簿的技能总入口（7 个命令：xlsx.guide / xlsx.read / xlsx.analyze / xlsx.locate / xlsx.create / xlsx.apply / xlsx.page）。按任务渐进式加载：读表用 xlsx-read，写/排序/公式/新建用 xlsx-write，schema/profile/aggregate 分析用 xlsx-analysis，多文件 JOIN/pivot 用 xlsx-analysis-advanced，大表分页/采样/性能用 xlsx-large-data，报错恢复用 xlsx-recovery。禁止用 write/edit 改 .xlsx。
 ---
+
+## 渐进式加载（先读这里）
+
+本技能只放**全局边界、真实命令总表、令牌规则与路由**；具体命令细节和特殊执行策略按需读取同目录兄弟技能（在 `available_skills` 找到对应 `<location>`，用 `read` 读取其 `SKILL.md`；不要一次全部加载）：
+
+| 任务 | 加载技能 | 内容 |
+| --- | --- | --- |
+| 读表、看结构/范围、查值、公式、查找、格式、版式、隐藏行列、`xlsx.locate` | `xlsx-read` | 读取类命令规范与返回字段 |
+| 新建工作簿、`xlsx.apply` 写入、排序、公式写回、CSV 写入限制 | `xlsx-write` | 写入类命令、令牌与回滚 |
+| `schema` / `profile` / `aggregate`、口径确认、单位、overrides、coverage/warnings | `xlsx-analysis` | 分析主流程与基础 spec（命令 `xlsx.analyze`） |
+| 跨 Sheet / 跨文件 JOIN、多 CSV 星型模型、pivot、日期分桶、多区域规范化视图、复杂 spec | `xlsx-analysis-advanced` | 高级分析配方与语义 |
+| 大工作簿、百万行/千万格、分页 `range`、采样/exact、缓存预算、页面 live 回退 | `xlsx-large-data` | 大表查询策略与限额 |
+| 任意错误码、超时、stale、页面不可用、降级、重试与恢复 | `xlsx-recovery` | 诊断与恢复决策表 |
+
+路由规则：
+
+- 简单读/写先看本技能总表即可；按任务读取一个主能力技能；
+- 执行中发现大表、复杂分析或错误时，再按需加载对应**策略技能**；
+- **分析汇总禁止用 `range` 抽样估算**：必须用 `xlsx.analyze`（引擎内部编译 SQL 执行，不暴露任意 SQL）；
+- 多文件（如 4 个独立 CSV 星型模型）用 `xlsx.analyze` 的 `spec.sources[].ref` + `joins`，不要逐表 `read` 明细；
+- 本插件只有一个文件范围：写操作只落当前 `ref`；分析可只读引用其它工作簿/CSV 作为 `sources`。
 
 ## 范围
 
-- 只处理**一个表格文件**：`.xlsx` / `.xlsm` / `.xltx`，以及 `.csv`；
-- 不支持目录、跨文件合并、批量转换；`ref` 必须是工作区里的 `file://` 地址。
+- 只处理**单个表格文件**：`.xlsx` / `.xlsm` / `.xltx` / `.csv` / `.tsv`；不支持目录、批量转换、跨文件写入；
+- 旧版 `.xls/.xlsb/.ods/.ots` 首次读/打开时由引擎转成同目录 `.xlsx` 副本，原文件不改；
+- 加密工作簿只读；保存 / 另存 / `apply` 一律拒绝；
+- **禁止用 `write` / `edit` 改 `.xlsx`**；所有写入走 `xlsx.create` 或 `xlsx.apply`。
 
-## `.csv` 的额外约束
+### `.csv` 通用约束
 
-- 单表 + 值：`xlsx.read` 全部 `what` 可用，`xlsx.apply` 只接受 cells 组的值类 op
-  与行列增删；`sheets` 组、`format_range`、`merge_cells`、行高列宽/隐藏这类 op
-  **整批**被拒（`command.unsupported`）。要格式就另存/新建 `.xlsx`。
-- 保存按源方言写回（分隔符 / 行尾 / BOM 从文件里识别），不要自己拼 CSV 文本。
-- `xlsx.create` 可以建 `.csv`（只接受一张表）；多表请求会被拒。
-- 公式会保存成当前值（CSV 没有公式），算完再写。
+- 单表 + 值：`xlsx.read` / `xlsx.analyze` 可用；`xlsx.apply` 只接受 cells 组值类 op 与行列增删，格式/合并/对象/多表整批被拒（`command.unsupported`），需要格式请另存/新建 `.xlsx`；
+- 保存按源方言写回（分隔符 / 行尾 / BOM），不要自己拼 CSV 文本；`xlsx.create` 可建单表 `.csv`。
 
-## 助手命令
+## 助手命令（7 条）
 
-| 命令 | 用途 |
-| --- | --- |
-| `xlsx.guide({ ref })` | 命令目录：四组 op 名与数量；`group` / `op` 取 schema 与示例 |
-| `xlsx.read({ ref, what })` | `context` / `sheets` / `range` / `formulas` / `find` / `audit` / `layout` / `format` |
-| `xlsx.create({ ref, sheets })` | **新建**：ref 必须不存在；`[{ name, rows }]`，也支持 `rows` / `csv` |
-| `xlsx.apply({ ref, commands })` | 按顺序执行一批命令（≤200）；一条被拒 = 整批不动 |
+| 命令 | 用途 | 详细规范 |
+| --- | --- | --- |
+| `xlsx.guide({ ref })` | 查四组 op 目录与 schema；写前必调 | `xlsx-write` |
+| `xlsx.read({ ref, what })` | 读原始内容：`context/sheets/range/formulas/find/audit/layout/format`（兼容保留旧分析 what） | `xlsx-read` |
+| `xlsx.analyze({ ref, what, sheet?, range?, cols?, cursor?, spec? })` | 分析：`what=schema/profile/aggregate`；结构化 `spec` 透传，支持 overrides/joins/sources[].ref/pivot/median 等 | `xlsx-analysis` |
+| `xlsx.locate({ ref, locator })` | 在已打开页面定位查找/错误/画像 locator | `xlsx-read` |
+| `xlsx.create({ ref, sheets? \| rows? \| csv? })` | 新建文件（ref 必须不存在） | `xlsx-write` |
+| `xlsx.apply({ ref, commands, baseHash?, docRev?, structureEpoch?, dryRun? })` | 按序执行一批 op（≤200），一条被拒=整批回滚 | `xlsx-write` |
+| `xlsx.page` | 页面内部通道；助手不要直接调用 | 内部 |
 
-**读结果首行是令牌**：`hash=… size=…`（有页面时还有 `docRev` / `structureEpoch`）。
-写批里含 A1 坐标 / 结构类命令要 `structureEpoch`，内容型命令（fill/copy/sort/find）要 `docRev`：
-**从最近一次 `read` 的首行取**（有页面时才有这两个值），写成功后的回执里会带新的令牌。
-
-文件正文 `grep` 会返回命中的单元格。`xlsx.read find` 返回 `hits` 和覆盖范围或截断状态。对已打开的工作簿用 `xlsx.locate` 传入该次结果的 `locator`，有页面 `structureEpoch` 时一并传入。跨表汇报时区分磁盘结果与打开页的当前编辑数据。
-
-多个工作簿同时打开时，命令按 `ref` 精确作用于该文件；`xlsx.read` 也读该 `ref` 自己的页面模型。
-要汇报「另一个文件没有改动」，先对它做一次 `xlsx.read`（比对其 hash/内容）再下结论，
-不要只凭「没有对它发命令」就断言它保持原样。
-
-## 读版式与格式
-
-- `xlsx.read({ what: "layout", sheet })` → 合并区、行高、列宽、**隐藏列 / 隐藏行**；
-- `xlsx.read({ what: "format", sheet, range })` → 单元格字体、填充、数字格式、对齐、边框；
-- 改格式前先读 `format`，不要拿旧文件猜当前样式；
-- `layout` / `format` 的结果也带 `hash` 首行，可直接作为写命令基线。
-
-### 隐藏列 / 隐藏行
-
-- 问「有没有隐藏列 / 隐藏了哪些列」：先看 `context`（每个工作表一行，带
-  `hiddenCols=E,F`、`hiddenRows=3`）或 `layout`；`context` 没有 `hiddenCols=`
-  才是真的没有隐藏列。`sheets` 的表头同样带这两个字段，`audit` 也有汇总。
-- 隐藏的空白列（整列隐藏、没有内容）**也算隐藏列**，会一并列出；不要因为
-  used 区域里看不到就回答没有。
-- 隐藏区域很长时压缩成区间（`E:G`）；两个/三个连续列直接逐个列字母（`E,F`）。
-
-示例：先看 A1:B2 现有边框，再补一条底部边框：
+`bash` 写法：`ws xlsx/xlsx <action> <ref> --arg value`，对象/数组用 JSON 字符串。例如：
 
 ```text
-xlsx.read({ ref, what: "format", sheet: "Sheet1", range: "A1:B2" })
-xlsx.apply({ ref, commands: [{
-  op: "format_range", sheet: "Sheet1", range: "A1:B2",
-  format: { border: { type: "bottom", color: "#4472C4" } }
-}] })
+ws xlsx/xlsx read file:///w/a.xlsx --what range --sheet 数据 --range A1:F20
+ws xlsx/xlsx analyze file:///w/a.xlsx --what schema --sheet 数据
+ws xlsx/xlsx analyze file:///w/a.xlsx --what aggregate --sheet 数据 --spec '{"groupBy":[{"col":"c0","as":"region"}],"measures":[{"col":"c1","op":"sum","as":"total"}]}'
+ws xlsx/xlsx apply file:///w/a.xlsx --commands '[{"op":"set_cell","sheet":"数据","address":"B2","value":9}]'
 ```
 
-## 三步循环
+宿主把命令挂成工具时可能是 `xlsx_read` / `xlsx_analyze` 形式；同一命令的不同调用路径。
 
-1. `xlsx.read({ what: "context" })` → 令牌 + 工作表名（**用名称，不要用 id**）
-2. `xlsx.guide()` → 分组与 op 名；`{ group }` / `{ op }` 取 schema
-3. `xlsx.apply({ ref, commands: [{ op: "set_range", sheet: "Sheet1", start: "A1", values: [[...]] }] })`
-   - 不确定时先 `dryRun: true`；
-   - 改完结构后再 `read` 一次，别拿旧坐标继续写。
+## 令牌与写前基线（全局规则）
 
-## 四组命令
+- 读命令（`xlsx.read` / `xlsx.analyze`）结果首行是固定令牌：`hash=… size=…`；有页面时还有 `docRev` / `structureEpoch`；
+- 写批里含 A1 坐标 / 结构类命令要 `structureEpoch`，内容型命令（fill/copy/sort/find）要 `docRev`；从**最近一次**读结果首行取；
+- 写成功回执带新令牌；文件变化/旧令牌报 `command.stale` / `command.stale-index`，重读后再写；
+- `xlsx.apply` 在页面打开时走页面事务，无页面时走引擎网关；`objects` 组需要页面打开（否则 `command.page-unavailable`）。
 
-| 组 | 数量 | 无页面可执行 | 例子 |
+## 提问建议
+
+### 1. 判断规则
+
+- 用户已经明确给出 sheet / range / 行列 / 口径 / 输出目标时，不要提问，直接执行。
+- 只有「必须确认」表里的信息缺失，且不同取值会改变命令结果时才问。
+- 先尝试用 `xlsx.read` / `xlsx.analyze schema` / `layout` 自己确认；一次任务最多一张提问卡，最多 4 题，每题 2–6 个选项。
+- 用户「跳过 / 帮我决定」= 采用「默认值」表，并在回复里说明采用了哪些默认口径。
+
+### 2. 必须确认
+
+| 何时问 | 题干 | 选项示例 | 缺失时的后果 |
 | --- | --- | --- | --- |
-| `cells` | 12 | 是（`convert_to_values` 除外） | `set_cell` `set_range` `set_formula` `format_range`（含 `border`） `find_replace` `fill_range` `copy_range` `sort_range` |
-| `structure` | 10 | 是 | `insert_rows` `delete_rows` `insert_cols` `delete_cols` `merge_cells` `set_row_height` `set_col_width` |
-| `sheets` | 6 | 是 | `add_sheet` `rename_sheet` `delete_sheet` `duplicate_sheet` `move_sheet` `set_sheet_hidden` |
-| `objects` | 28 | **否（需页面）** | 图表、形状、图片、表格、透视表、迷你图、条件格式、数据验证、批注、筛选、冻结、保护、页面设置、定义名称 |
+| `schema` 返回 `needsConfirmation=true`、blocking `confirmations`，或表头/汇总行/数据区不确定且用户未指定口径 | 这份表按哪个区域/表头口径分析？ | 采用识别结果 / 把首行当表头 / 排除汇总行 / 指定区域 | 汇总可能重复计数或错列 |
+| 多区域表有多个同样可信的候选区域，用户未说分析哪块 | 要分析哪个区域？ | `primaryRegionId` / 其他区域 id / 指定 sheet+range | 可能分析到无关块 |
+| 数值列 `unitUnknown=true` 或单位混用，而用户要求 `sum/avg/median` | 该列单位和口径怎么处理？ | 按原单位求和 / 标记为不可聚合 / 提供单位换算口径 | 分析被 `analysis.unit-unknown` 拒绝或口径错误 |
+| 用户要求「全部/完整」但结果 `truncated` / `sampled` / 分页未读完 | 是否继续读完剩余页/精确计算？ | 继续读完 / 先按当前样本给结论 | 不能声称完整 |
 
-页面没打开时混进 `objects` → 整批回 `command.page-unavailable`。不要换 `write` 绕，
-要么让用户打开文件，要么只用前 3 组能表达的改动。
+### 3. 默认值（用户跳过 / 没提及时用）
 
-## 排序与公式
+| 入参 | 默认值 | 理由 |
+| --- | --- | --- |
+| 表头与汇总行 | 采用 `schema` 识别的 `headerRows` 与 `excludedRows`（默认排除汇总行） | 避免把合计当明细 |
+| 多区域选择 | `schema.primaryRegionId` | 主区域优先 flat 且面积最大 |
+| 公式值 | 使用文件缓存值，不重算并标注缓存风险 | 引擎不保证重算 |
+| 区域/视图 | 区域默认视图（flat→flat，matrix→melted 等） | 规范化后再聚合 |
+| 单位不清 | 按原值报告并注明未确认，不自行换算 | 防量纲错误 |
+| 分页/采样 | 按返回的 `coverage` / `nextCursor` 如实汇报 | 不把样本当全量 |
 
-`sort_range` 是**整行搬家**（Excel 语义）：值、公式、样式都跟着行走（页面侧富文本
-也一起搬，无页面时富文本按纯文本处理）；公式里的相对引用按行号位移重写
-（`=B2*C2` 从第 2 行搬到第 4 行就是 `=B4*C4`），`$` 锚定的行列不动
-（`=$B$2*C2` → `=$B$2*C4`）。表头行（`hasHeader: true`）不参与。
+### 4. 不要问
 
-页面打开时（有租约）这条 op 走 Univer 原生排序（`ReorderRangeCommand`），
-无页面时走引擎里同一套语义的实现，两边结果一致；人工点 Ribbon 的排序也是这条。
-
-因此：
-
-- 含公式的列**可以直接排**，不要先 `convert_to_values` 再排；
-- 排完**不要**再用 `set_formula` 把整列公式按行重写一遍 —— 那是旧引擎的行为
-  （公式原样搬走、相对引用指错行）逼出来的补丁，现在不需要；
-- 不要为了“保住格式”在排序后补 `format_range`：格式已经随行过去了；
-- 行高、列宽、合并区是行列级属性，排序不动它们（要改单独调 `set_row_height` /
-  `set_col_width` / `merge_cells`）。
-
-## 新建文件
-
-```text
-xlsx.create("file:///w/2026预算.xlsx", {
-  sheets: [
-    { name: "预算", rows: [["项目", "金额"], ["差旅", 1200], ["合计", "=SUM(B2:B3)"]] },
-    { name: "说明", rows: [["口径", "含税"]] }
-  ]
-})
-```
-
-- 字符串以 `=` 开头写成公式；空内容 = 空白工作簿；
-- 目标已存在 → 拒绝，改用 `xlsx.apply`；
-- 父目录必须已存在（本插件不做目录操作）。
+- 能从 `context` / `sheets` / `layout` / `schema` / `profile` / `grep` 得到的信息；
+- 用户已经给出的区域、列、筛选条件、分组、度量或输出目标；
+- 只是为了让回答更保险、但不改变命令参数的问题。

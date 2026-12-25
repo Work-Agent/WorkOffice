@@ -1,0 +1,24 @@
+xlsx-engine WASM third-party Rust crates
+========================================
+
+xlsx-sidecar / GenOffice engine is licensed under Apache-2.0
+(Copyright 2026 Mainfunc, Inc.; see ../LICENSE and genoffice-NOTICE.txt).
+
+Direct dependencies bundled into dist/xlsx-engine.wasm:
+
+  base64 0.22.1        MIT OR Apache-2.0
+  calamine 0.38.0      MIT
+  cfb 0.15             MIT
+  ironcalc 0.9.1       MIT OR Apache-2.0
+  memchr 2.x           Unlicense OR MIT
+  quick-xml 0.42.x     MIT
+  roxmltree 0.21.1     MIT
+  serde 1.x            MIT OR Apache-2.0
+  serde_json 1.x       MIT OR Apache-2.0
+  uuid 1.x             Apache-2.0 OR MIT
+  zip 9.x              MIT
+
+The full transitive dependency license inventory is generated from
+vendor/genoffice/apps/sheets/native/xlsx-engine/Cargo.lock by GenOffice's
+tools/gen-third-party-notices.mjs. The MIT license terms are reproduced in
+duckdb-wasm-LICENSE.txt; the Apache-2.0 license text is in ../LICENSE.

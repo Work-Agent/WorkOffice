@@ -109,7 +109,7 @@ async function bootstrap(): Promise<void> {
   await loadCellFonts()
   ReactDOM.createRoot(root as HTMLElement).render(
     <LocaleProvider initial={lang}>
-      <App queuedWorkbookAtBoot={false} />
+      <App queuedWorkbookAtBoot={true} />
     </LocaleProvider>,
   )
   window.__xlsxPlus?.setDirty(false)

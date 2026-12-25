@@ -6,6 +6,7 @@
 
 import {
   auditText,
+  cellText,
   contextOf,
   contextText,
   findCells,
@@ -19,10 +20,20 @@ import {
 } from '../shared/workbook'
 import { baselineOf, sourceOf } from './csv-source'
 import { hashOfFile, sha256Hex, rememberHash } from './hash'
-import { wasmMeta } from './wasm-read'
-import { wasmUnavailableReason } from './wasm'
+import { prewarmWasmIndex, wasmMeta } from './wasm-read'
+import { engineKindNow, wasmUnavailableLabel } from './wasm'
+import { emitOpenProgress } from './open-progress'
 import { CommandError, invalid, notFound } from './errors'
+import { limits } from './limits'
 import { cellLocator } from '../shared/search-location'
+import { formatAddress } from '@genoffice/xlsx-gateway/domain/cell-address'
+import {
+  buildRangeOutput,
+  encodeRangeCursor,
+  prepareRangeRequest,
+  type RangeProjectedCell,
+  type RangeProjectedRow,
+} from './range-pagination'
 import type { XlsxFile } from './ref'
 import { isCsvPath, tierOf } from './ref'
 
@@ -129,12 +140,82 @@ export async function loadView(file: XlsxFile): Promise<LoadedView> {
 }
 
 /** 页面 `meta`：wasm 可用时给 open 的完整元数据，否则给薄清单（页面回退整份字节）。 */
+/** wasm 单线程降级上限校验（xlsx 与 CSV 物化基线共用）。 */
+function assertWasmSizeWithinLimits(
+  file: XlsxFile,
+  meta: Record<string, unknown>,
+  detail: string,
+): void {
+  const lim = limits()
+  if (file.size > lim.wasmMaxBytes)
+    throw new CommandError(
+      'command.too-large',
+      `工作簿 ${(file.size / 1048576).toFixed(1)} MB 超过 wasm 引擎上限 ` +
+        `${(lim.wasmMaxBytes / 1048576).toFixed(0)} MB：无法打开。`,
+    )
+  const sheets = Array.isArray(meta['sheets'])
+    ? (meta['sheets'] as Array<Record<string, unknown>>)
+    : []
+  let cells = 0
+  let maxRows = 0
+  for (const sheet of sheets) {
+    const stored = Number(sheet['storedCellCount'])
+    const value = Number(sheet['valueCellCount'])
+    const rows = Number(sheet['rowCount'])
+    const columns = Number(sheet['columnCount'])
+    if (Number.isFinite(stored) && stored > 0) cells += stored
+    else if (Number.isFinite(value) && value > 0) cells += value
+    else if (Number.isFinite(rows) && Number.isFinite(columns)) cells += rows * columns
+    if (Number.isFinite(rows)) maxRows = Math.max(maxRows, rows)
+  }
+  if (cells > lim.wasmMaxCells || maxRows > lim.wasmMaxRows)
+    throw new CommandError(
+      'command.too-large',
+      `工作簿规模（${maxRows} 行 / ${cells} 格；${detail}）超过 wasm 引擎上限` +
+        `（${lim.wasmMaxRows} 行 / ${lim.wasmMaxCells} 格）：无法流式打开；请缩小范围后重试。`,
+    )
+}
+
 export async function pageMeta(file: XlsxFile, hash: string): Promise<Record<string, unknown>> {
-  // CSV：强制 TS 底座。理由：CSV 保存需要
-  // `preloadComplete`（renderer 现有逻辑），流式会话永远到不了那一步；
-  // 而物化基线只有一份，整份字节最稳。
+  // CSV：小文件强制 TS 底座（整份字节 + 页面解析，保存需要 preloadComplete）；
+  // 大文件（>8MB 或 >15 万格，如 39MB 的订单明细 CSV）物化出的 XLSX 基线如果
+  // 再走主进程/页面 fast-xml-parser 整包解析会重演大 xlsx 的卡死/OOM —— 走 wasm
+  // 流式引擎读基线（meta + range + find），与 xlsx 大文件同一条路。
   const csv = await sourceOf(file, hash)
   if (csv) {
+    const budget = await tsParseBudget(file, hash)
+    if (budget.exceeded) {
+      emitOpenProgress(file.ref, 'engine-open', 0)
+      const wasm = await wasmMeta(file, hash)
+      emitOpenProgress(file.ref, 'engine-ready', 1)
+      if (!wasm)
+        throw new CommandError(
+          'command.too-large',
+          `CSV 物化基线过大（${budget.detail}），且 wasm 引擎不可用` +
+            `（${wasmUnavailableLabel()}）：主进程/页面整包解析会卡死，无法打开。`,
+        )
+      const meta = (wasm.meta ?? {}) as unknown as Record<string, unknown>
+      assertWasmSizeWithinLimits(file, meta, budget.detail)
+      prewarmWasmIndex(file, hash)
+      return {
+        ref: file.ref,
+        size: file.size,
+        hash,
+        tier: tierOf(file.size),
+        ...meta,
+        // 引擎 meta.name 是临时会话文件名（session-…xlsx），不能覆盖真实文件名。
+        name: file.name,
+        source: 'wasm',
+        format: 'csv',
+        csvDialect: csv.dialect,
+        emptyCsv: csv.empty,
+        baselineSize: csv.baseline.byteLength,
+        active: (Array.isArray(meta['sheets']) ? meta['sheets'][0]?.name : undefined) ?? '',
+        engine: engineKindNow(),
+        degraded: ['single-thread-full-index', 'cancel-unavailable'],
+      }
+    }
+    emitOpenProgress(file.ref, 'engine-ready', 1)
     const entry = await loadView(file)
     const context = contextOf(entry.view, file.name)
     return {
@@ -161,18 +242,36 @@ export async function pageMeta(file: XlsxFile, hash: string): Promise<Record<str
         size: file.size,
       }
     : {}
+  const lim = limits()
+  // wasm 引擎上限：超过就明确拒，不让页面进入“能打开但索引几分钟”。
+  if (file.size > lim.wasmMaxBytes)
+    throw new CommandError(
+      'command.too-large',
+      `工作簿 ${(file.size / 1048576).toFixed(1)} MB 超过 wasm 引擎上限 ` +
+        `${(lim.wasmMaxBytes / 1048576).toFixed(0)} MB：无法打开。`,
+    )
+  emitOpenProgress(file.ref, 'prepare', 0.1)
+  emitOpenProgress(file.ref, 'engine-open', 0)
   const wasm = await wasmMeta(file, hash)
   if (wasm) {
+    emitOpenProgress(file.ref, 'engine-ready', 1)
     const meta = (wasm.meta ?? {}) as unknown as Record<string, unknown>
+    assertWasmSizeWithinLimits(file, meta, 'xlsx')
+    prewarmWasmIndex(file, hash)
     return {
       ref: file.ref,
-      name: file.name,
       size: file.size,
       hash,
       tier: tierOf(file.size),
       source: 'wasm',
       ...legacyMeta,
       ...meta,
+      // 引擎 meta.name 是临时会话文件名，不能覆盖真实文件名。
+      name: file.name,
+      // `source: 'wasm'` 是「引擎流式可用」的协议位（渲染端据此走 meta+range）。
+      engine: engineKindNow(),
+      // 诚实上报能力位：当前 wasm 单线程构建无 progressive / 无真取消（见 wasm.rs）。
+      degraded: ['single-thread-full-index', 'cancel-unavailable'],
     }
   }
   // wasm 不可用时的 TS 兜底：大文件绝不能落到这里（整包解析 = 卡死/OOM）。
@@ -180,8 +279,9 @@ export async function pageMeta(file: XlsxFile, hash: string): Promise<Record<str
     throw new CommandError(
       'command.too-large',
       `工作簿 ${(file.size / 1048576).toFixed(1)} MB 过大，且 wasm 引擎不可用` +
-        `（${wasmUnavailableReason() ?? 'engine-unavailable'}）：页面回退的 TS 解析会耗尽内存，无法打开。`,
+        `（${wasmUnavailableLabel()}）：页面回退的 TS 解析会耗尽内存，无法打开。`,
     )
+  emitOpenProgress(file.ref, 'engine-ready', 1)
   const entry = await loadView(file)
   const context = contextOf(entry.view, file.name)
   return {
@@ -192,9 +292,9 @@ export async function pageMeta(file: XlsxFile, hash: string): Promise<Record<str
     tier: tierOf(file.size),
     source: 'ts',
     ...legacyMeta,
-    // 降级原因（module-missing / wasi-unavailable / init-failed / abi-mismatch）：
+    // 降级原因（module-missing / wasi-unavailable / init-failed / abi-mismatch / worker-unavailable / worker-init-failed）：
     // 页面据此在 console 留痕；否则只能从“行数变成垫底的 1,000”这种旁证猜。
-    degraded: wasmUnavailableReason() ?? 'engine-unavailable',
+    degraded: wasmUnavailableLabel(),
     sheets: context.sheets,
     active: context.sheets[0]?.name ?? '',
   }
@@ -267,6 +367,9 @@ export type ReadWhat =
   | 'audit'
   | 'layout'
   | 'format'
+  | 'schema'
+  | 'profile'
+  | 'aggregate'
 
 export interface ReadProjection {
   text: string
@@ -285,13 +388,58 @@ export async function projectRead(
     return { text: parts.join('\n\n').slice(0, 200_000) }
   }
   if (what === 'range') {
-    const result = rangeOf(entry, params as never)
-    const lines = [`# ${result.sheet}!${result.range}`]
-    for (const row of result.rows) {
-      lines.push(`${row.row}\t${row.cells.map((cell) => cell.text.replace(/\t/g, ' ')).join('\t')}`)
+    const prepared = prepareRangeRequest(params, {
+      hash: entry.hash,
+      resolveSheet: (wanted) => {
+        const name = sheetNameOf(entry.view, wanted)
+        const sheet = entry.view.byName.get(name)
+        return { name, ...(sheet?.id ? { id: sheet.id } : {}) }
+      },
+    })
+    const sheet = entry.view.byName.get(prepared.sheetName)
+    if (!sheet) notFound(`工作表不存在：${prepared.sheetName}`)
+    const pageEndRow = Math.min(
+      prepared.bounds.endRow,
+      prepared.startRow + prepared.pageRows - 1,
+    )
+    const complete = pageEndRow >= prepared.bounds.endRow
+    const nextCursor = complete
+      ? undefined
+      : encodeRangeCursor({
+          v: 1,
+          sheet: prepared.sheetName,
+          range: prepared.canonicalRange,
+          cols: prepared.cols,
+          where: prepared.where ?? null,
+          nextRow: pageEndRow + 1,
+          lastRow: pageEndRow,
+          hash: entry.hash,
+        })
+    const rows: RangeProjectedRow[] = []
+    for (let row = prepared.startRow; row <= pageEndRow; row += 1) {
+      const cells: RangeProjectedCell[] = []
+      for (const column of prepared.cols) {
+        const ref = formatAddress(row, column)
+        const cell = sheet.cells[ref]
+        const value = cell?.value ?? null
+        const formula = cell?.formula
+        const text = cellText(cell)
+        cells.push({
+          ref,
+          value,
+          ...(formula === undefined ? {} : { formula }),
+          text,
+        })
+      }
+      rows.push({ row, cells })
     }
-    if (result.truncated) lines.push('…（超过上限，已截断）')
-    return { text: lines.join('\n') }
+    return buildRangeOutput({
+      source: 'ts',
+      prepared,
+      rows,
+      complete,
+      ...(nextCursor === undefined ? {} : { nextCursor }),
+    })
   }
   if (what === 'formulas') {
     const limit = Math.max(1, Math.min(2_000, Number(params['limit'] ?? 200)))

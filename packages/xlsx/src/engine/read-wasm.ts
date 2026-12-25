@@ -15,9 +15,16 @@ import { cellLocator } from '../shared/search-location'
 import { hiddenColumnsText, hiddenRowsText } from '../shared/hidden'
 import type { WasmCellRecord, WasmSheetMeta, WasmWorkbookMeta } from './wasm-contract'
 import { CommandError, invalid, notFound } from './errors'
+import {
+  buildRangeOutput,
+  encodeRangeCursor,
+  prepareRangeRequest,
+  type RangeProjectedCell,
+  type RangeProjectedRow,
+} from './range-pagination'
 import type { XlsxFile } from './ref'
-import { bytesOfPath } from './crypto'
-import { rawZipEntries } from '../shared/zip-raw'
+import { bytesOfPath, unlockedBytes } from './crypto'
+import { listZipPartsFromPath, rawZipEntries } from '../shared/zip-raw'
 import {
   wasmFormulaCells,
   wasmFindCells,
@@ -35,9 +42,18 @@ const RANGE_MAX_CELLS = 5_000
 const SHEET_MAX_ROWS = 20
 const SHEET_MAX_CHARS = 6_000
 
+function sheetExtent(sheet: WasmSheetMeta): { rows: number; columns: number } {
+  // 超过引擎的存储格统计预算（2,000,000 格）时，Rust 会省略 value/stored 计数，
+  // 只剩 `<dimension>` 的 rowCount/columnCount —— 此时用表尺寸兜底，不能误报空表。
+  const rows =
+    sheet.valueRowCount !== undefined ? sheet.valueRowCount : (sheet.rowCount ?? 0)
+  const columns =
+    sheet.valueColumnCount !== undefined ? sheet.valueColumnCount : (sheet.columnCount ?? 0)
+  return { rows, columns }
+}
+
 function usedRangeText(sheet: WasmSheetMeta): string | null {
-  const rows = sheet.valueRowCount ?? 0
-  const columns = sheet.valueColumnCount ?? 0
+  const { rows, columns } = sheetExtent(sheet)
   if (rows <= 0 || columns <= 0) return null
   return `${formatAddress(0, 0)}:${formatAddress(rows - 1, columns - 1)}`
 }
@@ -76,9 +92,11 @@ function contextText(file: XlsxFile, meta: WasmWorkbookMeta): string {
   for (const sheet of sheets) {
     const used = usedRangeText(sheet) ?? '(empty)'
     const hiddenCols = wasmHiddenColsText(sheet)
+    const { rows, columns } = sheetExtent(sheet)
+    const cells = sheet.storedCellCount ?? sheet.valueCellCount ?? '(超出统计预算)'
     lines.push(
-      `- ${sheet.name} id=${sheet.id} used=${used} cells=${sheet.storedCellCount ?? 0} ` +
-        `rows=${sheet.valueRowCount ?? 0} columns=${sheet.valueColumnCount ?? 0}` +
+      `- ${sheet.name} id=${sheet.id} used=${used} cells=${cells} ` +
+        `rows=${rows} columns=${columns}` +
         (hiddenCols ? ` hiddenCols=${hiddenCols}` : ''),
     )
   }
@@ -97,8 +115,9 @@ async function sheetSummary(
     `used=${used ?? '(empty)'}${hiddenCols ? ` hiddenCols=${hiddenCols}` : ''}`,
   ]
   if (!used) return lines.join('\n')
-  const rows = sheet.valueRowCount ?? 0
-  const columns = Math.min(sheet.valueColumnCount ?? 0, 200)
+  const extent = sheetExtent(sheet)
+  const rows = extent.rows
+  const columns = Math.min(extent.columns, 200)
   const lastRow = Math.min(rows - 1, SHEET_MAX_ROWS - 1)
   const range = await wasmRangeBounds(file, hash, sheet.id, {
     startRow: 0,
@@ -123,7 +142,7 @@ async function sheetSummary(
     lines.push(line)
   }
   if (lastRow < rows - 1) lines.push(`…（还有 ${rows - 1 - lastRow} 行）`)
-  if ((sheet.valueColumnCount ?? 0) > columns) lines.push('…（列已截断）')
+  if (extent.columns > columns) lines.push('…（列已截断）')
   return lines.join('\n')
 }
 
@@ -132,58 +151,79 @@ async function rangeProjection(
   hash: string,
   meta: WasmWorkbookMeta,
   params: Record<string, unknown>,
-): Promise<string> {
-  const wanted = String(params['sheetId'] ?? params['sheet'] ?? '')
-  if (!wanted) invalid('缺少 sheet / sheetId')
-  const sheet = sheetOf(meta, wanted)
-  const rangeText =
-    typeof params['range'] === 'string' && params['range']
-      ? params['range']
-      : `${String(params['start'] ?? 'A1')}:${String(params['end'] ?? params['start'] ?? 'A1')}`
-  let bounds
-  try {
-    bounds = parseRange(rangeText)
-  } catch (error) {
-    invalid(error instanceof Error ? error.message : String(error))
-  }
-  const hiddenCols = wasmHiddenColsText(sheet)
-  const lines = [`# ${sheet.name}!${rangeText}${hiddenCols ? ` hiddenCols=${hiddenCols}` : ''}`]
-  const width = bounds.endColumn - bounds.startColumn + 1
-  const rowsFetchable = Math.max(1, Math.floor(RANGE_MAX_CELLS / Math.max(1, width)))
-  const fetchEndRow = Math.min(bounds.endRow, bounds.startRow + rowsFetchable - 1, sheet.rowCount - 1)
-  const fetchEndColumn = Math.min(bounds.endColumn, sheet.columnCount - 1)
-  const map = new Map<string, WasmCellRecord>()
-  if (
-    fetchEndRow >= bounds.startRow &&
-    fetchEndColumn >= bounds.startColumn &&
-    sheet.rowCount > 0 &&
-    sheet.columnCount > 0
-  ) {
-    const range = await wasmRangeBounds(file, hash, sheet.id, {
-      startRow: bounds.startRow,
-      endRow: fetchEndRow,
-      startColumn: bounds.startColumn,
-      endColumn: fetchEndColumn,
-    })
-    for (const cell of range?.cells ?? []) map.set(`${cell.row}:${cell.column}`, cell)
-  }
-  let count = 0
-  let truncated = false
-  for (let row = bounds.startRow; row <= bounds.endRow; row += 1) {
-    const cells: string[] = []
-    for (let column = bounds.startColumn; column <= bounds.endColumn; column += 1) {
-      if (count >= RANGE_MAX_CELLS) {
-        truncated = true
-        break
-      }
-      count += 1
-      cells.push(cellTextOf(map.get(`${row}:${column}`)).replace(/\t/g, ' '))
+): Promise<WasmReadProjection> {
+  const prepared = prepareRangeRequest(params, {
+    hash,
+    resolveSheet: (wanted) => {
+      const sheet = sheetOf(meta, wanted)
+      return { name: sheet.name, id: sheet.id }
+    },
+  })
+  const sheet = sheetOf(meta, prepared.sheetName)
+  const pageEndRow = Math.min(prepared.bounds.endRow, prepared.startRow + prepared.pageRows - 1)
+  const complete = pageEndRow >= prepared.bounds.endRow
+  const nextCursor = complete
+    ? undefined
+    : encodeRangeCursor({
+        v: 1,
+        sheet: prepared.sheetName,
+        range: prepared.canonicalRange,
+        cols: prepared.cols,
+        where: prepared.where ?? null,
+        nextRow: pageEndRow + 1,
+        lastRow: pageEndRow,
+        hash,
+      })
+  const fetched = new Map<string, WasmCellRecord>()
+  if (prepared.startRow <= pageEndRow && (sheet.rowCount ?? 0) > 0 && (sheet.columnCount ?? 0) > 0) {
+    const minColumn = Math.min(...prepared.cols)
+    const maxColumn = Math.max(...prepared.cols)
+    const fetchStartRow = prepared.startRow
+    const fetchEndRow = Math.min(pageEndRow, (sheet.rowCount ?? 1) - 1)
+    const fetchStartColumn = minColumn
+    const fetchEndColumn = Math.min(maxColumn, (sheet.columnCount ?? 1) - 1)
+    if (
+      fetchStartRow <= fetchEndRow &&
+      fetchStartColumn <= fetchEndColumn &&
+      fetchStartRow <= (sheet.rowCount ?? 0) - 1 &&
+      fetchStartColumn <= (sheet.columnCount ?? 0) - 1
+    ) {
+      const range = await wasmRangeBounds(file, hash, sheet.id, {
+        startRow: fetchStartRow,
+        endRow: fetchEndRow,
+        startColumn: fetchStartColumn,
+        endColumn: fetchEndColumn,
+      })
+      for (const cell of range?.cells ?? []) fetched.set(`${cell.row}:${cell.column}`, cell)
     }
-    lines.push(`${row + 1}\t${cells.join('\t')}`)
-    if (truncated) break
   }
-  if (truncated) lines.push('…（超过上限，已截断）')
-  return lines.join('\n')
+  const rows: RangeProjectedRow[] = []
+  for (let row = prepared.startRow; row <= pageEndRow; row += 1) {
+    const cells: RangeProjectedCell[] = []
+    for (const column of prepared.cols) {
+      const record = fetched.get(`${row}:${column}`)
+      const value = record?.value ?? null
+      const formula = record?.formula
+        ? record.formula.startsWith('=')
+          ? record.formula
+          : `=${record.formula}`
+        : undefined
+      cells.push({
+        ref: formatAddress(row, column),
+        value,
+        ...(formula === undefined ? {} : { formula }),
+        text: cellTextOf(record),
+      })
+    }
+    rows.push({ row, cells })
+  }
+  return buildRangeOutput({
+    source: 'wasm',
+    prepared,
+    rows,
+    complete,
+    ...(nextCursor === undefined ? {} : { nextCursor }),
+  })
 }
 
 async function formulasProjection(
@@ -244,6 +284,7 @@ async function findProjection(
   let cursor: { sheetId: string; row: number; column: number } | undefined
   let complete = false
   let truncated = false
+  let sawEngine = false
   for (let page = 0; page < 12; page += 1) {
     let waited = 0
     let result = await wasmFindCells(file, hash, {
@@ -255,6 +296,7 @@ async function findProjection(
       limit: Math.min(100_000, limit - matches.length + 1),
     })
     if (!result) break
+    sawEngine = true
     // 行索引还没到：等索引推进后从同一游标重试（同 find.rs 的约定）
     while (!result.indexingComplete && !result.complete && waited < 20) {
       await new Promise((resolve) => setTimeout(resolve, 250))
@@ -283,6 +325,8 @@ async function findProjection(
       break
     }
   }
+  // 没有扫完（引擎时间片 / 页数上限 / 索引未就绪）：结果不完整，必须明确标记。
+  const incomplete = sawEngine && !complete
   const hits = matches.slice(0, limit).map((match) => {
     const sheetName = nameById.get(match.sheetId) ?? match.sheetId
     const address = formatAddress(match.row, match.column)
@@ -311,11 +355,15 @@ async function findProjection(
       locator: cellLocator(sheetName, address),
     }
   })
-  const lines = [`# find ${query}`, `hits=${hits.length}${truncated ? ' (truncated)' : ''}`]
+  const lines = [
+    `# find ${query}`,
+    `hits=${hits.length}${truncated ? ' (truncated)' : incomplete ? ' (incomplete)' : ''}`,
+    ...(incomplete ? ['note=索引未就绪或扫描预算用尽，结果可能不完整；请缩小范围或用页面查找'] : []),
+  ]
   for (const hit of hits) lines.push(`${hit.sheet}!${hit.address}\t${hit.text}`)
   return {
     text: lines.join('\n'),
-    data: { source: 'disk', truncated, hits },
+    data: { source: 'disk', truncated, complete: !incomplete && !truncated, hits },
   }
 }
 
@@ -323,9 +371,23 @@ async function auditProjection(
   file: XlsxFile,
   meta: WasmWorkbookMeta,
 ): Promise<string> {
-  const bytes = await bytesOfPath(file.path)
-  const entries = rawZipEntries(bytes)
-  const parts = new Set(entries.keys())
+  // 大文件走按路径随机读（只读中央目录）；加密已解锁包 / zip64 回退旧路径。
+  let parts: { readonly size: number; has(name: string): boolean }
+  let bytesLength = file.size
+  const unlocked = unlockedBytes(file.path)
+  if (unlocked) {
+    parts = rawZipEntries(unlocked)
+    bytesLength = unlocked.byteLength
+  } else {
+    try {
+      parts = await listZipPartsFromPath(file.path)
+    } catch {
+      // 回退整份字节路径：区分「加密需要密码」与「包结构损坏」的旧语义。
+      const bytes = await bytesOfPath(file.path)
+      parts = rawZipEntries(bytes)
+      bytesLength = bytes.byteLength
+    }
+  }
   const sheets = (meta.sheets ?? [])
     .map((sheet) => `${sheet.name}(${sheet.storedCellCount ?? 0})`)
     .join(', ')
@@ -344,7 +406,7 @@ async function auditProjection(
     `hasCalcChain=${parts.has('xl/calcChain.xml')}`,
     `hasWorkbook=${parts.has('xl/workbook.xml')}`,
     `hasContentTypes=${parts.has('[Content_Types].xml')}`,
-    `bytes=${bytes.byteLength}`,
+    `bytes=${bytesLength}`,
     ...hiddenLines,
     'note=大工作文件走 wasm 读投影；不重算公式（缓存值可能保持旧值）',
   ].join('\n')
@@ -368,7 +430,7 @@ export async function projectWasmRead(
     for (const sheet of meta.sheets ?? []) parts.push(await sheetSummary(file, hash, sheet))
     return { text: parts.join('\n\n').slice(0, 200_000) }
   }
-  if (what === 'range') return { text: await rangeProjection(file, hash, meta, params) }
+  if (what === 'range') return await rangeProjection(file, hash, meta, params)
   if (what === 'formulas') return { text: await formulasProjection(file, hash, meta, params) }
   if (what === 'find') return await findProjection(file, hash, meta, params)
   return { text: await auditProjection(file, meta) }

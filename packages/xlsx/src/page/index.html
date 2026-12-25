@@ -20,10 +20,83 @@
         border: 1px solid #2563eb; background: #2563eb; color: #fff;
       }
       .draft-banner button.ghost { background: transparent; color: #2563eb; }
+
+      /* 打开进度（启动早期由 main.ts 驱动；React 挂载后由 App 复用同一组类） */
+      .xlsx-open-card {
+        display: flex; flex-direction: column; align-items: center;
+        gap: 10px; min-width: 260px; max-width: min(460px, 84vw); text-align: center;
+      }
+      .xlsx-open-title { color: #1f2328; font-size: 14px; font-weight: 600; }
+      .xlsx-open-detail { color: #6b7280; font-size: 12px; }
+      .xlsx-open-row {
+        display: flex; align-items: baseline; justify-content: center; gap: 8px;
+        font-size: 12px; font-variant-numeric: tabular-nums;
+      }
+      .xlsx-open-bar {
+        width: 260px; max-width: 70vw; height: 6px; border-radius: 3px;
+        background: #e5e7eb; overflow: hidden; position: relative;
+      }
+      .xlsx-open-fill {
+        height: 100%; background: #10b981; position: relative; overflow: hidden;
+        transition: width 160ms linear;
+      }
+      .xlsx-open-fill::after {
+        content: ''; position: absolute; inset: 0;
+        background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .5), transparent);
+        transform: translateX(-100%);
+        animation: xlsx-open-shimmer 1.4s infinite;
+      }
+      .xlsx-open-elapsed { color: #6b7280; font-size: 12px; font-variant-numeric: tabular-nums; }
+      @keyframes xlsx-open-shimmer { to { transform: translateX(100%); } }
+
+      /* 排序完成后的撤销提示条（WPS 式：不另存副本，可撤销排序） */
+      .xlsx-sort-undo-notice {
+        position: fixed; left: 50%; top: 12px; transform: translateX(-50%);
+        z-index: 9998; display: flex; align-items: center; gap: 12px;
+        padding: 8px 12px; border-radius: 8px; border: 1px solid #e5e7eb;
+        background: #ffffff; color: #1f2328; font-size: 12px;
+        box-shadow: 0 6px 20px rgba(15, 23, 42, .12);
+      }
+      .xlsx-sort-undo-notice button {
+        font: inherit; padding: 2px 10px; border-radius: 6px; cursor: pointer;
+        border: 1px solid #2563eb; background: #2563eb; color: #fff;
+      }
+      .xlsx-sort-undo-notice button.xlsx-sort-undo-close {
+        border: 0; background: transparent; color: #6b7280; font-size: 16px; padding: 0 4px;
+      }
+      @media (prefers-color-scheme: dark) {
+        .xlsx-sort-undo-notice { background: #262b31; color: #e5e7eb; border-color: #3f4650; }
+        .xlsx-sort-undo-notice button.xlsx-sort-undo-close { color: #9ca3af; }
+      }
+      html[data-theme='dark'] .xlsx-sort-undo-notice { background: #262b31; color: #e5e7eb; border-color: #3f4650; }
+      html[data-theme='dark'] .xlsx-sort-undo-notice button.xlsx-sort-undo-close { color: #9ca3af; }
+
+      @media (prefers-color-scheme: dark) {
+        body { background: #1f2328; }
+        .xlsx-open-title { color: #e5e7eb; }
+        .xlsx-open-detail, .xlsx-open-elapsed { color: #9ca3af; }
+        .xlsx-open-bar { background: #374151; }
+      }
+      html[data-theme='dark'] .xlsx-open-title { color: #e5e7eb; }
+      html[data-theme='dark'] .xlsx-open-detail,
+      html[data-theme='dark'] .xlsx-open-elapsed { color: #9ca3af; }
+      html[data-theme='dark'] .xlsx-open-bar { background: #374151; }
     </style>
   </head>
   <body>
-    <div id="root" class="boot">正在打开工作簿…</div>
+    <div id="root" class="boot">
+      <div class="xlsx-open-card" role="status" aria-live="polite">
+        <div class="xlsx-open-title">正在打开工作簿…</div>
+        <div class="xlsx-open-bar" id="boot-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="2">
+          <div class="xlsx-open-fill" id="boot-fill" style="width: 2%"></div>
+        </div>
+        <div class="xlsx-open-row">
+          <span id="boot-percent">2%</span>
+          <span id="boot-detail" class="xlsx-open-detail">准备中…</span>
+        </div>
+        <div id="boot-elapsed" class="xlsx-open-elapsed"></div>
+      </div>
+    </div>
     <script type="module" src="./main.ts"></script>
   </body>
 </html>

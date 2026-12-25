@@ -1,0 +1,227 @@
+// ─── ColumnarBatch → Arrow Table / IPC（独立适配层）──────────────────────
+//
+// xrb1.ts 保持纯协议、不依赖 Arrow；本模块只负责把已解码的 ColumnarBatch
+// 转成 Arrow Table/IPC，供 DuckDB 导入或 Relation 缓存使用。
+
+import * as arrow from 'apache-arrow'
+import type {
+  Xrb1ColumnBuffer,
+  Xrb1ColumnarBatch,
+  Xrb1MixedColumn,
+  Xrb1SchemaColumn,
+} from './xrb1'
+import { Xrb1MixedKind } from './xrb1'
+
+export type ArrowFieldType = 'null' | 'float64' | 'int64' | 'bool' | 'utf8'
+
+export type MixedArrowMode = 'auto' | 'utf8'
+
+export interface ArrowAdapterOptions {
+  /** descriptor.columns（用于列名/系统列名；缺省用 c{ordinal}） */
+  columns?: readonly Xrb1SchemaColumn[]
+  /** Mixed 列转 Arrow 的策略：auto=按非空值推断同型，否则 utf8(字符串化)；默认 auto */
+  mixedMode?: MixedArrowMode
+  /** 自定义列名（优先于 columns/默认名） */
+  columnName?: (column: Xrb1ColumnBuffer, schema: Xrb1SchemaColumn | undefined) => string
+  /** 只导出这些列（按给定顺序）；name 作为 Arrow 字段名（Relation 用内部列 ID） */
+  select?: ReadonlyArray<{ ordinal: number; name: string }>
+  /** 行过滤：rowOffset 为本批次相对行号；返回 false 的行不进入 Arrow Table */
+  rowFilter?: (rowOffset: number) => boolean
+}
+
+export interface ArrowColumnInfo {
+  ordinal: number
+  name: string
+  type: ArrowFieldType
+}
+
+function isCellNull(column: Xrb1ColumnBuffer, row: number): boolean {
+  if (column.type === 'null') return true
+  if (column.type === 'utf8') return column.values[row] === null
+  if (column.type === 'mixed') {
+    const kind = column.kinds[row]
+    return kind === Xrb1MixedKind.Null || kind === Xrb1MixedKind.Error
+  }
+  if (!column.validity) return false
+  return ((column.validity[row >> 3]! >> (row & 7)) & 1) === 0
+}
+
+function inferMixedType(column: Xrb1MixedColumn): ArrowFieldType {
+  let numbers = 0
+  let ints = 0
+  let bools = 0
+  let strings = 0
+  let nonNull = 0
+  for (let row = 0; row < column.rowCount; row += 1) {
+    const kind = column.kinds[row]!
+    if (kind === Xrb1MixedKind.Null || kind === Xrb1MixedKind.Error) continue
+    nonNull += 1
+    if (kind === Xrb1MixedKind.Float64) numbers += 1
+    else if (kind === Xrb1MixedKind.Int64) ints += 1
+    else if (kind === Xrb1MixedKind.Bool) bools += 1
+    else if (kind === Xrb1MixedKind.Utf8) strings += 1
+  }
+  if (nonNull === 0) return 'null'
+  if (numbers === nonNull) return 'float64'
+  if (ints === nonNull) return 'int64'
+  if (bools === nonNull) return 'bool'
+  if (strings === nonNull) return 'utf8'
+  return 'utf8'
+}
+
+function columnValues(column: Xrb1ColumnBuffer, row: number): unknown {
+  if (isCellNull(column, row)) return null
+  if (column.type === 'null') return null
+  if (column.type === 'utf8') return column.values[row]
+  if (column.type === 'mixed') return column.values[row]
+  if (column.type === 'bool') return column.values[row] === 1
+  return column.values[row]
+}
+
+function stringifyMixed(value: unknown): string | null {
+  if (value === null || value === undefined) return null
+  if (typeof value === 'bigint') return value.toString()
+  if (typeof value === 'string') return value
+  if (typeof value === 'boolean') return value ? 'true' : 'false'
+  return String(value)
+}
+
+function buildVector(
+  column: Xrb1ColumnBuffer,
+  mode: MixedArrowMode,
+  keptRows: number[] | null,
+): { vector: arrow.Vector; type: ArrowFieldType } {
+  const sourceRow = (row: number): number => (keptRows ? keptRows[row]! : row)
+  const n = keptRows ? keptRows.length : column.rowCount
+  if (column.type === 'null') {
+    return {
+      vector: arrow.vectorFromArray(new Array(n).fill(null), new arrow.Null()),
+      type: 'null',
+    }
+  }
+  const fieldType: ArrowFieldType =
+    column.type === 'mixed' ? (mode === 'utf8' ? 'utf8' : inferMixedType(column)) : column.type
+  if (fieldType === 'null') {
+    return {
+      vector: arrow.vectorFromArray(new Array(n).fill(null), new arrow.Null()),
+      type: 'null',
+    }
+  }
+  if (fieldType === 'float64') {
+    const values = new Array<number | null>(n)
+    for (let row = 0; row < n; row += 1) {
+      const value = columnValues(column, sourceRow(row))
+      values[row] = value === null ? null : typeof value === 'bigint' ? Number(value) : Number(value)
+    }
+    return { vector: arrow.vectorFromArray(values, new arrow.Float64()), type: 'float64' }
+  }
+  if (fieldType === 'int64') {
+    const values = new Array<bigint | null>(n)
+    for (let row = 0; row < n; row += 1) {
+      const value = columnValues(column, sourceRow(row))
+      if (value === null) values[row] = null
+      else if (typeof value === 'bigint') values[row] = value
+      else if (typeof value === 'number' && Number.isInteger(value)) values[row] = BigInt(value)
+      else values[row] = BigInt(Math.trunc(Number(value)))
+    }
+    return { vector: arrow.vectorFromArray(values, new arrow.Int64()), type: 'int64' }
+  }
+  if (fieldType === 'bool') {
+    const values = new Array<boolean | null>(n)
+    for (let row = 0; row < n; row += 1) {
+      const value = columnValues(column, sourceRow(row))
+      values[row] = value === null ? null : Boolean(value)
+    }
+    return { vector: arrow.vectorFromArray(values, new arrow.Bool()), type: 'bool' }
+  }
+  const values = new Array<string | null>(n)
+  for (let row = 0; row < n; row += 1) {
+    const value = columnValues(column, sourceRow(row))
+    if (value === null) values[row] = null
+    else if (column.type === 'mixed') values[row] = stringifyMixed(value)
+    else values[row] = String(value)
+  }
+  return { vector: arrow.vectorFromArray(values, new arrow.Utf8()), type: 'utf8' }
+}
+
+export interface BuiltArrowBatch {
+  table: arrow.Table
+  columns: ArrowColumnInfo[]
+  rowCount: number
+}
+
+/** 把一帧 ColumnarBatch 转成 Arrow Table（列顺序 = batch.columns）。 */
+export function columnarBatchToArrowTable(
+  batch: Xrb1ColumnarBatch,
+  options: ArrowAdapterOptions = {},
+): BuiltArrowBatch {
+  if (batch.status !== 'ok')
+    throw Object.assign(
+      new Error(`不能把状态帧 ${batch.status} 转成 Arrow：${batch.error?.code ?? ''}`),
+      { code: 'xrb1-arrow.invalid-batch' },
+    )
+  const mode = options.mixedMode ?? 'auto'
+  const vectors: Record<string, arrow.Vector> = {}
+  const columns: ArrowColumnInfo[] = []
+  const usedNames = new Set<string>()
+  let keptRows: number[] | null = null
+  if (options.rowFilter) {
+    keptRows = []
+    for (let row = 0; row < batch.rowCount; row += 1) {
+      if (options.rowFilter(row)) keptRows.push(row)
+    }
+  }
+  const selected = options.select ?? null
+  const entries: Array<{ column: Xrb1ColumnBuffer; schema: Xrb1SchemaColumn | undefined; forcedName?: string }> =
+    selected
+      ? selected.map((entry) => {
+          const column = batch.columns.find((candidate) => candidate.ordinal === entry.ordinal)
+          if (!column)
+            throw Object.assign(
+              new Error(`batch 缺少列 ordinal=${entry.ordinal}`),
+              { code: 'xrb1-arrow.missing-column' },
+            )
+          return { column, schema: options.columns?.[entry.ordinal], forcedName: entry.name }
+        })
+      : batch.columns.map((column) => ({
+          column,
+          schema: options.columns?.[column.ordinal],
+          forcedName: undefined,
+        }))
+  for (const entry of entries) {
+    const { column, schema } = entry
+    let name =
+      entry.forcedName ??
+      options.columnName?.(column, schema) ??
+      schema?.name ??
+      `c${column.ordinal}`
+    if (usedNames.has(name)) {
+      name = `${name}_${column.ordinal}`
+    }
+    usedNames.add(name)
+    const { vector, type } = buildVector(column, mode, keptRows)
+    vectors[name] = vector
+    columns.push({ ordinal: column.ordinal, name, type })
+  }
+  const table = new arrow.Table(vectors)
+  return {
+    table,
+    columns,
+    rowCount: keptRows ? keptRows.length : batch.rowCount,
+  }
+}
+
+/** 方便 benchmark/DuckDB 的 IPC stream。 */
+export function columnarBatchToArrowIPC(
+  batch: Xrb1ColumnarBatch,
+  options: ArrowAdapterOptions = {},
+): { ipc: Uint8Array; columns: ArrowColumnInfo[]; rowCount: number } {
+  const built = columnarBatchToArrowTable(batch, options)
+  return {
+    ipc: arrow.tableToIPC(built.table, 'stream'),
+    columns: built.columns,
+    rowCount: built.rowCount,
+  }
+}
+
+export { arrow }

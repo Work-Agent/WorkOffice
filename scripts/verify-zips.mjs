@@ -11,11 +11,12 @@
 // 校验内容：
 //   · 每个插件的 zip 与 .sha256 都在，且 sha256 就是该 zip 的哈希
 //   · 条目齐全：package.json / dist/engine.js / dist/page/index.html / skills/**
-//   · xlsx 额外要求 dist/xlsx-engine.wasm + .json，且清单里的 sha256 与 wasm 字节一致
+//   · xlsx 额外要求 dist/xlsx-engine.wasm + .json、dist/wasm-worker.mjs、
+//     dist/duckdb/*（manifest 版本/体积/sha256 与字节一致）以及 NOTICE / LICENSE / third-party/
 //   · 包内 package.json：id / version 对得上，且没有 dependencies / devDependencies
 //   · 不带 node_modules/、不带 dist/shared/**（那是测试入口，不进安装包）
 //
-// 用法：node scripts/verify-zips.mjs [--dir release]
+// 用法：node scripts/verify-zips.mjs [--dir release] [--allow-dirty] [--only id1,id2]
 
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
@@ -26,6 +27,9 @@ import { digestFiles } from './build-info.mjs'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const argv = process.argv.slice(2)
+const allowDirty = argv.includes('--allow-dirty')
+const onlyIndex = argv.indexOf('--only')
+const onlyArg = onlyIndex >= 0 ? argv[onlyIndex + 1] : undefined
 const dirIndex = argv.indexOf('--dir')
 const releaseDir = dirIndex >= 0 ? resolve(argv[dirIndex + 1]) : join(root, 'release')
 
@@ -35,7 +39,27 @@ const mb = (bytes) => `${(bytes.byteLength / 1024 / 1024).toFixed(1)} MB`
 /** 需要在 zip 里出现的精确条目。 */
 const REQUIRED_ENTRIES = ['package.json', 'dist/engine.js', 'dist/page/index.html', 'dist/build.json']
 const FORBIDDEN_PREFIXES = ['node_modules/', 'dist/shared/']
-const XLSX_ENTRIES = ['dist/xlsx-engine.wasm', 'dist/xlsx-engine.json']
+const XLSX_ENTRIES = [
+  'dist/xlsx-engine.wasm',
+  'dist/xlsx-engine.json',
+  'dist/wasm-worker.mjs',
+  'dist/duckdb/manifest.json',
+  'dist/duckdb/duckdb-node.cjs',
+  'dist/duckdb/duckdb-node-mvp.worker.cjs',
+  'dist/duckdb/duckdb-mvp.wasm',
+  'NOTICE',
+  'LICENSE',
+  'third-party/duckdb-wasm-LICENSE.txt',
+  'third-party/apache-arrow-LICENSE.txt',
+  'third-party/apache-arrow-NOTICE.txt',
+  'third-party/genoffice-NOTICE.txt',
+  'third-party/rust-crates.txt',
+]
+const DUCKDB_FILES = [
+  'duckdb-node.cjs',
+  'duckdb-node-mvp.worker.cjs',
+  'duckdb-mvp.wasm',
+]
 
 const failures = []
 
@@ -59,7 +83,7 @@ function pluginManifests() {
     .sort((a, b) => a.id.localeCompare(b.id))
 }
 
-function verifyOne({ id, version }) {
+function verifyOne({ id, version, pkg: sourcePkg }) {
   const label = `${id}-${version}.zip`
   const zipPath = join(releaseDir, label)
   const shaPath = `${zipPath}.sha256`
@@ -92,7 +116,40 @@ function verifyOne({ id, version }) {
     if (hit) fail(label, `不该包含 ${hit}`)
   }
   if (id === 'xlsx') {
-    for (const name of XLSX_ENTRIES) if (!has(name)) fail(label, `缺条目 ${name}（否则发的是降级包）`)
+    for (const name of XLSX_ENTRIES) if (!has(name)) fail(label, `缺条目 ${name}（否则发的是降级/缺依赖包）`)
+    if (has('NOTICE')) {
+      const notice = new TextDecoder().decode(entries['NOTICE'])
+      for (const token of ['DuckDB-Wasm', 'Apache Arrow', 'xlsx-engine WASM'])
+        if (!notice.includes(token)) fail(label, `NOTICE 缺少第三方声明：${token}`)
+    }
+    if (has('dist/duckdb/manifest.json')) {
+      const manifest = JSON.parse(
+        new TextDecoder().decode(entries['dist/duckdb/manifest.json']),
+      )
+      const expected = sourcePkg?.dependencies?.['@duckdb/duckdb-wasm']
+      const expectedVersion = expected ? String(expected).replace(/^[^0-9]*/, '') : null
+      if (expectedVersion && manifest.version !== expectedVersion)
+        fail(label, `duckdb manifest 版本 ${manifest.version} ≠ package.json ${expectedVersion}`)
+      for (const name of DUCKDB_FILES) {
+        const entryName = `dist/duckdb/${name}`
+        const declared = manifest.files?.[name]
+        if (!declared) {
+          fail(label, `duckdb manifest 缺 ${name}`)
+          continue
+        }
+        if (!has(entryName)) continue
+        const bytes = entries[entryName]
+        if (declared.size !== bytes.byteLength)
+          fail(label, `duckdb ${name} 体积与 manifest 不一致（${declared.size} vs ${bytes.byteLength}）`)
+        if (declared.sha256 !== sha256(bytes))
+          fail(
+            label,
+            `duckdb ${name} sha256 与 manifest 不一致（清单 ${String(declared.sha256).slice(0, 12)}… / 实际 ${sha256(bytes).slice(0, 12)}…）`,
+          )
+      }
+      const extra = Object.keys(manifest.files ?? {}).filter((name) => !DUCKDB_FILES.includes(name))
+      if (extra.length) fail(label, `duckdb manifest 含未校验条目：${extra.join(', ')}`)
+    }
     if (has('dist/xlsx-engine.wasm') && has('dist/xlsx-engine.json')) {
       const manifest = JSON.parse(new TextDecoder().decode(entries['dist/xlsx-engine.json']))
       const wasmSha = sha256(entries['dist/xlsx-engine.wasm'])
@@ -119,7 +176,7 @@ function verifyOne({ id, version }) {
     const info = JSON.parse(new TextDecoder().decode(entries['dist/build.json']))
     if (info.version !== version)
       fail(label, `build.json 版本是 ${info.version}，期望 ${version}`)
-    if (info.dirty) fail(label, 'build.json 记录的是脏树构建（dirty=true），不能发版')
+    if (info.dirty && !allowDirty) fail(label, 'build.json 记录的是脏树构建（dirty=true），不能发版')
     if (!info.repoCommit || info.repoCommit === 'unknown')
       fail(label, 'build.json 缺 repoCommit（无法定位源码）')
     const distEntries = Object.entries(entries)
@@ -151,7 +208,14 @@ function verifyOne({ id, version }) {
   console.log(`${ok ? '✓' : '✗'} ${label.padEnd(24)} ${String(names.length).padStart(4)} 个条目  ${mb(bytes)}`)
 }
 
-const plugins = pluginManifests()
+let plugins = pluginManifests()
+if (onlyArg) {
+  const wanted = onlyArg.split(',').map((id) => id.trim()).filter(Boolean)
+  for (const id of wanted)
+    if (!plugins.some((plugin) => plugin.id === id))
+      fail('args', `没有这个插件：${id}`)
+  plugins = plugins.filter((plugin) => wanted.includes(plugin.id))
+}
 if (plugins.length === 0) {
   console.error('✗ 没找到任何带 workstudio.id 的插件')
   process.exit(1)

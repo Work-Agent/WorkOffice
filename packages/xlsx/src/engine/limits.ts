@@ -1,0 +1,202 @@
+// ─── 大工作簿预算（limits）────────────────────────────────────────────
+//
+// 一处集中所有「大文件」相关的阈值与超时：
+//   - wasm 引擎上限（超过上限会让单线程 wasm 索引过久，
+//     宁可明确 command.too-large 也不进入「打开了但卡住」的状态）；
+//   - 协议/结构上限（单次 range 格数、行/列上限，与渲染端一致）；
+//   - 每个引擎命令的请求超时（`wasm.ts` 工作线程按它终止/回收）。
+//
+// 全部可由插件设置 `xlsx.limits` 覆盖（`PluginScopeSettings` 是 SDK 现有能力，
+// 不改 SDK）。fake scope（测试）没有 settings 时回落默认值。
+
+import { getScope } from './scope'
+
+export interface XlsxEngineTimeouts {
+  open: number
+  readRange: number
+  find: number
+  filter: number
+  formulas: number
+  recalc: number
+  save: number
+  exportNext: number
+  analysis: number
+  default: number
+}
+
+export interface XlsxLimits {
+  /** 单文件体积上限（当前 wasm 引擎可承接范围）。 */
+  maxFileBytes: number
+  /** 单次 `xlsx.page {op:'range'}` 允许的最大格数（与渲染端 10 万格对齐）。 */
+  maxRangeCells: number
+  /** 引擎 `find_cells` 单页上限（与 Rust MAX_FIND_MATCHES 对齐）。 */
+  maxFindMatches: number
+  /** Excel 结构上限。 */
+  maxRows: number
+  maxColumns: number
+  /** wasm 引擎可承接的工作簿上限（V2 增量索引上线后可上调）。 */
+  wasmMaxBytes: number
+  wasmMaxCells: number
+  wasmMaxRows: number
+  /** 整份进内存的路径上限：加密解锁 / CSV 源读取。 */
+  maxUnlockBytes: number
+  maxCsvSourceBytes: number
+  /** 保存前重算（IronCalc 全量导入）的体积上限；超过则保留缓存值并提示。 */
+  maxRecalcBytes: number
+  /** 触发流式行补丁保存的 sheet XML 解压体积阈值（超过不走整表字符串补丁）。 */
+  maxInlinePatchPartBytes: number
+  /** 单次流式保存允许的补丁单元格数上限（与 Rust MAX_PATCHED_CELLS 对齐）。 */
+  maxStreamPatchCells: number
+  /** Phase 2/3 分析引擎预算。 */
+  analysisMaxResultRows: number
+  analysisMaxResultBytes: number
+  analysisCacheMaxBytes: number
+  analysisCacheMaxEntries: number
+  analysisCacheTtlMs: number
+  analysisPivotMaxColumns: number
+  analysisProfileSampleThreshold: number
+  analysisProfileAutoSampleRows: number
+  analysisProfileExactMaxRows: number
+  timeouts: XlsxEngineTimeouts
+}
+
+export const DEFAULT_LIMITS: XlsxLimits = {
+  maxFileBytes: 150 * 1024 * 1024,
+  maxRangeCells: 100_000,
+  maxFindMatches: 100_000,
+  maxRows: 1_048_576,
+  maxColumns: 16_384,
+  // 当前交付目标覆盖 100 万行 × 20 列（约 2000 万格，含表头）：
+  // 体积沿用 MAX_FILE_BYTES（150 MB），格数放到 2500 万；内存预算由导出分批、
+  // L2 流式缓存写入与引用大小阈值共同控制。
+  wasmMaxBytes: 150 * 1024 * 1024,
+  wasmMaxCells: 25_000_000,
+  wasmMaxRows: 1_048_576,
+  maxUnlockBytes: 100 * 1024 * 1024,
+  maxCsvSourceBytes: 64 * 1024 * 1024,
+  maxRecalcBytes: 64 * 1024 * 1024,
+  maxInlinePatchPartBytes: 64 * 1024 * 1024,
+  maxStreamPatchCells: 4_000_000,
+  analysisMaxResultRows: 10_000,
+  analysisMaxResultBytes: 4 * 1024 * 1024,
+  analysisCacheMaxBytes: 128 * 1024 * 1024,
+  analysisCacheMaxEntries: 1000,
+  analysisCacheTtlMs: 30 * 24 * 60 * 60 * 1000,
+  analysisPivotMaxColumns: 200,
+  analysisProfileSampleThreshold: 50_000,
+  analysisProfileAutoSampleRows: 256,
+  analysisProfileExactMaxRows: 200_000,
+  timeouts: {
+    open: 60_000,
+    readRange: 180_000,
+    find: 120_000,
+    filter: 120_000,
+    formulas: 60_000,
+    recalc: 180_000,
+    save: 180_000,
+    exportNext: 120_000,
+    analysis: 60_000,
+    default: 120_000,
+  },
+}
+
+interface ScopeWithSettings {
+  settings?: { get?: (key: string, fallback: unknown) => unknown }
+}
+
+function readOverride(key: string): unknown {
+  try {
+    const scope = getScope() as unknown as ScopeWithSettings
+    if (typeof scope?.settings?.get === 'function') return scope.settings.get(key, undefined)
+  } catch {
+    /* 资源 worker 线程 / 测试 fake scope 没有 settings */
+  }
+  return undefined
+}
+
+function positive(value: unknown): number | undefined {
+  const parsed = Number(value)
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined
+}
+
+/** 读取（合并设置覆盖后的）限额。 */
+export function limits(): XlsxLimits {
+  const override = readOverride('xlsx.limits')
+  if (!override || typeof override !== 'object') return DEFAULT_LIMITS
+  const raw = override as Partial<XlsxLimits> & { timeouts?: Partial<XlsxEngineTimeouts> }
+  const timeouts: XlsxEngineTimeouts = {
+    open: positive(raw.timeouts?.open) ?? DEFAULT_LIMITS.timeouts.open,
+    readRange: positive(raw.timeouts?.readRange) ?? DEFAULT_LIMITS.timeouts.readRange,
+    find: positive(raw.timeouts?.find) ?? DEFAULT_LIMITS.timeouts.find,
+    filter: positive(raw.timeouts?.filter) ?? DEFAULT_LIMITS.timeouts.filter,
+    formulas: positive(raw.timeouts?.formulas) ?? DEFAULT_LIMITS.timeouts.formulas,
+    recalc: positive(raw.timeouts?.recalc) ?? DEFAULT_LIMITS.timeouts.recalc,
+    save: positive(raw.timeouts?.save) ?? DEFAULT_LIMITS.timeouts.save,
+    exportNext: positive(raw.timeouts?.exportNext) ?? DEFAULT_LIMITS.timeouts.exportNext,
+    analysis: positive(raw.timeouts?.analysis) ?? DEFAULT_LIMITS.timeouts.analysis,
+    default: positive(raw.timeouts?.default) ?? DEFAULT_LIMITS.timeouts.default,
+  }
+  return {
+    maxFileBytes: positive(raw.maxFileBytes) ?? DEFAULT_LIMITS.maxFileBytes,
+    maxRangeCells: positive(raw.maxRangeCells) ?? DEFAULT_LIMITS.maxRangeCells,
+    maxFindMatches: positive(raw.maxFindMatches) ?? DEFAULT_LIMITS.maxFindMatches,
+    maxRows: positive(raw.maxRows) ?? DEFAULT_LIMITS.maxRows,
+    maxColumns: positive(raw.maxColumns) ?? DEFAULT_LIMITS.maxColumns,
+    wasmMaxBytes: positive(raw.wasmMaxBytes) ?? DEFAULT_LIMITS.wasmMaxBytes,
+    wasmMaxCells: positive(raw.wasmMaxCells) ?? DEFAULT_LIMITS.wasmMaxCells,
+    wasmMaxRows: positive(raw.wasmMaxRows) ?? DEFAULT_LIMITS.wasmMaxRows,
+    maxUnlockBytes: positive(raw.maxUnlockBytes) ?? DEFAULT_LIMITS.maxUnlockBytes,
+    maxCsvSourceBytes: positive(raw.maxCsvSourceBytes) ?? DEFAULT_LIMITS.maxCsvSourceBytes,
+    maxRecalcBytes: positive(raw.maxRecalcBytes) ?? DEFAULT_LIMITS.maxRecalcBytes,
+    maxInlinePatchPartBytes:
+      positive(raw.maxInlinePatchPartBytes) ?? DEFAULT_LIMITS.maxInlinePatchPartBytes,
+    maxStreamPatchCells: positive(raw.maxStreamPatchCells) ?? DEFAULT_LIMITS.maxStreamPatchCells,
+    analysisMaxResultRows:
+      positive(raw.analysisMaxResultRows) ?? DEFAULT_LIMITS.analysisMaxResultRows,
+    analysisMaxResultBytes:
+      positive(raw.analysisMaxResultBytes) ?? DEFAULT_LIMITS.analysisMaxResultBytes,
+    analysisCacheMaxBytes:
+      positive(raw.analysisCacheMaxBytes) ?? DEFAULT_LIMITS.analysisCacheMaxBytes,
+    analysisCacheMaxEntries:
+      positive(raw.analysisCacheMaxEntries) ?? DEFAULT_LIMITS.analysisCacheMaxEntries,
+    analysisCacheTtlMs:
+      positive(raw.analysisCacheTtlMs) ?? DEFAULT_LIMITS.analysisCacheTtlMs,
+    analysisPivotMaxColumns:
+      positive(raw.analysisPivotMaxColumns) ?? DEFAULT_LIMITS.analysisPivotMaxColumns,
+    analysisProfileSampleThreshold:
+      positive(raw.analysisProfileSampleThreshold) ??
+      DEFAULT_LIMITS.analysisProfileSampleThreshold,
+    analysisProfileAutoSampleRows:
+      positive(raw.analysisProfileAutoSampleRows) ??
+      DEFAULT_LIMITS.analysisProfileAutoSampleRows,
+    analysisProfileExactMaxRows:
+      positive(raw.analysisProfileExactMaxRows) ??
+      DEFAULT_LIMITS.analysisProfileExactMaxRows,
+    timeouts,
+  }
+}
+
+/** 按命令取请求超时（毫秒）。`cmd` 是协议里的 `command` 字段。 */
+export function timeoutForCommand(command: unknown): number {
+  const t = limits().timeouts
+  switch (String(command ?? '')) {
+    case 'open':
+      return t.open
+    case 'read_range':
+      return t.readRange
+    case 'find_cells':
+      return t.find
+    case 'filter_rows':
+      return t.filter
+    case 'read_formula_cells':
+      return t.formulas
+    case 'recalc_cells':
+      return t.recalc
+    case 'save_archive':
+      return t.save
+    case 'export_relation_next':
+      return t.exportNext
+    default:
+      return t.default
+  }
+}

@@ -1,0 +1,46 @@
+WorkStudio xlsx plugin
+======================
+
+@workstudio/plugin-xlsx
+Plugin code is licensed under Apache-2.0 (see LICENSE).
+
+This distribution bundles the following third-party components:
+
+1. DuckDB-Wasm 1.32.0 / DuckDB
+   Files: dist/duckdb/duckdb-node.cjs, dist/duckdb/duckdb-node-mvp.worker.cjs,
+          dist/duckdb/duckdb-mvp.wasm, dist/duckdb/manifest.json
+   Copyright 2018-2025 Stichting DuckDB Foundation
+   License: MIT — full text in third-party/duckdb-wasm-LICENSE.txt
+   Source: https://github.com/duckdb/duckdb-wasm (npm @duckdb/duckdb-wasm@1.32.0)
+
+2. Apache Arrow JavaScript (apache-arrow 17.0.0)
+   Bundled into: dist/engine.js
+   Copyright 2016-2024 The Apache Software Foundation
+   License: Apache-2.0 — full license and notices in
+            third-party/apache-arrow-LICENSE.txt and
+            third-party/apache-arrow-NOTICE.txt
+   Source: https://github.com/apache/arrow (npm apache-arrow@17.0.0)
+
+3. xlsx-engine WASM (xlsx-sidecar / GenOffice)
+   File: dist/xlsx-engine.wasm (+ dist/xlsx-engine.json)
+   Built from GenOffice xlsx-sidecar, Copyright 2026 Mainfunc, Inc.,
+   licensed under Apache-2.0 (see LICENSE and third-party/genoffice-NOTICE.txt),
+   and its Rust dependencies. Direct Rust crates and licenses are listed in
+   third-party/rust-crates.txt.
+   Source: vendor/genoffice + packages/xlsx/rust/xlsx-engine (wasm.lock.json)
+
+4. Other runtime dependencies bundled into dist/engine.js are listed in
+   packages/xlsx/package.json and retain their respective licenses (MIT,
+   Apache-2.0, BSD and ISC); their license texts are available from the
+   corresponding npm packages and the repository root third-party inventory.
+
+DuckDB-Wasm MIT License
+-----------------------
+
+Copyright 2018-2025 Stichting DuckDB Foundation
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.

@@ -1,0 +1,117 @@
+{
+  "phase": "wasm-column-reader-poc",
+  "native": false,
+  "timingDefinitions": {
+    "wasmTotalMs": "WASM 内完整导出的真实墙钟时间：逐帧计时之和（含 window/path lookup 与所有帧内工作，不含 prepare_sheet/index wait，不含 benchmark-only xrb1 hash）",
+    "wasmPhaseSumMs": "非重叠顶层阶段耗时之和（C0: chunkRead+aos+columnBuild+encode; C1: chunkRead+columnBuild+encode; C2: columnBuild; C2a: columnBuild+frameInputConvert+encode）",
+    "phaseOverheadMs": "wasmTotalMs - wasmPhaseSumMs（frame loop、window/path lookup 等未归入相位的导出开销）",
+    "xrb1HashMs": "benchmark-only FNV-1a 校验 hash 耗时，不计入 wasmTotalMs/wasmPhaseSumMs",
+    "handlerWallMs": "wasm handler 总耗时（含 prepare_sheet、导出、hash、JSON 构造），首调还含 index wait（另见 indexWaitMs）",
+    "jsCallWallMs": "主线程发起请求到 worker 返回结果的墙钟时间（含 worker 往返/序列化）",
+    "nestedPhases": "C2/C2a 的 directFileIoMs/directScanMs/directSideSortMs 是 columnBuildMs 内部细分，不能再次相加",
+    "memory": "wasmLinearMemory* 指 memory.buffer.byteLength 的观测高水位（64KiB pages），不是 allocator live bytes，也不是 JS Buffer/TypedArray 峰值"
+  },
+  "host": {
+    "node": "v22.23.2",
+    "platform": "win32",
+    "arch": "x64"
+  },
+  "args": {
+    "wasm": "D:\\TS\\Work Agent\\WorkOffice\\packages\\xlsx\\benchmarks\\xlsx-materialization\\.build\\xlsx-engine-bench.wasm",
+    "file": "",
+    "rows": 500000,
+    "cols": 20,
+    "dataset": "strings",
+    "batchRows": 2048,
+    "warmup": 3,
+    "runs": 10,
+    "startRow": 0,
+    "endRow": null,
+    "variants": [
+      "c0",
+      "c1",
+      "c2",
+      "c2a"
+    ],
+    "out": "packages/xlsx/benchmarks/xlsx-materialization/results/wasm-parity-500k-strings.json",
+    "keepTemp": false,
+    "rebuild": false,
+    "noStyle": false,
+    "debug": false,
+    "preGrowPages": 0,
+    "seed": 1,
+    "noShuffle": false,
+    "parityOnly": true,
+    "quiet": false
+  },
+  "fixture": {
+    "generated": true,
+    "dataset": "strings",
+    "rows": 500000,
+    "cols": 20,
+    "bytes": 69633924,
+    "generateMs": 25136.9
+  },
+  "wasm": {
+    "path": "D:\\TS\\Work Agent\\WorkOffice\\packages\\xlsx\\benchmarks\\xlsx-materialization\\.build\\xlsx-engine-bench.wasm",
+    "bytes": 7570407,
+    "sha256": "dcc6fadac558d7b471af16e96d00c327fcc69173a7d2596593964d9d2ed732f3"
+  },
+  "openMs": 12884.9,
+  "order": {
+    "shuffle": true,
+    "seed": 1
+  },
+  "memory": {
+    "wasmLinearMemoryAfterOpenBytes": 2949120,
+    "wasmLinearMemoryHighWaterObservedBytes": 16973824,
+    "wasmLinearMemoryHighWaterObservedMb": 16.2
+  },
+  "parityMode": "full-byte-frame-compare",
+  "parityResult": {
+    "allEqual": true,
+    "availableChunks": 1954,
+    "encodedBytes": 266527856,
+    "firstMismatchFrame": null,
+    "frames": 245,
+    "handlerWallMs": 42226.296,
+    "indexWaitMs": 35480.986,
+    "mismatchBytesC0": null,
+    "mismatchBytesC2a": null,
+    "parityElapsedMs": 6744.985,
+    "sheetIndex": 0,
+    "variant": "c0_c2a_parity",
+    "jsCallWallMs": 42227.6,
+    "wasmLinearMemoryAfterBytes": 16973824
+  },
+  "results": {
+    "c0_c2a_parity": {
+      "samples": [
+        {
+          "allEqual": true,
+          "availableChunks": 1954,
+          "encodedBytes": 266527856,
+          "firstMismatchFrame": null,
+          "frames": 245,
+          "handlerWallMs": 42226.296,
+          "indexWaitMs": 35480.986,
+          "mismatchBytesC0": null,
+          "mismatchBytesC2a": null,
+          "parityElapsedMs": 6744.985,
+          "sheetIndex": 0,
+          "variant": "c0_c2a_parity",
+          "jsCallWallMs": 42227.6,
+          "wasmLinearMemoryAfterBytes": 16973824
+        }
+      ]
+    }
+  },
+  "parity": {
+    "checked": 245,
+    "allEqual": true,
+    "firstMismatchFrame": null,
+    "encodedBytes": 266527856,
+    "mode": "per-frame-vec-equality"
+  },
+  "indexWaitMs": 35480.986
+}

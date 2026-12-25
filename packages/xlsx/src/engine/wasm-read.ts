@@ -5,12 +5,16 @@
 
 import { tmpdir } from 'node:os'
 import { parseRange } from '@genoffice/xlsx-gateway/domain/cell-address'
-import { materializeBaseline } from './csv-source'
+import { isNumericCell } from '@genoffice/xlsx-gateway/gateway/csv-import'
+import { materializeBaseline, sourceOf } from './csv-source'
 import { CommandError, invalid, notFound } from './errors'
+import { limits } from './limits'
 import type { XlsxFile } from './ref'
+import { isRecoverableEngineCode, isRecoverableEngineError } from '../shared/engine-errors'
 import { getScope } from './scope'
 import { ensureSession, type EngineSession } from './sessions'
-import { loadWasmEngine, type WasmEngine } from './wasm'
+import { loadWasmEngine } from './wasm'
+import type { EngineTransport } from './transport'
 import type {
   WasmFormulaCellsResult,
   WasmRangeResult,
@@ -40,7 +44,7 @@ export interface WasmMeta {
 }
 
 export interface WasmSession {
-  engine: WasmEngine
+  engine: EngineTransport
   session: EngineSession
   meta: WasmWorkbookMeta
 }
@@ -104,10 +108,144 @@ export async function wasmLayoutRange(
   return { meta: battery.meta, sheet, range, bounds }
 }
 
+export const RANGE_READ_MODES = ['wait', 'viewport', 'status'] as const
+export type RangeReadMode = (typeof RANGE_READ_MODES)[number]
+
+function rangeModeOf(value: unknown): RangeReadMode | undefined {
+  if (value === undefined || value === null || value === '') return undefined
+  const mode = String(value)
+  if (!(RANGE_READ_MODES as readonly string[]).includes(mode))
+    invalid(`mode 非法：${mode}（可用：${RANGE_READ_MODES.join(' / ')}）`)
+  return mode as RangeReadMode
+}
+
+/** 单次 `read_range` 上限校验：格数 + Excel 行列边界。 */
+function assertRangeAllowed(bounds: {
+  startRow: number
+  endRow: number
+  startColumn: number
+  endColumn: number
+}): void {
+  const lim = limits()
+  if (bounds.endRow >= lim.maxRows || bounds.endColumn >= lim.maxColumns)
+    invalid(`range 越过工作表上限（${lim.maxRows} 行 × ${lim.maxColumns} 列）`)
+  const cells = (bounds.endRow - bounds.startRow + 1) * (bounds.endColumn - bounds.startColumn + 1)
+  if (cells > lim.maxRangeCells)
+    invalid(`range ${cells} 格超过单次上限 ${lim.maxRangeCells} 格：请按窗口分批读取`)
+}
+
+// ─── 首屏预览 + 后台建索引（大 CSV 打开后先出前几百行）─────────────
+// wasm 是单线程构建：第一次 read_range 会同步扫完整张表建索引（几十万行要
+// 几秒），期间页面空白。这里把 CSV 物化时留下的前 600 行当作即时窗口；
+// 同时在 worker 里预热一次 read_range 建索引，索引好了自动切回真实引擎结果。
+
+const warmingSessions = new Map<string, Promise<void>>()
+const warmedSessions = new Set<string>()
+
+/** 预热（或查询）会话索引状态：'warming' 表示索引还在建。 */
+function startWasmWarmup(battery: WasmSession): 'warming' | 'ready' {
+  const key = battery.session.sessionId
+  if (warmedSessions.has(key)) return 'ready'
+  if (warmingSessions.has(key)) return 'warming'
+  // 进程内同步 WASM 回退：invoke 会阻塞主线程，没法后台预热，直接走真实读取。
+  if (battery.engine.background === false) return 'ready'
+  const sheet = battery.meta.sheets?.[0]
+  if (!sheet) return 'ready'
+  const run = battery.engine
+    .invoke({
+      version: 1,
+      requestId: `warmup-${Date.now()}`,
+      command: 'read_range',
+      sessionId: key,
+      sheetId: sheet.id,
+      range: { startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 },
+      mode: 'wait',
+    })
+    .then(() => {
+      warmedSessions.add(key)
+      if (warmedSessions.size > 64) {
+        const oldest = warmedSessions.values().next().value
+        if (oldest) warmedSessions.delete(oldest)
+      }
+    })
+    .catch(() => {
+      /* 预热失败不在这里报：后续真实读取会给出可恢复错误 */
+    })
+    .finally(() => {
+      warmingSessions.delete(key)
+    })
+  warmingSessions.set(key, run)
+  return 'warming'
+}
+
+/** 打开 meta 后主动开始后台建索引（不阻塞 meta 返回）。 */
+export function prewarmWasmIndex(file: XlsxFile, hash: string): void {
+  void wasmSession(file, hash)
+    .then((battery) => {
+      if (battery) startWasmWarmup(battery)
+    })
+    .catch(() => undefined)
+}
+
+async function csvPreviewRange(
+  file: XlsxFile,
+  hash: string,
+  bounds: { startRow: number; endRow: number; startColumn: number; endColumn: number },
+  statusOnly: boolean,
+): Promise<WasmRangeResult | null> {
+  const source = await sourceOf(file, hash).catch(() => null)
+  const rows = source?.preview
+  if (!rows || rows.length === 0 || bounds.startRow >= rows.length) return null
+  const lastRow = Math.min(bounds.endRow, rows.length - 1)
+  const cells: WasmRangeResult['cells'] = []
+  if (!statusOnly) {
+    for (let row = bounds.startRow; row <= lastRow; row += 1) {
+      const values = rows[row] ?? []
+      const lastColumn = Math.min(bounds.endColumn, values.length - 1)
+      for (let column = bounds.startColumn; column <= lastColumn; column += 1) {
+        const text = values[column] ?? ''
+        if (text === '') continue
+        cells.push({
+          row,
+          column,
+          value: isNumericCell(text) ? Number(text) : text,
+          styleIndex: 0,
+        })
+      }
+    }
+  }
+  return {
+    cells,
+    rows: [],
+    merges: [],
+    hyperlinks: [],
+    conditionalRules: [],
+    autoFilter: null,
+    autoFilterColumns: [],
+    dataValidations: [],
+    sheetProtection: null,
+    rowBreaks: [],
+    colBreaks: [],
+    pageSetup: null,
+    protectedRanges: [],
+    indexedThroughRow: rows.length - 1,
+    indexingComplete: false,
+  }
+}
+
 export async function wasmRange(
   file: XlsxFile,
   hash: string,
-  input: { sheetId?: string; sheet?: string; range?: string; start?: string; end?: string },
+  input: {
+    sheetId?: string
+    sheet?: string
+    range?: unknown
+    start?: string
+    end?: string
+    mode?: unknown
+    foreground?: unknown
+    preloadPlan?: unknown
+  },
 ): Promise<unknown> {
   const battery = await wasmSession(file, hash)
   if (!battery)
@@ -119,7 +257,47 @@ export async function wasmRange(
   const wanted = String(input.sheetId ?? input.sheet ?? '')
   if (!wanted) invalid('缺少 sheet / sheetId')
   const sheet = resolveSheet(battery.meta, wanted)
-  return readWasmRange(battery, sheet.id, boundsOf(input))
+  if (input.preloadPlan === true) return wasmPreloadPlanWith(battery, sheet.id)
+  const mode = rangeModeOf(input.mode)
+  const bounds = boundsOf(input)
+  assertRangeAllowed(bounds)
+  const warmState = startWasmWarmup(battery)
+  if (warmState === 'warming') {
+    const preview = await csvPreviewRange(file, hash, bounds, mode === 'status')
+    if (preview) return preview
+  }
+  return readWasmRange(battery, sheet.id, bounds, {
+    ...(mode === undefined ? {} : { mode }),
+    ...(input.foreground === true ? { foreground: true } : {}),
+  })
+}
+
+/** `read_preload_plan`（整本预载的分块计划）；引擎不支持时由调用方兜底。 */
+function wasmPreloadPlanWith(battery: WasmSession, sheetId: string): Promise<unknown> {
+  return battery.engine.invoke({
+    version: 1,
+    requestId: `preload-${Date.now()}`,
+    command: 'read_range',
+    sessionId: battery.session.sessionId,
+    sheetId,
+    range: { startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 },
+    mode: 'status',
+    preloadPlan: true,
+  })
+}
+
+export async function wasmPreloadPlan(
+  file: XlsxFile,
+  hash: string,
+  input: { sheetId?: unknown; sheet?: unknown; range?: unknown; start?: string; end?: string },
+): Promise<unknown> {
+  const battery = await wasmSession(file, hash)
+  if (!battery)
+    throw new CommandError('command.unsupported', '预载计划需要 wasm 引擎（当前为 TS 底座）')
+  const wanted = String(input.sheetId ?? input.sheet ?? '')
+  if (!wanted) invalid('缺少 sheet / sheetId')
+  const sheet = resolveSheet(battery.meta, wanted)
+  return wasmPreloadPlanWith(battery, sheet.id)
 }
 
 /// 公式索引：闭包分析（流式大表的“哪些公式可以实时算”）用。
@@ -185,6 +363,14 @@ export async function wasmFilterRows(
       ...(page && typeof page === 'object' ? { page } : {}),
     })
     .catch((error: unknown) => {
+      if (isRecoverableEngineError(error)) {
+        const code = (error as { code?: unknown } | null)?.code
+        const message = error instanceof Error ? error.message : String(error)
+        throw new CommandError(
+          typeof code === 'string' && code.startsWith('engine.') ? code : 'engine.session-lost',
+          message,
+        )
+      }
       const message = error instanceof Error ? error.message : String(error)
       throw new CommandError('command.invalid', `filter_rows 失败：${message}`)
     })
@@ -208,6 +394,7 @@ async function readWasmRange(
   battery: WasmSession,
   sheetId: string,
   bounds: { startRow: number; endRow: number; startColumn: number; endColumn: number },
+  opts: { mode?: RangeReadMode; foreground?: boolean } = {},
 ): Promise<WasmRangeResult> {
   return battery.engine
     .invoke<WasmRangeResult>({
@@ -217,12 +404,19 @@ async function readWasmRange(
       sessionId: battery.session.sessionId,
       sheetId,
       range: bounds,
+      ...(opts.mode === undefined ? {} : { mode: opts.mode }),
+      ...(opts.foreground === true ? { foreground: true } : {}),
     })
     .catch((error: unknown) => {
       const message = error instanceof Error ? error.message : String(error)
       // 空表（`<dimension ref="A1"/>`）读 A1:C3 会被引擎判成越界；空白区域
       // 应当渲染成空格子，而不是让编辑器整页失败。
       if (/outside the worksheet/i.test(message)) return emptyRange(bounds)
+      const code = (error as { code?: unknown } | null)?.code
+      // 保留可恢复的引擎错误码：页面宿主据此走崩溃恢复，而不是永久降级本地。
+      if (isRecoverableEngineCode(code))
+        throw new CommandError(code, message)
+      if (isRecoverableEngineError(error)) throw new CommandError('engine.session-lost', message)
       throw new CommandError('command.invalid', `read_range 失败：${message}`)
     })
 }
@@ -346,6 +540,9 @@ export interface WasmFindResult {
 }
 
 /** 大文件（不做整包 TS 解析）的查找：直接走引擎的分页 `find_cells`。 */
+export const FIND_LOOK_IN = ['values', 'formulas', 'formulas_only', 'both'] as const
+export type FindLookIn = (typeof FIND_LOOK_IN)[number]
+
 export async function wasmFindCells(
   file: XlsxFile,
   hash: string,
@@ -354,29 +551,62 @@ export async function wasmFindCells(
     query: string
     matchCase?: boolean | undefined
     matchEntireCell?: boolean | undefined
+    lookIn?: FindLookIn | undefined
     wildcards?: boolean | undefined
     resumeAt?: { sheetId: string; row: number; column: number } | undefined
     limit: number
   },
 ): Promise<WasmFindResult | null> {
+  const query = String(input.query ?? '')
+  if (!query) invalid('缺少 query')
+  if (query.length > 10_000) invalid('query 过长（上限 10000 字符）')
+  const lookIn = input.lookIn ?? 'both'
+  if (!(FIND_LOOK_IN as readonly string[]).includes(lookIn))
+    invalid(`lookIn 非法：${String(lookIn)}（可用：${FIND_LOOK_IN.join(' / ')}）`)
   const battery = await wasmSession(file, hash)
   if (!battery) return null
   const sheetId = input.sheetId
     ? resolveSheet(battery.meta, input.sheetId).id
     : undefined
+  const limit = Math.max(1, Math.min(limits().maxFindMatches, Math.floor(input.limit)))
   return battery.engine.invoke<WasmFindResult>({
     version: 1,
     requestId: `find-${Date.now()}`,
     command: 'find_cells',
     sessionId: battery.session.sessionId,
     ...(sheetId === undefined ? {} : { sheetId }),
-    query: input.query,
+    query,
     ...(input.matchCase ? { matchCase: true } : {}),
     ...(input.matchEntireCell ? { matchEntireCell: true } : {}),
     ...(input.wildcards ? { wildcards: true } : {}),
-    lookIn: 'both',
+    lookIn,
     ...(input.resumeAt ? { resumeAt: input.resumeAt } : {}),
-    limit: input.limit,
+    limit,
+  })
+}
+
+export interface WasmRowOutlineResult {
+  rows: Array<{ row: number; level: number; collapsed?: boolean; hidden?: boolean }>
+  indexingComplete: boolean
+}
+
+/** 行分级/折叠大纲（渲染端的 readWorkbookRowOutline 走这里）。 */
+export async function wasmRowOutline(
+  file: XlsxFile,
+  hash: string,
+  input: { sheetId?: unknown; sheet?: unknown },
+): Promise<WasmRowOutlineResult | null> {
+  const battery = await wasmSession(file, hash)
+  if (!battery) return null
+  const wanted = String(input.sheetId ?? input.sheet ?? '')
+  if (!wanted) invalid('缺少 sheet / sheetId')
+  const sheet = resolveSheet(battery.meta, wanted)
+  return battery.engine.invoke<WasmRowOutlineResult>({
+    version: 1,
+    requestId: `outline-${Date.now()}`,
+    command: 'read_row_outline',
+    sessionId: battery.session.sessionId,
+    sheetId: sheet.id,
   })
 }
 

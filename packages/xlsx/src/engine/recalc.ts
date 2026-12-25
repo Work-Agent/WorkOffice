@@ -13,7 +13,9 @@ import type { CellEdit, FormulaCachedValue, SheetFormulaValues } from '@genoffic
 
 import type { XlsxSaveRequest } from '../shared/save-request'
 import { getScope } from './scope'
-import { loadWasmEngine, type WasmEngine } from './wasm'
+import { loadWasmEngine } from './wasm'
+import type { EngineTransport } from './transport'
+import { limits } from './limits'
 
 interface RecalcCell {
   sheet: string
@@ -49,6 +51,17 @@ export async function recalcFormulaValues(
   baseline: Uint8Array,
   request: XlsxSaveRequest,
 ): Promise<RecalcOutcome> {
+  // 大文件不做 IronCalc 全量导入重算：保留文件缓存值并明确提示（同渲染端
+  // RECALC_MAX_FILE_BYTES 的口径；否则保存会被几分钟的重算拖死）。
+  const maxRecalcBytes = limits().maxRecalcBytes
+  if (baseline.byteLength > maxRecalcBytes)
+    return {
+      formulaValues: null,
+      notices: [
+        `recalc-skipped:文件 ${(baseline.byteLength / 1048576).toFixed(1)} MB 超过重算上限 ` +
+          `${(maxRecalcBytes / 1048576).toFixed(0)} MB（保留文件缓存值）`,
+      ],
+    }
   const engine = await loadWasmEngine(getScope().tempDir)
   if (!engine) return { formulaValues: null, notices: [] }
 
@@ -168,7 +181,7 @@ async function purgePageCopies(dir: string, tag: string, keep: string): Promise<
 }
 
 export async function recalcPageCells(
-  engine: WasmEngine,
+  engine: EngineTransport,
   file: { ref: string; path: string },
   hash: string,
   /** XLSX 字节（CSV 会话传物化基线）：侧车只能导入真 XLSX。 */

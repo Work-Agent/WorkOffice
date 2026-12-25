@@ -1,0 +1,11 @@
+[package]
+name = "xrb1"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "XRB1 v1 pure encoder (Phase 0.5 Route B prototype; no XLSX engine coupling)"
+publish = false
+
+[lib]
+name = "xrb1"
+path = "src/lib.rs"

@@ -1,6 +1,6 @@
 {
   "name": "@workstudio/plugin-xlsx",
-  "version": "0.3.18",
+  "version": "0.3.21",
   "description": "Excel 单个工作簿（.xlsx/.xls/.ods）：WorkStudio 新插件框架 + GenOffice Sheets 页面层。旧版工作簿导入为 .xlsx 副本；命令读写，字节只由引擎产生。",
   "author": "work-studio",
   "license": "Apache-2.0",
@@ -39,7 +39,13 @@
       }
     ],
     "skills": [
-      "skills/xlsx"
+      "skills/xlsx",
+      "skills/xlsx-read",
+      "skills/xlsx-write",
+      "skills/xlsx-analysis",
+      "skills/xlsx-analysis-advanced",
+      "skills/xlsx-large-data",
+      "skills/xlsx-recovery"
     ]
   },
   "scripts": {
@@ -56,9 +62,18 @@
     "wasm:fetch": "node scripts/fetch-wasm.mjs",
     "wasm:pin": "node scripts/fetch-wasm.mjs --update-lock --file",
     "build:wasm": "node scripts/build-wasm.mjs",
+    "benchmark:large": "node scripts/benchmark-large-xlsx.mjs",
+    "benchmark:analysis": "node scripts/benchmark-analysis-duckdb.mjs",
+    "benchmark:analysis:b": "node scripts/benchmark-analysis-route-b.mjs",
+    "benchmark:analysis:e2e": "node scripts/benchmark-analysis-e2e.mjs",
+    "test:xrb1": "node --test tests/xrb1-codec.test.mjs tests/xrb1-rust-parity.test.mjs",
+    "test:xrb1-rust": "cargo test --manifest-path rust/xrb1/Cargo.toml",
+    "test:large": "node scripts/run-large-test.mjs",
     "smoke": "node scripts/smoke.mjs",
     "audit:features": "node scripts/audit-features.mjs",
-    "audit:features:write": "node scripts/audit-features.mjs --write"
+    "audit:features:write": "node scripts/audit-features.mjs --write",
+    "benchmark:materialization:poc": "node benchmarks/xlsx-materialization/scripts/run-column-reader-poc.mjs",
+    "benchmark:materialization:wasm": "node benchmarks/xlsx-materialization/scripts/run-wasm-column-reader-poc.mjs"
   },
   "dependencies": {
     "@eslint-community/regexpp": "^4.12.4",
@@ -79,6 +94,7 @@
     "@univerjs/preset-sheets-table": "0.25.1",
     "@univerjs/sheets-filter": "0.25.1",
     "@univerjs/themes": "0.25.1",
+    "apache-arrow": "17.0.0",
     "buffer": "^6.0.3",
     "fast-xml-parser": "^5.3.4",
     "fflate": "^0.8.2",
@@ -89,7 +105,8 @@
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
     "rxjs": "^7.8.2",
-    "zod": "^4.6.7"
+    "zod": "^4.6.7",
+    "@duckdb/duckdb-wasm": "1.32.0"
   },
   "devDependencies": {
     "@types/node": "^24.10.1",

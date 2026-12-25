@@ -348,8 +348,14 @@ interface ExcelShellProps {
   readonly tableCreatedSeq: number
   /// Default range for the Ctrl+T dialog (selection widened to its data block).
   readonly onGetCreateTableRange: () => string
-  /// Column choices of the active selection, read when the Sort dialog opens.
-  readonly onGetSortColumns: () => { label: string; colIndex: number }[]
+  /// Column choices + range/header context of the active selection, read when
+  /// the Sort dialog opens.
+  readonly onGetSortColumns: () => SortDialogModel
+  /// 大表排序并另存副本（CSV/TSV）：排序对话框里的额外按钮；未提供时不显示。
+  readonly onSortCsvCopy?: (request: {
+    keys: { column: number; order: 'a' | 'd' }[]
+    hasHeader: boolean
+  }) => void
   /// Effective protection of the active sheet (null = unknown / demo).
   readonly onGetSheetProtection: () => { protected: boolean; hasPassword: boolean } | null
   /// Protect Sheet dialog result; resolve to an error message or null.
@@ -502,6 +508,7 @@ export function ExcelShell({
   selectionFormat,
   formatPainterActive,
   onGetSortColumns,
+  onSortCsvCopy,
   onGetSheetProtection,
   onProtectSheet,
   onUnprotectSheet,
@@ -1212,8 +1219,9 @@ export function ExcelShell({
       )}
       {showSortDialog && (
         <SortDialog
-          columns={onGetSortColumns()}
+          model={onGetSortColumns()}
           onCommand={onCommand}
+          onSortCsvCopy={onSortCsvCopy}
           onClose={() => setShowSortDialog(false)}
         />
       )}
@@ -1432,28 +1440,86 @@ export function ExcelShell({
 
 const NO_SORT_LEVEL = -1
 
+export interface SortDialogColumn {
+  readonly label: string
+  readonly colIndex: number
+  /// Header cell text when 「数据包含标题」 is checked; empty/undefined falls
+  /// back to the column letter.
+  readonly header?: string
+}
+
+export interface SortDialogModel {
+  readonly columns: SortDialogColumn[]
+  readonly expandedColumns?: SortDialogColumn[]
+  readonly adjacent: boolean
+  readonly defaultExpand: boolean
+  readonly initialColumn?: number
+  readonly isCsvStreaming?: boolean
+}
+
 function SortDialog({
-  columns,
+  model,
   onCommand,
+  onSortCsvCopy,
   onClose,
 }: {
-  readonly columns: { label: string; colIndex: number }[]
+  readonly model: SortDialogModel
   readonly onCommand: (command: string) => void
+  readonly onSortCsvCopy?: (request: {
+    keys: { column: number; order: 'a' | 'd' }[]
+    hasHeader: boolean
+  }) => void
   readonly onClose: () => void
 }): React.JSX.Element {
   const { t } = useI18n()
   const [hasHeader, setHasHeader] = useState(true)
-  const first = columns[0]?.colIndex ?? NO_SORT_LEVEL
+  const [rangeMode, setRangeMode] = useState<'expand' | 'current'>(() =>
+    model.defaultExpand && model.expandedColumns && model.expandedColumns.length > 0
+      ? 'expand'
+      : 'current',
+  )
+  const hasExpanded =
+    rangeMode === 'expand' &&
+    model.expandedColumns !== undefined &&
+    model.expandedColumns.length > 0
+  const columns = hasExpanded ? (model.expandedColumns as SortDialogColumn[]) : model.columns
+  const initialColumn =
+    model.initialColumn !== undefined &&
+    columns.some((column) => column.colIndex === model.initialColumn)
+      ? model.initialColumn
+      : (columns[0]?.colIndex ?? NO_SORT_LEVEL)
   const [levels, setLevels] = useState<{ colIndex: number; order: 'a' | 'd' }[]>([
-    { colIndex: first, order: 'a' },
+    { colIndex: initialColumn, order: 'a' },
     { colIndex: NO_SORT_LEVEL, order: 'a' },
     { colIndex: NO_SORT_LEVEL, order: 'a' },
   ])
+  const changeRangeMode = (next: 'expand' | 'current'): void => {
+    if (next === 'current' && model.isCsvStreaming) return
+    setRangeMode(next)
+    const nextColumns =
+      next === 'expand' && model.expandedColumns && model.expandedColumns.length > 0
+        ? model.expandedColumns
+        : model.columns
+    setLevels((previous) =>
+      previous.map((level, index) => {
+        if (level.colIndex === NO_SORT_LEVEL) return level
+        if (nextColumns.some((column) => column.colIndex === level.colIndex)) return level
+        return index === 0
+          ? { ...level, colIndex: nextColumns[0]?.colIndex ?? NO_SORT_LEVEL }
+          : { ...level, colIndex: NO_SORT_LEVEL }
+      }),
+    )
+  }
+  const columnLabel = (column: SortDialogColumn): string =>
+    hasHeader && column.header ? column.header : column.label
   const apply = (): void => {
     const rules = levels
       .filter((level) => level.colIndex !== NO_SORT_LEVEL)
       .map((level) => `${level.colIndex}${level.order}`)
-    if (rules.length > 0) onCommand(`sort-custom:${hasHeader ? 1 : 0}:${rules.join(',')}`)
+    if (rules.length === 0) return
+    onCommand(
+      `sort-custom:${hasHeader ? 1 : 0}:${hasExpanded ? 1 : 0}:${rules.join(',')}`,
+    )
     onClose()
   }
   const setLevel = (
@@ -1484,6 +1550,33 @@ function SortDialog({
             />
             {t('appMyDataHasHeaders')}
           </label>
+          {model.adjacent && (
+            <div className="sort-range-choice">
+              <div className="sort-choice-label">{t('appSortRangeChoiceTitle')}</div>
+              <label className="sort-header-check">
+                <input
+                  type="radio"
+                  name="sort-range-mode"
+                  checked={rangeMode === 'expand'}
+                  onChange={() => changeRangeMode('expand')}
+                />
+                {t('appSortExpandSelection')}
+              </label>
+              <label className="sort-header-check">
+                <input
+                  type="radio"
+                  name="sort-range-mode"
+                  checked={rangeMode === 'current'}
+                  disabled={model.isCsvStreaming === true}
+                  onChange={() => changeRangeMode('current')}
+                />
+                {t('appSortCurrentSelection')}
+              </label>
+              {model.isCsvStreaming === true && (
+                <p className="dialog-note">{t('appSortCsvWholeRowNote')}</p>
+              )}
+            </div>
+          )}
           {levels.map((level, index) => (
             <div className="sort-level" key={index}>
               <span>{t(index === 0 ? 'appSortBy' : 'appThenBy')}</span>
@@ -1494,7 +1587,7 @@ function SortDialog({
                   ...(index > 0 ? [{ value: String(NO_SORT_LEVEL), label: t('appSortNone') }] : []),
                   ...columns.map((column) => ({
                     value: String(column.colIndex),
-                    label: column.label,
+                    label: columnLabel(column),
                   })),
                 ]}
                 onPick={(v) => setLevel(index, { colIndex: Number(v) })}
@@ -1512,6 +1605,22 @@ function SortDialog({
         </div>
         <footer className="dialog-actions">
           <button onClick={onClose}>{t('appCancel')}</button>
+          {onSortCsvCopy && (
+            <button
+              type="button"
+              disabled={levels.every((level) => level.colIndex === NO_SORT_LEVEL)}
+              onClick={() => {
+                const keys = levels
+                  .filter((level) => level.colIndex !== NO_SORT_LEVEL)
+                  .map((level) => ({ column: level.colIndex, order: level.order }))
+                if (keys.length === 0) return
+                onSortCsvCopy({ keys, hasHeader })
+                onClose()
+              }}
+            >
+              {t('appSortCopySave')}
+            </button>
+          )}
           <button
             className="primary"
             disabled={levels.every((level) => level.colIndex === NO_SORT_LEVEL)}

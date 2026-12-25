@@ -1,0 +1,1166 @@
+// ─── Analysis 内部编排：export → schema → Relation → Cache → DuckDB ──────
+//
+// 尚未接入插件命令面；供上层 schema/profile/aggregate 命令与测试使用。
+// 所有分析都遵守：源文件只读、缓存派生、DuckDB 临时计算、结果带覆盖度/血缘。
+
+import type { EngineTransport } from '../transport'
+import {
+  AnalysisCache,
+  ANALYSIS_CACHE_VERSIONS,
+  relationPlanCacheKey,
+  structureCacheKey,
+} from './cache'
+import type { DuckDbEngine } from './duckdb'
+import {
+  beginExportRelation,
+  collectExportRelation,
+  collectExportRelationWithFrames,
+  iterateExportRelationFrames,
+  releaseExportRelation,
+  type ExportRelationDescriptor,
+  type ExportRelationRange,
+} from './export-relation'
+import {
+  buildRelation,
+  findRelationColumn,
+  RelationSet,
+  type Relation,
+  type RelationColumnOverride,
+} from './relation'
+import {
+  detectSchema,
+  exportColumnTypeForSchema,
+  type DetectedSchema,
+  type SchemaOverrides,
+} from './schema'
+import {
+  compileAnalysisSpec,
+  type AnalysisSpec,
+  type CompileOptions,
+  type CompiledSql,
+} from './sql-compiler'
+import { decodeXrb1Frame, type Xrb1ColumnarBatch, type Xrb1SchemaColumn } from './xrb1'
+import { formatAddress } from '@genoffice/xlsx-gateway/domain/cell-address'
+import { cellLocator } from '../../shared/search-location'
+
+export interface AnalysisSource {
+  ref: string
+  contentHash?: string
+  sessionId: string
+  sheetId: string
+  sheetName: string
+  range: ExportRelationRange
+  styleNumberFormats?: ReadonlyArray<string | undefined>
+}
+
+export interface AnalysisCoverage {
+  kind: 'exact' | 'sampled' | 'partial'
+  scannedRows?: number
+  totalRows?: number
+  complete: boolean
+}
+
+export interface AnalysisEnvelope<T> {
+  what: 'schema' | 'profile' | 'aggregate'
+  text: string
+  data: T
+  warnings: string[]
+  coverage: AnalysisCoverage
+  lineage?: unknown
+  truncated?: boolean
+  elapsedMs?: number
+  cached?: boolean
+}
+
+function rangeKey(range: ExportRelationRange): string {
+  return `${range.startRow}:${range.endRow}:${range.startColumn}:${range.endColumn}`
+}
+
+function stableKeyValue(value: unknown): string {
+  if (value === undefined) return 'undefined'
+  if (value === null || typeof value !== 'object') return JSON.stringify(value)
+  if (Array.isArray(value)) return `[${value.map(stableKeyValue).join(',')}]`
+  const record = value as Record<string, unknown>
+  return `{${Object.keys(record)
+    .filter((key) => record[key] !== undefined)
+    .sort()
+    .map((key) => `${JSON.stringify(key)}:${stableKeyValue(record[key])}`)
+    .join(',')}}`
+}
+
+function structureKey(
+  source: AnalysisSource,
+  overrides: SchemaOverrides | undefined,
+  previewRows: number,
+): string {
+  const content = source.contentHash ?? source.ref
+  return structureCacheKey(
+    `${content}|${source.sheetId}|${rangeKey(source.range)}|preview=${previewRows}|overrides=${stableKeyValue(overrides)}`,
+    ANALYSIS_CACHE_VERSIONS.structure,
+  )
+}
+
+async function exportAll(
+  engine: EngineTransport,
+  request: Parameters<typeof beginExportRelation>[1],
+  captureFrames = false,
+): Promise<{
+  descriptor: ExportRelationDescriptor
+  batches: Xrb1ColumnarBatch[]
+  frames: Uint8Array[]
+  release: Record<string, unknown>
+}> {
+  const descriptor = await beginExportRelation(engine, request)
+  let batches: Xrb1ColumnarBatch[]
+  let frames: Uint8Array[] = []
+  let release: Record<string, unknown>
+  try {
+    if (captureFrames) {
+      const collected = await collectExportRelationWithFrames(engine, descriptor)
+      batches = collected.batches
+      frames = collected.frames
+    } else {
+      batches = await collectExportRelation(engine, descriptor)
+    }
+  } finally {
+    release = await releaseExportRelation(engine, descriptor.exportId).catch(() => ({}))
+  }
+  return { descriptor, batches, frames, release }
+}
+
+export interface DetectAnalysisSchemaOptions {
+  engine: EngineTransport
+  source: AnalysisSource
+  overrides?: SchemaOverrides
+  previewRows?: number
+  cache?: AnalysisCache
+  batchRows?: number
+  maxBytes?: number
+}
+
+/** 导出预览批次 → 识别 schema（L1 缓存落盘；命中则跳过预览导出）。 */
+export async function detectAnalysisSchema(
+  options: DetectAnalysisSchemaOptions,
+): Promise<{ schema: DetectedSchema; cached: boolean }> {
+  const { engine, source, cache } = options
+  const previewRows = Math.max(1, Math.floor(options.previewRows ?? 100))
+  const cacheKey = structureKey(source, options.overrides, previewRows)
+  if (cache) {
+    const cached = await cache.getJson<DetectedSchema>(cacheKey)
+    if (
+      cached &&
+      cached.schemaVersion === 1 &&
+      Array.isArray(cached.regionModels) &&
+      cached.sheetId === source.sheetId &&
+      cached.range.startRow === source.range.startRow &&
+      cached.range.endRow === source.range.endRow
+    ) {
+      return { schema: cached, cached: true }
+    }
+  }
+  const previewRange: ExportRelationRange = {
+    ...source.range,
+    endRow: Math.min(source.range.endRow, source.range.startRow + previewRows - 1),
+  }
+  const { descriptor, batches } = await exportAll(engine, {
+    sessionId: source.sessionId,
+    sheetId: source.sheetId,
+    range: previewRange,
+    options: {
+      includeFormula: false,
+      includeCachedValue: true,
+      preserveErrors: true,
+      includeStyleIndex: true,
+      dateSystem: 'auto',
+    },
+    batchRows: options.batchRows ?? Math.min(previewRows, 2048),
+    maxBytes: options.maxBytes ?? 4 * 1024 * 1024,
+  })
+  const schema = detectSchema({
+    descriptor,
+    batches,
+    styleNumberFormats: source.styleNumberFormats,
+    overrides: options.overrides,
+  })
+  // 预览窗口会截断大表：若主区域为 flat 且延伸到预览末尾，把区域范围扩回完整 source.range，
+  // 确保后续 materializeRelation 导出完整数据（而不是只导出前 100 行）。
+  if (previewRange.endRow < source.range.endRow) {
+    const primaryModel = schema.regionModels.find(
+      (model) => model.id === schema.primaryRegionId,
+    )
+    if (
+      primaryModel &&
+      primaryModel.kind === 'flat' &&
+      primaryModel.range.endRow === previewRange.endRow
+    ) {
+      const fullRange: ExportRelationRange = {
+        ...primaryModel.range,
+        endRow: source.range.endRow,
+      }
+      const canonicalRange = (() => {
+        const first = formatAddress(fullRange.startRow, fullRange.startColumn)
+        const last = formatAddress(fullRange.endRow, fullRange.endColumn)
+        return first === last ? first : `${first}:${last}`
+      })()
+      const oldId = primaryModel.id
+      const newId = `${source.sheetName}!${canonicalRange}`
+      primaryModel.id = newId
+      primaryModel.range = fullRange
+      primaryModel.views = primaryModel.views.map((view) => ({
+        ...view,
+        sourceRanges: [canonicalRange],
+      }))
+      schema.primaryRegionId = newId
+      schema.range = fullRange
+      const publicRegion = schema.regions.find((region) => region.id === oldId)
+      if (publicRegion) {
+        publicRegion.id = newId
+        publicRegion.range = canonicalRange
+        publicRegion.views = primaryModel.views
+        const excludedSet = new Set(primaryModel.excludedRows)
+        let firstData = -1
+        let lastData = -1
+        let count = 0
+        for (let row = fullRange.startRow; row <= fullRange.endRow; row += 1) {
+          if (excludedSet.has(row)) continue
+          count += 1
+          if (firstData < 0) firstData = row
+          lastData = row
+        }
+        if (firstData >= 0) {
+          const first = formatAddress(firstData, fullRange.startColumn)
+          const last = formatAddress(lastData, fullRange.endColumn)
+          publicRegion.dataRange = first === last ? first : `${first}:${last}`
+          publicRegion.dataRowCount = count
+        }
+      }
+    }
+  }
+  if (cache) await cache.putJson(cacheKey, schema)
+  return { schema, cached: false }
+}
+
+export interface MaterializeRelationOptions {
+  engine: EngineTransport
+  source: AnalysisSource
+  schema: DetectedSchema
+  relationName: string
+  relationId?: string
+  /** 显式纳入汇总行（表头仍排除）；默认排除 summaryRows */
+  includeSummaryRows?: boolean
+  /** L2 落盘缓存（按 contentHash + relation plan 复用原始 XRB1 帧） */
+  cache?: AnalysisCache
+  /** 只导出这些源列（sourceColumn）；缺省导出 schema 全部列 */
+  selectSourceColumns?: readonly number[]
+  batchRows?: number
+  maxBytes?: number
+}
+
+const RELATION_CACHE_MAGIC = [0x58, 0x52, 0x4c, 0x32] // XRL2
+
+interface CachedRelationDescriptor {
+  sheetId: string
+  sheetName: string
+  range: ExportRelationRange
+  date1904: boolean
+  totalRows: number
+  maxBytes: number
+  columns: Xrb1SchemaColumn[]
+}
+
+interface CachedRelationPayload {
+  descriptor: CachedRelationDescriptor
+  frames: Uint8Array[]
+}
+
+function relationPlanKeyFor(
+  source: AnalysisSource,
+  schema: DetectedSchema,
+  includeSummaryRows: boolean,
+  includeStyleIndex: boolean,
+  selectedSourceColumns?: readonly number[],
+): string {
+  const plan = stableKeyValue({
+    sheetId: source.sheetId,
+    sourceRange: source.range,
+    range: schema.range,
+    columns: schema.columns
+      .slice()
+      .sort((a, b) => a.sourceColumn - b.sourceColumn)
+      .map((column) => ({
+        id: column.id,
+        sourceColumn: column.sourceColumn,
+        name: column.name,
+        type: column.type,
+        role: column.role,
+        unit: column.unit,
+      })),
+    headerRows: schema.headerRows,
+    summaryRows: schema.summaryRows,
+    excludedRows: includeSummaryRows ? schema.headerRows : schema.excludedRows,
+    includeSummaryRows: includeSummaryRows === true,
+    includeStyleIndex,
+    ...(selectedSourceColumns ? { selectedColumns: selectedSourceColumns } : {}),
+  })
+  return relationPlanCacheKey(
+    source.contentHash ?? source.ref,
+    plan,
+    ANALYSIS_CACHE_VERSIONS.relation,
+  )
+}
+
+function cachedRelationHeaderBytes(
+  descriptor: ExportRelationDescriptor,
+  frameCount: number,
+): Uint8Array {
+  const header = {
+    v: 1,
+    descriptor: {
+      sheetId: descriptor.sheetId,
+      sheetName: descriptor.sheetName,
+      range: descriptor.range,
+      date1904: descriptor.date1904,
+      totalRows: descriptor.totalRows,
+      maxBytes: Math.max(1, descriptor.maxBytes),
+      columns: descriptor.columns,
+    },
+    frameCount,
+  }
+  const headerBytes = new TextEncoder().encode(JSON.stringify(header))
+  const out = new Uint8Array(12 + headerBytes.byteLength)
+  const view = new DataView(out.buffer)
+  out.set(RELATION_CACHE_MAGIC, 0)
+  view.setUint32(4, 1, true)
+  view.setUint32(8, headerBytes.byteLength, true)
+  out.set(headerBytes, 12)
+  return out
+}
+
+function decodeCachedRelation(bytes: Uint8Array): CachedRelationPayload | null {
+  if (bytes.byteLength < 12) return null
+  for (let index = 0; index < 4; index += 1) {
+    if (bytes[index] !== RELATION_CACHE_MAGIC[index]) return null
+  }
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  if (view.getUint32(4, true) !== 1) return null
+  const headerLength = view.getUint32(8, true)
+  if (headerLength <= 0 || 12 + headerLength > bytes.byteLength) return null
+  let header: unknown
+  try {
+    header = JSON.parse(new TextDecoder().decode(bytes.subarray(12, 12 + headerLength)))
+  } catch {
+    return null
+  }
+  if (!header || typeof header !== 'object' || Array.isArray(header)) return null
+  const record = header as Record<string, unknown>
+  if (record['v'] !== 1) return null
+  const descriptorRaw = record['descriptor']
+  if (!descriptorRaw || typeof descriptorRaw !== 'object' || Array.isArray(descriptorRaw))
+    return null
+  const descriptor = descriptorRaw as Record<string, unknown>
+  if (typeof descriptor['sheetId'] !== 'string' || typeof descriptor['sheetName'] !== 'string')
+    return null
+  const range = descriptor['range'] as Record<string, unknown> | undefined
+  if (
+    !range ||
+    !['startRow', 'endRow', 'startColumn', 'endColumn'].every(
+      (key) => Number.isInteger(range[key]) && Number(range[key]) >= 0,
+    )
+  )
+    return null
+  if (typeof descriptor['date1904'] !== 'boolean') return null
+  const totalRows = Number(descriptor['totalRows'])
+  if (!Number.isInteger(totalRows) || totalRows < 0) return null
+  const maxBytes = Number(descriptor['maxBytes'])
+  if (!Number.isInteger(maxBytes) || maxBytes <= 0) return null
+  if (!Array.isArray(descriptor['columns'])) return null
+  const frameCount = Number(record['frameCount'])
+  const streaming = frameCount === 0
+  if (!streaming && (!Number.isInteger(frameCount) || frameCount <= 0 || frameCount > 1_000_000))
+    return null
+  const frames: Uint8Array[] = []
+  let offset = 12 + headerLength
+  if (streaming) {
+    while (offset < bytes.byteLength) {
+      if (offset + 4 > bytes.byteLength) return null
+      const length = view.getUint32(offset, true)
+      offset += 4
+      if (length <= 0 || offset + length > bytes.byteLength) return null
+      frames.push(bytes.subarray(offset, offset + length))
+      offset += length
+    }
+    if (frames.length === 0) return null
+  } else {
+    for (let index = 0; index < frameCount; index += 1) {
+      if (offset + 4 > bytes.byteLength) return null
+      const length = view.getUint32(offset, true)
+      offset += 4
+      if (length <= 0 || offset + length > bytes.byteLength) return null
+      frames.push(bytes.subarray(offset, offset + length))
+      offset += length
+    }
+    if (offset !== bytes.byteLength) return null
+  }
+  return {
+    descriptor: {
+      sheetId: descriptor['sheetId'],
+      sheetName: descriptor['sheetName'],
+      range: {
+        startRow: Number(range['startRow']),
+        endRow: Number(range['endRow']),
+        startColumn: Number(range['startColumn']),
+        endColumn: Number(range['endColumn']),
+      },
+      date1904: descriptor['date1904'],
+      totalRows,
+      maxBytes,
+      columns: descriptor['columns'] as Xrb1SchemaColumn[],
+    },
+    frames,
+  }
+}
+
+function decodeCachedRelationBatches(
+  payload: CachedRelationPayload,
+): Xrb1ColumnarBatch[] | null {
+  const batches: Xrb1ColumnarBatch[] = []
+  let expectedSequence = 0
+  let expectedOffset = 0
+  try {
+    for (const frame of payload.frames) {
+      const batch = decodeXrb1Frame(frame, {
+        descriptor: { columns: payload.descriptor.columns },
+        rangeStartRow: payload.descriptor.range.startRow,
+        maxBytes: Math.max(payload.descriptor.maxBytes, frame.byteLength),
+      })
+      if (batch.sequence !== expectedSequence || batch.rowOffset !== expectedOffset) return null
+      expectedSequence += 1
+      expectedOffset += batch.rowCount
+      batches.push(batch)
+    }
+  } catch {
+    return null
+  }
+  const last = batches[batches.length - 1]
+  if (!last || !last.done) return null
+  if (last.status === 'ok' && expectedOffset !== payload.descriptor.totalRows) return null
+  return batches
+}
+
+/** 按 schema 严格类型导出完整范围 → Relation（含 excludedRows/provenance/lineage）。 */
+export async function materializeRelation(
+  options: MaterializeRelationOptions,
+): Promise<Relation> {
+  const { engine, source, schema } = options
+  const includeSummaryRows = options.includeSummaryRows === true
+  const requestedColumns = options.selectSourceColumns
+    ? new Set(options.selectSourceColumns)
+    : null
+  let selectedSchemaColumns = requestedColumns
+    ? schema.columns.filter((column) => requestedColumns.has(column.sourceColumn))
+    : schema.columns
+  if (selectedSchemaColumns.length === 0) selectedSchemaColumns = schema.columns
+  const selectedSourceColumns =
+    requestedColumns && selectedSchemaColumns.length < schema.columns.length
+      ? selectedSchemaColumns.map((column) => column.sourceColumn).sort((a, b) => a - b)
+      : undefined
+  const orderedSchemaColumns = selectedSchemaColumns
+    .slice()
+    .sort((a, b) => a.sourceColumn - b.sourceColumn)
+  const columns = orderedSchemaColumns.map((column) => column.sourceColumn)
+  const columnTypes = orderedSchemaColumns.map((column) => ({
+    column: column.sourceColumn,
+    type: exportColumnTypeForSchema(column.type),
+  }))
+  const includeStyleIndex = orderedSchemaColumns.some((column) => column.role === 'time')
+  const overrides: Record<string, RelationColumnOverride> = {}
+  const columnNames: Record<string, string> = {}
+  for (const column of orderedSchemaColumns) {
+    columnNames[column.id] = column.name
+    overrides[column.id] = {
+      name: column.name,
+      role: column.role,
+      type: column.type,
+      aggregatable: column.aggregatable,
+      ...(column.unit ? { unit: column.unit } : {}),
+      ...(column.unitUnknown ? { unitUnknown: true } : {}),
+    }
+  }
+  const excludedRows = includeSummaryRows ? schema.headerRows : schema.excludedRows
+  const build = (
+    descriptorInput: {
+      sheetId: string
+      sheetName: string
+      range: ExportRelationRange
+      date1904: boolean
+      columns: readonly Xrb1SchemaColumn[]
+      totalRows: number
+    },
+    batches: Xrb1ColumnarBatch[],
+  ): Relation =>
+    buildRelation({
+      id: options.relationId ?? options.relationName,
+      name: options.relationName,
+      ref: source.ref,
+      ...(source.contentHash ? { contentHash: source.contentHash } : {}),
+      descriptor: descriptorInput,
+      batches,
+      columnNames,
+      ...(source.styleNumberFormats ? { styleNumberFormats: source.styleNumberFormats } : {}),
+      overrides,
+      excludedRows,
+      warnings: schema.warnings,
+    })
+
+  const cache = options.cache
+  const cacheKey = cache
+    ? relationPlanKeyFor(
+        source,
+        schema,
+        includeSummaryRows,
+        includeStyleIndex,
+        selectedSourceColumns,
+      )
+    : null
+  if (cache && cacheKey) {
+    try {
+      const bytes = await cache.getBytes(cacheKey)
+      if (bytes) {
+        const payload = decodeCachedRelation(bytes)
+        if (
+          payload &&
+          payload.descriptor.sheetId === source.sheetId &&
+          payload.descriptor.sheetName === schema.sheetName &&
+          rangeKey(payload.descriptor.range) === rangeKey(schema.range)
+        ) {
+          const batches = decodeCachedRelationBatches(payload)
+          if (batches) {
+            return build(
+              {
+                sheetId: payload.descriptor.sheetId,
+                sheetName: payload.descriptor.sheetName,
+                range: payload.descriptor.range,
+                date1904: payload.descriptor.date1904,
+                columns: payload.descriptor.columns,
+                totalRows: payload.descriptor.totalRows,
+              },
+              batches,
+            )
+          }
+        }
+        await cache.delete(cacheKey).catch(() => undefined)
+      }
+    } catch {
+      await cache.delete(cacheKey).catch(() => undefined)
+    }
+  }
+
+  const request = {
+    sessionId: source.sessionId,
+    sheetId: source.sheetId,
+    range: schema.range,
+    columns,
+    columnTypes,
+    options: {
+      includeFormula: false,
+      includeCachedValue: true,
+      preserveErrors: true,
+      includeStyleIndex,
+      dateSystem: 'auto' as const,
+    },
+    batchRows: options.batchRows ?? 2048,
+    maxBytes: options.maxBytes ?? 4 * 1024 * 1024,
+  }
+  const rangeRows = schema.range.endRow - schema.range.startRow + 1
+  const estimatedCacheBytes = rangeRows * columns.length * 9 + 256 * 1024
+  const canWriteCache = Boolean(
+    cache && cacheKey && estimatedCacheBytes <= cache.maxBytes,
+  )
+  const descriptor = await beginExportRelation(engine, request)
+  const batches: Xrb1ColumnarBatch[] = []
+  let writer: Awaited<ReturnType<AnalysisCache['openWriter']>> | null = null
+  let cacheBytes = 0
+  let cacheAborted = false
+  let released = false
+  try {
+    if (cache && cacheKey && canWriteCache) {
+      try {
+        writer = await cache.openWriter(cacheKey)
+        const headerBytes = cachedRelationHeaderBytes(descriptor, 0)
+        await writer.write(headerBytes)
+        cacheBytes = headerBytes.byteLength
+      } catch {
+        if (writer) await writer.abort().catch(() => undefined)
+        writer = null
+        cacheAborted = true
+      }
+    }
+    for await (const item of iterateExportRelationFrames(engine, descriptor)) {
+      batches.push(item.batch)
+      if (writer && cache && !cacheAborted) {
+        const needed = 4 + item.frame.byteLength
+        if (cacheBytes + needed > cache.maxBytes) {
+          cacheAborted = true
+          await writer.abort().catch(() => undefined)
+          writer = null
+          continue
+        }
+        try {
+          const lengthBytes = new Uint8Array(4)
+          new DataView(lengthBytes.buffer).setUint32(0, item.frame.byteLength, true)
+          await writer.write(lengthBytes)
+          await writer.write(item.frame)
+          cacheBytes += needed
+        } catch {
+          cacheAborted = true
+          await writer.abort().catch(() => undefined)
+          writer = null
+        }
+      }
+    }
+  } catch (error) {
+    if (writer) await writer.abort().catch(() => undefined)
+    if (!released) {
+      await releaseExportRelation(engine, descriptor.exportId).catch(() => ({}))
+      released = true
+    }
+    throw error
+  }
+  if (!released) {
+    await releaseExportRelation(engine, descriptor.exportId).catch(() => ({}))
+    released = true
+  }
+  const relation = build(
+    {
+      sheetId: descriptor.sheetId,
+      sheetName: descriptor.sheetName,
+      range: descriptor.range,
+      date1904: descriptor.date1904,
+      columns: descriptor.columns,
+      totalRows: descriptor.totalRows,
+    },
+    batches,
+  )
+  if (writer) {
+    if (relation.coverage.complete && batches.length > 0)
+      await writer.commit().catch(() => undefined)
+    else await writer.abort().catch(() => undefined)
+  }
+  return relation
+}
+
+export async function registerRelations(
+  duck: DuckDbEngine,
+  relations: Relation | RelationSet | readonly Relation[],
+): Promise<Array<Awaited<ReturnType<DuckDbEngine['registerRelation']>>>> {
+  const list =
+    relations instanceof RelationSet
+      ? relations.list()
+      : Array.isArray(relations)
+        ? [...relations]
+        : [relations as Relation]
+  const results = []
+  for (const relation of list) results.push(await duck.registerRelation(relation))
+  return results
+}
+
+function semanticWarnings(relations: readonly Relation[]): string[] {
+  const warnings: string[] = []
+  for (const relation of relations) {
+    const columnIdByOrdinal = new Map<number, string>()
+    for (const column of relation.columns) columnIdByOrdinal.set(column.ordinal, column.id)
+    const excluded = new Set(relation.excludedRows)
+    for (const column of relation.columns) {
+      if (column.provenance.cachedFormulaExported > 0)
+        warnings.push(`value.cached-formula:${column.id}:${column.provenance.cachedFormulaExported}`)
+      const uncached = column.provenance.formulaCount - column.provenance.cachedFormulaExported
+      if (uncached > 0) warnings.push(`value.formula-uncached:${column.id}:${uncached}`)
+    }
+    const errorCounts = new Map<string, number>()
+    const mismatchCounts = new Map<string, number>()
+    for (const record of relation.sideRecords) {
+      if (excluded.has(record.absoluteRow)) continue
+      const id = columnIdByOrdinal.get(record.columnOrdinal)
+      if (!id) continue
+      if (record.kind === 2) errorCounts.set(id, (errorCounts.get(id) ?? 0) + 1)
+      else if (record.kind === 3) mismatchCounts.set(id, (mismatchCounts.get(id) ?? 0) + 1)
+    }
+    for (const [id, count] of errorCounts)
+      warnings.push(`value.skipped-error:${id}:${count}`)
+    for (const [id, count] of mismatchCounts)
+      warnings.push(`value.skipped-type-mismatch:${id}:${count}`)
+  }
+  return warnings
+}
+
+function renderTableText(columns: string[], rows: Record<string, unknown>[]): string {
+  const lines = [columns.join('\t')]
+  for (const row of rows) {
+    lines.push(
+      columns
+        .map((column) => {
+          const value = row[column]
+          if (value === null || value === undefined) return ''
+          if (typeof value === 'object') return JSON.stringify(value)
+          return String(value)
+        })
+        .join('\t'),
+    )
+  }
+  let text = lines.join('\n')
+  if (text.length > 20_000) text = `${text.slice(0, 20_000)}\n…（text 已截断）`
+  return text
+}
+
+export interface RunAggregateOptions extends CompileOptions {
+  timeoutMs?: number
+  maxRows?: number
+  maxBytes?: number
+}
+
+export interface AggregateData {
+  rows: Record<string, unknown>[]
+  columns: string[]
+  rowCount: number
+  totalRows: number
+  truncated: boolean
+  sql: string
+  select: CompiledSql['select']
+  spec: AnalysisSpec
+  engineVersion: string
+  planVersion?: string
+  appliedOverrides?: string[]
+  nextCursor?: string
+  /** pivot 展开元信息（仅 pivot 查询） */
+  pivot?: unknown
+}
+
+/** 结构化 spec → SQL Compiler → DuckDB 查询 → 带 coverage/lineage 的信封。 */
+export async function runAggregate(
+  duck: DuckDbEngine,
+  relations: RelationSet,
+  spec: AnalysisSpec,
+  options: RunAggregateOptions = {},
+): Promise<AnalysisEnvelope<AggregateData>> {
+  const compiled = compileAnalysisSpec(spec, relations, options)
+  const result = await duck.query(compiled.sql, {
+    ...(options.timeoutMs === undefined ? {} : { timeoutMs: options.timeoutMs }),
+    ...(options.maxRows === undefined ? {} : { maxRows: options.maxRows }),
+    ...(options.maxBytes === undefined ? {} : { maxBytes: options.maxBytes }),
+  })
+  const fromRelation = relations.require(spec.from)
+  const warnings = [
+    ...new Set([
+      ...relations.list().flatMap((relation) => relation.warnings),
+      ...semanticWarnings(relations.list()),
+      ...duck.warnings,
+    ]),
+  ]
+  const data: AggregateData = {
+    rows: result.rows,
+    columns: result.columns,
+    rowCount: result.rows.length,
+    totalRows: result.totalRows,
+    truncated: result.truncated,
+    sql: compiled.sql,
+    select: compiled.select,
+    spec,
+    engineVersion: duck.version,
+  }
+  return {
+    what: 'aggregate',
+    text: renderTableText(result.columns, result.rows),
+    data,
+    warnings,
+    coverage: {
+      kind: fromRelation.coverage.kind,
+      scannedRows: fromRelation.coverage.scannedRows,
+      totalRows: fromRelation.coverage.totalRows,
+      complete: fromRelation.coverage.complete,
+    },
+    lineage: {
+      relations: relations.list().map((relation) => ({
+        name: relation.name,
+        id: relation.id,
+        source: relation.source,
+        coverage: relation.coverage,
+        excludedRows: relation.excludedRows,
+        columns: relation.columns.map((column) => ({
+          id: column.id,
+          name: column.name,
+          role: column.role,
+          type: column.type,
+          unit: column.unit,
+          provenance: column.provenance,
+        })),
+      })),
+      from: spec.from,
+      referencedRelations: compiled.referencedRelations,
+      sql: compiled.sql,
+      select: compiled.select,
+      excludedRows: fromRelation.excludedRows,
+      spec,
+    },
+    truncated: result.truncated,
+    elapsedMs: result.elapsedMs,
+  }
+}
+
+export interface ProfileColumnResult {
+  id: string
+  name: string
+  type: Relation['columns'][number]['type']
+  role: Relation['columns'][number]['role']
+  rowCount: number
+  nonNull: number
+  nonEmpty: number
+  nullCount: number
+  blanks: number
+  blankRatio: number
+  distinctCount: number
+  distinctCapped: boolean
+  min: unknown
+  max: unknown
+  topValues?: Array<{ value: string; count: number }>
+  numeric?: { min: number; max: number; sum?: number; mean?: number; sampled: boolean }
+  date?: { min: string; max: string }
+  formulaCells: number
+  errors?: Array<{ address: string; value: string; locator?: string }>
+  typeMismatch: number
+  provenance: Relation['columns'][number]['provenance']
+}
+
+export interface ProfileData {
+  relation: string
+  rowCount: number
+  scannedRows: number
+  sampled: boolean
+  columns: ProfileColumnResult[]
+  planVersion?: string
+  appliedOverrides?: string[]
+}
+
+export interface RunProfileOptions {
+  timeoutMs?: number
+  sample?: number | 'auto'
+  exact?: boolean
+  exactMaxRows?: number
+  sampleThreshold?: number
+  autoSampleRows?: number
+}
+
+const PROFILE_EXACT_MAX_ROWS = 200_000
+const PROFILE_AUTO_SAMPLE_THRESHOLD = 50_000
+const PROFILE_AUTO_SAMPLE_ROWS = 256
+
+function stratifiedIndices(totalRows: number, sampleSize: number): number[] {
+  if (sampleSize >= totalRows) {
+    return Array.from({ length: totalRows }, (_, index) => index)
+  }
+  const indices = new Set<number>()
+  if (sampleSize <= 128) {
+    for (let index = 0; index < sampleSize; index += 1) {
+      const position = Math.round((index * (totalRows - 1)) / Math.max(1, sampleSize - 1))
+      indices.add(position)
+    }
+  } else {
+    for (let index = 0; index < 32; index += 1) indices.add(index)
+    for (let index = 0; index < 32; index += 1) indices.add(totalRows - 1 - index)
+    const remaining = sampleSize - 64
+    const start = 32
+    const end = Math.max(start, totalRows - 33)
+    for (let index = 0; index < remaining; index += 1) {
+      const position = Math.round(start + (index * Math.max(0, end - start)) / Math.max(1, remaining - 1))
+      indices.add(Math.min(totalRows - 1, Math.max(0, position)))
+    }
+  }
+  return [...indices].filter((index) => index >= 0 && index < totalRows).sort((a, b) => a - b)
+}
+
+function excelSerialToIso(serial: number, date1904: boolean): string | null {
+  if (!Number.isFinite(serial)) return null
+  const base = date1904 ? Date.UTC(1904, 0, 1) : Date.UTC(1899, 11, 30)
+  let days = Math.floor(serial)
+  if (!date1904 && serial < 60) days += 1
+  const date = new Date(base + days * 86_400_000)
+  if (Number.isNaN(date.getTime())) return null
+  return date.toISOString().slice(0, 10)
+}
+
+function profileDataRowCount(relation: Relation): number {
+  const start = relation.source.range.startRow
+  const end = relation.source.range.endRow
+  const excluded = relation.excludedRows.filter((row) => row >= start && row <= end).length
+  return Math.max(0, relation.rowCount - excluded)
+}
+
+/** 逐列 DuckDB 画像（精确/采样、异常/公式/错误样例 + provenance）。 */
+export async function runProfile(
+  duck: DuckDbEngine,
+  relation: Relation,
+  identifiers?: string[],
+  options: RunProfileOptions = {},
+): Promise<AnalysisEnvelope<ProfileData>> {
+  const warnings = [
+    ...new Set([...relation.warnings, ...semanticWarnings([relation]), ...duck.warnings]),
+  ]
+  const selected = identifiers
+    ? identifiers.map((identifier) => {
+        const column = findRelationColumn(relation, identifier)
+        if (!column)
+          throw Object.assign(new Error(`找不到列：${identifier}`), {
+            code: 'relation.unknown-column',
+          })
+        return column
+      })
+    : relation.columns
+  const totalDataRows = profileDataRowCount(relation)
+  const exactMaxRows = Math.max(1, Math.floor(options.exactMaxRows ?? PROFILE_EXACT_MAX_ROWS))
+  const sampleThreshold = Math.max(
+    0,
+    Math.floor(options.sampleThreshold ?? PROFILE_AUTO_SAMPLE_THRESHOLD),
+  )
+  const autoSampleRows = Math.max(
+    1,
+    Math.floor(options.autoSampleRows ?? PROFILE_AUTO_SAMPLE_ROWS),
+  )
+  if (options.exact === true && totalDataRows > exactMaxRows)
+    throw Object.assign(
+      new Error(
+        `精确画像行数 ${totalDataRows} 超过预算 ${exactMaxRows}；请使用 sample 或缩小 range`,
+      ),
+      { code: 'command.too-large' },
+    )
+  let sampleCount: number | null = null
+  let sampleRequested = false
+  if (options.sample === 'auto') {
+    if (totalDataRows > sampleThreshold) {
+      sampleCount = Math.min(autoSampleRows, totalDataRows)
+      sampleRequested = true
+    }
+  } else if (typeof options.sample === 'number') {
+    if (!Number.isInteger(options.sample) || options.sample <= 0)
+      throw Object.assign(new Error(`sample 必须是正整数或 auto：${String(options.sample)}`), {
+        code: 'command.invalid',
+      })
+    if (options.sample < totalDataRows) {
+      sampleCount = options.sample
+      sampleRequested = true
+    }
+  }
+  const sampled = sampleCount !== null
+  const sampleIndices = sampled ? stratifiedIndices(totalDataRows, sampleCount!) : null
+  const table = `"${relation.name.replace(/"/g, '""')}"`
+  const fromSql =
+    sampled && sampleIndices
+      ? `(SELECT * FROM (SELECT *, row_number() OVER () - 1 AS "__row_index" FROM ${table}) WHERE "__row_index" IN (${sampleIndices.join(',') || '-1'}))`
+      : table
+  if (sampled && sampleIndices)
+    warnings.push(`profile.sampled:${sampleIndices.length}/${totalDataRows}`)
+  const results: ProfileColumnResult[] = []
+  const excluded = new Set(relation.excludedRows)
+  for (const column of selected) {
+    const id = `"${column.id.replace(/"/g, '""')}"`
+    const sql =
+      `SELECT COUNT(*) AS row_count, COUNT(${id}) AS non_null, ` +
+      `COUNT(DISTINCT ${id}) AS distinct_count, MIN(${id}) AS min_value, MAX(${id}) AS max_value, ` +
+      `SUM(CASE WHEN ${id} IS NULL OR TRIM(CAST(${id} AS VARCHAR)) = '' THEN 1 ELSE 0 END) AS blank_count, ` +
+      `SUM(TRY_CAST(${id} AS DOUBLE)) AS numeric_sum, AVG(TRY_CAST(${id} AS DOUBLE)) AS numeric_mean ` +
+      `FROM ${fromSql}`
+    try {
+      const result = await duck.query(sql, {
+        ...(options.timeoutMs === undefined ? {} : { timeoutMs: options.timeoutMs }),
+        maxRows: 1,
+      })
+      const row = result.rows[0] ?? {}
+      const scanned = Number(row.row_count ?? 0)
+      const nonNull = Number(row.non_null ?? 0)
+      const blanks = Number(row.blank_count ?? scanned - nonNull)
+      const distinctCount = Number(row.distinct_count ?? 0)
+      let topValues: Array<{ value: string; count: number }> | undefined
+      if (column.type !== 'number' && column.type !== 'int64' && column.type !== 'boolean') {
+        try {
+          const top = await duck.query(
+            `SELECT CAST(${id} AS VARCHAR) AS value, COUNT(*) AS count FROM ${fromSql} ` +
+              `WHERE ${id} IS NOT NULL GROUP BY 1 ORDER BY count DESC, value ASC LIMIT 10`,
+            {
+              ...(options.timeoutMs === undefined ? {} : { timeoutMs: options.timeoutMs }),
+              maxRows: 10,
+            },
+          )
+          topValues = top.rows.map((item) => ({
+            value: String(item['value'] ?? ''),
+            count: Number(item['count'] ?? 0),
+          }))
+        } catch {
+          /* topValues 可选 */
+        }
+      }
+      let numeric: ProfileColumnResult['numeric']
+      if (
+        (column.type === 'number' || column.type === 'int64') &&
+        row['min_value'] !== null &&
+        row['min_value'] !== undefined
+      ) {
+        numeric = {
+          min: Number(row['min_value']),
+          max: Number(row['max_value']),
+          sampled,
+          ...(row['numeric_sum'] !== null && row['numeric_sum'] !== undefined
+            ? { sum: Number(row['numeric_sum']) }
+            : {}),
+          ...(row['numeric_mean'] !== null && row['numeric_mean'] !== undefined
+            ? { mean: Number(row['numeric_mean']) }
+            : {}),
+        }
+      }
+      let date: ProfileColumnResult['date']
+      if (
+        column.role === 'time' &&
+        row['min_value'] !== null &&
+        row['max_value'] !== null &&
+        row['min_value'] !== undefined &&
+        row['max_value'] !== undefined
+      ) {
+        const minIso = excelSerialToIso(Number(row['min_value']), relation.source.date1904)
+        const maxIso = excelSerialToIso(Number(row['max_value']), relation.source.date1904)
+        if (minIso && maxIso) date = { min: minIso, max: maxIso }
+      }
+      if (distinctCount > 1000)
+        warnings.push(`profile.high-cardinality:${column.id}:${distinctCount}`)
+      const errors: ProfileColumnResult['errors'] = []
+      for (const record of relation.sideRecords) {
+        if (errors.length >= 20) break
+        if (record.columnOrdinal !== column.ordinal || record.kind !== 2) continue
+        if (excluded.has(record.absoluteRow)) continue
+        const address = formatAddress(record.absoluteRow, column.sourceColumn)
+        errors.push({
+          address,
+          value: record.aux,
+          locator: cellLocator(relation.source.sheetName, address),
+        })
+      }
+      results.push({
+        id: column.id,
+        name: column.name,
+        type: column.type,
+        role: column.role,
+        rowCount: scanned,
+        nonNull,
+        nonEmpty: scanned - blanks,
+        nullCount: scanned - nonNull,
+        blanks,
+        blankRatio: scanned === 0 ? 0 : Math.round((blanks / scanned) * 10000) / 10000,
+        distinctCount,
+        distinctCapped: false,
+        min: row['min_value'] ?? null,
+        max: row['max_value'] ?? null,
+        ...(topValues && topValues.length > 0 ? { topValues } : {}),
+        ...(numeric ? { numeric } : {}),
+        ...(date ? { date } : {}),
+        formulaCells: column.provenance.formulaCount,
+        ...(errors.length > 0 ? { errors } : {}),
+        typeMismatch: column.provenance.typeMismatchCount,
+        provenance: column.provenance,
+      })
+    } catch (error) {
+      warnings.push(
+        `profile.column-failed:${column.id}:${error instanceof Error ? error.message : String(error)}`,
+      )
+      results.push({
+        id: column.id,
+        name: column.name,
+        type: column.type,
+        role: column.role,
+        rowCount: 0,
+        nonNull: 0,
+        nonEmpty: 0,
+        nullCount: 0,
+        blanks: 0,
+        blankRatio: 0,
+        distinctCount: 0,
+        distinctCapped: false,
+        min: null,
+        max: null,
+        formulaCells: column.provenance.formulaCount,
+        typeMismatch: column.provenance.typeMismatchCount,
+        provenance: column.provenance,
+      })
+    }
+  }
+  const scannedRows = sampled && sampleIndices ? sampleIndices.length : totalDataRows
+  const lines = [
+    `relation=${relation.name} rows=${totalDataRows}${sampled ? ` sampled=${scannedRows}` : ''}`,
+    ...results.map(
+      (column) =>
+        `${column.id}	${column.name}	type=${column.type} role=${column.role} ` +
+        `nonNull=${column.nonNull} nulls=${column.nullCount} distinct=${column.distinctCount} ` +
+        `min=${String(column.min ?? '')} max=${String(column.max ?? '')}`,
+    ),
+  ]
+  return {
+    what: 'profile',
+    text: lines.join('\n'),
+    data: {
+      relation: relation.name,
+      rowCount: totalDataRows,
+      scannedRows,
+      sampled,
+      columns: results,
+    },
+    warnings,
+    coverage: sampled
+      ? {
+          kind: 'sampled',
+          scannedRows,
+          totalRows: totalDataRows,
+          complete: false,
+        }
+      : {
+          kind: relation.coverage.kind,
+          scannedRows: relation.coverage.scannedRows,
+          totalRows: relation.coverage.totalRows,
+          complete: relation.coverage.complete,
+        },
+    lineage: {
+      relation: relation.name,
+      id: relation.id,
+      source: relation.source,
+      excludedRows: relation.excludedRows,
+      sampled,
+      columns: relation.columns.map((column) => ({
+        id: column.id,
+        name: column.name,
+        role: column.role,
+        type: column.type,
+        unit: column.unit,
+        provenance: column.provenance,
+      })),
+    },
+  }
+}
+
+/** schema 结果 → 通用信封（保持与 schema/profile/aggregate 同形）。 */
+export function schemaEnvelope(
+  schema: DetectedSchema,
+  options: { cached?: boolean; warnings?: string[] } = {},
+): AnalysisEnvelope<DetectedSchema> {
+  const lines = [
+    `sheet=${schema.sheetName} range=${rangeKey(schema.range)} confidence=${schema.confidence}`,
+    `headerRows=${schema.headerRows.join(',') || '(none)'} summaryRows=${schema.summaryRows.join(',') || '(none)'}`,
+    ...schema.columns.map(
+      (column) =>
+        `${column.id}\t${column.name}\ttype=${column.type} role=${column.role}` +
+        (column.unit ? ` unit=${column.unit}` : ''),
+    ),
+  ]
+  return {
+    what: 'schema',
+    text: lines.join('\n'),
+    data: schema,
+    warnings: [...new Set([...(options.warnings ?? []), ...schema.warnings])],
+    coverage: { kind: 'exact', complete: true },
+    lineage: { sheetId: schema.sheetId, sheetName: schema.sheetName, range: schema.range },
+    cached: options.cached,
+  }
+}

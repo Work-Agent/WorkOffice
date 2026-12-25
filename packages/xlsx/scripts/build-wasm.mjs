@@ -45,6 +45,9 @@ const FORBIDDEN_EXPORTS = ['_start']
 
 const argv = process.argv.slice(2)
 const json = argv.includes('--json')
+const benchOverlay = argv.includes('--bench-overlay')
+const legacyReader = argv.includes('--legacy-reader')
+const allocProfile = argv.includes('--alloc-profile')
 const requireAll = argv.includes('--require')
 const installTarget = argv.includes('--install-target')
 const argValue = (name, fallback = '') => {
@@ -183,6 +186,12 @@ async function applyOverlays() {
   let cargoToml = await readFile(cargoPath, 'utf8')
   assertContains('Cargo.toml', cargoToml, '[package]')
   assertContains('Cargo.toml', cargoToml, 'single-thread = []')
+  // 内部回滚开关：默认编译 direct-reader feature；--legacy-reader 构建 C0 路径。
+  if (!/^direct-reader\s*=/m.test(cargoToml)) {
+    cargoToml = cargoToml.replace('single-thread = []', 'single-thread = []\ndirect-reader = []')
+    await writeFile(cargoPath, cargoToml)
+    log('  overlay Cargo.toml: + direct-reader feature (build-level rollback switch)')
+  }
   // (a2) release profile：wasm 分发体积敏感（原始 8.1 MB → gzip 2 MB）
   if (!/^\[profile\.release\]/m.test(cargoToml)) {
     cargoToml +=
@@ -222,12 +231,193 @@ async function applyOverlays() {
   assertContains('src/protocol.rs', libProtocol, 'pub const PROTOCOL_VERSION')
   await writeFile(join(buildDir, 'src/wasm.rs'), abi)
   log('  overlay src/wasm.rs: `node:wasi` ABI')
+
+  // (d) P0-0 Spike：把仓库内的 resumable row-index 原型 include 进
+  // worksheet 模块（复用 CellBuilder/flush_chunk 等未公开语义）。正式实现
+  // 稳定后再替换为正式模块/协议。
+  const stepPath = join(root, 'rust/xlsx-engine/worksheet_step.rs')
+  if (existsSync(stepPath)) {
+    const worksheetPath = join(buildDir, 'src/worksheet.rs')
+    let worksheetRs = await readFile(worksheetPath, 'utf8')
+    assertContains('src/worksheet.rs', worksheetRs, 'fn flush_chunk(')
+    assertContains('rust/xlsx-engine/worksheet_step.rs', await readFile(stepPath, 'utf8'), 'spike_dispatch')
+    await writeFile(join(buildDir, 'src/worksheet_step.rs'), await readFile(stepPath))
+    if (!worksheetRs.includes('include!("worksheet_step.rs")')) {
+      worksheetRs += `\n// 由 scripts/build-wasm.mjs 注入：P0-0 Spike 分段索引原型\ninclude!("worksheet_step.rs");\n`
+      await writeFile(worksheetPath, worksheetRs)
+    }
+    log('  overlay src/worksheet.rs: + include!(worksheet_step.rs)')
+  }
+
+  // (e) XRB1 纯 Encoder + export_relation 原型（Phase 0.5）：
+  //   - rust/xrb1/src 的模块化源码复制成 src/xrb1.rs + src/xrb1/*.rs；
+  //   - export_relation.rs 在 crate 根（可访问 chunks/WorkbookSession）；
+  //   - export_relation_protocol.rs include 进 protocol.rs（访问 Engine 私有 sessions）。
+  const xrb1Src = join(root, 'rust/xrb1/src')
+  const xrb1Lib = join(xrb1Src, 'lib.rs')
+  assertContains('rust/xrb1/src/lib.rs', await readFile(xrb1Lib, 'utf8'), 'pub mod relation;')
+  await mkdir(join(buildDir, 'src/xrb1'), { recursive: true })
+  await cp(xrb1Lib, join(buildDir, 'src/xrb1.rs'))
+  for (const entry of await readdir(xrb1Src, { withFileTypes: true })) {
+    if (!entry.isFile() || entry.name === 'lib.rs' || !entry.name.endsWith('.rs')) continue
+    await cp(join(xrb1Src, entry.name), join(buildDir, 'src/xrb1', entry.name))
+  }
+  const exportRelation = await readFile(join(root, 'rust/xlsx-engine/export_relation.rs'), 'utf8')
+  assertContains('rust/xlsx-engine/export_relation.rs', exportRelation, 'pub fn next_frame')
+  await writeFile(join(buildDir, 'src/export_relation.rs'), exportRelation)
+  const exportBridge = await readFile(
+    join(root, 'rust/xlsx-engine/export_relation_protocol.rs'),
+    'utf8',
+  )
+  assertContains(
+    'rust/xlsx-engine/export_relation_protocol.rs',
+    exportBridge,
+    'export_dispatch',
+  )
+  await writeFile(join(buildDir, 'src/export_relation_protocol.rs'), exportBridge)
+
+  // (e2) lib.rs：挂 mod xrb1 / mod export_relation，并给 WorkbookSession 加 date_1904。
+  libRs = await readFile(libPath, 'utf8')
+  assertContains('src/lib.rs', libRs, 'pub mod protocol;')
+  if (!/mod xrb1;/.test(libRs)) {
+    libRs += `\n// 由 scripts/build-wasm.mjs 注入：XRB1 纯编码器 + export_relation\nmod xrb1;\nmod export_relation;\n`
+  }
+  assertContains('src/lib.rs', libRs, 'struct WorkbookSession {\n    path: PathBuf,')
+  if (!/date_1904: bool,/.test(libRs)) {
+    libRs = libRs.replace(
+      'struct WorkbookSession {\n    path: PathBuf,',
+      'struct WorkbookSession {\n    path: PathBuf,\n    date_1904: bool,',
+    )
+  }
+  assertContains(
+    'src/lib.rs',
+    libRs,
+    'let mut session = WorkbookSession {\n            path: sources.path.clone(),',
+  )
+  if (!libRs.includes('path: sources.path.clone(),\n            date_1904,')) {
+    libRs = libRs.replace(
+      'let mut session = WorkbookSession {\n            path: sources.path.clone(),',
+      'let mut session = WorkbookSession {\n            path: sources.path.clone(),\n            date_1904,',
+    )
+  }
+  await writeFile(libPath, libRs)
+  log('  overlay src/lib.rs: + mod xrb1 / mod export_relation / WorkbookSession.date_1904')
+
+  // (e3) protocol.rs：include 桥接（impl Engine 访问私有 sessions）。
+  const protocolPath = join(buildDir, 'src/protocol.rs')
+  let protocolRs = await readFile(protocolPath, 'utf8')
+  assertContains('src/protocol.rs', protocolRs, 'pub struct Engine {\n    sessions: WorkbookSessions,')
+  if (!protocolRs.includes('include!("export_relation_protocol.rs")')) {
+    protocolRs += `\n// 由 scripts/build-wasm.mjs 注入：export_relation 控制命令桥\ninclude!("export_relation_protocol.rs");\n`
+    await writeFile(protocolPath, protocolRs)
+  }
+  log('  overlay src/protocol.rs: + include!(export_relation_protocol.rs)')
+
+  // (f) chunks.rs：用仓库内二进制列式缓存替换上游 JSON chunk（同接口）。
+  const chunksPath = join(root, 'rust/xlsx-engine/chunks.rs')
+  const chunkOverlay = await readFile(chunksPath, 'utf8')
+  assertContains('rust/xlsx-engine/chunks.rs', chunkOverlay, 'CHUNK_MAGIC')
+  const upstreamChunks = await readFile(join(buildDir, 'src/chunks.rs'), 'utf8')
+  assertContains('src/chunks.rs', upstreamChunks, 'pub(crate) fn write_chunk(')
+  assertContains('src/chunks.rs', upstreamChunks, 'pub(crate) fn read_chunk(')
+  await writeFile(join(buildDir, 'src/chunks.rs'), chunkOverlay)
+  log('  overlay src/chunks.rs: XCH2 binary columnar cache')
+
+  // (g) 生产 Direct Column Reader 覆盖。--legacy-reader / --bench-overlay 不编译
+  // Direct 分支（回滚构建与 benchmark 保持原路径/体积）。
+  const directReaderEnabled = !legacyReader && !benchOverlay
+  if (directReaderEnabled) {
+    const directReader = await readFile(join(root, 'rust/xlsx-engine/direct_reader.rs'), 'utf8')
+    assertContains('rust/xlsx-engine/direct_reader.rs', directReader, 'pub fn load_window_frame')
+    assertContains('rust/xlsx-engine/direct_reader.rs', directReader, 'fn load_window_compat')
+    await writeFile(join(buildDir, 'src/direct_reader.rs'), directReader)
+    libRs = await readFile(libPath, 'utf8')
+    assertContains('src/lib.rs', libRs, 'mod export_relation;')
+    if (!/\bmod direct_reader;/.test(libRs)) {
+      libRs = libRs.replace('mod export_relation;', 'mod export_relation;\nmod direct_reader;')
+      await writeFile(libPath, libRs)
+    }
+    log('  overlay src/direct_reader.rs: production Direct column reader')
+  }
+
+  // 仅用于内存验收的 allocator counting overlay（不进生产 dist）。
+  if (allocProfile) {
+    const probe = await readFile(
+      join(root, 'benchmarks/xlsx-materialization/wasm-engine/alloc_probe.rs'),
+      'utf8',
+    )
+    assertContains('alloc_probe.rs', probe, 'xlsx_alloc_live_bytes')
+    assertContains('alloc_probe.rs', probe, '#[global_allocator]')
+    await writeFile(join(buildDir, 'src/alloc_probe.rs'), probe)
+    libRs = await readFile(libPath, 'utf8')
+    assertContains('src/lib.rs', libRs, 'mod export_relation;')
+    if (!/\bmod alloc_probe;/.test(libRs)) {
+      libRs = libRs.replace('mod export_relation;', 'mod export_relation;\nmod alloc_probe;')
+      await writeFile(libPath, libRs)
+    }
+    log('  overlay ALLOC PROFILE ONLY: src/alloc_probe.rs (global allocator counters)')
+  }
+
+  if (benchOverlay) {
+    const benchRoot = join(root, 'benchmarks/xlsx-materialization')
+    const transformEngineSource = (source, label) => {
+      let out = source.replaceAll('use xrb1::', 'use crate::xrb1::')
+      out = out.replace(
+        'use crate::{SidecarError, SYSTEM_STYLE_INDEX_NAME};',
+        'use crate::SidecarError;\nuse crate::xrb1::relation::SYSTEM_STYLE_INDEX_NAME;',
+      )
+      out = out.replace(
+        'use crate::{CellRecord, CellValue, SYSTEM_STYLE_INDEX_NAME};',
+        'use crate::{CellRecord, CellValue};\nuse crate::xrb1::relation::SYSTEM_STYLE_INDEX_NAME;',
+      )
+      assertContains(`${label} (bench transform)`, out, 'crate::xrb1::')
+      return out
+    }
+    const benchRust = join(benchRoot, 'rust/src')
+    await mkdir(join(buildDir, 'src/bench_direct'), { recursive: true })
+    await writeFile(
+      join(buildDir, 'src/bench_direct.rs'),
+      await readFile(join(benchRoot, 'wasm-engine/bench_direct.rs'), 'utf8'),
+    )
+    for (const file of ['direct.rs', 'frame_builder.rs']) {
+      const source = await readFile(join(benchRust, file), 'utf8')
+      await writeFile(
+        join(buildDir, 'src/bench_direct', file),
+        transformEngineSource(source, `rust/src/${file}`),
+      )
+    }
+    await writeFile(
+      join(buildDir, 'src/bench_direct_protocol.rs'),
+      await readFile(join(benchRoot, 'wasm-engine/bench_direct_protocol.rs'), 'utf8'),
+    )
+    libRs = await readFile(libPath, 'utf8')
+    if (!/\bmod bench_direct;/.test(libRs)) {
+      libRs += '\n// bench-only overlay (build-wasm.mjs --bench-overlay)\nmod bench_direct;\n'
+      await writeFile(libPath, libRs)
+    }
+    protocolRs = await readFile(protocolPath, 'utf8')
+    if (!protocolRs.includes('include!("bench_direct_protocol.rs")')) {
+      protocolRs += '\ninclude!("bench_direct_protocol.rs");\n'
+      await writeFile(protocolPath, protocolRs)
+    }
+    const wasmPath = join(buildDir, 'src/wasm.rs')
+    let wasmRs = await readFile(wasmPath, 'utf8')
+    const dispatchAnchor = '        if let Some(response) = engine.export_dispatch(line) {'
+    assertContains('src/wasm.rs', wasmRs, dispatchAnchor)
+    wasmRs = wasmRs.replace(
+      dispatchAnchor,
+      '        if let Some(response) = engine.bench_dispatch(line) {\n            return response;\n        }\n' + dispatchAnchor,
+    )
+    await writeFile(wasmPath, wasmRs)
+    log('  overlay BENCH ONLY: bench_direct + bench_direct_protocol + wasm bench_dispatch')
+  }
 }
 
 // ─── 4. 编译 ───────────────────────────────────────────────────────────
 
 async function compile() {
   const started = Date.now()
+  const compileFeatures = legacyReader || benchOverlay ? features : [...features, 'direct-reader']
   const result = spawnSync(
     'cargo',
     [
@@ -236,7 +426,7 @@ async function compile() {
       '--lib',
       '--target',
       target,
-      ...features.flatMap((feature) => ['--features', feature]),
+      ...compileFeatures.flatMap((feature) => ['--features', feature]),
       '--manifest-path',
       join(buildDir, 'Cargo.toml'),
       '--target-dir',
@@ -260,7 +450,12 @@ async function publish() {
 
   const module = new WebAssembly.Module(bytes)
   const exports = WebAssembly.Module.exports(module).map((entry) => entry.name)
-  for (const name of REQUIRED_EXPORTS)
+  const REQUIRED_EXPORT_ABI = [
+    'xlsx_export_abi_version',
+    'xlsx_export_next',
+    'xlsx_export_last_error',
+  ]
+  for (const name of [...REQUIRED_EXPORTS, ...REQUIRED_EXPORT_ABI])
     if (!exports.includes(name)) throw new Fail(`产物缺少导出：${name}（现有：${exports.join(',')}）`)
   for (const name of FORBIDDEN_EXPORTS)
     if (exports.includes(name))
@@ -277,9 +472,12 @@ async function publish() {
   const outFile = resolve(argValue('--out', join(root, 'dist/xlsx-engine.wasm')))
   await mkdir(dirname(outFile), { recursive: true })
   await writeFile(outFile, bytes)
+  const builtFeatures = legacyReader || benchOverlay ? features : [...features, 'direct-reader']
   const manifest = {
     target,
-    features,
+    features: builtFeatures,
+    reader: legacyReader ? 'legacy-c0' : benchOverlay ? 'bench-overlay' : 'direct',
+    allocProfile: allocProfile ? 'counting' : 'none',
     size: info.size,
     sha256,
     exports,
@@ -306,7 +504,7 @@ async function main() {
     return
   }
 
-  log(`# build-wasm (${target}, features=${features.join('+')})`)
+  log(`# build-wasm (${target}, features=${(legacyReader || benchOverlay ? features : [...features, 'direct-reader']).join('+')})`)
   log(`  source ${source}`)
   try {
     await preflightEngineDeps(source)

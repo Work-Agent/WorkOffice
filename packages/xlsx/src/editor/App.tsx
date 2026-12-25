@@ -94,6 +94,19 @@ import { consumePendingUndoCarry, undoStackDepth } from './undo-carry'
 import { bumpDocRev, pageTokens } from './page-tokens'
 import { createSaveGate, shouldRunSaveTick } from './save-scheduler'
 import { currentSettings, autoSaveDefaultApi, saveSettings } from '@xlsx/shared/settings-store'
+import {
+  looksLikeCsvHeaderRow,
+  sortRequestFromSortRangeParams,
+  type CsvSortRequest,
+} from '@xlsx/shared/csv-sort-request'
+import {
+  buildSortHeaderProbe,
+  expandSortRange,
+  normalizeSortRange,
+  sortHeaderLabel,
+  sortRangesEqual,
+  type SortRangeBounds,
+} from '@xlsx/shared/sort-range-prompt'
 import { usePluginSettings } from './settings-hooks'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import {
@@ -635,6 +648,34 @@ function dateTextKind(value: string): 'date-like' | 'text' {
   return kind
 }
 
+type OpeningStage =
+  | 'appOpeningStagePrepare'
+  | 'appOpeningStageModel'
+  | 'appOpeningStageView'
+  | 'appOpeningStageRange'
+  | 'appOpeningStageIndex'
+  | 'appSortInPlaceRunning'
+  | 'appSortUndoing'
+
+interface SortRangeOrderRule {
+  readonly type: 'asc' | 'desc'
+  readonly colIndex: number
+}
+
+interface SortRangePromptState {
+  readonly unitId: string
+  readonly subUnitId: string
+  readonly orderRules: SortRangeOrderRule[]
+  readonly selected: SortRangeBounds
+  readonly expanded: SortRangeBounds
+  readonly adjacent: boolean
+  readonly expand: boolean
+  readonly hasHeader: boolean
+  readonly isCsvStreaming: boolean
+  readonly kind: 'quick' | 'custom'
+  readonly quickAsc: boolean
+}
+
 export function App({
   queuedWorkbookAtBoot = false,
 }: {
@@ -722,6 +763,8 @@ export function App({
   const workbookFileRef = useRef<WorkbookFile | null>(null)
   workbookFileRef.current = workbookFile
   const [pendingEdits, setPendingEdits] = useState(0)
+  const pendingEditsRef = useRef(0)
+  pendingEditsRef.current = pendingEdits
   // The close guard lives in the main process; keep it fed with the badge count.
   useEffect(() => {
     window.desktopApi?.notifyPendingEdits?.(
@@ -845,6 +888,71 @@ export function App({
       queuedWorkbookAtBoot ||
       new URLSearchParams(window.location.search).get('openingWorkbook') === '1',
   )
+  const [openingProgress, setOpeningProgress] = useState<{
+    percent: number
+    stage: OpeningStage
+  }>({ percent: 5, stage: 'appOpeningStagePrepare' })
+  const [csvSorting, setCsvSorting] = useState(false)
+  const [sortUndo, setSortUndo] = useState<{ token: string; fileName: string } | null>(null)
+  const sortUndoRef = useRef<{ token: string; fileName: string } | null>(null)
+  sortUndoRef.current = sortUndo
+  const sortProgressStageRef = useRef<OpeningStage>('appSortInPlaceRunning')
+  const runCsvSortRef = useRef<
+    (request: CsvSortRequest, options?: { discardEdits?: boolean }) => void
+  >(() => undefined)
+  const runSortUndoRef = useRef<() => void>(() => undefined)
+  const [sortDiscardPrompt, setSortDiscardPrompt] = useState<CsvSortRequest | null>(null)
+  const [sortRangePrompt, setSortRangePrompt] = useState<SortRangePromptState | null>(null)
+  const sortPromptBypassRef = useRef(false)
+  const [openingElapsedSec, setOpeningElapsedSec] = useState(0)
+  const openingStartedAtRef = useRef(0)
+  const reportOpeningProgress = useCallback((percent: number, stage: OpeningStage): void => {
+    setOpeningProgress((previous) =>
+      percent >= previous.percent ? { percent: Math.min(100, percent), stage } : previous,
+    )
+  }, [])
+  useEffect(() => {
+    if (pendingEdits > 0) setSortUndo(null)
+  }, [pendingEdits])
+  useEffect(() => {
+    if (!openingWorkbook && !csvSorting) {
+      setOpeningElapsedSec(0)
+      return
+    }
+    openingStartedAtRef.current = Date.now()
+    setOpeningElapsedSec(0)
+    const timer = window.setInterval(() => {
+      setOpeningElapsedSec((Date.now() - openingStartedAtRef.current) / 1000)
+    }, 250)
+    return () => window.clearInterval(timer)
+  }, [openingWorkbook, csvSorting])
+  // 引擎 open-progress 事件（原地排序后重新物化 CSV 的进度）→ 覆盖层进度条。
+  useEffect(() => {
+    if (!csvSorting) return
+    const onProgress = (event: Event): void => {
+      const data = (event as CustomEvent).detail as
+        | { phase?: unknown; fraction?: unknown }
+        | undefined
+      if (!data) return
+      const phase = String(data.phase ?? '')
+      const fraction = Math.max(0, Math.min(1, Number(data.fraction ?? 0)))
+      let percent = 0
+      if (phase === 'sort') percent = 5 + fraction * 38
+      else if (phase === 'prepare') percent = 22
+      else if (phase === 'materialize-csv-read') percent = 22 + fraction * 16
+      else if (phase === 'materialize-csv-write') percent = 38 + fraction * 38
+      else if (phase === 'engine-open') percent = 80
+      else if (phase === 'engine-ready') percent = 88
+      if (percent <= 0) return
+      setOpeningProgress((previous) =>
+        percent > previous.percent
+          ? { percent: Math.round(percent), stage: sortProgressStageRef.current }
+          : previous,
+      )
+    }
+    window.addEventListener('xlsx-open-progress', onProgress)
+    return () => window.removeEventListener('xlsx-open-progress', onProgress)
+  }, [csvSorting])
   const [emptyCsvNotice, setEmptyCsvNotice] = useState(false)
   const [progressivePreview, setProgressivePreview] = useState<
     'appReadOnlyIndexing' | 'appReadOnlyMetadataFailed' | null
@@ -2701,6 +2809,18 @@ export function App({
             subUnitId !== undefined && state.editJournal.sheets.added.has(subUnitId)
           const isFilter =
             FILTER_COMMAND_PATTERN.test(event.id) || event.id === OPEN_FILTER_PANEL_OPERATION
+          // 小表/大表统一：快捷排序或选区旁有数据时先弹 WPS 式排序警告，
+          // 让用户选择扩展整行/仅当前选区以及是否包含标题。带
+          // __hasTitleChosen 标记的命令来自弹窗确认或自定义排序，不再二次拦截。
+          if (event.id === 'sheet.command.sort-range' && !sortPromptBypassRef.current) {
+            const sortParams = event.params as { __hasTitleChosen?: unknown } | undefined
+            if (sortParams && sortParams.__hasTitleChosen !== true) {
+              if (requestSortPrompt(event.params, subUnitId)) {
+                event.cancel = true
+                return
+              }
+            }
+          }
           // Filtering only hides rows, so it is safe on the complete data
           // even without live formulas — after a full preload it unlocks.
           // The panel itself is also gated: opened mid-stream it builds its
@@ -2810,6 +2930,71 @@ export function App({
             })
             if (verdict !== 'allow') {
               event.cancel = true
+              // 大 CSV 流式会话：就地排序需要整表载入（会闪退/超限），改为
+              // 引擎流式「排序并另存副本」——原文件不变，也不把整表拉进页面。
+              if (
+                state.file.csvPath !== undefined &&
+                event.id === 'sheet.command.sort-range' &&
+                (verdict === 'workbookTooLarge' || verdict === 'rangeTooLarge')
+              ) {
+                const params = event.params as
+                  | {
+                      range?: {
+                        startRow?: unknown
+                        endRow?: unknown
+                        startColumn?: unknown
+                        endColumn?: unknown
+                      }
+                    }
+                  | undefined
+                const bounds = params?.range
+                const startRow = Number(bounds?.startRow)
+                const endRow = Number(bounds?.endRow)
+                const startColumn = Number(bounds?.startColumn)
+                const endColumn = Number(bounds?.endColumn)
+                let headerProbe:
+                  | { firstRow: unknown[]; secondRow: unknown[] }
+                  | undefined
+                if (
+                  Number.isFinite(startRow) &&
+                  Number.isFinite(endRow) &&
+                  Number.isFinite(startColumn) &&
+                  Number.isFinite(endColumn) &&
+                  startRow === 0 &&
+                  endRow > 0
+                ) {
+                  const worksheet =
+                    subUnitId === undefined
+                      ? undefined
+                      : runtime.univerAPI
+                          .getActiveWorkbook()
+                          ?.getSheetBySheetId(subUnitId)
+                  if (worksheet) {
+                    const width = Math.min(endColumn - startColumn + 1, 26)
+                    const firstRow: unknown[] = []
+                    const secondRow: unknown[] = []
+                    for (let offset = 0; offset < width; offset += 1) {
+                      const column = startColumn + offset
+                      try {
+                        firstRow.push(worksheet.getRange(0, column).getValue())
+                        secondRow.push(worksheet.getRange(1, column).getValue())
+                      } catch {
+                        firstRow.push(undefined)
+                        secondRow.push(undefined)
+                      }
+                    }
+                    headerProbe = { firstRow, secondRow }
+                  }
+                }
+                const request = sortRequestFromSortRangeParams(event.params, headerProbe)
+                if (request) {
+                  // 大 CSV：像 WPS 一样改当前文件（同目录临时副本 + 原子替换），
+                  // 不再弹出另存副本对话框；未保存修改由 runCsvSortRef 根据实时
+                  // journal 判定（避免 pendingEdits 状态滞后误拦）。
+                  runCsvSortRef.current(request)
+                  return
+                }
+              }
               if (verdict === 'loading') {
                 setMessage(t('appFullLoadRunning'))
                 showToast(t('appFullLoadRunning'), 'info')
@@ -3245,6 +3430,13 @@ export function App({
   }
 
   function handleUndo(steps?: number): void {
+    if (
+      sortUndoRef.current &&
+      (lazyWorkbookRef.current ? journalSize(lazyWorkbookRef.current.editJournal) : 0) === 0
+    ) {
+      runSortUndoRef.current()
+      return
+    }
     const count =
       typeof steps === 'number' && Number.isFinite(steps) ? Math.max(1, Math.floor(steps)) : 1
     // Mirror ⌘Z: interactive grid edits live on Univer's undo stack even in a
@@ -3772,6 +3964,14 @@ export function App({
       void mergeWorkbooksIntoCurrent({ runtime, lazyWorkbookRef, setMessage })
       return
     }
+    if (command === 'sort:asc' || command === 'sort:desc') {
+      handleQuickSortCommand(command === 'sort:asc' ? 'asc' : 'desc')
+      return
+    }
+    if (command.startsWith('sort-custom:')) {
+      handleCustomSortCommand(command)
+      return
+    }
     handleRibbonCommandImpl(ribbonContext(), command)
   }
 
@@ -3933,10 +4133,14 @@ export function App({
 
   async function openLazyWorkbook(
     opened: WorkbookFile,
-    opts?: { onInitialRangeLoaded?: () => void },
+    opts?: {
+      onInitialRangeLoaded?: () => void
+      onProgress?: (percent: number, stage: OpeningStage) => void
+    },
   ): Promise<boolean> {
     if (!(await commitActiveEditor())) return false
     await untilCellFontsLoaded(registerCellFontAliases(workbookFontFamilies(opened)))
+    opts?.onProgress?.(30, 'appOpeningStageView')
     const selected: WorkbookFile = {
       ...opened,
       visuals: opened.visuals.map((visual) =>
@@ -4218,6 +4422,7 @@ export function App({
     }
     previewLock.current = null
     setProgressivePreview(null)
+    opts?.onProgress?.(45, 'appOpeningStageView')
     installingFileSkeleton.current = progressive
     try {
       loadWorkbookSkeleton(univerRef.current, selected)
@@ -4229,11 +4434,13 @@ export function App({
     // a save reopens the same workbook: the user goes on with the comment they were on
     threadPane.close()
     applyDefinedNames(univerRef.current, selected, state)
+    opts?.onProgress?.(58, 'appOpeningStageRange')
     const runtime = univerRef.current
     if (runtime) {
       requestAnimationFrame(() => {
         const workbook = runtime.univerAPI.getActiveWorkbook()
         if (!workbook) {
+          opts?.onProgress?.(95, 'appOpeningStageIndex')
           opts?.onInitialRangeLoaded?.()
           return
         }
@@ -4297,6 +4504,7 @@ export function App({
         })
         const worksheet = workbook.getActiveSheet()
         if (!worksheet) {
+          opts?.onProgress?.(95, 'appOpeningStageIndex')
           opts?.onInitialRangeLoaded?.()
           return
         }
@@ -4340,6 +4548,7 @@ export function App({
         }
         // getVisibleRange lags the jump by a frame (same as name-box goto) —
         // anchor the first stream at the restored cell, not the stale origin.
+        opts?.onProgress?.(70, 'appOpeningStageRange')
         const initialRange = loadVisibleRange(
           runtime,
           lazyWorkbookRef,
@@ -4351,6 +4560,7 @@ export function App({
           progressive,
         )
         const afterViewport = () => {
+          opts?.onProgress?.(92, 'appOpeningStageIndex')
           opts?.onInitialRangeLoaded?.()
           if (progressive) {
             initialViewportReady = true
@@ -4391,6 +4601,7 @@ export function App({
         }
       })
     } else {
+      opts?.onProgress?.(95, 'appOpeningStageIndex')
       opts?.onInitialRangeLoaded?.()
     }
     return true
@@ -4429,8 +4640,10 @@ export function App({
   async function handleInspectWorkbook(): Promise<void> {
     if (workbookOpeningRef.current) return
     workbookOpeningRef.current = true
+    setOpeningProgress({ percent: 5, stage: 'appOpeningStagePrepare' })
     setOpeningWorkbook(true)
     const finishOpening = (): void => {
+      reportOpeningProgress(100, 'appOpeningStageIndex')
       workbookOpeningRef.current = false
       setOpeningWorkbook(false)
       focusSheetGrid()
@@ -4439,13 +4652,20 @@ export function App({
       if (!window.desktopApi) {
         throw new Error(t('appBridgeUnavailable'))
       }
+      reportOpeningProgress(10, 'appOpeningStageModel')
       const selected = (await window.desktopApi.selectWorkbook()) as WorkbookFile | null
       if (!selected) {
         setMessage(t('appOpenCanceled'))
         finishOpening()
         return
       }
-      if (!(await openLazyWorkbook(selected, { onInitialRangeLoaded: finishOpening }))) {
+      reportOpeningProgress(25, 'appOpeningStageView')
+      if (
+        !(await openLazyWorkbook(selected, {
+          onInitialRangeLoaded: finishOpening,
+          onProgress: reportOpeningProgress,
+        }))
+      ) {
         finishOpening()
         setMessage(t('appOpenFailed'))
         return
@@ -4456,6 +4676,125 @@ export function App({
       setMessage(error instanceof Error ? error.message : t('appOpenFailed'))
       finishOpening()
     }
+  }
+
+  // 原地排序（CSV/TSV）：引擎写临时副本并原子替换源文件，再重新取 meta +
+  // 重建网格；覆盖层显示真实物化进度，不产生副本文件。
+  runCsvSortRef.current = (
+    request: CsvSortRequest,
+    options?: { discardEdits?: boolean },
+  ): void => {
+    // 以当前状态的实时 editJournal 为准（pendingEdits 只是 React 镜像，重载
+    // 边界可能短暂滞后）；真的没有未保存修改就直接排序，有则弹确认框。
+    const live = lazyWorkbookRef.current
+    const unsaved = live ? journalSize(live.editJournal) : 0
+    if (unsaved > 0 && options?.discardEdits !== true) {
+      setSortDiscardPrompt(request)
+      return
+    }
+    if (unsaved === 0 && pendingEditsRef.current > 0) setPendingEdits(0)
+    const api = window.desktopApi as unknown as {
+      sortCsvInPlace?: (
+        req: CsvSortRequest & { discardEdits?: boolean },
+      ) => Promise<{
+        canceled?: boolean
+        file?: WorkbookFile | null
+        receipt?: { undoToken?: unknown }
+      } | null | undefined>
+    }
+    if (typeof api.sortCsvInPlace !== 'function') {
+      setMessage(`${t('appSortInPlaceRunning')}：当前宿主不支持`)
+      return
+    }
+    sortProgressStageRef.current = 'appSortInPlaceRunning'
+    setOpeningProgress({ percent: 8, stage: 'appSortInPlaceRunning' })
+    setCsvSorting(true)
+    void api
+      .sortCsvInPlace({ ...request, ...(options?.discardEdits === true ? { discardEdits: true } : {}) })
+      .then(async (result) => {
+        if (!result || result.canceled === true) {
+          setCsvSorting(false)
+          return
+        }
+        const file = result.file ?? null
+        if (!file) throw new Error(t('appOpenFailed'))
+        reportOpeningProgress(92, 'appOpeningStageRange')
+        const opened = await openLazyWorkbook(file, {
+          onProgress: reportOpeningProgress,
+          onInitialRangeLoaded: () => {
+            setCsvSorting(false)
+            focusSheetGrid()
+          },
+        })
+        if (!opened) {
+          setCsvSorting(false)
+          setMessage(t('appOpenFailed'))
+          return
+        }
+        const undoToken =
+          typeof result.receipt?.undoToken === 'string' ? result.receipt.undoToken : ''
+        if (undoToken) setSortUndo({ token: undoToken, fileName: file.name })
+        else setSortUndo(null)
+        setMessage(t('appSortInPlaceDone'))
+      })
+      .catch((error: unknown) => {
+        setCsvSorting(false)
+        setMessage(error instanceof Error ? error.message : String(error))
+      })
+  }
+  // 撤销最近一次原地排序：恢复排序前备份 → 重新取 meta/重建网格（WPS 式可撤销）。
+  runSortUndoRef.current = (): void => {
+    const undo = sortUndoRef.current
+    if (!undo) return
+    const live = lazyWorkbookRef.current
+    const unsaved = live ? journalSize(live.editJournal) : 0
+    if (unsaved > 0) {
+      setMessage(t('appUndoSortNeedsSave'))
+      showToast(t('appUndoSortNeedsSave'), 'info')
+      return
+    }
+    if (pendingEditsRef.current > 0) setPendingEdits(0)
+    const api = window.desktopApi as unknown as {
+      sortCsvUndo?: (req: {
+        undoToken: string
+      }) => Promise<{ canceled?: boolean; file?: WorkbookFile | null } | null | undefined>
+    }
+    if (typeof api.sortCsvUndo !== 'function') {
+      setMessage(`${t('appSortUndoing')}：当前宿主不支持`)
+      return
+    }
+    sortProgressStageRef.current = 'appSortUndoing'
+    setOpeningProgress({ percent: 8, stage: 'appSortUndoing' })
+    setCsvSorting(true)
+    void api
+      .sortCsvUndo({ undoToken: undo.token })
+      .then(async (result) => {
+        if (!result || result.canceled === true) {
+          setCsvSorting(false)
+          return
+        }
+        const file = result.file ?? null
+        if (!file) throw new Error(t('appOpenFailed'))
+        reportOpeningProgress(92, 'appOpeningStageRange')
+        const opened = await openLazyWorkbook(file, {
+          onProgress: reportOpeningProgress,
+          onInitialRangeLoaded: () => {
+            setCsvSorting(false)
+            focusSheetGrid()
+          },
+        })
+        if (!opened) {
+          setCsvSorting(false)
+          setMessage(t('appOpenFailed'))
+          return
+        }
+        setSortUndo(null)
+        setMessage(t('appSortUndoDone'))
+      })
+      .catch((error: unknown) => {
+        setCsvSorting(false)
+        setMessage(error instanceof Error ? error.message : String(error))
+      })
   }
 
   async function handleSave(
@@ -4490,15 +4829,339 @@ export function App({
       after === null || journalSize(after.editJournal) === 0,
     )
   }
-  function sortColumnOptions(): { label: string; colIndex: number }[] {
-    const range = univerRef.current?.univerAPI.getActiveWorkbook()?.getActiveRange()
-    if (!range) return []
-    const start = range.getColumn()
-    const width = Math.min(range.getWidth(), 26)
-    return Array.from({ length: width }, (_, offset) => ({
-      label: t('appColumnLabel', { col: columnLabel(start + offset) }),
-      colIndex: start + offset,
-    }))
+  function sortValueReader(worksheet: UniverWorksheet) {
+    return (row: number, column: number): unknown => {
+      try {
+        return worksheet.getRange(row, column).getValue()
+      } catch {
+        return undefined
+      }
+    }
+  }
+
+  function sortRangeInfo(worksheet: UniverWorksheet, selected: SortRangeBounds) {
+    const state = lazyWorkbookRef.current
+    const sheetId = worksheet.getSheetId()
+    const sheetMeta = state?.file.sheets.find((sheet) => sheet.id === sheetId)
+    const cellTotal = state?.file.sheets.reduce(
+      (sum, sheet) => sum + sheet.rowCount * sheet.columnCount,
+      0,
+    ) ?? 0
+    const csvStreaming =
+      state?.file.csvPath !== undefined &&
+      (state.file.sheets.some((sheet) => sheet.progressive === true) || cellTotal > 1_000_000)
+    // 整列/整行选区会带出 sheet 维度之外的大量空白行；先把选区收口到文件
+    // 实际使用范围，否则扩展成 A:K 后范围格数会瞬间爆表。
+    let effective = selected
+    if (sheetMeta && sheetMeta.rowCount > 0 && sheetMeta.columnCount > 0) {
+      const maxRow = Math.max(0, sheetMeta.rowCount - 1)
+      const maxColumn = Math.max(0, sheetMeta.columnCount - 1)
+      const startRow = Math.min(selected.startRow, maxRow)
+      const startColumn = Math.min(selected.startColumn, maxColumn)
+      effective = {
+        startRow,
+        endRow: Math.max(startRow, Math.min(selected.endRow, maxRow)),
+        startColumn,
+        endColumn: Math.max(startColumn, Math.min(selected.endColumn, maxColumn)),
+      }
+    }
+    let expanded = effective
+    if (csvStreaming && sheetMeta) {
+      expanded = {
+        startRow: 0,
+        endRow: Math.max(effective.endRow, Math.max(0, sheetMeta.rowCount - 1)),
+        startColumn: 0,
+        endColumn: Math.max(effective.endColumn, Math.max(0, sheetMeta.columnCount - 1)),
+      }
+    } else {
+      const model = worksheet.getSheet() as unknown as {
+        getRowCount?: () => number
+        getColumnCount?: () => number
+        getCellRaw?: (row: number, column: number) => unknown
+      }
+      const accessor = {
+        rowCount: Math.max(
+          effective.endRow + 1,
+          typeof model.getRowCount === 'function'
+            ? model.getRowCount()
+            : (sheetMeta?.rowCount ?? effective.endRow + 1),
+        ),
+        columnCount: Math.max(
+          effective.endColumn + 1,
+          typeof model.getColumnCount === 'function'
+            ? model.getColumnCount()
+            : (sheetMeta?.columnCount ?? effective.endColumn + 1),
+        ),
+        getCell: (row: number, column: number): unknown => {
+          try {
+            if (typeof model.getCellRaw === 'function') return model.getCellRaw(row, column)
+            return worksheet.getRange(row, column).getValue()
+          } catch {
+            return undefined
+          }
+        },
+      }
+      expanded = expandSortRange(effective, accessor)
+    }
+    return {
+      selected: effective,
+      expanded,
+      adjacent: !sortRangesEqual(effective, expanded),
+      csvStreaming,
+      probe: buildSortHeaderProbe(expanded, sortValueReader(worksheet)),
+    }
+  }
+
+  function sortSectionFromParams(rawParams: unknown): {
+    unitId: string
+    subUnitId: string
+    selected: SortRangeBounds
+    orderRules: SortRangeOrderRule[]
+    worksheet: UniverWorksheet
+    hasTitle: boolean
+    chosen: boolean
+  } | null {
+    const runtime = univerRef.current
+    const workbook = runtime?.univerAPI.getActiveWorkbook()
+    if (!runtime || !workbook || !rawParams || typeof rawParams !== 'object') return null
+    const params = rawParams as {
+      unitId?: unknown
+      subUnitId?: unknown
+      range?: unknown
+      orderRules?: unknown
+      hasTitle?: unknown
+      __hasTitleChosen?: unknown
+    }
+    const worksheet =
+      (typeof params.subUnitId === 'string'
+        ? workbook.getSheetBySheetId(params.subUnitId)
+        : undefined) ?? workbook.getActiveSheet()
+    if (!worksheet) return null
+    const selected =
+      normalizeSortRange(params.range) ??
+      normalizeSortRange(workbook.getActiveRange()?.getRange())
+    if (!selected) return null
+    const orderRules: SortRangeOrderRule[] = []
+    if (Array.isArray(params.orderRules)) {
+      for (const raw of params.orderRules) {
+        if (!raw || typeof raw !== 'object') continue
+        const rule = raw as { colIndex?: unknown; type?: unknown }
+        const colIndex = Number(rule.colIndex)
+        if (!Number.isInteger(colIndex) || colIndex < 0 || colIndex >= 16_384) continue
+        const typeText = String(rule.type ?? 'asc').toLowerCase()
+        orderRules.push({
+          type: typeText === 'desc' || typeText === 'd' ? 'desc' : 'asc',
+          colIndex,
+        })
+        if (orderRules.length >= 3) break
+      }
+    }
+    if (orderRules.length === 0) return null
+    return {
+      unitId: String(params.unitId ?? workbook.getId()),
+      subUnitId: String(worksheet.getSheetId()),
+      selected,
+      orderRules,
+      worksheet,
+      hasTitle: params.hasTitle === true,
+      chosen: params.__hasTitleChosen === true,
+    }
+  }
+
+  /// 返回 true 表示已弹窗拦截，调用方必须取消原命令。
+  function requestSortPrompt(rawParams: unknown, fallbackSheetId?: string): boolean {
+    const params = rawParams as { __hasTitleChosen?: unknown } | undefined
+    if (!params || params.__hasTitleChosen === true) return false
+    const runtime = univerRef.current
+    const workbook = runtime?.univerAPI.getActiveWorkbook()
+    if (!runtime || !workbook) return false
+    const patched =
+      fallbackSheetId !== undefined &&
+      (params as { subUnitId?: unknown }).subUnitId === undefined
+        ? { ...(params as Record<string, unknown>), subUnitId: fallbackSheetId }
+        : rawParams
+    const context = sortSectionFromParams(patched)
+    if (!context) return false
+    const info = sortRangeInfo(context.worksheet, context.selected)
+    const quick = !context.hasTitle
+    const defaultHasHeader =
+      context.hasTitle ||
+      (quick &&
+        info.expanded.startRow === 0 &&
+        looksLikeCsvHeaderRow(info.probe))
+    const shouldPrompt = info.adjacent || (quick && info.selected.startRow === 0)
+    if (!shouldPrompt) return false
+    setSortRangePrompt({
+      unitId: context.unitId,
+      subUnitId: context.subUnitId,
+      orderRules: context.orderRules,
+      selected: info.selected,
+      expanded: info.expanded,
+      adjacent: info.adjacent,
+      expand: info.adjacent,
+      hasHeader: defaultHasHeader,
+      isCsvStreaming: info.csvStreaming,
+      kind: quick ? 'quick' : 'custom',
+      quickAsc: context.orderRules[0]?.type !== 'desc',
+    })
+    return true
+  }
+
+  function executeSortRangeCommand(params: Record<string, unknown>): void {
+    sortPromptBypassRef.current = true
+    setTimeout(() => {
+      const runtime = univerRef.current
+      if (!runtime) {
+        sortPromptBypassRef.current = false
+        return
+      }
+      try {
+        void Promise.resolve(
+          runtime.univerAPI.executeCommand('sheet.command.sort-range', params),
+        ).finally(() => {
+          sortPromptBypassRef.current = false
+        })
+      } catch {
+        sortPromptBypassRef.current = false
+      }
+    }, 0)
+  }
+
+  function confirmSortRangePrompt(): void {
+    const prompt = sortRangePrompt
+    if (!prompt) return
+    setSortRangePrompt(null)
+    const range = prompt.expand ? prompt.expanded : prompt.selected
+    executeSortRangeCommand({
+      unitId: prompt.unitId,
+      subUnitId: prompt.subUnitId,
+      range: { ...range },
+      orderRules: prompt.orderRules.map((rule) => ({ ...rule })),
+      hasTitle: prompt.hasHeader,
+      __hasTitleChosen: true,
+    })
+    setMessage(
+      t(
+        prompt.kind === 'quick'
+          ? prompt.quickAsc
+            ? 'appSortedAsc'
+            : 'appSortedDesc'
+          : 'appSortedCustom',
+      ),
+    )
+  }
+
+  function handleQuickSortCommand(direction: 'asc' | 'desc'): void {
+    const runtime = univerRef.current
+    const workbook = runtime?.univerAPI.getActiveWorkbook()
+    const worksheet = workbook?.getActiveSheet()
+    const selected = normalizeSortRange(workbook?.getActiveRange()?.getRange())
+    if (!runtime || !workbook || !worksheet || !selected) return
+    if (selected.endRow - selected.startRow + 1 < 2) {
+      setMessage(t('appSortSelectRows'))
+      return
+    }
+    const orderRules: SortRangeOrderRule[] = [
+      { type: direction, colIndex: selected.startColumn },
+    ]
+    const params = {
+      unitId: workbook.getId(),
+      subUnitId: worksheet.getSheetId(),
+      range: { ...selected },
+      orderRules,
+      hasTitle: false,
+    }
+    if (requestSortPrompt(params)) return
+    executeSortRangeCommand({ ...params, __hasTitleChosen: true })
+    setMessage(t(direction === 'asc' ? 'appSortedAsc' : 'appSortedDesc'))
+  }
+
+  function handleCustomSortCommand(command: string): void {
+    const parts = command.slice('sort-custom:'.length).split(':')
+    if (parts.length < 2) return
+    let hasHeaderFlag = '1'
+    let rangeFlag = '1'
+    let rulesPart = ''
+    if (parts.length >= 3) {
+      ;[hasHeaderFlag, rangeFlag, rulesPart] = parts as [string, string, string]
+    } else {
+      ;[hasHeaderFlag, rulesPart] = parts as [string, string]
+    }
+    const orderRules: SortRangeOrderRule[] = rulesPart.split(',').flatMap((token) => {
+      const parsed = /^([0-9]+)([ad])$/.exec(token)
+      if (!parsed?.[1]) return []
+      return [{ type: parsed[2] === 'd' ? ('desc' as const) : ('asc' as const), colIndex: Number(parsed[1]) }]
+    })
+    if (orderRules.length === 0) return
+    const runtime = univerRef.current
+    const workbook = runtime?.univerAPI.getActiveWorkbook()
+    const worksheet = workbook?.getActiveSheet()
+    const selected = normalizeSortRange(workbook?.getActiveRange()?.getRange())
+    if (!runtime || !workbook || !worksheet || !selected) return
+    const info = sortRangeInfo(worksheet, selected)
+    const range = rangeFlag !== '0' ? info.expanded : info.selected
+    if (range.endRow - range.startRow + 1 < 2) {
+      setMessage(t('appSortSelectRows'))
+      return
+    }
+    executeSortRangeCommand({
+      unitId: workbook.getId(),
+      subUnitId: worksheet.getSheetId(),
+      range: { ...range },
+      orderRules,
+      hasTitle: hasHeaderFlag === '1',
+      __hasTitleChosen: true,
+    })
+    setMessage(t('appSortedCustom'))
+  }
+
+  function sortColumnsForRange(
+    range: SortRangeBounds,
+    worksheet: UniverWorksheet,
+  ): { label: string; colIndex: number; header?: string }[] {
+    const width = Math.min(range.endColumn - range.startColumn + 1, 64)
+    const read = sortValueReader(worksheet)
+    return Array.from({ length: width }, (_, offset) => {
+      const colIndex = range.startColumn + offset
+      const header = sortHeaderLabel(read(range.startRow, colIndex))
+      return {
+        label: t('appColumnLabel', { col: columnLabel(colIndex) }),
+        colIndex,
+        ...(header ? { header } : {}),
+      }
+    })
+  }
+
+  function sortDialogModel(): {
+    columns: { label: string; colIndex: number; header?: string }[]
+    expandedColumns: { label: string; colIndex: number; header?: string }[]
+    adjacent: boolean
+    defaultExpand: boolean
+    initialColumn?: number
+    isCsvStreaming: boolean
+  } {
+    const runtime = univerRef.current
+    const workbook = runtime?.univerAPI.getActiveWorkbook()
+    const worksheet = workbook?.getActiveSheet()
+    const selected = normalizeSortRange(workbook?.getActiveRange()?.getRange())
+    if (!runtime || !workbook || !worksheet || !selected) {
+      return {
+        columns: [],
+        expandedColumns: [],
+        adjacent: false,
+        defaultExpand: false,
+        isCsvStreaming: false,
+      }
+    }
+    const info = sortRangeInfo(worksheet, selected)
+    return {
+      columns: sortColumnsForRange(info.selected, worksheet),
+      expandedColumns: sortColumnsForRange(info.expanded, worksheet),
+      adjacent: info.adjacent,
+      defaultExpand: info.adjacent,
+      initialColumn: info.selected.startColumn,
+      isCsvStreaming: info.csvStreaming,
+    }
   }
 
   menuActionRef.current = (action) => {
@@ -4520,7 +5183,12 @@ export function App({
       if (active instanceof HTMLTextAreaElement || active instanceof HTMLInputElement) {
         document.execCommand(action)
       } else if (action === 'undo') {
-        void univerRef.current?.univerAPI.undo()
+        if (
+          sortUndoRef.current &&
+          (lazyWorkbookRef.current ? journalSize(lazyWorkbookRef.current.editJournal) : 0) === 0
+        )
+          runSortUndoRef.current()
+        else void univerRef.current?.univerAPI.undo()
       } else {
         void univerRef.current?.univerAPI.redo()
       }
@@ -4649,9 +5317,17 @@ export function App({
       let outcome: RollbackOutcome = { ok: true }
       let ranGroups = 0
       for (const group of groupSortableOps(ops)) {
-        outcome = group.sort
-          ? await runRangeSorts(runtime, lazyWorkbookRef, workbook, group.ops, setMessage)
-          : await runUiOps(group.ops)
+        if (group.sort) {
+          // 程序化 sort_range 已由调用方确定范围与表头，不弹手工排序警告。
+          sortPromptBypassRef.current = true
+          try {
+            outcome = await runRangeSorts(runtime, lazyWorkbookRef, workbook, group.ops, setMessage)
+          } finally {
+            sortPromptBypassRef.current = false
+          }
+        } else {
+          outcome = await runUiOps(group.ops)
+        }
         if (!outcome.ok) {
           const hadMutations =
             outcome.partiallyApplied === true ||
@@ -4931,6 +5607,22 @@ export function App({
   return (
     <>
       <ToastHost />
+      {sortUndo && (
+        <div className="xlsx-sort-undo-notice" role="status" aria-live="polite">
+          <span>{t('appSortInPlaceDone')}</span>
+          <button type="button" onClick={() => runSortUndoRef.current()}>
+            {t('appSortUndo')}
+          </button>
+          <button
+            type="button"
+            className="xlsx-sort-undo-close"
+            aria-label={t('appClose')}
+            onClick={() => setSortUndo(null)}
+          >
+            ×
+          </button>
+        </div>
+      )}
       {recoveryPrompt && (
         <RecoveryDialog
           prompt={recoveryPrompt}
@@ -4939,6 +5631,114 @@ export function App({
             window.desktopApi?.replyRecoveryPrompt?.(restore)
           }}
         />
+      )}
+      {sortRangePrompt && (
+        <div className="dialog-backdrop" onClick={() => setSortRangePrompt(null)}>
+          <div
+            className="format-cells-dialog sort-dialog"
+            role="dialog"
+            aria-label={t(
+              sortRangePrompt.adjacent ? 'appSortWarningTitle' : 'appSortOptionsTitle',
+            )}
+            onClick={(event) => event.stopPropagation()}
+          >
+            <header>
+              {t(sortRangePrompt.adjacent ? 'appSortWarningTitle' : 'appSortOptionsTitle')}
+            </header>
+            <div className="dialog-body">
+              {sortRangePrompt.adjacent && (
+                <p className="dialog-note">{t('appSortAdjacentWarning')}</p>
+              )}
+              {sortRangePrompt.adjacent && (
+                <div
+                  className="sort-range-choice"
+                  style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginBottom: '10px' }}
+                >
+                  <div className="sort-choice-label">{t('appSortRangeChoiceTitle')}</div>
+                  <label className="sort-header-check">
+                    <input
+                      type="radio"
+                      name="sort-range-prompt-mode"
+                      checked={sortRangePrompt.expand}
+                      onChange={() =>
+                        setSortRangePrompt((previous) =>
+                          previous ? { ...previous, expand: true } : previous,
+                        )
+                      }
+                    />
+                    {t('appSortExpandSelection')}
+                  </label>
+                  <label className="sort-header-check">
+                    <input
+                      type="radio"
+                      name="sort-range-prompt-mode"
+                      checked={!sortRangePrompt.expand}
+                      disabled={sortRangePrompt.isCsvStreaming}
+                      onChange={() =>
+                        setSortRangePrompt((previous) =>
+                          previous ? { ...previous, expand: false } : previous,
+                        )
+                      }
+                    />
+                    {t('appSortCurrentSelection')}
+                  </label>
+                  {sortRangePrompt.isCsvStreaming && (
+                    <p className="dialog-note">{t('appSortCsvWholeRowNote')}</p>
+                  )}
+                </div>
+              )}
+              <label className="sort-header-check">
+                <input
+                  type="checkbox"
+                  checked={sortRangePrompt.hasHeader}
+                  onChange={(event) =>
+                    setSortRangePrompt((previous) =>
+                      previous ? { ...previous, hasHeader: event.target.checked } : previous,
+                    )
+                  }
+                />
+                {t('appMyDataHasHeaders')}
+              </label>
+            </div>
+            <footer className="dialog-actions">
+              <button onClick={() => setSortRangePrompt(null)}>{t('appCancel')}</button>
+              <button className="primary" onClick={confirmSortRangePrompt}>
+                {t('appSort')}
+              </button>
+            </footer>
+          </div>
+        </div>
+      )}
+      {sortDiscardPrompt && (
+        <div className="dialog-backdrop">
+          <div
+            className="format-cells-dialog recovery-dialog"
+            role="dialog"
+            aria-label={t('appSortUnsavedTitle')}
+          >
+            <section className="dialog-body">
+              <div className="recovery-heading">
+                <h2>{t('appSortUnsavedTitle')}</h2>
+              </div>
+              <p className="recovery-body">{t('appSortUnsavedBody')}</p>
+            </section>
+            <div className="dialog-actions">
+              <button className="secondary" onClick={() => setSortDiscardPrompt(null)}>
+                {t('appDialogCancel')}
+              </button>
+              <button
+                className="primary-action"
+                onClick={() => {
+                  const request = sortDiscardPrompt
+                  setSortDiscardPrompt(null)
+                  if (request) runCsvSortRef.current(request, { discardEdits: true })
+                }}
+              >
+                {t('appSortDiscardAndRun')}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
       {fullLoadPrompt && (
         <div className="dialog-backdrop">
@@ -5073,6 +5873,29 @@ export function App({
         showFormulas={activeShowFormulas}
         spellcheckOn={spellcheckOn}
         csvSession={lazyWorkbookRef.current?.file.csvPath !== undefined}
+        onSortCsvCopy={
+          lazyWorkbookRef.current?.file.csvPath !== undefined
+            ? (request) => {
+                const api = window.desktopApi as unknown as {
+                  sortCsvCopy?: (
+                    req: typeof request,
+                  ) => Promise<{ canceled?: boolean } | null>
+                }
+                if (typeof api.sortCsvCopy !== 'function') {
+                  setMessage(`${t('appSortCopySave')}：当前宿主不支持`)
+                  return
+                }
+                void api
+                  .sortCsvCopy(request)
+                  .then((result) => {
+                    if (result && result.canceled !== true) setMessage(t('appSortCopySave'))
+                  })
+                  .catch((error: unknown) => {
+                    setMessage(error instanceof Error ? error.message : String(error))
+                  })
+              }
+            : undefined
+        }
         pageLayout={activePageLayout}
         printHost={printHost}
         onClosePrint={() => setPrintHost(null)}
@@ -5142,7 +5965,7 @@ export function App({
         )}
         tableCreatedSeq={tableCreatedSeq}
         onGetCreateTableRange={() => createTableDefaultRange(tableDesignContext())}
-        onGetSortColumns={sortColumnOptions}
+        onGetSortColumns={sortDialogModel}
         onGetSheetProtection={sheetProtectionEcho}
         onProtectSheet={protectActiveSheet}
         onUnprotectSheet={unprotectActiveSheet}
@@ -5193,9 +6016,38 @@ export function App({
         onGetConsolidateDefault={() => consolidateDefaultReferenceImpl(dataToolsContext())}
         onApplyHeaderFooter={(result) => handleApplyHeaderFooterImpl(pageLayoutContext(), result)}
       />
-      {openingWorkbook && (
+      {(openingWorkbook || csvSorting) && (
         <div className="workbook-opening-screen" role="status" aria-live="polite">
-          {t('appOpeningWorkbook')}
+          <div className="xlsx-open-card">
+            <div className="xlsx-open-title">
+              {csvSorting
+                ? t(
+                    openingProgress.stage === 'appSortUndoing'
+                      ? 'appSortUndoing'
+                      : 'appSortInPlaceRunning',
+                  )
+                : t('appOpeningWorkbook')}
+            </div>
+            <div
+              className="xlsx-open-bar"
+              role="progressbar"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={openingProgress.percent}
+            >
+              <div
+                className="xlsx-open-fill"
+                style={{ width: `${openingProgress.percent}%` }}
+              />
+            </div>
+            <div className="xlsx-open-row">
+              <span>{openingProgress.percent}%</span>
+              <span className="xlsx-open-detail">{t(openingProgress.stage)}</span>
+            </div>
+            <div className="xlsx-open-elapsed">
+              {t('appOpeningElapsed', { seconds: openingElapsedSec.toFixed(1) })}
+            </div>
+          </div>
         </div>
       )}
       {redactDialog && (

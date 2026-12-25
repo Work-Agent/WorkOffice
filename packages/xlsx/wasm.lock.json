@@ -3,17 +3,18 @@
   "artifactId": "xlsx-engine",
   "target": "wasm32-wasip1",
   "features": [
-    "single-thread"
+    "single-thread",
+    "direct-reader"
   ],
   "vendor": "f444c55a",
   "builtWith": "rustc 1.99.1 (x86_64-pc-windows-gnu) + mingw-w64 gcc 16.2.0",
-  "builtAt": "2026-12-13T05:13:41.703Z",
-  "sha256": "2a36a39cea08a43682e90a9f9c473a3a1586aef1a72e08e3727d0d48966416b8",
-  "size": 7359561,
+  "builtAt": "2026-12-25T05:44:48.826Z",
+  "sha256": "3befa48e3c2d2660dc1859283e459928d8781148a146b8db5e8887ac07dba024",
+  "size": 7561328,
   "compile": {
     "rustc": "1.99.1",
     "host": "x86_64-pc-windows-gnu",
     "reason": "1.100.0 起 wasm32-wasip1 会链接 crt1-reactor.o（自带 _initialize），与 rust/xlsx-engine/wasm.rs 显式导出的 _initialize 撞 duplicate symbol；另外 mise 默认装的是 msvc host，本机没有 MSVC 链接器，用 gnu host + mingw-w64 才能编（build script 要在 host 上链接）。"
   },
-  "note": "2026-12-13 重锚：pin 升到 f444c55a（引擎新增 chunks/filter/formula_dependencies/index_scheduler/preload_ranges/shared_strings/valueless_cells），按「上游源码 + rust/xlsx-engine/wasm.rs 的 reactor ABI」重新编译，协议版本仍是 1（xlsx_protocol_version 导出、engine/wasm.ts 的 abi 断言与 smoke 全过）。这份产物**尚未进入任何发布包**，所以 lock 不再带 url/zipEntry：`XLSX_ENGINE_WASM=auto` 会先在缓存里按 sha256 找，找不到就用 build-wasm 从源码编（需要 rustc 1.99.1 + mingw-w64 host 链接器）。复现：`mise install rust@1.99.1 && mise exec rust@1.99.1 -- rustup toolchain install 1.99.1-x86_64-pc-windows-gnu`，把 mingw64/bin 放进 PATH、`RUSTUP_TOOLCHAIN=1.99.1-x86_64-pc-windows-gnu`，然后 `node scripts/build-wasm.mjs`，最后 `node scripts/fetch-wasm.mjs --file dist/xlsx-engine.wasm --update-lock`。发布流程一旦把这份产物打进下一个 release，就把 url/zipEntry 补回来并复核 sha256。"
+  "note": "2026-12-25 重锚（Commit C）：生产 Direct Column Reader 最小接入（features=single-thread+direct-reader），XRB1/export_relation ABI 不变（协议版本 1，导出符号与大小/ gzip 预算内）；sha256=3befa48e3c2d2660dc1859283e459928d8781148a146b8db5e8887ac07dba024。内部回滚构建：node scripts/build-wasm.mjs --legacy-reader --out <path>。"
 }

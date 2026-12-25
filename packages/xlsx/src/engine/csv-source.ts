@@ -13,10 +13,11 @@ import { copyFile, readFile, writeFile } from 'node:fs/promises'
 import { basename, extname } from 'node:path'
 
 import {
+  csvRows,
   decodeCsvBuffer,
   resolveImportDelimiter,
 } from '@genoffice/xlsx-gateway/gateway/csv-import'
-import { csvToXlsxBufferForOpen } from '@genoffice/xlsx-gateway/gateway/csv-import-xlsx'
+import { csvToXlsxBufferFast } from './csv-xlsx'
 
 import {
   DEFAULT_CSV_DIALECT,
@@ -28,6 +29,8 @@ import {
 import { a1Of, parseWorkbook, readRange, usedRange } from '../shared/workbook'
 import { CommandError, invalid } from './errors'
 import { hashOfFile } from './hash'
+import { limits } from './limits'
+import { emitOpenProgress } from './open-progress'
 import { bytesOfPath, unlockedBytes } from './crypto'
 import { PAGE_PARSE_BYTES, isCsvPath, isTsvPath, pathOf, type XlsxFile } from './ref'
 
@@ -44,6 +47,8 @@ export interface CsvSource {
   /** 源 CSV 没有数据行（页面显示空表提示，仍是一份合法工作簿）。 */
   empty: boolean
   sheetName: string
+  /** 首屏预览：前 ~600 行原始字段（引擎建索引期间先渲染，避免空白网格）。 */
+  preview: string[][]
 }
 
 interface CacheEntry {
@@ -52,6 +57,7 @@ interface CacheEntry {
 }
 
 const MAX_SOURCES = 2
+const CSV_PREVIEW_ROWS = 600
 const sources = new Map<string, CacheEntry>()
 
 export function resetCsvSources(): void {
@@ -117,15 +123,53 @@ export async function sourceOf(file: XlsxFile, knownHash?: string): Promise<CsvS
     return hit.source
   }
 
+  // 先按源体积预检，再读：大 CSV 不要先整份读进来/物化完才拒（会先吃满内存）。
+  const maxSourceBytes = limits().maxCsvSourceBytes
+  if (file.size > maxSourceBytes)
+    throw new CommandError(
+      'command.too-large',
+      `CSV 源文件 ${(file.size / 1048576).toFixed(1)} MB 超过上限 ` +
+        `${(maxSourceBytes / 1048576).toFixed(0)} MB（CSV 需要整份物化为 XLSX 基线）：无法打开。`,
+    )
+  emitOpenProgress(file.ref, 'prepare', 0.1)
   const bytes = new Uint8Array(await readFile(file.path))
+  emitOpenProgress(file.ref, 'materialize-csv-read', 0)
   const text = decodeCsvBuffer(bytes)
   const dialect = dialectOf(bytes, text, isTsvPath(file.path))
+  // 首屏预览：只取前几百行（生成器惰性产出，不会扫完整份 CSV）。
+  const preview: string[][] = []
+  for (const row of csvRows(text, dialect.delimiter)) {
+    preview.push([...row])
+    if (preview.length >= CSV_PREVIEW_ROWS) break
+  }
+  // 进度节流：worksheetXmlChunks 每行回调一次，不能每行都广播事件。
+  let lastProgressAt = 0
+  let lastFraction = -1
+  const onProgress = (progress: { readonly phase: string; readonly fraction: number }): void => {
+    const fraction = Math.max(0, Math.min(1, progress.fraction))
+    const now = Date.now()
+    if (
+      fraction < 1 &&
+      now - lastProgressAt < 100 &&
+      Math.abs(fraction - lastFraction) < 0.02
+    )
+      return
+    lastProgressAt = now
+    lastFraction = fraction
+    emitOpenProgress(
+      file.ref,
+      progress.phase === 'read' ? 'materialize-csv-read' : 'materialize-csv-write',
+      fraction,
+    )
+  }
   // 分隔符显式传：让嗅探器再判一次会在“正文比表头更像表格”时换列。
-  const { buffer, empty } = await csvToXlsxBufferForOpen(
+  const { buffer, empty } = await csvToXlsxBufferFast(
     text,
     csvSheetName(file.path),
     dialect.delimiter,
+    { onProgress },
   )
+  emitOpenProgress(file.ref, 'materialize-csv-write', 1)
   const baseline = new Uint8Array(buffer)
   if (baseline.byteLength > PAGE_PARSE_BYTES)
     throw new CommandError(
@@ -141,6 +185,7 @@ export async function sourceOf(file: XlsxFile, knownHash?: string): Promise<CsvS
     dialect,
     empty,
     sheetName: csvSheetName(file.path),
+    preview,
   }
   sources.set(file.ref, { hash, source })
   while (sources.size > MAX_SOURCES) {

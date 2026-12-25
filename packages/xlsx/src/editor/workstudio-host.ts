@@ -16,6 +16,7 @@ import { shouldUseSavePlan } from './save-plan-budget'
 import { parseWorkbook } from '@xlsx/shared/xlsx-parse'
 import { currentSettings, onSettingChange } from '@xlsx/shared/settings-store'
 import { langFromSettings } from './lang'
+import { isRecoverableEngineError } from '@xlsx/shared/engine-errors'
 
 export interface XlsxPageData {
   /** 老宿主兼容回退：base64 整份字节。新路径走 `HostOptions.bytes`。 */
@@ -216,7 +217,10 @@ class RangeCache {
 function fileFromMeta(meta: any, options: HostOptions, sha256: string): any {
   return {
     sessionId: options.sessionId,
-    name: meta?.name ?? options.data.name,
+    name: options.data.name || meta?.name || '',
+    // 渲染层的崩溃恢复判据需要 `state.file.path`（univer-sync recoverSidecarSession）：
+    // 只放 ref（逻辑层身份），不放绝对路径（页面不拿绝对路径的约定）。
+    path: options.data.ref,
     sha256,
     entryCount: Number(meta?.entryCount ?? 0),
     // Match the upstream metadata schema's default when an older WASM artifact
@@ -347,6 +351,7 @@ function buildWorkbookFile(options: HostOptions, sha256: string): any {
   return {
     sessionId: options.sessionId,
     name: options.data.name,
+    path: options.data.ref,
     sha256,
     entryCount,
     sheets,
@@ -489,6 +494,43 @@ export async function installWorkStudioHost(options: HostOptions): Promise<void>
 
   const rangeReads = new RangeCache(200)
 
+  // 引擎崩溃/超时事件：复用 `<pluginId>/events` 广播（与 agent `request` 同通道）。
+  // 渲染层（vendor App `onSidecarCrashed` → noteSidecarCrash，历史 API 命名）注册回调；
+  // 引擎触发恢复时，由这里把事件转成回调。不需要宿主/ SDK 改任何接口。
+  const crashListeners = new Set<() => void>()
+  const notifyEngineCrash = (): void => {
+    for (const listener of [...crashListeners]) {
+      try {
+        listener()
+      } catch {
+        /* 渲染层回调失败不影响其它监听 */
+      }
+    }
+  }
+  const hostBridge = typeof window === 'undefined' ? undefined : window.workStudio
+  if (hostBridge && typeof hostBridge.onUpdate === 'function') {
+    hostBridge.onUpdate((update) => {
+      if (update.domain !== 'xlsx' || update.resource !== 'events') return
+      if (update.type !== 'event') return
+      if (update.event === 'open-progress') {
+        // 进度事件转发给页面（启动早期 boot 屏直接订阅 workStudio；React 挂载后
+        // App 通过 window 事件更新覆盖层，例如原地排序后的重新物化）。
+        if (
+          typeof window !== 'undefined' &&
+          typeof window.dispatchEvent === 'function' &&
+          typeof CustomEvent === 'function'
+        ) {
+          window.dispatchEvent(new CustomEvent('xlsx-open-progress', { detail: update.data }))
+        }
+        return
+      }
+      if (update.event !== 'engine-crashed') return
+      notifyEngineCrash()
+    })
+    const subscribed = hostBridge.subscribe?.('xlsx', 'events')
+    if (subscribed && typeof subscribed.catch === 'function') subscribed.catch(() => undefined)
+  }
+
   /// 启动时 App 会先问一次 `hasQueuedWorkbook()` 再调 `selectWorkbook()` —— 那一次
   /// 要的是「打开我被交给的文件」，不是文件对话框。arm 之后第一次消费即清掉，
   /// 之后用户从菜单点「打开」走的是真实意图：本宿主没有文件选择器，得诚实说清楚。
@@ -500,7 +542,16 @@ export async function installWorkStudioHost(options: HostOptions): Promise<void>
   async function invokeRead(input: Record<string, unknown>): Promise<any> {
     const bridge = needBridge()
     if (input['what'] === 'meta') return bridge.meta()
-    if (input['what'] === 'cells') return bridge.range(String(input['sheetId']), input['range'])
+    if (input['what'] === 'cells') {
+      const mode = typeof input['mode'] === 'string' ? input['mode'] : undefined
+      const foreground = input['foreground'] === true
+      const preloadPlan = input['preloadPlan'] === true
+      return bridge.range(String(input['sheetId']), input['range'], {
+        ...(mode === 'wait' || mode === 'viewport' || mode === 'status' ? { mode } : {}),
+        ...(foreground ? { foreground: true } : {}),
+        ...(preloadPlan ? { preloadPlan: true } : {}),
+      })
+    }
     throw new Error(`不支持的只读工具：${String(input['what'])}`)
   }
 
@@ -525,6 +576,9 @@ export async function installWorkStudioHost(options: HostOptions): Promise<void>
       rangeReads.clear()
       return true
     } catch (error) {
+      // 引擎崩溃/超时是可恢复的：不能把 rangeSource 永久降级到本地（流式会话
+      // 的本地快照是空占位，降级 = 空白网格）；交给调用方/渲染层恢复。
+      if (isRecoverableEngineError(error)) return false
       noteReadFallback('meta', error)
       return false
     }
@@ -795,8 +849,98 @@ export async function installWorkStudioHost(options: HostOptions): Promise<void>
     isCopyEmfAvailable: async () => false,
     appendCopyEmf: async () => ({ ok: false }),
     openWorkbooksForMerge: async () => null,
-    reopenWorkbook: async () => currentFile,
-    onSidecarCrashed: () => () => {},
+    // 原地排序（WPS 式）：引擎写同目录临时副本后原子替换源 CSV，再按新哈希
+    // 重新取 meta 重建 file（覆盖层显示真实物化进度）；不产生副本文件。
+    sortCsvInPlace: async (request: any) => {
+      const bridge = needBridge()
+      if (typeof bridge.sortSaveCsv !== 'function')
+        throw new Error('当前页面桥不支持大表排序（请更新插件）')
+      const receipt = (await bridge.sortSaveCsv({
+        ...(Array.isArray(request?.keys) ? { keys: request.keys } : {}),
+        hasHeader: request?.hasHeader !== false,
+        ...(typeof request?.delimiter === 'string' && request.delimiter
+          ? { delimiter: request.delimiter }
+          : {}),
+        inPlace: true,
+        ...(request?.discardEdits === true ? { discardEdits: true } : {}),
+      })) as XlsxProReceipt
+      const newHash = String(receipt.hash ?? '')
+      if (!newHash) throw new Error('排序回执缺少 hash')
+      currentHash = newHash
+      version = newHash
+      if (typeof receipt.size === 'number') options.data.size = receipt.size
+      lastReceipt = receipt
+      currentBytes = null
+      rangeReads.clear()
+      const rebuilt = await refreshFileFromMeta(newHash)
+      if (!rebuilt) throw new Error('排序完成，但刷新工作簿失败；请重新打开该文件。')
+      options.onDirty(false)
+      options.onReceipt?.(receipt)
+      void bridge.clearDraft().catch(() => undefined)
+      return { canceled: false, receipt, file: currentFile }
+    },
+    // 撤销最近一次原地排序：恢复排序前备份并重新取 meta 刷新模型。
+    sortCsvUndo: async (request: any) => {
+      const bridge = needBridge()
+      if (typeof bridge.sortUndoCsv !== 'function')
+        throw new Error('当前页面桥不支持撤销排序（请更新插件）')
+      const receipt = (await bridge.sortUndoCsv({
+        undoToken: String(request?.undoToken ?? ''),
+      })) as XlsxProReceipt
+      const newHash = String(receipt.hash ?? '')
+      if (!newHash) throw new Error('撤销回执缺少 hash')
+      currentHash = newHash
+      version = newHash
+      if (typeof receipt.size === 'number') options.data.size = receipt.size
+      lastReceipt = receipt
+      currentBytes = null
+      rangeReads.clear()
+      const rebuilt = await refreshFileFromMeta(newHash)
+      if (!rebuilt) throw new Error('已撤销排序，但刷新工作簿失败；请重新打开该文件。')
+      options.onDirty(false)
+      options.onReceipt?.(receipt)
+      void bridge.clearDraft().catch(() => undefined)
+      return { canceled: false, receipt, file: currentFile }
+    },
+    // 大表排序并另存副本（CSV/TSV）：让用户选保存位置，引擎流式外部归并写出新文件。
+    sortCsvCopy: async (request: any) => {
+      const bridge = needBridge()
+      if (typeof bridge.sortSaveCsv !== 'function')
+        throw new Error('当前页面桥不支持大表排序另存（请更新插件）')
+      const name = String(currentFile?.name ?? options.data.name ?? 'workbook.csv')
+      const ext = /\.tsv$/i.test(name) ? '.tsv' : '.csv'
+      const base = name.replace(/\.[^.]+$/, '')
+      const choice = await bridge.pickSaveFile(`${base}.sorted${ext}`)
+      if (!choice) return { canceled: true }
+      const receipt = await bridge.sortSaveCsv({
+        ...(Array.isArray(request?.keys) ? { keys: request.keys } : {}),
+        hasHeader: request?.hasHeader !== false,
+        ...(typeof request?.delimiter === 'string' && request.delimiter
+          ? { delimiter: request.delimiter }
+          : {}),
+        saveToken: choice.token,
+      })
+      toast(`已另存排序副本：${String((receipt as { name?: unknown })?.name ?? choice.name)}`)
+      return { canceled: false, receipt }
+    },
+    reopenWorkbook: async () => {
+      // 渲染层 recoverSidecarSession 的入口：引擎重建后重新取 meta 重建 file，
+      // 清空范围缓存并回到引擎读通道。
+      rangeReads.clear()
+      if (window.__xlsxPlus?.supportsEngineRange) {
+        rangeSource = 'engine'
+        const rebuilt = await refreshFileFromMeta(currentHash).catch(() => false)
+        if (rebuilt) return currentFile
+      }
+      return currentFile
+    },
+    onSidecarCrashed: (callback: () => void) => {
+      if (typeof callback !== 'function') return () => {}
+      crashListeners.add(callback)
+      return () => {
+        crashListeners.delete(callback)
+      }
+    },
     readWorkbookRedactions: async () => {
       // 读不出来就如实报 unreadable：调用方据此 fail closed（不画标记、保存发 null）。
       try {
@@ -809,9 +953,16 @@ export async function installWorkStudioHost(options: HostOptions): Promise<void>
       }
     },
     readWorkbookRange: async (request: any) => {
-      const key = `${request.sheetId}:${JSON.stringify(request.range)}`
-      const cached = rangeReads.get(key)
-      if (cached !== undefined) return cached
+      const mode = typeof request.mode === 'string' ? request.mode : undefined
+      const foreground = request.foreground === true
+      const preloadPlan = request.preloadPlan === true
+      // status / preloadPlan 是一次性控制请求：不能与窗口读共用缓存，也不能写缓存。
+      const cacheable = !preloadPlan && mode !== 'status'
+      const key = `${request.sheetId}:${mode ?? 'wait'}:${foreground ? 1 : 0}:${JSON.stringify(request.range)}`
+      if (cacheable) {
+        const cached = rangeReads.get(key)
+        if (cached !== undefined) return cached
+      }
       // 引擎优先：O(范围)，且 styles 与 styleIndex 同源。
       if (rangeSource === 'engine') {
         try {
@@ -819,6 +970,9 @@ export async function installWorkStudioHost(options: HostOptions): Promise<void>
             what: 'cells',
             sheetId: request.sheetId,
             range: request.range,
+            ...(mode ? { mode } : {}),
+            ...(foreground ? { foreground: true } : {}),
+            ...(preloadPlan ? { preloadPlan: true } : {}),
           })
           if (data && typeof data === 'object') {
             const result = {
@@ -834,11 +988,14 @@ export async function installWorkStudioHost(options: HostOptions): Promise<void>
             // 未就绪的回包照样返回，页面会按 indexingComplete/metadataReady
             // 自己轮询重试。
             const settled = data['indexingComplete'] === true && data['metadataReady'] === true
-            if (settled) rangeReads.set(key, result)
+            if (cacheable && settled) rangeReads.set(key, result)
             return result
           }
           throw new Error('引擎返回了空的 RangeResult')
         } catch (error) {
+          // 可恢复错误（引擎崩溃/超时/session 丢失）：向上抛给渲染层走
+          // recoverSidecarSession，不永久降级本地（流式会话的本地快照是空占位）。
+          if (isRecoverableEngineError(error)) throw error
           noteReadFallback('cells', error)
         }
       }
@@ -950,12 +1107,42 @@ export async function installWorkStudioHost(options: HostOptions): Promise<void>
       // 本地回退：快照就是数据源（闭包模式因此也能在 TS 兜底工作簿里工作）。
       return localFormulaIndex(options.data, sheetId)
     },
-    findWorkbookCells: async () => ({
-      matches: [],
-      indexingComplete: true,
-      truncated: false,
-    }),
-    readWorkbookRowOutline: async () => ({ rows: [], indexingComplete: true }),
+    findWorkbookCells: async (request: any) => {
+      const bridge = window.__xlsxPlus
+      if (rangeSource !== 'engine' || typeof bridge?.findCells !== 'function') {
+        return { matches: [], complete: true, indexingComplete: true }
+      }
+      const limit = Number.isFinite(Number(request?.limit))
+        ? Math.max(1, Math.min(100_000, Math.floor(Number(request.limit))))
+        : 1_000
+      return bridge.findCells({
+        ...(typeof request?.sheetId === 'string' && request.sheetId
+          ? { sheetId: request.sheetId }
+          : {}),
+        query: String(request?.query ?? ''),
+        matchCase: request?.matchCase === true,
+        matchEntireCell: request?.matchEntireCell === true,
+        lookIn: typeof request?.lookIn === 'string' ? request.lookIn : 'both',
+        wildcards: request?.wildcards === true,
+        ...(request?.resumeAt && typeof request.resumeAt === 'object'
+          ? { resumeAt: request.resumeAt }
+          : {}),
+        limit,
+      })
+    },
+    readWorkbookRowOutline: async (request: any) => {
+      const bridge = window.__xlsxPlus
+      if (rangeSource !== 'engine' || typeof bridge?.rowOutline !== 'function')
+        return { rows: [], indexingComplete: true }
+      try {
+        const sheetId = String(request?.sheetId ?? '')
+        if (!sheetId) return { rows: [], indexingComplete: true }
+        return await bridge.rowOutline({ sheetId })
+      } catch (error) {
+        if (isRecoverableEngineError(error)) throw error
+        return { rows: [], indexingComplete: true }
+      }
+    },
     recalcWorkbook: async (request: any) => {
       const bridge = window.__xlsxPlus
       if (rangeSource !== 'engine' || !bridge?.recalc)

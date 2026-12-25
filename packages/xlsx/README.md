@@ -8,12 +8,13 @@
 
 | 项 | 值 |
 | --- | --- |
-| 包 | `@workstudio/plugin-xlsx` `0.3.18` |
+| 包 | `@workstudio/plugin-xlsx` `0.3.21` |
 | 宿主契约 | `@work-studio/sdk` `^0.2.0` |
 | 实现方案 | [`docs/xlsx-design.md`](../../docs/xlsx-design.md)（范围 / 契约映射 / fork 策略 / 通讯 / 引擎改造 / 验收） |
 
 已实现：契约、单文件守卫、编辑器、wasm 流式打开、保存 / 另存 / 分块保存、自动保存、崩溃恢复副本、
-agent 读与写（`apply` / `create`）、CSV 会话与编码写回、旧版工作簿导入（`.xls/.xlsb/.ods/.ots` → 同目录 `.xlsx` 副本）。
+agent 读与写（`apply` / `create`）、CSV 会话与编码写回、旧版工作簿导入（`.xls/.xlsb/.ods/.ots` → 同目录 `.xlsx` 副本）、
+DuckDB-Wasm 分析引擎（`schema` / `profile` / `aggregate`、多区域规范化视图、多 Sheet JOIN、页面 live 快照与三层缓存）。
 
 ## 安装与启用
 
@@ -45,12 +46,13 @@ agent 读与写（`apply` / `create`）、CSV 会话与编码写回、旧版工�
 - 安装方式见主 [`README.md`](../../README.md#开发)；zip 自包含，装完**重启 WorkStudio**。
 - 宿主零改动：`ctx.origin`、脏态、语言通道都不依赖，页面身份用 `attach` 发放的租约令牌区分。
 
-## 命令（6 条）
+## 命令（7 条）
 
 | 命令 | 通道 | 用途 |
 | --- | --- | --- |
 | `xlsx.guide` | 助手 | 56 条 op 目录（cells 12 / structure 10 / sheets 6 / objects 28） |
-| `xlsx.read` | 助手 | `context/sheets/range/formulas/find/audit/layout/format`，只读不写盘；结果首行带 hash/size 基线令牌 |
+| `xlsx.read` | 助手 | 原始读取：`context/sheets/range/formulas/find/audit/layout/format`，只读不写盘；结果首行带 hash/size 基线令牌；`range` 支持 `cols/maxRows/where/cursor` 分页；兼容保留旧分析 what（新代码用 `xlsx.analyze`） |
+| `xlsx.analyze` | 助手 | 分析：`what=schema/profile/aggregate`；`spec` 结构化参数（`from/sources[{name,ref?}]/joins/groupBy/measures/where/having/orderBy/pivot/overrides` 等），DuckDB 引擎内编译 SQL，支持跨文件只读源 |
 | `xlsx.locate` | 助手 | 在已打开工作簿里定位单元格 / 区域，不重载 |
 | `xlsx.create` | 助手 | 单文件新建（`sheets/rows/csv`）：目标必须不存在、父目录已存在 |
 | `xlsx.apply` | 助手 | 一批命令（≤200）：有租约 → 事件 + `pending/ack`，页面事务后保存；无租约 → 网关展开写盘 |
@@ -73,12 +75,42 @@ xlsx.apply → (有租约) 事件 → Univer 事务 → save → ack
 | 约束 | 值 | 位置 |
 | --- | --- | --- |
 | 无 wasm 时整份字节回退读 | 64 MB | `DEFAULT_MAX_BYTES` |
+| wasm 引擎打开上限 | 150 MB / 25,000,000 格 / 1,048,576 行 | `limits.ts` |
 | 分块保存阈值 | >8 MB 走 `saveBegin/saveChunk/saveCommit` | 引擎保存路径 |
 | 一批 `apply` | 200 条 | 引擎入口 |
-| `read` 返回行数 | 默认 200，上限 2 000 | `read.ts` |
+| `read`（find/formulas 等）返回行数 | 默认 200，上限 2 000 | `read.ts` |
+| `range` 分页 | 默认 500 行，单页 ≤5 000 格 | `range-pagination.ts` |
+| `aggregate` 结果 | 默认 1 000 行，上限 10 000 行（`nextCursor` 续读） | `service.ts` / `duckdb.ts` |
+| `profile` 采样 | >50,000 行默认采样 256 行；`exact` 上限 200,000 行 | `limits.ts` |
+| `pivot` 展开列 | 默认上限 200 列 | `limits.ts` |
+| 分析结果 / 缓存 | 单次 10 000 行 / 4 MB；缓存 128 MB / 1000 条 / 30 天 | `limits.ts` / `cache.ts` |
 | `layout` / `format` | 500 行 / 100 列 / 200 合并区 / 2 000 单元格 | `read-layout.ts` |
 | CSV 导入单文件 | 默认 64 MB（设置可调 1–256） | `csv.importLimitMb` |
 | 租约心跳 | 15 s | 页面通道 |
+
+## 数据分析（schema / profile / aggregate）
+
+- `schema`：识别表头、数据区、汇总行、列类型/角色/单位/置信度与 `questions/confirmations`；支持多区域
+  （`flat` / `matrix` / `key-value` / `repeated-cards` / `outline-list` / `text` / `summary-only`）及规范化视图。
+- `profile`：逐列画像（非空/空值/去重、`topValues`、数值 min/max/sum/mean、日期范围、错误单元格定位）；
+  大表默认确定性分层采样（`coverage.kind='sampled'` + `profile.sampled` warning），可显式 `spec.exact`。
+- `aggregate`：只接受结构化 `AnalysisSpec`，由程序编译 DuckDB SQL（不暴露任意 SQL）；支持分组、日期分桶、
+  `where/having/orderBy`、`countDistinct`、`median`、`caseWhen` 条件聚合、`pivot`、同工作簿多 Sheet 与跨文件
+  `sources[].ref` + `joins`（多 CSV 星型模型，源文件只读，任一源变化使缓存失效）、分组 `limit` +
+  `nextCursor` 分页（默认 1000 / 上限 10000）与 `value.*` 语义 warning。
+- 语义校验：非数值列拒绝聚合（`analysis.not-numeric`）；无单位数值列先确认（`analysis.unit-unknown`）；
+  用户 overrides 按 `(ref, hash)` 会话记忆（30 分钟 TTL / LRU 32），`spec.resetOverrides:true` 清空。
+- 引擎与资产：独立 `worker_threads` 运行 DuckDB-Wasm（`dist/duckdb/*`，随包 `manifest.json` 记录版本/体积/sha256）；
+  XLSX 仍是唯一事实来源，公式缓存值/错误值/1904 日期/样式索引等语义在 TS 层处理。
+- 缓存：L1 schema（结构与 overrides）、L2 Relation（`XRL2` 原始 XRB1 帧，流式写盘，按 `analysisCacheMaxBytes` 预算）、
+  L3 查询结果；缓存是派生性能层，清理/损坏不影响正确性。
+- 页面 live 优先：已打开页面且快照完整覆盖请求范围/整表（≤20000 格）时分析/高级 range 使用页面 live 数据（`source:'page'`、`live:'page'`）；
+  超限、懒加载页面仅加载预览窗口（`loadedRange` 不覆盖）、跨文件 sources 或页面不支持时回退磁盘并显式带 `live-edits-not-included` / `live:'disk-fallback'`；
+  普通 `range`/`find` 越出已加载范围或页面搜索不完整时同样回退磁盘，避免空白/假 0 命中。
+- 渐进式技能（`skills/`）：`xlsx` 主技能只保留全局边界/命令总表/令牌/路由；按需加载
+  `xlsx-read`（读取/格式/locate）、`xlsx-write`（create/apply/排序/公式/CSV 写入）、
+  `xlsx-analysis`（`xlsx.analyze` 主流程）、`xlsx-analysis-advanced`（跨文件/多表 JOIN/pivot/多区域）、
+  `xlsx-large-data`（大表/分页/采样/缓存/限额）、`xlsx-recovery`（错误码/重试/降级）。
 
 ## 页面与设置
 
@@ -104,6 +136,16 @@ pnpm --filter @workstudio/plugin-xlsx build
 pnpm --filter @workstudio/plugin-xlsx typecheck
 pnpm --filter @workstudio/plugin-xlsx test     # 需要先 build
 pnpm --filter @workstudio/plugin-xlsx verify   # 契约 + 清单 + 编辑器 fork 漂移检查
+node scripts/verify-host-p2-3.mjs               # 宿主 Electron 实测（需相邻 WorkStudio 已 build）
+pnpm eval:skill-routing -- --repeats 3 --out .tmp/skill-routing/eval.json   # 离线技能路由评测
+pnpm analyze:skill-routing -- <session.jsonl> --out .tmp/skill-routing/session.json   # 真实会话路由分析
+```
+
+打包自检：
+
+```bash
+pnpm pack:xlsx -- --allow-dirty                 # 脏树本地验证；发版去掉 --allow-dirty
+pnpm verify:zips -- --only xlsx --allow-dirty   # 校验 zip 内 duckdb manifest/sha256、NOTICE/许可证
 ```
 
 ## wasm 引擎怎么来的（固定版本，不再靠本地 cargo）
@@ -163,11 +205,14 @@ node scripts/fetch-wasm.mjs --file dist/xlsx-engine.wasm --update-lock
 
 ```text
 dist/engine.js                 definePlugin（Node ESM，SDK 与网关已 bundle）
-dist/xlsx-engine.wasm          wasm 引擎（open / read_range / recalc_cells）
+dist/wasm-worker.mjs           wasm 引擎工作线程入口
+dist/xlsx-engine.wasm          wasm 引擎（open / read_range / recalc_cells / export_relation）
 dist/xlsx-engine.json          产物自证（体积 / sha256 / 导出面）
+dist/duckdb/**                 DuckDB-Wasm 独立分析引擎资产 + manifest.json（版本/体积/sha256）
 dist/page/**                   ?ref= 页面
 dist/seed.xlsx                 空白工作簿模板
 commands.json / api.json / api.d.ts
+NOTICE / LICENSE / third-party/**  第三方许可证与声明（随包分发）
 ```
 
 ## 限制与已知缺口
@@ -202,6 +247,8 @@ commands.json / api.json / api.d.ts
 ## 依赖与许可
 
 GenOffice 走 `vendor/genoffice` submodule + 构建期物化（`build/sheets/src`）；`src/editor` 只保留
-97 个改过的文件（fork 漂移由 `pnpm --filter @workstudio/plugin-xlsx fork:check` 检查）。
+69 个改过的文件（fork 漂移由 `pnpm --filter @workstudio/plugin-xlsx fork:check` 检查）。
 wasm 引擎由上游 Rust 源码 + `rust/xlsx-engine/wasm.rs` 覆盖层构建，产物指纹记在 `wasm.lock.json`。
-第三方许可证见 `NOTICE` 与 `vendor/genoffice/LICENSE`；插件代码 Apache-2.0。
+插件代码 Apache-2.0（`LICENSE`）；第三方声明与许可证见 `NOTICE` 与 `third-party/`：
+DuckDB-Wasm 1.32.0（MIT）、Apache Arrow JS 17.0.0（Apache-2.0）、xlsx-engine/GenOffice WASM（Apache-2.0 + Rust crates）。
+`pnpm pack:plugins` 会把这些许可文件与 `dist/duckdb/*` 一起打进 zip，`pnpm verify:zips` 逐项校验 manifest/sha256。

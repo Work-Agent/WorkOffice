@@ -45,6 +45,7 @@ interface EditorHandle {
 }
 
 const MAX_READ_CELLS = 2_000
+const LIVE_SNAPSHOT_MAX_CELLS = 20_000
 
 type AnyRecord = Record<string, unknown>
 
@@ -300,6 +301,7 @@ async function readFromPage(
     structureEpoch: handle.structureEpoch(),
   }
   const wanted = String(request.what ?? 'context')
+  const params = request.params ?? {}
 
   if (wanted === 'context' || wanted === 'meta') {
     const sheets = (ctx['sheets'] as Array<AnyRecord> | undefined) ?? []
@@ -323,13 +325,23 @@ async function readFromPage(
     }
   }
 
+  const rangeAdvanced =
+    wanted === 'range' &&
+    (params['cols'] !== undefined ||
+      params['maxRows'] !== undefined ||
+      params['where'] !== undefined ||
+      params['cursor'] !== undefined)
+  if (wanted === 'schema' || wanted === 'profile' || wanted === 'aggregate' || rangeAdvanced) {
+    const liveSnapshot = buildLiveSnapshot(handle, ctx, params)
+    return { ...base, liveSnapshot, text: '（页面 live 快照）' }
+  }
+
   if (wanted !== 'range' && wanted !== 'formulas' && wanted !== 'find')
     throw Object.assign(
       new Error(`页面读不支持 what=${wanted}（支持：context / meta / range / formulas / find）`),
       { code: 'command.unsupported' },
     )
 
-  const params = request.params ?? {}
   if (wanted === 'find' && typeof params['range'] !== 'string') {
     const query = String(params['query'] ?? '')
     const test = findMatcher(query, params)
@@ -338,6 +350,14 @@ async function readFromPage(
     if (sheetName && !sheet) throw new Error('工作表不存在：' + sheetName)
     const result = await handle.findCells(sheet?.id, findLimit(params), test)
     if (result.error) throw new Error(result.error)
+    if (result.truncated || result.incompleteSheets.length > 0) {
+      const lazy = ctx['mode'] === 'lazy' || ctx['streaming'] === true
+      if (lazy)
+        throw Object.assign(
+          new Error('页面懒加载模型的搜索结果不完整；请回退磁盘搜索'),
+          { code: 'command.unsupported' },
+        )
+    }
     if (base.docRev !== handle.docRev() || base.structureEpoch !== handle.structureEpoch()) {
       throw Object.assign(new Error('搜索期间工作簿已变化，请重新查找'), { code: 'command.stale-index' })
     }
@@ -373,6 +393,7 @@ async function readFromPage(
         ? ctx['loadedRange']
         : 'A1:F30'
   const bounds = parseBounds(text)
+  assertLiveRangeLoaded(ctx, sheet.id, bounds)
 
   const addresses: string[] = []
   let truncated = false
@@ -408,6 +429,14 @@ async function readFromPage(
       matches.push(sheetName + '!' + address + '\t' + value)
       hits.push({ ref: bridge.ref, sheet: sheetName, address, locator: cellLocator(sheetName, address), text: value })
     }
+    if (truncated) {
+      const lazy = ctx['mode'] === 'lazy' || ctx['streaming'] === true
+      if (lazy)
+        throw Object.assign(
+          new Error('页面懒加载模型的范围搜索结果不完整；请回退磁盘搜索'),
+          { code: 'command.unsupported' },
+        )
+    }
     return {
       ...base,
       text: ['# ' + sheetName + '!' + text + ' 命中 ' + matches.length, ...matches].join('\n'),
@@ -439,6 +468,263 @@ async function readFromPage(
   }
   if (truncated) lines.push(`…（超过 ${MAX_READ_CELLS} 格，已截断）`)
   return { ...base, text: lines.join('\n'), truncated }
+}
+
+function parseLiveRangeBounds(text: string): {
+  startRow: number
+  endRow: number
+  startColumn: number
+  endColumn: number
+} | null {
+  const match = /^\s*([A-Za-z]+)(\d+)(?::([A-Za-z]+)(\d+))?\s*$/.exec(text)
+  if (!match) return null
+  let startColumn = 0
+  for (const char of match[1]!.toUpperCase()) startColumn = startColumn * 26 + char.charCodeAt(0) - 64
+  startColumn -= 1
+  const startRow = Number(match[2]) - 1
+  let endColumn = startColumn
+  let endRow = startRow
+  if (match[3]) {
+    endColumn = 0
+    for (const char of match[3].toUpperCase()) endColumn = endColumn * 26 + char.charCodeAt(0) - 64
+    endColumn -= 1
+    endRow = Number(match[4]) - 1
+  }
+  if (startRow < 0 || startColumn < 0 || endRow < 0 || endColumn < 0) return null
+  return {
+    startRow: Math.min(startRow, endRow),
+    endRow: Math.max(startRow, endRow),
+    startColumn: Math.min(startColumn, endColumn),
+    endColumn: Math.max(startColumn, endColumn),
+  }
+}
+
+function boundsWithin(
+  inner: { startRow: number; endRow: number; startColumn: number; endColumn: number },
+  outer: { startRow: number; endRow: number; startColumn: number; endColumn: number },
+): boolean {
+  return (
+    inner.startRow >= outer.startRow &&
+    inner.endRow <= outer.endRow &&
+    inner.startColumn >= outer.startColumn &&
+    inner.endColumn <= outer.endColumn
+  )
+}
+
+/** 懒加载/流式页面只保证已加载窗口里的单元格有效；越界必须回退磁盘。 */
+function assertLiveRangeLoaded(
+  ctx: AnyRecord,
+  sheetId: string,
+  bounds?: { startRow: number; endRow: number; startColumn: number; endColumn: number },
+): void {
+  const lazy = ctx['mode'] === 'lazy' || ctx['streaming'] === true
+  if (!lazy) return
+  const activeSheetId = String(ctx['sheetId'] ?? '')
+  if (activeSheetId && sheetId !== activeSheetId)
+    throw Object.assign(new Error('页面懒加载模型仅包含当前工作表；请回退磁盘读取该表'), {
+      code: 'command.unsupported',
+    })
+  const loadedRaw = typeof ctx['loadedRange'] === 'string' ? ctx['loadedRange'] : ''
+  const loaded = loadedRaw ? parseLiveRangeBounds(loadedRaw) : null
+  if (!loaded)
+    throw Object.assign(new Error('页面懒加载模型尚未报告已加载范围；请回退磁盘读取'), {
+      code: 'command.unsupported',
+    })
+  if (bounds && !boundsWithin(bounds, loaded))
+    throw Object.assign(
+      new Error(`请求范围超出页面已加载范围 ${loadedRaw}；请回退磁盘读取完整数据`),
+      { code: 'command.unsupported' },
+    )
+}
+
+function buildLiveSnapshot(
+  handle: EditorHandle,
+  ctx: AnyRecord,
+  params: AnyRecord,
+): {
+  sheetId: string
+  sheetName: string
+  range: { startRow: number; endRow: number; startColumn: number; endColumn: number }
+  cells: Array<{ row: number; column: number; value: unknown; formula?: string }>
+} {
+  let spec: AnyRecord = {}
+  const rawSpec = params['spec']
+  if (typeof rawSpec === 'string' && rawSpec.trim()) {
+    try {
+      const parsed = JSON.parse(rawSpec) as unknown
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed))
+        spec = parsed as AnyRecord
+    } catch {
+      throw Object.assign(new Error('spec 不是合法 JSON'), { code: 'command.invalid' })
+    }
+  } else if (rawSpec && typeof rawSpec === 'object' && !Array.isArray(rawSpec)) {
+    spec = rawSpec as AnyRecord
+  }
+  const sheets = Array.isArray(ctx['sheets']) ? (ctx['sheets'] as AnyRecord[]) : []
+  let sheetId = String(ctx['sheetId'] ?? '')
+  let sheetName = String(ctx['sheetName'] ?? '')
+  const requestedSheet =
+    typeof spec['sheet'] === 'string' && spec['sheet']
+      ? spec['sheet']
+      : typeof params['sheet'] === 'string' && params['sheet']
+        ? params['sheet']
+        : ''
+  if (requestedSheet) {
+    const match = sheets.find(
+      (sheet) =>
+        String(sheet['id']) === requestedSheet ||
+        String(sheet['name']) === requestedSheet ||
+        String(sheet['name']).toLowerCase() === requestedSheet.toLowerCase(),
+    )
+    if (match) {
+      sheetId = String(match['id'] ?? sheetId)
+      sheetName = String(match['name'] ?? sheetName)
+    } else {
+      const fallback = handle
+        .sheets()
+        .find(
+          (sheet) =>
+            sheet.id === requestedSheet ||
+            sheet.name === requestedSheet ||
+            sheet.name.toLowerCase() === requestedSheet.toLowerCase(),
+        )
+      if (!fallback)
+        throw Object.assign(new Error(`工作表不存在：${requestedSheet}`), {
+          code: 'command.not-found',
+        })
+      sheetId = fallback.id
+      sheetName = fallback.name
+    }
+  }
+  if (!sheetId) {
+    const first = handle.sheets()[0]
+    if (!first) throw Object.assign(new Error('工作簿没有可读取的工作表'), { code: 'command.not-found' })
+    sheetId = first.id
+    sheetName = first.name
+  }
+  const rangeRaw =
+    typeof spec['range'] === 'string' && spec['range']
+      ? spec['range']
+      : typeof params['range'] === 'string' && params['range']
+        ? params['range']
+        : typeof params['start'] === 'string' || typeof params['end'] === 'string'
+          ? `${String(params['start'] ?? 'A1')}:${String(params['end'] ?? params['start'] ?? 'A1')}`
+          : undefined
+  let bounds = rangeRaw ? parseLiveRangeBounds(rangeRaw) : null
+  if (rangeRaw && !bounds)
+    throw Object.assign(new Error(`range 非法：${rangeRaw}`), { code: 'command.invalid' })
+  if (!bounds) {
+    const info = sheets.find(
+      (sheet) => String(sheet['id']) === sheetId || String(sheet['name']) === sheetName,
+    )
+    const loadedRange =
+      sheetId === String(ctx['sheetId'] ?? '') && typeof ctx['loadedRange'] === 'string'
+        ? parseLiveRangeBounds(ctx['loadedRange'])
+        : null
+    if (loadedRange) {
+      bounds = loadedRange
+    } else {
+      const rows = Number(info?.['rows'] ?? 0)
+      const columns = Number(info?.['columns'] ?? 0)
+      if (Number.isFinite(rows) && Number.isFinite(columns) && rows > 0 && columns > 0) {
+        bounds = {
+          startRow: 0,
+          endRow: Math.min(rows - 1, 1_048_575),
+          startColumn: 0,
+          endColumn: Math.min(columns - 1, 16_383),
+        }
+      }
+    }
+    if (!bounds) {
+      const known = Array.isArray(ctx['knownAddresses']) ? (ctx['knownAddresses'] as string[]) : []
+      let maxRow = -1
+      let maxColumn = -1
+      for (const address of known) {
+        const parsed = parseAddress(address)
+        if (parsed.row > maxRow) maxRow = parsed.row
+        if (parsed.column > maxColumn) maxColumn = parsed.column
+      }
+      if (maxRow >= 0 && maxColumn >= 0)
+        bounds = { startRow: 0, endRow: maxRow, startColumn: 0, endColumn: maxColumn }
+    }
+  }
+  if (!bounds)
+    throw Object.assign(new Error('页面 live 模型没有可分析区域（请显式传 range 或打开完整表）'), {
+      code: 'command.unsupported',
+    })
+  const lazy = ctx['mode'] === 'lazy' || ctx['streaming'] === true
+  if (lazy) {
+    assertLiveRangeLoaded(ctx, sheetId, rangeRaw ? bounds : undefined)
+    if (!rangeRaw) {
+      // 整表分析：只有已加载范围覆盖工作表完整 used extent 才能用 live 快照，
+      // 否则预览 160 行会被误当成 50 万行全量。
+      const info = sheets.find(
+        (sheet) => String(sheet['id']) === sheetId || String(sheet['name']) === sheetName,
+      )
+      const rows = Number(info?.['rows'] ?? 0)
+      const columns = Number(info?.['columns'] ?? 0)
+      const loadedRaw = typeof ctx['loadedRange'] === 'string' ? ctx['loadedRange'] : ''
+      const loaded = loadedRaw ? parseLiveRangeBounds(loadedRaw) : null
+      if (
+        !loaded ||
+        !(rows > 0 && columns > 0) ||
+        !boundsWithin(
+          { startRow: 0, endRow: rows - 1, startColumn: 0, endColumn: columns - 1 },
+          loaded,
+        )
+      ) {
+        throw Object.assign(
+          new Error(
+            `页面仅加载了 ${loadedRaw || '部分范围'}，不能代表完整工作表；请回退磁盘分析完整数据`,
+          ),
+          { code: 'command.unsupported' },
+        )
+      }
+    }
+  }
+  const width = bounds.endColumn - bounds.startColumn + 1
+  const height = bounds.endRow - bounds.startRow + 1
+  const cellsCount = width * height
+  if (cellsCount > LIVE_SNAPSHOT_MAX_CELLS)
+    throw Object.assign(
+      new Error(
+        `页面 live 快照区域 ${cellsCount} 格超过上限 ${LIVE_SNAPSHOT_MAX_CELLS}；请缩小 range 或回退磁盘`,
+      ),
+      { code: 'command.unsupported' },
+    )
+  const addresses: string[] = []
+  for (let row = bounds.startRow; row <= bounds.endRow; row += 1) {
+    for (let column = bounds.startColumn; column <= bounds.endColumn; column += 1) {
+      addresses.push(`${columnLabel(column)}${row + 1}`)
+    }
+  }
+  const rawCells = handle.readCells(addresses, sheetId) ?? {}
+  const cells: Array<{ row: number; column: number; value: unknown; formula?: string }> = []
+  for (let row = bounds.startRow; row <= bounds.endRow; row += 1) {
+    for (let column = bounds.startColumn; column <= bounds.endColumn; column += 1) {
+      const address = `${columnLabel(column)}${row + 1}`
+      const cell = rawCells[address] as AnyRecord | undefined
+      if (!cell) continue
+      const rawValue = cell['value']
+      const formula = typeof cell['formula'] === 'string' && cell['formula'] ? cell['formula'] : undefined
+      if ((rawValue === null || rawValue === undefined || rawValue === '') && !formula) continue
+      let value: unknown = rawValue ?? null
+      if (typeof value === 'number') {
+        if (!Number.isFinite(value)) value = null
+      } else if (value === null || typeof value === 'string' || typeof value === 'boolean') {
+        /* JSON safe */
+      } else {
+        value = String(value)
+      }
+      cells.push({
+        row,
+        column,
+        value,
+        ...(formula ? { formula } : {}),
+      })
+    }
+  }
+  return { sheetId, sheetName, range: bounds, cells }
 }
 
 function findLimit(params: AnyRecord): number {

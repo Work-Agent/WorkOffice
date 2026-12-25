@@ -162,8 +162,12 @@ for (const id of pluginIds) {
   mkdirSync(pluginTarget, { recursive: true })
   cpSync(join(pluginSource, 'package.json'), join(pluginTarget, 'package.json'))
   cpSync(join(pluginSource, 'dist'), join(pluginTarget, 'dist'), { recursive: true })
-  for (const file of ['commands.json', 'api.json', 'api.d.ts']) {
+  for (const file of ['commands.json', 'api.json', 'api.d.ts', 'NOTICE', 'LICENSE']) {
     if (existsSync(join(pluginSource, file))) cpSync(join(pluginSource, file), join(pluginTarget, file))
+  }
+  const thirdParty = join(pluginSource, 'third-party')
+  if (existsSync(thirdParty)) {
+    cpSync(thirdParty, join(pluginTarget, 'third-party'), { recursive: true })
   }
   for (const skill of pkg.workstudio?.skills ?? []) {
     const dir = typeof skill === 'string' ? skill : skill?.dir

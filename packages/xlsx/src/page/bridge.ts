@@ -46,6 +46,12 @@ export interface CsvExportReceipt {
   chars: number
 }
 
+export interface RangeReadOptions {
+  mode?: 'wait' | 'viewport' | 'status'
+  foreground?: boolean
+  preloadPlan?: boolean
+}
+
 export interface EditorBridge {
   readonly ref: string
   readonly pageId: string
@@ -57,12 +63,16 @@ export interface EditorBridge {
   onTheme(listener: (theme: 'light' | 'dark') => void): () => void
   /** wasm `open` 的元数据（sheets / styles / definedNames / visuals…）。 */
   meta(): Promise<Record<string, unknown>>
-  /** wasm `read_range` 原样结果。 */
-  range(sheetId: string, range: unknown): Promise<unknown>
+  /** wasm `read_range` 原样结果；`mode/foreground/preloadPlan` 原样透传给引擎。 */
+  range(sheetId: string, range: unknown, options?: RangeReadOptions): Promise<unknown>
   /** wasm 公式索引（闭包分析用）：单表，可能还没索引完（indexingComplete）。 */
   formulas(sheetId: string): Promise<Record<string, unknown>>
   /** wasm 大表 AutoFilter：值计数分页 / 隐藏行掩码（filter_rows）。 */
   filterRows(request: Record<string, unknown>): Promise<unknown>
+  /** 流式工作簿的文件级查找（引擎 find_cells 分页）。 */
+  findCells(request: Record<string, unknown>): Promise<unknown>
+  /** 行分级/折叠大纲（引擎 read_row_outline）。 */
+  rowOutline(request: Record<string, unknown>): Promise<unknown>
   /** 打开时读一次脱敏部件（只读；没有就是 absent）。 */
   redactions(): Promise<{
     status: 'absent' | 'unreadable' | 'ok'
@@ -84,6 +94,10 @@ export interface EditorBridge {
   unlock(password: string): Promise<{ size: number }>
   /** 引擎侧车重算：只交 edits/reads，不写文件。 */
   recalc(request: { edits: unknown[]; reads: unknown[] }): Promise<{ cells: unknown[] }>
+  /** 大 CSV/TSV 排序并另存副本（流式外部归并，原文件不变）。 */
+  sortSaveCsv(request: Record<string, unknown>): Promise<Record<string, unknown>>
+  /** 撤销最近一次原地排序（恢复排序前备份）。 */
+  sortUndoCsv(request: Record<string, unknown>): Promise<Record<string, unknown>>
   bytes(): Promise<OpenBytes>
   save(input: SaveInput): Promise<SaveReceipt>
   saveAs(bytes: Uint8Array, saveToken: string): Promise<SaveReceipt>
@@ -190,11 +204,22 @@ export function createBridge(
 
     meta: () => channel.call<Record<string, unknown>>('meta', {}),
 
-    range: (sheetId, range) => channel.call('range', { sheetId, range }),
+    range: (sheetId, range, options) =>
+      channel.call('range', {
+        sheetId,
+        range,
+        ...(options?.mode ? { mode: options.mode } : {}),
+        ...(options?.foreground === true ? { foreground: true } : {}),
+        ...(options?.preloadPlan === true ? { preloadPlan: true } : {}),
+      }),
 
     formulas: (sheetId) => channel.call<Record<string, unknown>>('formulas', { sheetId }),
 
     filterRows: (request) => channel.read('filterRows', request),
+
+    findCells: (request) => channel.read('findCells', request),
+
+    rowOutline: (request) => channel.read('rowOutline', request),
 
     redactions: () =>
       channel.read<{
@@ -218,6 +243,26 @@ export function createBridge(
     unlock: (password) => channel.read<{ size: number }>('unlock', { password }),
 
     recalc: (request) => channel.call<{ cells: unknown[] }>('recalc', request),
+
+    sortSaveCsv: async (request) => {
+      const receipt = await channel.call<Record<string, unknown>>('sortSave', request)
+      // 原地排序替换了源文件：页面桥的 hash 必须同步到新产物，否则下一次
+      // 保存/读取会按旧 baseHash 报 stale。
+      if (request.inPlace === true && typeof receipt.hash === 'string' && receipt.hash) {
+        currentHash = receipt.hash
+        dirtyReported = false
+      }
+      return receipt
+    },
+
+    sortUndoCsv: async (request) => {
+      const receipt = await channel.call<Record<string, unknown>>('sortUndo', request)
+      if (typeof receipt.hash === 'string' && receipt.hash) {
+        currentHash = receipt.hash
+        dirtyReported = false
+      }
+      return receipt
+    },
 
     async bytes() {
       const opened = await channel.read<{ hash: string; size: number }>('open')

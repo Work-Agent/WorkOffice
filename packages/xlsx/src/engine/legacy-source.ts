@@ -16,7 +16,7 @@ import { pathToFileURL } from 'node:url'
 import { CommandError, invalid } from './errors'
 import { MAX_FILE_BYTES, type XlsxFile } from './ref'
 import { getScope } from './scope'
-import { loadWasmEngine, wasmUnavailableReason } from './wasm'
+import { loadWasmEngine, wasmUnavailableLabel } from './wasm'
 
 export const LEGACY_XLSX_EXTS = new Set(['.xls', '.xlsb', '.ods', '.ots'])
 
@@ -77,7 +77,7 @@ function tempDirForImport(): string {
 async function convertWorkbookBytes(source: Uint8Array): Promise<{ bytes: Uint8Array; sheets: number; cells: number }> {
   const engine = await loadWasmEngine(tempDirForImport())
   if (!engine) {
-    const reason = wasmUnavailableReason() ?? 'engine-unavailable'
+    const reason = wasmUnavailableLabel()
     throw new CommandError(
       'command.unsupported',
       `导入旧版工作簿需要 wasm 引擎（当前不可用：${reason}）`,

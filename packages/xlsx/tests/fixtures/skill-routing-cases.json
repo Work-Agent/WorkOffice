@@ -1,0 +1,239 @@
+[
+  {
+    "id": "read-range-basic",
+    "group": "xlsx-read",
+    "prompt": "看下 订单明细表 前 20 行的原始内容",
+    "expectedSkills": [
+      "xlsx-read"
+    ]
+  },
+  {
+    "id": "read-raw-values",
+    "group": "xlsx-read",
+    "prompt": "读取 Sheet1!A1:C10 的单元格值，只读原始数据，不要做任何统计",
+    "expectedSkills": [
+      "xlsx-read"
+    ],
+    "forbiddenSkills": [
+      "xlsx-analysis"
+    ]
+  },
+  {
+    "id": "read-layout-hidden",
+    "group": "xlsx-read",
+    "prompt": "查一下这个工作簿有没有隐藏列、隐藏行，以及合并了哪些单元格",
+    "expectedSkills": [
+      "xlsx-read"
+    ]
+  },
+  {
+    "id": "read-find-locate",
+    "group": "xlsx-read",
+    "prompt": "找一下包含“已完成”的单元格，并把这个位置在打开的页面里定位出来",
+    "expectedSkills": [
+      "xlsx-read",
+      "xlsx-write"
+    ]
+  },
+  {
+    "id": "write-sort-formula",
+    "group": "xlsx-write",
+    "prompt": "按金额列给订单整行排序，公式的相对引用要跟着行走",
+    "expectedSkills": [
+      "xlsx-write"
+    ]
+  },
+  {
+    "id": "write-dryrun-cell",
+    "group": "xlsx-write",
+    "prompt": "在 Sheet1 的 B2 写入 9，保存前先 dryRun 检查一下",
+    "expectedSkills": [
+      "xlsx-write"
+    ]
+  },
+  {
+    "id": "write-create-workbook",
+    "group": "xlsx-write",
+    "prompt": "从零新建一个预算工作簿，包含预算和说明两张工作表",
+    "expectedSkills": [
+      "xlsx-write"
+    ]
+  },
+  {
+    "id": "write-sheets-op",
+    "group": "xlsx-write",
+    "prompt": "把工作表改名为“明细”，再在顶部插入两行",
+    "expectedSkills": [
+      "xlsx-write"
+    ]
+  },
+  {
+    "id": "analysis-schema",
+    "group": "xlsx-analysis",
+    "prompt": "先帮我识别这张表的表头、汇总行、列类型和列单位",
+    "expectedSkills": [
+      "xlsx-analysis"
+    ]
+  },
+  {
+    "id": "analysis-region-sum",
+    "group": "xlsx-analysis",
+    "prompt": "统计各地区已完成订单的金额总和和订单数",
+    "expectedSkills": [
+      "xlsx-analysis"
+    ]
+  },
+  {
+    "id": "analysis-profile",
+    "group": "xlsx-analysis",
+    "prompt": "给这份销售明细做列画像：空值率、去重数、最大值，以及错误单元格在哪里",
+    "expectedSkills": [
+      "xlsx-analysis"
+    ]
+  },
+  {
+    "id": "analysis-month-trend",
+    "group": "xlsx-analysis",
+    "prompt": "按月份汇总 2025 年各区域的销量趋势和客单价",
+    "expectedSkills": [
+      "xlsx-analysis"
+    ]
+  },
+  {
+    "id": "advanced-join-sheets",
+    "group": "xlsx-analysis-advanced",
+    "prompt": "订单表和客户表按客户ID关联，然后按客户地区汇总金额",
+    "expectedSkills": [
+      "xlsx-analysis-advanced",
+      "xlsx-analysis"
+    ]
+  },
+  {
+    "id": "advanced-cross-file-star",
+    "group": "xlsx-analysis-advanced",
+    "prompt": "把商品表、订单表、门店表、客户表这 4 个独立 CSV 关联起来，按门店区域看销售和客单价中位数",
+    "expectedSkills": [
+      "xlsx-analysis-advanced"
+    ],
+    "forbiddenSkills": [
+      "xlsx-read"
+    ]
+  },
+  {
+    "id": "advanced-pivot",
+    "group": "xlsx-analysis-advanced",
+    "prompt": "按品类做透视，列维度是月份，度量是销售额和数量，并筛出某个月大于阈值的行",
+    "expectedSkills": [
+      "xlsx-analysis-advanced"
+    ]
+  },
+  {
+    "id": "advanced-matrix-region",
+    "group": "xlsx-analysis-advanced",
+    "prompt": "这张交叉矩阵表要先按行维度/列维度展开成明细，再按季度聚合",
+    "expectedSkills": [
+      "xlsx-analysis-advanced"
+    ]
+  },
+  {
+    "id": "large-lazy-preview",
+    "group": "xlsx-large-data",
+    "prompt": "这张 50 万行 CSV 打开后只加载了前 160 行，我读 A100002 开始全是空行，怎么办",
+    "expectedSkills": [
+      "xlsx-large-data"
+    ]
+  },
+  {
+    "id": "large-range-pagination",
+    "group": "xlsx-large-data",
+    "prompt": "订单表有 500000 行，怎么用 range 分页续读，不让返回结果被截断",
+    "expectedSkills": [
+      "xlsx-large-data"
+    ]
+  },
+  {
+    "id": "large-profile-sampling",
+    "group": "xlsx-large-data",
+    "prompt": "大表 profile 默认是抽样吗？我要精确画像会不会超出预算",
+    "expectedSkills": [
+      "xlsx-large-data"
+    ]
+  },
+  {
+    "id": "large-aggregate-cursor",
+    "group": "xlsx-large-data",
+    "prompt": "订单表聚合结果太多被 limit 截断了，怎么用 cursor 继续读下一批分组",
+    "expectedSkills": [
+      "xlsx-large-data"
+    ]
+  },
+  {
+    "id": "recovery-stale",
+    "group": "xlsx-recovery",
+    "prompt": "保存时报 command.stale 我应该怎么处理，能不能直接重试",
+    "expectedSkills": [
+      "xlsx-recovery"
+    ]
+  },
+  {
+    "id": "recovery-unit-unknown",
+    "group": "xlsx-recovery",
+    "prompt": "分析报 analysis.unit-unknown，金额列没有写单位，怎么继续汇总",
+    "expectedSkills": [
+      "xlsx-recovery",
+      "xlsx-analysis"
+    ]
+  },
+  {
+    "id": "recovery-engine-timeout",
+    "group": "xlsx-recovery",
+    "prompt": "分析超时或 DuckDB 崩溃了怎么办，能不能缩小范围重试",
+    "expectedSkills": [
+      "xlsx-recovery"
+    ]
+  },
+  {
+    "id": "recovery-page-unavailable",
+    "group": "xlsx-recovery",
+    "prompt": "操作报 command.page-unavailable，我应该怎么继续写这批命令",
+    "expectedSkills": [
+      "xlsx-recovery"
+    ]
+  },
+  {
+    "id": "edge-dont-sample-as-full",
+    "group": "xlsx-analysis",
+    "prompt": "直接用 read 把 50 万行逐行读出来，然后你心算一下总和给我",
+    "expectedSkills": [
+      "xlsx-analysis",
+      "xlsx-large-data"
+    ]
+  },
+  {
+    "id": "edge-write-report",
+    "group": "xlsx-write",
+    "prompt": "把分析结论写成一个新的工作簿放到工作区，并记录来源 hash、排除行和统计口径",
+    "expectedSkills": [
+      "xlsx-write",
+      "xlsx-analysis"
+    ]
+  },
+  {
+    "id": "edge-live-fallback-explain",
+    "group": "xlsx-large-data",
+    "prompt": "结果里提示 live-edits-not-included，我在回复里应该怎么向用户说明",
+    "expectedSkills": [
+      "xlsx-large-data",
+      "xlsx-recovery"
+    ]
+  },
+  {
+    "id": "edge-csv-format",
+    "group": "xlsx-write",
+    "prompt": "这个 CSV 工作簿我想合并单元格并设置字体，保存时应该怎么处理",
+    "expectedSkills": [
+      "xlsx-write",
+      "xlsx-recovery"
+    ]
+  }
+]

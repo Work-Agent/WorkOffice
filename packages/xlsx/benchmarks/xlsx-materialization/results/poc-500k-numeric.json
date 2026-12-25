@@ -1,0 +1,1123 @@
+{
+  "allocProfile": "off",
+  "args": {
+    "batchRows": 2048,
+    "cols": 20,
+    "dataset": "numeric",
+    "rows": 500000,
+    "runs": 10,
+    "seed": 1,
+    "warmup": 3
+  },
+  "delta": {
+    "c0EncodeP50Ms": 37.6698,
+    "c0ExportTotalP50Ms": 2621.7900999999997,
+    "c0LoadRelationP50Ms": 2585.7227,
+    "c1ExportTotalP50Ms": 1937.2056,
+    "c1LoadRelationP50Ms": 1891.4721,
+    "c1SavingPct": 26.849383346481815,
+    "c2EstimatedExportTotalP50Ms": 296.3551,
+    "c2LoadRelationP50Ms": 258.6853,
+    "c2SavingPct": 89.99562868825802,
+    "c2SpeedupVsC0": 9.995630598259739,
+    "c2aExportTotalP50Ms": 317.5068,
+    "c2aExportTotalP90Ms": 351.9934,
+    "c2aSavingPct": 87.88969414447023
+  },
+  "fixture": {
+    "arrayRefCells": 0,
+    "chunkBytes": 130504132,
+    "chunks": 1954,
+    "cols": 20,
+    "dataset": "numeric",
+    "emptyStringCells": 0,
+    "errorCells": 0,
+    "formulaBytes": 0,
+    "formulaCells": 0,
+    "logicalCells": 10000000,
+    "richCells": 0,
+    "rows": 500000,
+    "storedCells": 10000000,
+    "stringBytes": 0,
+    "styleCells": 0,
+    "valueBool": 0,
+    "valueNone": 0,
+    "valueNumber": 10000000,
+    "valueString": 0
+  },
+  "host": {
+    "arch": "x86_64",
+    "platform": "windows"
+  },
+  "native": true,
+  "parity": {
+    "allEqual": true,
+    "edgeBatchRows": 3,
+    "edgeFrames": 348,
+    "edgeOptionSets": 4,
+    "mainFrames": 245,
+    "mainFramesTotal": 245,
+    "mainValidatedAll": true,
+    "skipped": false
+  },
+  "phase": "column-reader-poc",
+  "plan": {
+    "columnTypes": [
+      "float64",
+      "float64",
+      "float64",
+      "float64",
+      "float64",
+      "float64",
+      "float64",
+      "float64",
+      "float64",
+      "float64",
+      "float64",
+      "float64",
+      "float64",
+      "float64",
+      "float64",
+      "float64",
+      "float64",
+      "float64",
+      "float64",
+      "float64"
+    ],
+    "columns": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19
+    ],
+    "frames": 245,
+    "options": {
+      "includeCachedValue": true,
+      "includeFormula": false,
+      "includeStyleIndex": false,
+      "preserveErrors": false
+    }
+  },
+  "results": {
+    "C0": {
+      "samples": [
+        {
+          "aosConvertMs": 903.6256,
+          "chunkReadMs": 1940.5507,
+          "columnBuildMs": 195.8942,
+          "completeExport": true,
+          "encodeMs": 56.2585,
+          "encodedBytes": 80486080,
+          "exportTotalMs": 3096.329,
+          "frameInputConvertMs": 0.0,
+          "frames": 245,
+          "implementation": "C0",
+          "loadRelationMs": 3040.0705000000003,
+          "rows": 500000,
+          "sideRecords": 0
+        },
+        {
+          "aosConvertMs": 861.3911,
+          "chunkReadMs": 1662.204,
+          "columnBuildMs": 163.0179,
+          "completeExport": true,
+          "encodeMs": 51.4616,
+          "encodedBytes": 80486080,
+          "exportTotalMs": 2738.0746,
+          "frameInputConvertMs": 0.0,
+          "frames": 245,
+          "implementation": "C0",
+          "loadRelationMs": 2686.613,
+          "rows": 500000,
+          "sideRecords": 0
+        },
+        {
+          "aosConvertMs": 838.2599,
+          "chunkReadMs": 1549.9076,
+          "columnBuildMs": 171.7803,
+          "completeExport": true,
+          "encodeMs": 36.0452,
+          "encodedBytes": 80486080,
+          "exportTotalMs": 2595.993,
+          "frameInputConvertMs": 0.0,
+          "frames": 245,
+          "implementation": "C0",
+          "loadRelationMs": 2559.9478,
+          "rows": 500000,
+          "sideRecords": 0
+        },
+        {
+          "aosConvertMs": 861.0381,
+          "chunkReadMs": 1509.2109,
+          "columnBuildMs": 170.7433,
+          "completeExport": true,
+          "encodeMs": 37.6698,
+          "encodedBytes": 80486080,
+          "exportTotalMs": 2578.6621,
+          "frameInputConvertMs": 0.0,
+          "frames": 245,
+          "implementation": "C0",
+          "loadRelationMs": 2540.9923,
+          "rows": 500000,
+          "sideRecords": 0
+        },
+        {
+          "aosConvertMs": 865.5233,
+          "chunkReadMs": 1612.7443,
+          "columnBuildMs": 169.3296,
+          "completeExport": true,
+          "encodeMs": 38.0877,
+          "encodedBytes": 80486080,
+          "exportTotalMs": 2685.6849,
+          "frameInputConvertMs": 0.0,
+          "frames": 245,
+          "implementation": "C0",
+          "loadRelationMs": 2647.5972,
+          "rows": 500000,
+          "sideRecords": 0
+        },
+        {
+          "aosConvertMs": 836.5169,
+          "chunkReadMs": 1513.2721,
+          "columnBuildMs": 179.7423,
+          "completeExport": true,
+          "encodeMs": 38.2886,
+          "encodedBytes": 80486080,
+          "exportTotalMs": 2567.8198999999995,
+          "frameInputConvertMs": 0.0,
+          "frames": 245,
+          "implementation": "C0",
+          "loadRelationMs": 2529.5312999999996,
+          "rows": 500000,
+          "sideRecords": 0
+        },
+        {
+          "aosConvertMs": 828.2188,
+          "chunkReadMs": 1523.634,
+          "columnBuildMs": 165.2021,
+          "completeExport": true,
+          "encodeMs": 35.4143,
+          "encodedBytes": 80486080,
+          "exportTotalMs": 2552.4692,
+          "frameInputConvertMs": 0.0,
+          "frames": 245,
+          "implementation": "C0",
+          "loadRelationMs": 2517.0549,
+          "rows": 500000,
+          "sideRecords": 0
+        },
+        {
+          "aosConvertMs": 843.8041,
+          "chunkReadMs": 1608.8589,
+          "columnBuildMs": 177.2227,
+          "completeExport": true,
+          "encodeMs": 35.8813,
+          "encodedBytes": 80486080,
+          "exportTotalMs": 2665.767,
+          "frameInputConvertMs": 0.0,
+          "frames": 245,
+          "implementation": "C0",
+          "loadRelationMs": 2629.8857,
+          "rows": 500000,
+          "sideRecords": 0
+        },
+        {
+          "aosConvertMs": 832.8825,
+          "chunkReadMs": 1414.0349,
+          "columnBuildMs": 161.8429,
+          "completeExport": true,
+          "encodeMs": 35.327,
+          "encodedBytes": 80486080,
+          "exportTotalMs": 2444.0873,
+          "frameInputConvertMs": 0.0,
+          "frames": 245,
+          "implementation": "C0",
+          "loadRelationMs": 2408.7603000000004,
+          "rows": 500000,
+          "sideRecords": 0
+        },
+        {
+          "aosConvertMs": 855.5588,
+          "chunkReadMs": 1543.8836,
+          "columnBuildMs": 186.2803,
+          "completeExport": true,
+          "encodeMs": 36.0674,
+          "encodedBytes": 80486080,
+          "exportTotalMs": 2621.7900999999997,
+          "frameInputConvertMs": 0.0,
+          "frames": 245,
+          "implementation": "C0",
+          "loadRelationMs": 2585.7227,
+          "rows": 500000,
+          "sideRecords": 0
+        }
+      ],
+      "summary": {
+        "aosConvertMs": {
+          "maxMs": 903.6256,
+          "meanMs": 852.6819099999999,
+          "minMs": 828.2188,
+          "p50Ms": 855.5588,
+          "p90Ms": 865.5233,
+          "runs": 10
+        },
+        "chunkReadMs": {
+          "maxMs": 1940.5507,
+          "meanMs": 1587.8301,
+          "minMs": 1414.0349,
+          "p50Ms": 1549.9076,
+          "p90Ms": 1662.204,
+          "runs": 10
+        },
+        "columnBuildMs": {
+          "maxMs": 195.8942,
+          "meanMs": 174.10556,
+          "minMs": 161.8429,
+          "p50Ms": 171.7803,
+          "p90Ms": 186.2803,
+          "runs": 10
+        },
+        "encodeMs": {
+          "maxMs": 56.2585,
+          "meanMs": 40.05014,
+          "minMs": 35.327,
+          "p50Ms": 37.6698,
+          "p90Ms": 51.4616,
+          "runs": 10
+        },
+        "exportTotalMs": {
+          "maxMs": 3096.329,
+          "meanMs": 2654.6677100000006,
+          "minMs": 2444.0873,
+          "p50Ms": 2621.7900999999997,
+          "p90Ms": 2738.0746,
+          "runs": 10
+        },
+        "loadRelationMs": {
+          "maxMs": 3040.0705000000003,
+          "meanMs": 2614.6175700000003,
+          "minMs": 2408.7603000000004,
+          "p50Ms": 2585.7227,
+          "p90Ms": 2686.613,
+          "runs": 10
+        }
+      }
+    },
+    "C1": {
+      "samples": [
+        {
+          "aosConvertMs": 0.0,
+          "chunkReadMs": 1405.4467,
+          "columnBuildMs": 406.4951,
+          "completeExport": true,
+          "encodeMs": 47.8597,
+          "encodedBytes": 80486080,
+          "exportTotalMs": 1859.8015,
+          "frameInputConvertMs": 0.0,
+          "frames": 245,
+          "implementation": "C1",
+          "loadRelationMs": 1811.9418,
+          "rows": 500000,
+          "sideRecords": 0
+        },
+        {
+          "aosConvertMs": 0.0,
+          "chunkReadMs": 1274.6851,
+          "columnBuildMs": 390.2061,
+          "completeExport": true,
+          "encodeMs": 49.0891,
+          "encodedBytes": 80486080,
+          "exportTotalMs": 1713.9803,
+          "frameInputConvertMs": 0.0,
+          "frames": 245,
+          "implementation": "C1",
+          "loadRelationMs": 1664.8912,
+          "rows": 500000,
+          "sideRecords": 0
+        },
+        {
+          "aosConvertMs": 0.0,
+          "chunkReadMs": 1598.4155,
+          "columnBuildMs": 449.3682,
+          "completeExport": true,
+          "encodeMs": 49.338,
+          "encodedBytes": 80486080,
+          "exportTotalMs": 2097.1217,
+          "frameInputConvertMs": 0.0,
+          "frames": 245,
+          "implementation": "C1",
+          "loadRelationMs": 2047.7837,
+          "rows": 500000,
+          "sideRecords": 0
+        },
+        {
+          "aosConvertMs": 0.0,
+          "chunkReadMs": 1468.2258,
+          "columnBuildMs": 423.2463,
+          "completeExport": true,
+          "encodeMs": 45.7335,
+          "encodedBytes": 80486080,
+          "exportTotalMs": 1937.2056,
+          "frameInputConvertMs": 0.0,
+          "frames": 245,
+          "implementation": "C1",
+          "loadRelationMs": 1891.4721,
+          "rows": 500000,
+          "sideRecords": 0
+        },
+        {
+          "aosConvertMs": 0.0,
+          "chunkReadMs": 1584.484,
+          "columnBuildMs": 436.9033,
+          "completeExport": true,
+          "encodeMs": 47.9897,
+          "encodedBytes": 80486080,
+          "exportTotalMs": 2069.377,
+          "frameInputConvertMs": 0.0,
+          "frames": 245,
+          "implementation": "C1",
+          "loadRelationMs": 2021.3872999999999,
+          "rows": 500000,
+          "sideRecords": 0
+        },
+        {
+          "aosConvertMs": 0.0,
+          "chunkReadMs": 1407.5904,
+          "columnBuildMs": 403.7568,
+          "completeExport": true,
+          "encodeMs": 41.0809,
+          "encodedBytes": 80486080,
+          "exportTotalMs": 1852.4281,
+          "frameInputConvertMs": 0.0,
+          "frames": 245,
+          "implementation": "C1",
+          "loadRelationMs": 1811.3472000000002,
+          "rows": 500000,
+          "sideRecords": 0
+        },
+        {
+          "aosConvertMs": 0.0,
+          "chunkReadMs": 1486.4546,
+          "columnBuildMs": 431.6951,
+          "completeExport": true,
+          "encodeMs": 45.7618,
+          "encodedBytes": 80486080,
+          "exportTotalMs": 1963.9115,
+          "frameInputConvertMs": 0.0,
+          "frames": 245,
+          "implementation": "C1",
+          "loadRelationMs": 1918.1497,
+          "rows": 500000,
+          "sideRecords": 0
+        },
+        {
+          "aosConvertMs": 0.0,
+          "chunkReadMs": 1430.1608,
+          "columnBuildMs": 412.3074,
+          "completeExport": true,
+          "encodeMs": 42.9506,
+          "encodedBytes": 80486080,
+          "exportTotalMs": 1885.4188,
+          "frameInputConvertMs": 0.0,
+          "frames": 245,
+          "implementation": "C1",
+          "loadRelationMs": 1842.4682,
+          "rows": 500000,
+          "sideRecords": 0
+        },
+        {
+          "aosConvertMs": 0.0,
+          "chunkReadMs": 1539.6957,
+          "columnBuildMs": 426.7365,
+          "completeExport": true,
+          "encodeMs": 44.8529,
+          "encodedBytes": 80486080,
+          "exportTotalMs": 2011.2851,
+          "frameInputConvertMs": 0.0,
+          "frames": 245,
+          "implementation": "C1",
+          "loadRelationMs": 1966.4322,
+          "rows": 500000,
+          "sideRecords": 0
+        },
+        {
+          "aosConvertMs": 0.0,
+          "chunkReadMs": 1443.5167,
+          "columnBuildMs": 416.6576,
+          "completeExport": true,
+          "encodeMs": 47.0734,
+          "encodedBytes": 80486080,
+          "exportTotalMs": 1907.2477,
+          "frameInputConvertMs": 0.0,
+          "frames": 245,
+          "implementation": "C1",
+          "loadRelationMs": 1860.1743,
+          "rows": 500000,
+          "sideRecords": 0
+        }
+      ],
+      "summary": {
+        "aosConvertMs": {
+          "maxMs": 0.0,
+          "meanMs": 0.0,
+          "minMs": 0.0,
+          "p50Ms": 0.0,
+          "p90Ms": 0.0,
+          "runs": 10
+        },
+        "chunkReadMs": {
+          "maxMs": 1598.4155,
+          "meanMs": 1463.86753,
+          "minMs": 1274.6851,
+          "p50Ms": 1468.2258,
+          "p90Ms": 1584.484,
+          "runs": 10
+        },
+        "columnBuildMs": {
+          "maxMs": 449.3682,
+          "meanMs": 419.73724000000004,
+          "minMs": 390.2061,
+          "p50Ms": 423.2463,
+          "p90Ms": 436.9033,
+          "runs": 10
+        },
+        "encodeMs": {
+          "maxMs": 49.338,
+          "meanMs": 46.17296,
+          "minMs": 41.0809,
+          "p50Ms": 47.0734,
+          "p90Ms": 49.0891,
+          "runs": 10
+        },
+        "exportTotalMs": {
+          "maxMs": 2097.1217,
+          "meanMs": 1929.7777299999998,
+          "minMs": 1713.9803,
+          "p50Ms": 1937.2056,
+          "p90Ms": 2069.377,
+          "runs": 10
+        },
+        "loadRelationMs": {
+          "maxMs": 2047.7837,
+          "meanMs": 1883.60477,
+          "minMs": 1664.8912,
+          "p50Ms": 1891.4721,
+          "p90Ms": 2021.3872999999999,
+          "runs": 10
+        }
+      }
+    },
+    "C2": {
+      "samples": [
+        {
+          "aosConvertMs": 0.0,
+          "chunkReadMs": 0.0,
+          "columnBuildMs": 252.5773,
+          "completeExport": false,
+          "direct": {
+            "bytesRead": 130156320,
+            "chunks": 1954,
+            "fileIoMs": 108.6418,
+            "scanMs": 143.9064,
+            "sideSortMs": 0.0291
+          },
+          "encodeMs": null,
+          "encodedBytes": 0,
+          "exportTotalMs": 252.5773,
+          "frameInputConvertMs": 0.0,
+          "frames": 245,
+          "implementation": "C2",
+          "loadRelationMs": 252.5773,
+          "rows": 500000,
+          "sideRecords": 0
+        },
+        {
+          "aosConvertMs": 0.0,
+          "chunkReadMs": 0.0,
+          "columnBuildMs": 239.1464,
+          "completeExport": false,
+          "direct": {
+            "bytesRead": 130156320,
+            "chunks": 1954,
+            "fileIoMs": 108.2125,
+            "scanMs": 130.906,
+            "sideSortMs": 0.0279
+          },
+          "encodeMs": null,
+          "encodedBytes": 0,
+          "exportTotalMs": 239.1464,
+          "frameInputConvertMs": 0.0,
+          "frames": 245,
+          "implementation": "C2",
+          "loadRelationMs": 239.1464,
+          "rows": 500000,
+          "sideRecords": 0
+        },
+        {
+          "aosConvertMs": 0.0,
+          "chunkReadMs": 0.0,
+          "columnBuildMs": 264.3783,
+          "completeExport": false,
+          "direct": {
+            "bytesRead": 130156320,
+            "chunks": 1954,
+            "fileIoMs": 115.8059,
+            "scanMs": 148.5383,
+            "sideSortMs": 0.0341
+          },
+          "encodeMs": null,
+          "encodedBytes": 0,
+          "exportTotalMs": 264.3783,
+          "frameInputConvertMs": 0.0,
+          "frames": 245,
+          "implementation": "C2",
+          "loadRelationMs": 264.3783,
+          "rows": 500000,
+          "sideRecords": 0
+        },
+        {
+          "aosConvertMs": 0.0,
+          "chunkReadMs": 0.0,
+          "columnBuildMs": 290.2725,
+          "completeExport": false,
+          "direct": {
+            "bytesRead": 130156320,
+            "chunks": 1954,
+            "fileIoMs": 136.193,
+            "scanMs": 154.043,
+            "sideSortMs": 0.0365
+          },
+          "encodeMs": null,
+          "encodedBytes": 0,
+          "exportTotalMs": 290.2725,
+          "frameInputConvertMs": 0.0,
+          "frames": 245,
+          "implementation": "C2",
+          "loadRelationMs": 290.2725,
+          "rows": 500000,
+          "sideRecords": 0
+        },
+        {
+          "aosConvertMs": 0.0,
+          "chunkReadMs": 0.0,
+          "columnBuildMs": 261.2996,
+          "completeExport": false,
+          "direct": {
+            "bytesRead": 130156320,
+            "chunks": 1954,
+            "fileIoMs": 120.081,
+            "scanMs": 141.1785,
+            "sideSortMs": 0.0401
+          },
+          "encodeMs": null,
+          "encodedBytes": 0,
+          "exportTotalMs": 261.2996,
+          "frameInputConvertMs": 0.0,
+          "frames": 245,
+          "implementation": "C2",
+          "loadRelationMs": 261.2996,
+          "rows": 500000,
+          "sideRecords": 0
+        },
+        {
+          "aosConvertMs": 0.0,
+          "chunkReadMs": 0.0,
+          "columnBuildMs": 244.2719,
+          "completeExport": false,
+          "direct": {
+            "bytesRead": 130156320,
+            "chunks": 1954,
+            "fileIoMs": 102.34,
+            "scanMs": 141.899,
+            "sideSortMs": 0.0329
+          },
+          "encodeMs": null,
+          "encodedBytes": 0,
+          "exportTotalMs": 244.2719,
+          "frameInputConvertMs": 0.0,
+          "frames": 245,
+          "implementation": "C2",
+          "loadRelationMs": 244.2719,
+          "rows": 500000,
+          "sideRecords": 0
+        },
+        {
+          "aosConvertMs": 0.0,
+          "chunkReadMs": 0.0,
+          "columnBuildMs": 228.3431,
+          "completeExport": false,
+          "direct": {
+            "bytesRead": 130156320,
+            "chunks": 1954,
+            "fileIoMs": 95.5707,
+            "scanMs": 132.7512,
+            "sideSortMs": 0.0212
+          },
+          "encodeMs": null,
+          "encodedBytes": 0,
+          "exportTotalMs": 228.3431,
+          "frameInputConvertMs": 0.0,
+          "frames": 245,
+          "implementation": "C2",
+          "loadRelationMs": 228.3431,
+          "rows": 500000,
+          "sideRecords": 0
+        },
+        {
+          "aosConvertMs": 0.0,
+          "chunkReadMs": 0.0,
+          "columnBuildMs": 272.2751,
+          "completeExport": false,
+          "direct": {
+            "bytesRead": 130156320,
+            "chunks": 1954,
+            "fileIoMs": 121.5749,
+            "scanMs": 150.6622,
+            "sideSortMs": 0.038
+          },
+          "encodeMs": null,
+          "encodedBytes": 0,
+          "exportTotalMs": 272.2751,
+          "frameInputConvertMs": 0.0,
+          "frames": 245,
+          "implementation": "C2",
+          "loadRelationMs": 272.2751,
+          "rows": 500000,
+          "sideRecords": 0
+        },
+        {
+          "aosConvertMs": 0.0,
+          "chunkReadMs": 0.0,
+          "columnBuildMs": 258.6853,
+          "completeExport": false,
+          "direct": {
+            "bytesRead": 130156320,
+            "chunks": 1954,
+            "fileIoMs": 112.643,
+            "scanMs": 146.0109,
+            "sideSortMs": 0.0314
+          },
+          "encodeMs": null,
+          "encodedBytes": 0,
+          "exportTotalMs": 258.6853,
+          "frameInputConvertMs": 0.0,
+          "frames": 245,
+          "implementation": "C2",
+          "loadRelationMs": 258.6853,
+          "rows": 500000,
+          "sideRecords": 0
+        },
+        {
+          "aosConvertMs": 0.0,
+          "chunkReadMs": 0.0,
+          "columnBuildMs": 257.188,
+          "completeExport": false,
+          "direct": {
+            "bytesRead": 130156320,
+            "chunks": 1954,
+            "fileIoMs": 113.194,
+            "scanMs": 143.9677,
+            "sideSortMs": 0.0263
+          },
+          "encodeMs": null,
+          "encodedBytes": 0,
+          "exportTotalMs": 257.188,
+          "frameInputConvertMs": 0.0,
+          "frames": 245,
+          "implementation": "C2",
+          "loadRelationMs": 257.188,
+          "rows": 500000,
+          "sideRecords": 0
+        }
+      ],
+      "summary": {
+        "aosConvertMs": {
+          "maxMs": 0.0,
+          "meanMs": 0.0,
+          "minMs": 0.0,
+          "p50Ms": 0.0,
+          "p90Ms": 0.0,
+          "runs": 10
+        },
+        "chunkReadMs": {
+          "maxMs": 0.0,
+          "meanMs": 0.0,
+          "minMs": 0.0,
+          "p50Ms": 0.0,
+          "p90Ms": 0.0,
+          "runs": 10
+        },
+        "columnBuildMs": {
+          "maxMs": 290.2725,
+          "meanMs": 256.84375,
+          "minMs": 228.3431,
+          "p50Ms": 258.6853,
+          "p90Ms": 272.2751,
+          "runs": 10
+        },
+        "directFileIoMs": {
+          "maxMs": 136.193,
+          "meanMs": 113.42567999999999,
+          "minMs": 95.5707,
+          "p50Ms": 113.194,
+          "p90Ms": 121.5749,
+          "runs": 10
+        },
+        "directScanMs": {
+          "maxMs": 154.043,
+          "meanMs": 143.38631999999998,
+          "minMs": 130.906,
+          "p50Ms": 143.9677,
+          "p90Ms": 150.6622,
+          "runs": 10
+        },
+        "directSideSortMs": {
+          "maxMs": 0.0401,
+          "meanMs": 0.03175,
+          "minMs": 0.0212,
+          "p50Ms": 0.0329,
+          "p90Ms": 0.038,
+          "runs": 10
+        },
+        "exportTotalMs": {
+          "maxMs": 290.2725,
+          "meanMs": 256.84375,
+          "minMs": 228.3431,
+          "p50Ms": 258.6853,
+          "p90Ms": 272.2751,
+          "runs": 10
+        },
+        "loadRelationMs": {
+          "maxMs": 290.2725,
+          "meanMs": 256.84375,
+          "minMs": 228.3431,
+          "p50Ms": 258.6853,
+          "p90Ms": 272.2751,
+          "runs": 10
+        }
+      }
+    },
+    "C2a": {
+      "samples": [
+        {
+          "aosConvertMs": 0.0,
+          "chunkReadMs": 0.0,
+          "columnBuildMs": 213.1611,
+          "completeExport": true,
+          "direct": {
+            "bytesRead": 130156320,
+            "chunks": 1954,
+            "fileIoMs": 83.9582,
+            "scanMs": 129.1722,
+            "sideSortMs": 0.0307
+          },
+          "encodeMs": 35.3875,
+          "encodedBytes": 80486080,
+          "exportTotalMs": 274.3846,
+          "frameInputConvertMs": 25.836,
+          "frames": 245,
+          "implementation": "C2a",
+          "loadRelationMs": 238.9971,
+          "rows": 500000,
+          "sideRecords": 0
+        },
+        {
+          "aosConvertMs": 0.0,
+          "chunkReadMs": 0.0,
+          "columnBuildMs": 278.6565,
+          "completeExport": true,
+          "direct": {
+            "bytesRead": 130156320,
+            "chunks": 1954,
+            "fileIoMs": 108.5563,
+            "scanMs": 170.0588,
+            "sideSortMs": 0.0414
+          },
+          "encodeMs": 37.9529,
+          "encodedBytes": 80486080,
+          "exportTotalMs": 348.9303,
+          "frameInputConvertMs": 32.3209,
+          "frames": 245,
+          "implementation": "C2a",
+          "loadRelationMs": 310.9774,
+          "rows": 500000,
+          "sideRecords": 0
+        },
+        {
+          "aosConvertMs": 0.0,
+          "chunkReadMs": 0.0,
+          "columnBuildMs": 273.473,
+          "completeExport": true,
+          "direct": {
+            "bytesRead": 130156320,
+            "chunks": 1954,
+            "fileIoMs": 110.5159,
+            "scanMs": 162.9028,
+            "sideSortMs": 0.0543
+          },
+          "encodeMs": 42.2067,
+          "encodedBytes": 80486080,
+          "exportTotalMs": 351.9934,
+          "frameInputConvertMs": 36.3137,
+          "frames": 245,
+          "implementation": "C2a",
+          "loadRelationMs": 309.7867,
+          "rows": 500000,
+          "sideRecords": 0
+        },
+        {
+          "aosConvertMs": 0.0,
+          "chunkReadMs": 0.0,
+          "columnBuildMs": 254.0679,
+          "completeExport": true,
+          "direct": {
+            "bytesRead": 130156320,
+            "chunks": 1954,
+            "fileIoMs": 108.6616,
+            "scanMs": 145.3738,
+            "sideSortMs": 0.0325
+          },
+          "encodeMs": 33.3712,
+          "encodedBytes": 80486080,
+          "exportTotalMs": 314.71049999999997,
+          "frameInputConvertMs": 27.2714,
+          "frames": 245,
+          "implementation": "C2a",
+          "loadRelationMs": 281.3393,
+          "rows": 500000,
+          "sideRecords": 0
+        },
+        {
+          "aosConvertMs": 0.0,
+          "chunkReadMs": 0.0,
+          "columnBuildMs": 255.1801,
+          "completeExport": true,
+          "direct": {
+            "bytesRead": 130156320,
+            "chunks": 1954,
+            "fileIoMs": 102.0457,
+            "scanMs": 153.1,
+            "sideSortMs": 0.0344
+          },
+          "encodeMs": 34.4317,
+          "encodedBytes": 80486080,
+          "exportTotalMs": 317.5068,
+          "frameInputConvertMs": 27.895,
+          "frames": 245,
+          "implementation": "C2a",
+          "loadRelationMs": 283.0751,
+          "rows": 500000,
+          "sideRecords": 0
+        },
+        {
+          "aosConvertMs": 0.0,
+          "chunkReadMs": 0.0,
+          "columnBuildMs": 339.9349,
+          "completeExport": true,
+          "direct": {
+            "bytesRead": 130156320,
+            "chunks": 1954,
+            "fileIoMs": 144.255,
+            "scanMs": 195.6304,
+            "sideSortMs": 0.0495
+          },
+          "encodeMs": 41.8442,
+          "encodedBytes": 80486080,
+          "exportTotalMs": 416.031,
+          "frameInputConvertMs": 34.2519,
+          "frames": 245,
+          "implementation": "C2a",
+          "loadRelationMs": 374.1868,
+          "rows": 500000,
+          "sideRecords": 0
+        },
+        {
+          "aosConvertMs": 0.0,
+          "chunkReadMs": 0.0,
+          "columnBuildMs": 224.8749,
+          "completeExport": true,
+          "direct": {
+            "bytesRead": 130156320,
+            "chunks": 1954,
+            "fileIoMs": 91.4345,
+            "scanMs": 133.4123,
+            "sideSortMs": 0.0281
+          },
+          "encodeMs": 30.6153,
+          "encodedBytes": 80486080,
+          "exportTotalMs": 279.8823,
+          "frameInputConvertMs": 24.3921,
+          "frames": 245,
+          "implementation": "C2a",
+          "loadRelationMs": 249.267,
+          "rows": 500000,
+          "sideRecords": 0
+        },
+        {
+          "aosConvertMs": 0.0,
+          "chunkReadMs": 0.0,
+          "columnBuildMs": 236.9879,
+          "completeExport": true,
+          "direct": {
+            "bytesRead": 130156320,
+            "chunks": 1954,
+            "fileIoMs": 94.3665,
+            "scanMs": 142.5831,
+            "sideSortMs": 0.0383
+          },
+          "encodeMs": 33.5762,
+          "encodedBytes": 80486080,
+          "exportTotalMs": 298.8478,
+          "frameInputConvertMs": 28.2837,
+          "frames": 245,
+          "implementation": "C2a",
+          "loadRelationMs": 265.2716,
+          "rows": 500000,
+          "sideRecords": 0
+        },
+        {
+          "aosConvertMs": 0.0,
+          "chunkReadMs": 0.0,
+          "columnBuildMs": 258.6878,
+          "completeExport": true,
+          "direct": {
+            "bytesRead": 130156320,
+            "chunks": 1954,
+            "fileIoMs": 100.8014,
+            "scanMs": 157.8483,
+            "sideSortMs": 0.0381
+          },
+          "encodeMs": 34.9069,
+          "encodedBytes": 80486080,
+          "exportTotalMs": 321.5035,
+          "frameInputConvertMs": 27.9088,
+          "frames": 245,
+          "implementation": "C2a",
+          "loadRelationMs": 286.59659999999997,
+          "rows": 500000,
+          "sideRecords": 0
+        },
+        {
+          "aosConvertMs": 0.0,
+          "chunkReadMs": 0.0,
+          "columnBuildMs": 218.5237,
+          "completeExport": true,
+          "direct": {
+            "bytesRead": 130156320,
+            "chunks": 1954,
+            "fileIoMs": 86.3587,
+            "scanMs": 132.1393,
+            "sideSortMs": 0.0257
+          },
+          "encodeMs": 30.1542,
+          "encodedBytes": 80486080,
+          "exportTotalMs": 272.86899999999997,
+          "frameInputConvertMs": 24.1911,
+          "frames": 245,
+          "implementation": "C2a",
+          "loadRelationMs": 242.7148,
+          "rows": 500000,
+          "sideRecords": 0
+        }
+      ],
+      "summary": {
+        "aosConvertMs": {
+          "maxMs": 0.0,
+          "meanMs": 0.0,
+          "minMs": 0.0,
+          "p50Ms": 0.0,
+          "p90Ms": 0.0,
+          "runs": 10
+        },
+        "chunkReadMs": {
+          "maxMs": 0.0,
+          "meanMs": 0.0,
+          "minMs": 0.0,
+          "p50Ms": 0.0,
+          "p90Ms": 0.0,
+          "runs": 10
+        },
+        "columnBuildMs": {
+          "maxMs": 339.9349,
+          "meanMs": 255.35477999999998,
+          "minMs": 213.1611,
+          "p50Ms": 255.1801,
+          "p90Ms": 278.6565,
+          "runs": 10
+        },
+        "directFileIoMs": {
+          "maxMs": 144.255,
+          "meanMs": 103.09537999999998,
+          "minMs": 83.9582,
+          "p50Ms": 102.0457,
+          "p90Ms": 110.5159,
+          "runs": 10
+        },
+        "directScanMs": {
+          "maxMs": 195.6304,
+          "meanMs": 152.2221,
+          "minMs": 129.1722,
+          "p50Ms": 153.1,
+          "p90Ms": 170.0588,
+          "runs": 10
+        },
+        "directSideSortMs": {
+          "maxMs": 0.0543,
+          "meanMs": 0.0373,
+          "minMs": 0.0257,
+          "p50Ms": 0.0381,
+          "p90Ms": 0.0495,
+          "runs": 10
+        },
+        "encodeMs": {
+          "maxMs": 42.2067,
+          "meanMs": 35.444680000000005,
+          "minMs": 30.1542,
+          "p50Ms": 34.9069,
+          "p90Ms": 41.8442,
+          "runs": 10
+        },
+        "exportTotalMs": {
+          "maxMs": 416.031,
+          "meanMs": 319.66591999999997,
+          "minMs": 272.86899999999997,
+          "p50Ms": 317.5068,
+          "p90Ms": 351.9934,
+          "runs": 10
+        },
+        "frameInputConvertMs": {
+          "maxMs": 36.3137,
+          "meanMs": 28.86646,
+          "minMs": 24.1911,
+          "p50Ms": 27.9088,
+          "p90Ms": 34.2519,
+          "runs": 10
+        },
+        "loadRelationMs": {
+          "maxMs": 374.1868,
+          "meanMs": 284.22123999999997,
+          "minMs": 238.9971,
+          "p50Ms": 283.0751,
+          "p90Ms": 310.9774,
+          "runs": 10
+        }
+      }
+    }
+  }
+}

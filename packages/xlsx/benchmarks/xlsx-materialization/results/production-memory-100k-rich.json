@@ -1,0 +1,262 @@
+{
+  "phase": "production-direct-reader-memory",
+  "mode": "single-artifact",
+  "dataset": "rich",
+  "rows": 100000,
+  "cols": 20,
+  "batchRows": 2048,
+  "maxBytes": 4194304,
+  "warmup": 2,
+  "runs": 5,
+  "seed": 20261225,
+  "fixture": {
+    "generated": false,
+    "dataset": "rich",
+    "path": "D:\\TS\\Work Agent\\WorkOffice\\.tmp\\fixtures\\prod-100k-rich.xlsx",
+    "bytes": 14641717
+  },
+  "wasm": {
+    "path": "D:\\TS\\Work Agent\\WorkOffice\\packages\\xlsx\\dist\\xlsx-engine.wasm",
+    "size": 7561328,
+    "sha256": "3befa48e3c2d2660dc1859283e459928d8781148a146b8db5e8887ac07dba024",
+    "abiVersion": 1,
+    "allocProfile": false
+  },
+  "definitions": {
+    "wasmLinearMemory": "memory.buffer.byteLength 观测高水位（非 allocator live bytes）",
+    "rustAllocator": "alloc-profile 构建的 #[global_allocator] counters：live=当前分配字节、peak=单次 export 循环峰值、totalAllocated=运行期间累计分配字节（含临时对象；仅 Direct 验收构建）",
+    "jsProcess": "process.memoryUsage() 采样峰值（单个 worker）；arrayBuffers/external/heapUsed/rss 不是 Rust allocator live bytes"
+  },
+  "memory": {
+    "wasmLinear": {
+      "runHighWaterBytes": 11730944,
+      "sessionHighWaterBytes": 11730944,
+      "runHighWaterMb": 11.19,
+      "sessionHighWaterMb": 11.19
+    },
+    "rustAllocator": {
+      "runPeakBytes": 0,
+      "liveAfterExportBytes": 0,
+      "liveAfterReleaseBytes": 0,
+      "maxTotalAllocatedDeltaBytes": 0,
+      "maxAllocCountDelta": 0,
+      "runPeakMb": 0
+    },
+    "jsProcess": {
+      "peakArrayBuffersBytes": 7577987,
+      "peakHeapUsedBytes": 5781960,
+      "peakExternalBytes": 74599497,
+      "peakRssBytes": 153956352,
+      "samples": 49,
+      "peakArrayBuffersMb": 7.23,
+      "peakRssMb": 146.82,
+      "peakHeapUsedMb": 5.51
+    }
+  },
+  "preIndexWasMs": 4520.028,
+  "samples": [
+    {
+      "phase": "formal",
+      "round": 1,
+      "wasmTotalMs": 341.607,
+      "jsCallWallMs": 354.521,
+      "frames": 49,
+      "bytes": 42813574,
+      "runHighWaterBytes": 11730944,
+      "sessionHighWaterBytes": 11730944,
+      "allocator": null,
+      "profile": {
+        "bytes": 42813574,
+        "direct": {
+          "chunkIoMs": 55.7954,
+          "compatFallback": false,
+          "convertMs": 35.1176,
+          "richJsonMs": 88.1033,
+          "scanMs": 160.7448,
+          "sideSortMs": 1.7631
+        },
+        "encodeMs": 22.8414,
+        "frames": 49,
+        "loadMs": 257.4138,
+        "relationMs": 0,
+        "rows": 100000
+      }
+    },
+    {
+      "phase": "formal",
+      "round": 2,
+      "wasmTotalMs": 356.661,
+      "jsCallWallMs": 368.991,
+      "frames": 49,
+      "bytes": 42813574,
+      "runHighWaterBytes": 11730944,
+      "sessionHighWaterBytes": 11730944,
+      "allocator": null,
+      "profile": {
+        "bytes": 42813574,
+        "direct": {
+          "chunkIoMs": 57.3003,
+          "compatFallback": false,
+          "convertMs": 36.7199,
+          "richJsonMs": 91.0934,
+          "scanMs": 167.0842,
+          "sideSortMs": 1.8423
+        },
+        "encodeMs": 24.5862,
+        "frames": 49,
+        "loadMs": 266.6413,
+        "relationMs": 0,
+        "rows": 100000
+      }
+    },
+    {
+      "phase": "formal",
+      "round": 3,
+      "wasmTotalMs": 349.656,
+      "jsCallWallMs": 361.878,
+      "frames": 49,
+      "bytes": 42813574,
+      "runHighWaterBytes": 11730944,
+      "sessionHighWaterBytes": 11730944,
+      "allocator": null,
+      "profile": {
+        "bytes": 42813574,
+        "direct": {
+          "chunkIoMs": 54.1684,
+          "compatFallback": false,
+          "convertMs": 38.9509,
+          "richJsonMs": 88.88,
+          "scanMs": 161.9874,
+          "sideSortMs": 1.6961
+        },
+        "encodeMs": 26.1912,
+        "frames": 49,
+        "loadMs": 260.1959,
+        "relationMs": 0,
+        "rows": 100000
+      }
+    },
+    {
+      "phase": "formal",
+      "round": 4,
+      "wasmTotalMs": 332.344,
+      "jsCallWallMs": 351.481,
+      "frames": 49,
+      "bytes": 42813574,
+      "runHighWaterBytes": 11730944,
+      "sessionHighWaterBytes": 11730944,
+      "allocator": null,
+      "profile": {
+        "bytes": 42813574,
+        "direct": {
+          "chunkIoMs": 56.0677,
+          "compatFallback": false,
+          "convertMs": 35.2005,
+          "richJsonMs": 88.2112,
+          "scanMs": 160.4129,
+          "sideSortMs": 1.8253
+        },
+        "encodeMs": 21.1012,
+        "frames": 49,
+        "loadMs": 256.8531,
+        "relationMs": 0,
+        "rows": 100000
+      }
+    },
+    {
+      "phase": "formal",
+      "round": 5,
+      "wasmTotalMs": 334.057,
+      "jsCallWallMs": 346.751,
+      "frames": 49,
+      "bytes": 42813574,
+      "runHighWaterBytes": 11730944,
+      "sessionHighWaterBytes": 11730944,
+      "allocator": null,
+      "profile": {
+        "bytes": 42813574,
+        "direct": {
+          "chunkIoMs": 53.0987,
+          "compatFallback": false,
+          "convertMs": 35.3443,
+          "richJsonMs": 86.2051,
+          "scanMs": 157.0568,
+          "sideSortMs": 1.6298
+        },
+        "encodeMs": 25.4381,
+        "frames": 49,
+        "loadMs": 250.5755,
+        "relationMs": 0,
+        "rows": 100000
+      }
+    }
+  ],
+  "summary": {
+    "wasmTotalMs": {
+      "runs": 5,
+      "failures": 0,
+      "p50Ms": 341.607,
+      "p95Ms": 356.661,
+      "minMs": 332.344,
+      "maxMs": 356.661,
+      "meanMs": 342.865
+    },
+    "jsCallWallMs": {
+      "runs": 5,
+      "failures": 0,
+      "p50Ms": 354.521,
+      "p95Ms": 368.991,
+      "minMs": 346.751,
+      "maxMs": 368.991,
+      "meanMs": 356.724
+    },
+    "frames": 49,
+    "bytes": 42813574,
+    "directChunkIoMs": {
+      "runs": 5,
+      "failures": 0,
+      "p50Ms": 55.795,
+      "p95Ms": 57.3,
+      "minMs": 53.099,
+      "maxMs": 57.3,
+      "meanMs": 55.286
+    },
+    "directScanMs": {
+      "runs": 5,
+      "failures": 0,
+      "p50Ms": 160.745,
+      "p95Ms": 167.084,
+      "minMs": 157.057,
+      "maxMs": 167.084,
+      "meanMs": 161.457
+    },
+    "directRichJsonMs": {
+      "runs": 5,
+      "failures": 0,
+      "p50Ms": 88.211,
+      "p95Ms": 91.093,
+      "minMs": 86.205,
+      "maxMs": 91.093,
+      "meanMs": 88.499
+    },
+    "directSideSortMs": {
+      "runs": 5,
+      "failures": 0,
+      "p50Ms": 1.763,
+      "p95Ms": 1.842,
+      "minMs": 1.63,
+      "maxMs": 1.842,
+      "meanMs": 1.751
+    },
+    "directConvertMs": {
+      "runs": 5,
+      "failures": 0,
+      "p50Ms": 35.344,
+      "p95Ms": 38.951,
+      "minMs": 35.118,
+      "maxMs": 38.951,
+      "meanMs": 36.267
+    }
+  },
+  "generatedAt": "2026-12-25T06:12:07.630Z"
+}

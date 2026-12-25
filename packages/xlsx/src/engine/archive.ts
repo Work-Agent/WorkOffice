@@ -11,10 +11,10 @@ import { join } from 'node:path'
 import { CommandError } from './errors'
 import { driftedEntries } from '../shared/zip-raw'
 import type { SavePlan } from './gateway'
-import type { WasmEngine } from './wasm'
+import type { EngineTransport } from './transport'
 
 export async function saveViaWasm(
-  engine: WasmEngine,
+  engine: EngineTransport,
   baseline: Uint8Array,
   plan: SavePlan,
 ): Promise<Uint8Array> {

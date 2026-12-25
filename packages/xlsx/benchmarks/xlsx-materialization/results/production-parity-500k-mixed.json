@@ -1,0 +1,32 @@
+{
+  "phase": "production-direct-reader-parity",
+  "mode": "exact-per-frame-bytes",
+  "dataset": "mixed",
+  "rows": 500000,
+  "cols": 20,
+  "fixture": {
+    "generated": false,
+    "dataset": "mixed",
+    "path": "D:\\TS\\Work Agent\\WorkOffice\\.tmp\\fixtures\\prod-500k-mixed.xlsx",
+    "bytes": 70470300
+  },
+  "wasmA": {
+    "path": "D:\\TS\\Work Agent\\WorkOffice\\.tmp\\xlsx-engine-legacy.wasm",
+    "sha256": "76ec6b26decd61b3c7371a559b787aedc78517ae92bcfc1644b85f5a075cf90f"
+  },
+  "wasmB": {
+    "path": "D:\\TS\\Work Agent\\WorkOffice\\packages\\xlsx\\dist\\xlsx-engine.wasm",
+    "sha256": "3befa48e3c2d2660dc1859283e459928d8781148a146b8db5e8887ac07dba024"
+  },
+  "abi": {
+    "a": 1,
+    "b": 1
+  },
+  "parity": {
+    "checked": 245,
+    "encodedBytes": 202220995,
+    "allEqual": true,
+    "firstMismatchFrame": null
+  },
+  "generatedAt": "2026-12-25T05:51:36.674Z"
+}

@@ -426,6 +426,121 @@ check('wasm 产物', () => {
     assert.ok(manifest.exports.includes(name), `缺少导出：${name}`)
 })
 
+check('渐进式技能', () => {
+  const dirs = manifest.skills ?? []
+  assert.deepEqual(dirs, [
+    'skills/xlsx',
+    'skills/xlsx-read',
+    'skills/xlsx-write',
+    'skills/xlsx-analysis',
+    'skills/xlsx-analysis-advanced',
+    'skills/xlsx-large-data',
+    'skills/xlsx-recovery',
+  ])
+  const names = new Set()
+  const bodies = new Map()
+  for (const dir of dirs) {
+    const file = join(root, dir, 'SKILL.md')
+    assert.ok(existsSync(file), `缺少 ${dir}/SKILL.md`)
+    const text = readFileSync(file, 'utf8')
+    const name = text.match(/^---[\s\S]*?^name:\s*["']?([^\n"']+)/m)?.[1]?.trim()
+    const desc = text.match(/^---[\s\S]*?^description:\s*(.+)$/m)?.[1]?.trim() ?? ''
+    assert.ok(name, `${dir}/SKILL.md 缺 name`)
+    assert.ok(desc && desc.length <= 1024, `${dir}/SKILL.md description 缺失或超过 1024 字符`)
+    assert.equal(names.has(name), false, `技能重名：${name}`)
+    names.add(name)
+    assert.match(text, /^## 提问建议\s*$/m, `${dir}/SKILL.md 缺少「提问建议」节`)
+    bodies.set(name, text)
+  }
+  const main = bodies.get('xlsx') ?? ''
+  for (const name of [
+    'xlsx-read',
+    'xlsx-write',
+    'xlsx-analysis',
+    'xlsx-analysis-advanced',
+    'xlsx-large-data',
+    'xlsx-recovery',
+  ])
+    assert.ok(main.includes(name), `主技能未提及按需加载 ${name}`)
+  for (const token of ['xlsx.analyze', 'xlsx.read'])
+    assert.ok(main.includes(token), `主技能缺少命令 ${token}`)
+  for (const token of ['xlsx.locate', 'what', 'layout', 'format', 'find', 'range'])
+    assert.ok((bodies.get('xlsx-read') ?? '').includes(token), `xlsx-read 缺少关键字段 ${token}`)
+  for (const token of ['xlsx.guide', 'xlsx.create', 'xlsx.apply', 'dryRun', 'structureEpoch'])
+    assert.ok((bodies.get('xlsx-write') ?? '').includes(token), `xlsx-write 缺少关键字段 ${token}`)
+  for (const token of ['xlsx.analyze', 'schema', 'profile', 'aggregate', 'unitUnknown', 'overrides', 'nextCursor'])
+    assert.ok((bodies.get('xlsx-analysis') ?? '').includes(token), `xlsx-analysis 缺少关键字段 ${token}`)
+  for (const token of ['command.stale', 'command.timeout', 'command.too-large', 'live-edits-not-included', 'engine.duckdb-crashed'])
+    assert.ok((bodies.get('xlsx-recovery') ?? '').includes(token), `xlsx-recovery 缺少关键错误码 ${token}`)
+  for (const token of ['joins', 'pivot', 'having', 'caseWhen', 'bucket', 'matrix'])
+    assert.ok((bodies.get('xlsx-analysis-advanced') ?? '').includes(token), `xlsx-analysis-advanced 缺少 ${token}`)
+  for (const token of ['maxRows', 'where', 'cursor', '20,000', 'analysisCacheMaxBytes'])
+    assert.ok((bodies.get('xlsx-large-data') ?? '').includes(token), `xlsx-large-data 缺少 ${token}`)
+})
+
+check('第三方许可与声明', () => {
+  for (const file of [
+    'NOTICE',
+    'LICENSE',
+    'third-party/duckdb-wasm-LICENSE.txt',
+    'third-party/apache-arrow-LICENSE.txt',
+    'third-party/apache-arrow-NOTICE.txt',
+    'third-party/genoffice-NOTICE.txt',
+    'third-party/rust-crates.txt',
+  ]) {
+    assert.ok(existsSync(join(root, file)), `缺少 ${file}`)
+  }
+  const notice = readFileSync(join(root, 'NOTICE'), 'utf8')
+  for (const token of ['DuckDB-Wasm', 'Apache Arrow', 'xlsx-engine WASM'])
+    assert.ok(notice.includes(token), `NOTICE 缺少声明：${token}`)
+  assert.match(readFileSync(join(root, 'LICENSE'), 'utf8'), /Apache License\s+Version 2\.0/)
+  assert.match(
+    readFileSync(join(root, 'third-party/duckdb-wasm-LICENSE.txt'), 'utf8'),
+    /Permission is hereby granted, free of charge/,
+  )
+  assert.match(
+    readFileSync(join(root, 'third-party/apache-arrow-LICENSE.txt'), 'utf8'),
+    /Apache License\s+Version 2\.0/,
+  )
+  assert.match(
+    readFileSync(join(root, 'third-party/apache-arrow-NOTICE.txt'), 'utf8'),
+    /Apache Arrow/,
+  )
+})
+
+check('duckdb 资产', () => {
+  const dir = join(root, 'dist/duckdb')
+  const manifestPath = join(dir, 'manifest.json')
+  assert.ok(
+    existsSync(manifestPath),
+    '缺少 dist/duckdb/manifest.json：先 node scripts/build.mjs（或 build:engine）',
+  )
+  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
+  const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
+  const expectedVersion = pkg.dependencies?.['@duckdb/duckdb-wasm']
+  assert.ok(manifest.version, 'duckdb manifest 缺 version')
+  if (expectedVersion) assert.equal(manifest.version, expectedVersion.replace(/^[^0-9]*/, ''))
+  for (const name of ['duckdb-node.cjs', 'duckdb-node-mvp.worker.cjs', 'duckdb-mvp.wasm']) {
+    assert.ok(manifest.files?.[name], `duckdb manifest 缺 ${name}`)
+    const filePath = join(dir, name)
+    assert.ok(existsSync(filePath), `缺少 dist/duckdb/${name}`)
+    const bytes = readFileSync(filePath)
+    assert.equal(manifest.files[name].size, bytes.byteLength, `${name} 体积与 manifest 不一致`)
+    assert.equal(
+      manifest.files[name].sha256,
+      createHash('sha256').update(bytes).digest('hex'),
+      `${name} sha256 与 manifest 不一致`,
+    )
+    if (name.endsWith('.cjs')) {
+      assert.equal(
+        /require\(["']apache-arrow["']\)/.test(bytes.toString('utf8')),
+        false,
+        `${name} 仍把 apache-arrow 当运行时外部依赖（安装包无 node_modules 会 MODULE_NOT_FOUND）`,
+      )
+    }
+  }
+})
+
 check('i18n 键集一致', () => {
   // 21 种语言的 key 集必须与 zh 完全一致（zh 定义键集，其余语言补齐译文）。
   // `defineStrings` 只在类型层约束，而 `src/editor` 不在 tsc 主路径里 —— 这条

@@ -52,6 +52,7 @@ export interface WasmSheetMeta {
   valueRowCount?: number
   valueColumnCount?: number
   storedCellCount?: number
+  valueCellCount?: number
 }
 
 export interface WasmWorkbookMeta {

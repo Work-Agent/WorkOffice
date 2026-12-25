@@ -7,13 +7,15 @@
 //
 // 解密用 `officecrypto-tool`（Agile / Standard AES），与上游 docx 加密同一套。
 
-import { open, readFile } from 'node:fs/promises'
+import { open, readFile, stat } from 'node:fs/promises'
 
 import officeCrypto from 'officecrypto-tool'
 
 import { CommandError, invalid } from './errors'
+import { limits } from './limits'
 
-/** 解密后的整包字节，key 为磁盘绝对路径（一次打开一份）。 */
+/** 解密后的整包字节，key 为磁盘绝对路径；LRU 最多 2 份（每份可达数十 MB）。 */
+const MAX_UNLOCKED = 2
 const unlocked = new Map<string, Uint8Array>()
 
 /** CFB 魔数 `D0 CF 11 E0 A1 B1 1A E1`。 */
@@ -37,7 +39,13 @@ export function passwordRequired(): never {
 }
 
 export function unlockedBytes(path: string): Uint8Array | undefined {
-  return unlocked.get(path)
+  const hit = unlocked.get(path)
+  if (hit) {
+    // 命中即刷新为最近使用
+    unlocked.delete(path)
+    unlocked.set(path, hit)
+  }
+  return hit
 }
 
 export function forgetUnlocked(path: string): void {
@@ -74,6 +82,15 @@ export async function bytesOfPath(path: string): Promise<Uint8Array> {
 
 /** 用密码解密并缓存到内存；密码错误 / 不是加密包都明确报错。 */
 export async function unlockPath(path: string, password: unknown): Promise<number> {
+  // 加密包需要整份读入 + 整份解密：超过上限明确拒，不要半路 OOM。
+  const info = await stat(path).catch(() => null)
+  const maxBytes = limits().maxUnlockBytes
+  if (info && info.size > maxBytes)
+    throw new CommandError(
+      'command.too-large',
+      `加密工作簿 ${(info.size / 1048576).toFixed(1)} MB 超过解锁上限 ` +
+        `${(maxBytes / 1048576).toFixed(0)} MB（解密需要整份进内存）。`,
+    )
   const bytes = new Uint8Array(await readFile(path))
   if (!isEncryptedBytes(bytes)) return bytes.byteLength
   if (typeof password !== 'string' || password.length === 0) invalid('请输入密码')
@@ -87,7 +104,13 @@ export async function unlockPath(path: string, password: unknown): Promise<numbe
   // 解密结果必须是 zip：防住“密码碰巧解出垃圾”这种情况。
   if (out[0] !== 0x50 || out[1] !== 0x4b)
     invalid('解密结果不是有效的 xlsx 包（密码可能不正确）')
+  unlocked.delete(path)
   unlocked.set(path, out)
+  while (unlocked.size > MAX_UNLOCKED) {
+    const oldest = unlocked.keys().next().value
+    if (oldest === undefined) break
+    unlocked.delete(oldest)
+  }
   return out.byteLength
 }
 
