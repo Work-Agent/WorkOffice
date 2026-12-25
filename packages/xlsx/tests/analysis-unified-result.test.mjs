@@ -60,7 +60,7 @@ async function makeWorkbook(name) {
   return { path, ref }
 }
 
-test('统一结果协议：query 与 aggregate 同形字段、显式能力状态、T4 未实现不伪造', async () => {
+test('统一结果协议：query 与 aggregate 同形字段、显式能力状态', async () => {
   const { ref } = await makeWorkbook('unified.xlsx')
   const query = await queryCmd.run(
     {
@@ -113,21 +113,20 @@ test('统一结果协议：query 与 aggregate 同形字段、显式能力状态
     assert.equal(result.data.coverage.effectiveTotalRows, 3)
   }
 
-  // query：T3 已实现 → dependencies/quality available；T4 未实现 → semantics unavailable。
+  // query：T3/T4 已实现 → dependencies/quality/semantics available。
   assert.equal(query.data.capabilities.dependencies.status, 'available')
   assert.equal(query.data.capabilities.dependencies.complete, true)
-  assert.equal(query.data.capabilities.semantics.status, 'unavailable')
-  assert.equal(query.data.capabilities.semantics.complete, false)
-  assert.match(query.data.capabilities.semantics.reason, /T4/)
+  assert.equal(query.data.capabilities.semantics.status, 'available')
+  assert.equal(query.data.capabilities.semantics.complete, true)
   assert.equal(query.data.capabilities.quality.status, 'available')
   assert.equal(query.data.capabilities.quality.complete, true)
   assert.equal(query.data.dependencies.status, 'available')
   assert.equal(query.data.dependencies.complete, true)
   assert.ok(query.data.dependencies.byRelation.Sales.includes('c1'))
   assert.ok(query.data.dependencies.byRole.measure.includes('Sales.c1'))
-  assert.equal(query.data.semantics.status, 'unavailable')
-  assert.equal(query.data.semantics.complete, false)
-  assert.equal(query.data.semantics.blocking, undefined)
+  assert.equal(query.data.semantics.status, 'available')
+  assert.equal(query.data.semantics.complete, true)
+  assert.equal(query.data.semantics.blocking, false)
   assert.equal(query.data.quality.status, 'available')
   assert.equal(query.data.quality.complete, true)
   assert.equal(query.data.quality.skippedRows, 0)
@@ -139,19 +138,20 @@ test('统一结果协议：query 与 aggregate 同形字段、显式能力状态
   assert.ok(query.data.execution.referencedRelations.includes('Sales'))
   assert.ok(query.data.execution.referencedColumns.Sales.includes('c1'))
 
-  // aggregate：编译 SQL 复用 T3 AST 依赖/质量；T4 语义仍为 partial。
+  // aggregate：编译 SQL 复用 T3/T4 同一依赖/质量/语义校验。
   assert.equal(aggregate.data.capabilities.dependencies.status, 'available')
   assert.equal(aggregate.data.capabilities.dependencies.complete, true)
-  assert.equal(aggregate.data.capabilities.semantics.status, 'partial')
-  assert.equal(aggregate.data.capabilities.semantics.complete, false)
+  assert.equal(aggregate.data.capabilities.semantics.status, 'available')
+  assert.equal(aggregate.data.capabilities.semantics.complete, true)
   assert.equal(aggregate.data.capabilities.quality.status, 'available')
   assert.equal(aggregate.data.capabilities.quality.complete, true)
   assert.equal(aggregate.data.dependencies.status, 'available')
   assert.equal(aggregate.data.dependencies.complete, true)
   assert.ok(aggregate.data.dependencies.byRelation.Sales.includes('c1'))
   assert.ok(aggregate.data.dependencies.byRole.measure.includes('Sales.c1'))
-  assert.equal(aggregate.data.semantics.status, 'partial')
-  assert.equal(aggregate.data.semantics.complete, false)
+  assert.equal(aggregate.data.semantics.status, 'available')
+  assert.equal(aggregate.data.semantics.complete, true)
+  assert.equal(aggregate.data.semantics.blocking, false)
   assert.equal(aggregate.data.quality.status, 'available')
   assert.equal(aggregate.data.quality.complete, true)
   assert.equal(aggregate.data.quality.skippedRows, 0)

@@ -34,12 +34,20 @@ export interface SqlDependencyDetail {
   roles: SqlDependencyRole[]
 }
 
+export interface SqlAggregateCall {
+  functionName: string
+  columns: Array<{ relation: string; column: string }>
+  /** 参数包含 CASE/比较/逻辑/IF 等条件语法（用于避免把条件维度误判为数值度量） */
+  hasConditionalSyntax: boolean
+}
+
 export interface SqlDependencyAnalysis {
   status: 'available' | 'partial'
   complete: boolean
   byRelation: Record<string, string[]>
   byRole: Record<SqlDependencyRole, string[]>
   details: SqlDependencyDetail[]
+  aggregateCalls: SqlAggregateCall[]
   unresolvedRelations: string[]
   unresolvedColumns: Array<{ qualifier?: string; column: string; relation?: string; reason: string }>
   wildcards: Array<{ qualifier?: string; relations?: string[] }>
@@ -84,6 +92,11 @@ interface ScanContext {
   inAggregate: boolean
   inWindow: boolean
   baseRole: SqlDependencyRole
+  aggregateCall?: {
+    functionName: string
+    columns: Map<string, SourceRef>
+    hasConditionalSyntax: boolean
+  }
 }
 
 interface ExpressionSources {
@@ -325,9 +338,42 @@ function startsSubquery(tokens: readonly SqlLexToken[], start: number, end: numb
   return false
 }
 
+const CONDITIONAL_WORDS = new Set([
+  'CASE',
+  'WHEN',
+  'IF',
+  'IIF',
+  'IN',
+  'LIKE',
+  'ILIKE',
+  'BETWEEN',
+  'IS',
+  'AND',
+  'OR',
+  'NOT',
+])
+
+function hasConditionalTokens(
+  tokens: readonly SqlLexToken[],
+  start: number,
+  end: number,
+): boolean {
+  for (let index = start; index < end; index += 1) {
+    const token = tokens[index]!
+    if (token.kind === 'word' && CONDITIONAL_WORDS.has(token.value.toUpperCase())) return true
+    if (
+      token.kind === 'punct' &&
+      ['=', '<', '>', '!'].includes(token.value)
+    )
+      return true
+  }
+  return false
+}
+
 class DependencyAnalyzer {
   private readonly relationMap = new Map<string, PlanRelation>()
   private readonly details = new Map<string, { relation: string; column: string; roles: Set<SqlDependencyRole> }>()
+  private readonly aggregateCalls: SqlAggregateCall[] = []
   private readonly referencedRelations = new Set<string>()
   private readonly unresolvedRelations: string[] = []
   private readonly unresolvedColumns: Array<{ qualifier?: string; column: string; relation?: string; reason: string }> = []
@@ -490,10 +536,14 @@ class DependencyAnalyzer {
     const record = (
       sources: readonly SourceRef[],
       roles: readonly SqlDependencyRole[],
+      context: ScanContext,
     ): void => {
       for (const source of sources) {
         this.recordSource(source, roles)
         touched.set(sourceKey(source), source)
+        if (context.aggregateCall) {
+          context.aggregateCall.columns.set(sourceKey(source), source)
+        }
       }
     }
 
@@ -538,12 +588,6 @@ class DependencyAnalyzer {
             context,
             tokens,
             scan,
-            scope,
-            aliases,
-            record,
-            () => {
-              resolved = false
-            },
           )
           index = close + 1
           continue
@@ -558,12 +602,6 @@ class DependencyAnalyzer {
             context,
             tokens,
             scan,
-            scope,
-            aliases,
-            record,
-            () => {
-              resolved = false
-            },
           )
           index = close + 1
           continue
@@ -583,10 +621,10 @@ class DependencyAnalyzer {
             const roles = this.rolesFor(context)
             if (entry.columns) {
               for (const column of entry.columns) {
-                record(column.sources ?? entry.fallbackSources, roles)
+                record(column.sources ?? entry.fallbackSources, roles, context)
               }
             } else {
-              record(entry.fallbackSources, roles)
+              record(entry.fallbackSources, roles, context)
               this.markIncomplete(`通配符 ${qualifier}.* 来源不完整`)
               resolved = false
             }
@@ -615,7 +653,7 @@ class DependencyAnalyzer {
             aliases,
           )
           const roles = this.rolesFor(context)
-          record(ref.sources, roles)
+          record(ref.sources, roles, context)
           resolved = resolved && ref.resolved
           index += 3
           continue
@@ -626,7 +664,7 @@ class DependencyAnalyzer {
         }
         const ref = this.resolveColumnRef({ name: token.value }, scope, aliases)
         const roles = this.rolesFor(context)
-        record(ref.sources, roles)
+        record(ref.sources, roles, context)
         resolved = resolved && ref.resolved
         index += 1
       }
@@ -643,18 +681,27 @@ class DependencyAnalyzer {
     context: ScanContext,
     tokens: readonly SqlLexToken[],
     scan: (start: number, end: number, context: ScanContext) => void,
-    _scope: unknown,
-    _aliases: unknown,
-    _record: unknown,
-    markUnresolved: () => void,
   ): void {
     if (startsSubquery(tokens, openIndex + 1, closeIndex)) return
     const lower = name.toLowerCase()
     if (AGGREGATE_FUNCTIONS.has(lower)) {
+      const hasConditionalSyntax = hasConditionalTokens(tokens, openIndex + 1, closeIndex)
+      const call: SqlAggregateCall = {
+        functionName: lower,
+        columns: [],
+        hasConditionalSyntax,
+      }
+      this.aggregateCalls.push(call)
+      const columns = new Map<string, SourceRef>()
       scan(openIndex + 1, closeIndex, {
         ...context,
         inAggregate: true,
+        aggregateCall: { functionName: lower, columns, hasConditionalSyntax },
       })
+      call.columns = [...columns.values()].map((source) => ({
+        relation: source.relation,
+        column: source.column,
+      }))
       return
     }
     if (lower === 'over') {
@@ -676,7 +723,6 @@ class DependencyAnalyzer {
       scan(openIndex + 1, closeIndex, context)
       return
     }
-    void markUnresolved
     scan(openIndex + 1, closeIndex, context)
   }
 
@@ -1049,6 +1095,7 @@ class DependencyAnalyzer {
       unresolvedRelations: [...new Set(this.unresolvedRelations)],
       unresolvedColumns: this.unresolvedColumns,
       wildcards: this.wildcards,
+      aggregateCalls: this.aggregateCalls,
       reasons: [...this.reasons],
     }
   }

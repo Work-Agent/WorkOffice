@@ -327,8 +327,9 @@ test('xlsx.analyze aggregate：编译 SQL 复用同一 AST 依赖与查询级质
     false,
   )
   assert.ok(aggregate.data.quality.unrelatedWarnings.some((w) => w.includes(':c2:')))
-  assert.equal(aggregate.data.semantics.status, 'partial')
-  assert.equal(aggregate.data.semantics.complete, false)
+  assert.equal(aggregate.data.semantics.status, 'available')
+  assert.equal(aggregate.data.semantics.complete, true)
+  assert.equal(aggregate.data.semantics.blocking, false)
 })
 
 test('T3 扫描口径：coverage 区分范围行/有效行，execution 不返回伪 scannedRows', async () => {

@@ -24,7 +24,8 @@ ws xlsx/xlsx query <ref> --sources '[{"name":"orders","ref":"file:///w/订单.cs
 - **一次扫描多分组**：在同一条 SQL 用 `GROUPING SETS`（例如按区域、门店类型、门店、总计），或 `xlsx.query({ queries: [{ name, sql }] })` 一次执行多条并复用已注册关系；
 - `sources[].overrides` 可修正单位/角色/表头；查询级 quality 只把当前 SQL 依赖列的 warning 列入 `affectedWarnings`，未用列（如 `stores.c7`）只在 `unrelatedWarnings`，不要追查；
 - JOIN 只支持 flat 区域（非平表报 `analysis.query-requires-flat-source`）；SQL 只读 SELECT/WITH，禁止 DDL/DML/多语句/文件表函数（`analysis.invalid-sql`）；
-- 查询结果 `execution.referencedRelations`/`referencedColumns` 来自 DuckDB `EXPLAIN` 实际计划，可用于解释扫描范围与质量归属。
+- 查询结果 `dependencies` 由 AST 作用域/CTE/子查询+角色分析产生，`execution.referencedRelations`/`referencedColumns` 与其一致；`SUM/AVG/MEDIAN` 与 `xlsx.analyze aggregate` 共用统一语义门禁（`unitUnknown`/不可聚合/非数值阻断，需 overrides 确认）；
+- `quality` 覆盖 measure/filter/groupBy/join/having/orderBy/window 全部依赖列；`dependencies.complete=false` / `quality.complete=false` 时必须说明依赖分析不完整，不能声称无异常。
 
 ## 1. 多 Sheet / 多文件 JOIN（`sources` + `joins`）
 

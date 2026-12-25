@@ -49,6 +49,10 @@ import {
   dependencyMapOf,
 } from './sql-dependencies'
 import {
+  validateAggregateColumn,
+  validateQuerySemantics,
+} from './semantic-validator'
+import {
   buildQueryQuality,
   type QueryQuality,
   type QueryQualityIssue,
@@ -1696,56 +1700,52 @@ function schemaColumnForTokenMulti(
   return matches.length === 1 ? matches[0] : undefined
 }
 
+function throwSemanticIssue(
+  column: Parameters<typeof validateAggregateColumn>[0],
+  op: string,
+): void {
+  const issue = validateAggregateColumn(column, op)
+  if (issue) throw new CommandError(issue.code, issue.message)
+}
+
 function validateAggregateSemanticsMulti(
   spec: AnalysisSpec,
   schemas: Map<string, DetectedSchema>,
 ): void {
   for (const measure of spec.measures ?? []) {
     if (measure.column === '*' || measure.caseWhen) continue
-    if (measure.op !== 'sum' && measure.op !== 'avg' && measure.op !== 'median') continue
     const column = schemaColumnForTokenMulti(schemas, measure.column)
     if (!column) continue
-    if (column.type !== 'number' && column.type !== 'int64')
-      throw new CommandError(
-        'analysis.not-numeric',
-        `列 ${column.name}（${column.id}）类型为 ${column.type}，不能做 ${measure.op} 聚合`,
-      )
-    if (column.unitUnknown === true)
-      throw new CommandError(
-        'analysis.unit-unknown',
-        `列 ${column.name}（${column.id}）单位/口径未确认，拒绝 ${measure.op}；` +
-          '请通过 spec.overrides.columns 或 spec.sources[].overrides 提供 unit 或 aggregatable:true 确认',
-      )
-    if (column.aggregatable === false)
-      throw new CommandError(
-        'analysis.not-aggregatable',
-        `列 ${column.name}（${column.id}）角色/口径不可做 ${measure.op} 聚合`,
-      )
+    throwSemanticIssue(
+      {
+        id: column.id,
+        name: column.name,
+        type: column.type,
+        role: column.role,
+        unitUnknown: column.unitUnknown,
+        aggregatable: column.aggregatable,
+      },
+      measure.op,
+    )
   }
 }
 
 function validateAggregateSemantics(spec: AnalysisSpec, schema: DetectedSchema): void {
   for (const measure of spec.measures ?? []) {
     if (measure.column === '*' || measure.caseWhen) continue
-    if (measure.op !== 'sum' && measure.op !== 'avg' && measure.op !== 'median') continue
     const column = schemaColumnForToken(schema, measure.column)
     if (!column) continue
-    if (column.type !== 'number' && column.type !== 'int64')
-      throw new CommandError(
-        'analysis.not-numeric',
-        `列 ${column.name}（${column.id}）类型为 ${column.type}，不能做 ${measure.op} 聚合`,
-      )
-    if (column.unitUnknown === true)
-      throw new CommandError(
-        'analysis.unit-unknown',
-        `列 ${column.name}（${column.id}）单位/口径未确认，拒绝 ${measure.op}；` +
-          '请通过 spec.overrides.columns 提供 unit 或 aggregatable:true 确认',
-      )
-    if (column.aggregatable === false)
-      throw new CommandError(
-        'analysis.not-aggregatable',
-        `列 ${column.name}（${column.id}）角色/口径不可做 ${measure.op} 聚合`,
-      )
+    throwSemanticIssue(
+      {
+        id: column.id,
+        name: column.name,
+        type: column.type,
+        role: column.role,
+        unitUnknown: column.unitUnknown,
+        aggregatable: column.aggregatable,
+      },
+      measure.op,
+    )
   }
 }
 
@@ -1753,6 +1753,7 @@ async function executeAggregateWithDuck(
   duck: DuckDbEngine,
   relationInput: Relation | readonly Relation[],
   normalizedSpec: AnalysisSpec,
+  appliedOverrides: readonly string[] = [],
 ): Promise<AnalysisEnvelope<AggregateData>> {
   const relationList = Array.isArray(relationInput)
     ? [...(relationInput as readonly Relation[])]
@@ -1918,6 +1919,7 @@ async function executeAggregateWithDuck(
         maxRows: limitsNow.analysisMaxResultRows,
         maxBytes: limitsNow.analysisMaxResultBytes,
         queryService,
+        appliedOverrides: [...appliedOverrides],
       })
       if (pivotMeta) {
         result.data.pivot = pivotMeta
@@ -2150,6 +2152,7 @@ export async function analyzeAggregate(
       baseSelectColumns,
     )
     const schemas = new Map<string, DetectedSchema>([[normalizedSpec.from, focused]])
+    const appliedOverrides = new Set<string>(focused.appliedOverrides)
     const joinedRelations: Relation[] = []
     const joinFingerprints: string[] = []
     for (const join of normalizedSpec.joins ?? []) {
@@ -2210,6 +2213,7 @@ export async function analyzeAggregate(
       })
       joinedRelations.push(joinRelation)
       schemas.set(join.relation, joinFocused)
+      for (const item of joinFocused.appliedOverrides) appliedOverrides.add(item)
       joinFingerprints.push(
         `${join.relation}:${schemaFingerprint(joinContext.source, joinFocused, joinIncludeSummary)}`,
       )
@@ -2235,7 +2239,12 @@ export async function analyzeAggregate(
       }
     }
     const envelope = await withDuckDb((duck) =>
-      executeAggregateWithDuck(duck, [relation, ...joinedRelations], paging.fetchSpec),
+      executeAggregateWithDuck(
+        duck,
+        [relation, ...joinedRelations],
+        paging.fetchSpec,
+        [...appliedOverrides],
+      ),
     )
     finalizeAggregateEnvelope(
       envelope,
@@ -2559,6 +2568,7 @@ function selectSourceColumnsForSql(
 interface BuiltQueryRelation {
   relation: Relation
   fingerprint: string
+  appliedOverrides: string[]
 }
 
 async function buildQueryRelations(
@@ -2591,7 +2601,7 @@ async function buildQueryRelations(
       cache,
       selection,
     )
-    built.push({ relation, fingerprint })
+    built.push({ relation, fingerprint, appliedOverrides: schema.appliedOverrides })
   }
   if (sourceDefs.size > 0) {
     const tokenSet = new Set(tokens.map((token) => token.toLowerCase()))
@@ -2772,6 +2782,21 @@ async function executeReadOnlyQueries(
         `查询引用了未注册关系：${resolution.unresolvedRelations.join(' / ')}`,
       )
     }
+    const dependencyAnalysis = analyzeSqlDependencies(item.guarded.ast, relationSpecs)
+    const dependencies = dependencyMapOf(dependencyAnalysis)
+    const appliedOverrides = [
+      ...new Set(built.flatMap((entry) => entry.appliedOverrides)),
+    ]
+    // T4：语义门禁先于 SQL 执行/绑定预检，避免 DuckDB 类型错误先于统一语义错误码返回。
+    const semanticsResult = validateQuerySemantics({
+      dependencies: dependencyAnalysis,
+      relations,
+      appliedOverrides,
+    })
+    if (semanticsResult.blocking) {
+      const issue = semanticsResult.issues.find((entry) => entry.severity === 'blocking')
+      if (issue) throw new CommandError(issue.code, issue.message)
+    }
     try {
       await queryService.execute(explainSql, {
         timeoutMs: timeoutMs(),
@@ -2781,8 +2806,6 @@ async function executeReadOnlyQueries(
     } catch (error) {
       mapQueryFailure(error)
     }
-    const dependencyAnalysis = analyzeSqlDependencies(item.guarded.ast, relationSpecs)
-    const dependencies = dependencyMapOf(dependencyAnalysis)
     const wrapped = wrapBoundedSql(item.guarded.sql, item.limit + 1)
     let raw
     try {
@@ -2898,11 +2921,7 @@ async function executeReadOnlyQueries(
           ? { reason: dependencyAnalysis.reasons.join('; ') }
           : {}),
       },
-      semantics: {
-        status: 'unavailable',
-        complete: false,
-        reason: '统一 Semantic Validator 待 T4；当前 query 未做单位/可聚合门禁',
-      },
+      semantics: semanticsResult,
       quality,
       warnings,
       lineage,
@@ -3845,7 +3864,7 @@ export async function analyzeLiveSnapshot(
     const relationHash = `${ref}|${snapshot.sheetId}|${model.id}|${view.id}|${snapshotHash}|${relation.name}`
     const paging = resolveAggregatePaging(normalizedSpec, spec, input, relationHash)
     const envelope = await withDuckDb((duck) =>
-      executeAggregateWithDuck(duck, [relation], paging.fetchSpec),
+      executeAggregateWithDuck(duck, [relation], paging.fetchSpec, focused.appliedOverrides),
     )
     finalizeAggregateEnvelope(
       envelope,

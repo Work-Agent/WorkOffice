@@ -26,6 +26,11 @@ import {
 } from './sql-dependencies'
 import type { UnifiedDependencies } from './result-processor'
 import {
+  validateQuerySemantics,
+  type SemanticValidationResult,
+} from './semantic-validator'
+import { CommandError } from '../errors'
+import {
   beginExportRelation,
   collectExportRelation,
   collectExportRelationWithFrames,
@@ -748,6 +753,10 @@ export interface RunAggregateOptions extends CompileOptions {
   maxBytes?: number
   /** 统一 Query Service（与 pivot 预检/其他 SQL 共享同一注册表） */
   queryService?: QueryService
+  /** 已应用的口径 overrides（语义校验确认记录） */
+  appliedOverrides?: readonly string[]
+  /** 命令路径强制语义门禁（低层直接调用 runAggregate 默认保留旧执行行为） */
+  enforceSemantics?: boolean
 }
 
 export interface AggregateData {
@@ -865,7 +874,18 @@ export async function runAggregate(
   }
   let dependenciesSection: UnifiedDependencies
   let qualitySection: QueryQuality
+  let semanticsSection: SemanticValidationResult
   if (dependencyAnalysis) {
+    const semanticResult = validateQuerySemantics({
+      dependencies: dependencyAnalysis,
+      relations: relations.list(),
+      appliedOverrides: options.appliedOverrides ?? [],
+    })
+    if (options.enforceSemantics === true && semanticResult.blocking) {
+      const issue = semanticResult.issues.find((entry) => entry.severity === 'blocking')
+      if (issue) throw new CommandError(issue.code, issue.message)
+    }
+    semanticsSection = semanticResult
     dependenciesSection = {
       status: dependencyAnalysis.status,
       complete: dependencyAnalysis.complete,
@@ -905,6 +925,16 @@ export async function runAggregate(
       coercedRows: 0,
       needsDiagnose: false,
     }
+    semanticsSection = {
+      status: 'unavailable',
+      complete: false,
+      blocking: false,
+      issues: [],
+      appliedOverrides: [...(options.appliedOverrides ?? [])],
+      confirmations: [],
+      warnings: [],
+      reason: '编译 SQL 依赖分析失败，语义校验仅保留旧 aggregate 预校验结果',
+    }
   }
   const effectiveReferencedRelations = dependencyAnalysis
     ? Object.keys(dependencyAnalysis.byRelation)
@@ -930,11 +960,7 @@ export async function runAggregate(
       referencedRelations: effectiveReferencedRelations,
     },
     dependencies: dependenciesSection,
-    semantics: {
-      status: 'partial',
-      complete: false,
-      reason: '聚合沿用旧语义校验；统一 Semantic Validator 待 T4',
-    },
+    semantics: semanticsSection,
     quality: qualitySection,
     warnings,
     lineage,

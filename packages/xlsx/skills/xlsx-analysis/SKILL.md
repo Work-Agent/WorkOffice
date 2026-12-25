@@ -57,13 +57,18 @@ ws xlsx/xlsx query <ref> --queries '[{"name":"a","sql":"..."},{"name":"b","sql":
 
 - 表名来自 `inspect.sheets[].relation` 或 `sources[].name`；列名使用内部列 id（如 `"c8"`）；缺列/表/类型错误返回 `analysis.query-failed`，非法 SQL 返回 `analysis.invalid-sql`；
 - 跨文件/跨 Sheet：`sources` 定义关系后直接 SQL JOIN（例如 `orders o JOIN stores s ON o."c4" = s."c0"`）；
-- 结果字段：`data.rows`/`columns`/`rowCount`/`truncated`/`complete`/`sql`、`execution { engine, scannedRows, relations, referencedRelations, referencedColumns, elapsedMs }`、
-  `coverage`、`lineage` 和 `quality`：
+- 结果字段：`data.rows`/`columns`/`rowCount`/`truncated`/`complete`/`sql`、`execution { engine, durationMs, limit, truncated, referencedRelations, referencedColumns }`（T3 前不返回伪 `scannedRows`）、
+  `coverage`（含 `excludedRows` / `effectiveScannedRows` / `effectiveTotalRows`）、`dependencies { status, complete, byRelation, byRole }`、
+  `semantics { status, complete, blocking, issues, appliedOverrides, confirmations }`、`lineage` 和 `quality`：
   - `quality.affectedWarnings`：经 DuckDB 执行计划确认、当前 SQL 实际依赖的关系/列相关告警（如 `relation.column-type-mismatch:c8:1`）；
   - `quality.unrelatedWarnings`：当前 SQL 未使用的列/关系告警（如未用的 `stores.c7`），**不要追查**；
   - `quality.affectedIssues[]`：相关列的实际 `typeMismatchCount`/`errorCount`/`skippedRows`；
   - `quality.skippedRows`/`skippedCells`：按实际执行路径统计被跳过（严格类型下变 NULL）的行/单元格；`coercedRows` 为实际转换行数（当前严格类型为 0）；
   - `quality.needsDiagnose`：是否建议按需定位（仅当引用列存在跳过/错误）；`complete=true` 且为 false 时直接汇报；
+  - `dependencies` 由 AST 作用域/CTE/子查询解析得到，按 `measure/projection/filter/groupBy/join/having/orderBy/window` 分类；派生表列回溯到真实 relation（不会把 CTE 名当字段）；
+  - **语义门禁与 aggregate 一致**：SQL 的 `SUM/AVG/MEDIAN` 数值聚合也会在 `EXPLAIN`/执行前经过统一 Semantic Validator；`unitUnknown` → `analysis.unit-unknown`、`aggregatable:false` → `analysis.not-aggregatable`、非数值 → `analysis.not-numeric`；
+    必须通过 `overrides.columns`（如 `unit` 或 `aggregatable:true`）明确确认后才放行，并在 `semantics.appliedOverrides/confirmations` 记录；`COUNT/MIN/MAX` 等不按数值度量阻断；CASE WHEN/FILTER 等条件维度不误判；
+- `complete` 只看 coverage 完整性与结果是否截断，与 quality 解耦；`coverage.scannedRows/totalRows` 是数据源范围行数，扣除 `excludedRows` 后见 `effectiveScannedRows/effectiveTotalRows`；DuckDB 实际扫描行数当前 `capabilities.scanRows.status='unavailable'`，不要用源行数冒充；
 - 结果默认上限 `xlsx.limits.analysisMaxResultRows`（默认 10000，可用 `limit` 调小）；有 `truncated=true` 时在回复中说明并缩小/分页，不要当作完整结果；
 - 页面 live 不参与 SQL 查询：有页面租约时走磁盘并带 `live-edits-not-included`（`live:'disk-fallback'`），明确说明基于已保存版本。
 

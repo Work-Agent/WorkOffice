@@ -63,6 +63,7 @@ description: xlsx（含 inspect/query/diagnose）异常恢复策略（L3）：�
 | 错误码 | 含义 / 处置 |
 | --- | --- |
 | `analysis.invalid-sql` | SQL 非 SELECT/WITH、多语句、含 DDL/DML/ATTACH/COPY/PRAGMA/SET/外部文件表函数或语法保护失败；改写只读单条 SQL |
+| `analysis.unit-unknown` / `analysis.not-aggregatable` / `analysis.not-numeric` | 查询与聚合共用语义门禁：数值聚合列单位未确认/不可聚合/非数值被阻断；通过 `overrides.columns` 提供 `unit` 或 `aggregatable:true` 确认后重试（结果会记录 `semantics.appliedOverrides/confirmations`） |
 | `analysis.query-failed` | DuckDB 绑定/执行 SQL 失败（表/列名错误、类型不匹配等）；按 `inspect` 的 relation 与列 id（c*）修正，必要时先用 `schema`/`inspect` 核对 |
 | `analysis.query-requires-flat-source` | 查询数据源不是 flat 区域；改用 flat 区域或 `xlsx.analyze` 的规范化视图 |
 | `analysis.too-large` / `analysis.limit-too-large` | 结果超过行/字节/limit 预算；缩小结果集或分页/拆查询 |
