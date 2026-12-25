@@ -1,6 +1,6 @@
 # XLSX 分析架构边界与接口契约（冻结稿）
 
-状态：**冻结 v1（2026-12-25）；实施进展：T1/T2/T3/T4/T1.5 已完成，T5/T6/T7 待实施**  
+状态：**冻结 v1（2026-12-25）；实施进展：T1/T2/T3/T4/T1.5/T5 已完成，T6/T7 待实施**  
 适用范围：`@workstudio/plugin-xlsx` 分析能力（`inspect / query / diagnose / analyze`）。  
 本文件冻结**职责边界、接口契约、统一结果协议与实施拆分**；在任务实施前不改动命令、SQL 执行器与 Relation 物化层。若与 `docs/xlsx-analysis-inspect-query-design.md` 的实现细节冲突，以本契约为准并回写设计文档。
 
@@ -295,10 +295,14 @@ interface RelationAnomaly {
 - `diagnose` 不重新导出关系：优先读取已构建 Relation/缓存索引；若索引来自缓存需能反序列化或按同一缓存计划重建，禁止全表重新类型推断；
 - 表头/汇总行计入原始 `provenance`（血缘）但**不计入**数据质量告警、异常索引与画像计数（已修复）；
 - 兼容迁移：`diagnose.issues[].row` 从当前 0-based `absoluteRow` 迁移为 1-based `row`，同时提供 `rowIndex`；测试与技能同步。
-- **T5 内存预算实施约束（待实施）**：
+- **T5 内存预算实施约束（已完成，commit `3e6a88a`）**：
   - 异常计数永远完整保存（不因预算丢弃计数；`skippedRows/needsDiagnose` 仍须准确）；
   - 结构化样例索引设内存预算（条数上限 + 估算字节上限 + `rawValue` 最大长度截断 + `normalizedValue` 仅保存必要可归一化结果 + 异常样例返回 limit）；
   - 预算不足时显式返回 `diagnosticsComplete=false` / `truncated=true` / `omittedCount` 与原因，不得静默丢弃或伪装完整。
+- **T5 实施记录**：`Relation` 新增 `anomalyIndex { items, countsByColumn, totalCount, storedCount, omittedCount, truncated, diagnosticsComplete, memoryBytes, budget, reason? }`；
+  `RelationAnomaly` 提供 `row(1-based)/rowIndex(0-based)/address/expectedType/actualType/rawValue/rawValueTruncated/normalizedValue/coercible/disposition/locator`；
+  `query.quality`/`diagnose`/`profile` 共用该索引；预算参数来自 `xlsx.limits.analysisAnomalyIndexMaxItems / analysisAnomalyIndexMaxBytes / analysisAnomalyRawValueMaxChars`；
+  预算不足时告警 `diagnose.anomaly-index-truncated:*` / `profile.anomaly-samples-truncated:*`，但计数与 `skippedRows`/`needsDiagnose` 仍精确。
 
 ---
 
@@ -332,7 +336,7 @@ interface RelationAnomaly {
 | 统一 Query Service / Result Processor | ✅ T2 完成：query/aggregate 共用 QueryService 与 ResultProcessor；统一协议与能力状态 | 无（T5 异常索引接入后可统一异常对象） |
 | 依赖分析 | ✅ T3 完成：AST 作用域/CTE/子查询回溯真实 Relation + 多角色 byRole + 同形质量计算；query/aggregate 共用 | 递归 CTE 列来源保守 partial；复杂表达式条件列按条件语义处理 |
 | 语义校验 | ✅ T4 完成：共享 Semantic Validator；query/aggregate 同规则阻断；条件聚合不误判；overrides 确认记录 | 无 |
-| Relation 异常索引 | ⏳ T5 待实施：当前仍由 sideRecords 派生统计；diagnose row 0-based | 增加 `RelationAnomaly` 结构化索引、1-based row + rowIndex、内存预算与诊断不完整报告 |
+| Relation 异常索引 | ✅ T5 完成：`RelationAnomaly` 统一索引 + 内存预算 + 诊断不完整报告；`row` 1-based、`rowIndex` 0-based；query/diagnose/profile 复用 | 无（异常样例超预算时明确 `diagnosticsComplete=false`，计数仍完整） |
 | 统一结果协议 | ✅ T2/T3 完成：query/aggregate 同形协议；覆盖度/质量/语义/能力状态一致 | 无 |
 | 批处理/缓存复用 | ⏳ T6 待实施：查询/聚合已用 L1/L2/L3 缓存与 GROUPING SETS/queries 基础能力 | 批量预算/失败隔离/性能验收加固 |
 | 页面 live | ⏳ T7 待实施：analyze 支持 live snapshot；inspect/query/diagnose 磁盘回退 | 页面 live 统一物化到 Relation 后走 Query Service |
@@ -367,7 +371,7 @@ interface RelationAnomaly {
 - 范围：抽出共享语义校验器，query/aggregate 同时接入；支持 overrides/确认记录；
 - 验收：同列同操作两入口结论一致；单位未知/不可聚合/非数值阻断矩阵测试；确认后放行并记录 `semantics`。
 
-### T5（P1）Relation 异常索引与 diagnose/profile 复用 —— ⏳ 待实施
+### T5（P1）Relation 异常索引与 diagnose/profile 复用 —— ✅ 已完成（`3e6a88a`）
 - 范围：Relation 构建派生 `RelationAnomaly` 索引；query/diagnose/profile 共用；不重扫；迁移 1-based row + rowIndex；
 - 验收：异常地址/值/类型/coercible/disposition/计数一致；表头/汇总行不计入数据质量；diagnose 不触发重新物化/全表 profile。
 
