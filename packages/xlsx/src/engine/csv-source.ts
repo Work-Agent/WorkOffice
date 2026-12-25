@@ -16,6 +16,9 @@ import {
   csvRows,
   decodeCsvBuffer,
   resolveImportDelimiter,
+  splitSepDeclaration,
+  MAX_CSV_COLS,
+  MAX_CSV_ROWS,
 } from '@genoffice/xlsx-gateway/gateway/csv-import'
 import { csvToXlsxBufferFast } from './csv-xlsx'
 
@@ -322,6 +325,82 @@ export interface CsvTextSource extends CsvInspectPreview {
  * 分析直读列式 Relation（diagnose/query）与 inspect 共用这层文本解析，
  * 避免为结构发现或首次查询触发整份 CSV 基线生成与 wasm open。
  */
+/** 与 csvRows 相同的引号/换行/trailing-empty 语义，但只统计行列，不分配字段字符串。 */
+function csvShapeOfText(input: string, delimiter: string): { rows: number; columns: number } {
+  const stripped = splitSepDeclaration(input).text
+  const text = stripped.startsWith('\uFEFF') ? stripped.slice(1) : stripped
+  let parsedRows = 0
+  let yieldedRows = 0
+  let columns = 0
+  let heldEmpty = 0
+  let heldMaxColumns = 0
+  let rowLength = 0
+  let rowHasText = false
+  let fieldHasText = false
+  let rowHadQuote = false
+  let quoted = false
+  const fail = (message: string): never => {
+    throw new Error(`CSV import rejected: ${message}`)
+  }
+  const pushField = (): void => {
+    if (fieldHasText) rowHasText = true
+    fieldHasText = false
+    rowLength += 1
+    if (rowLength > MAX_CSV_COLS) fail(`too many columns (cap ${MAX_CSV_COLS})`)
+  }
+  const endRow = (): void => {
+    parsedRows += 1
+    if (parsedRows > MAX_CSV_ROWS) fail(`too many rows (cap ${MAX_CSV_ROWS})`)
+    if (!rowHasText && !rowHadQuote) {
+      heldEmpty += 1
+      if (rowLength > heldMaxColumns) heldMaxColumns = rowLength
+    } else {
+      yieldedRows += heldEmpty + 1
+      if (heldMaxColumns > columns) columns = heldMaxColumns
+      if (rowLength > columns) columns = rowLength
+      heldEmpty = 0
+      heldMaxColumns = 0
+    }
+    rowLength = 0
+    rowHasText = false
+    fieldHasText = false
+    rowHadQuote = false
+  }
+  for (let index = 0; index < text.length; index += 1) {
+    const code = text.charCodeAt(index)
+    if (quoted) {
+      if (code === 34) {
+        if (text.charCodeAt(index + 1) === 34) index += 1
+        else quoted = false
+      } else if (code === 13) {
+        if (text.charCodeAt(index + 1) === 10) index += 1
+      }
+      continue
+    }
+    if (code === 34 && !fieldHasText) {
+      quoted = true
+      rowHadQuote = true
+    } else if (code === delimiter.charCodeAt(0)) {
+      pushField()
+    } else if (code === 10 || code === 13) {
+      if (code === 13 && text.charCodeAt(index + 1) === 10) index += 1
+      pushField()
+      endRow()
+    } else {
+      fieldHasText = true
+    }
+  }
+  if (fieldHasText || rowLength > 0 || rowHadQuote) {
+    pushField()
+    if (rowHasText || rowHadQuote) {
+      yieldedRows += heldEmpty + 1
+      if (heldMaxColumns > columns) columns = heldMaxColumns
+      if (rowLength > columns) columns = rowLength
+    }
+  }
+  return { rows: yieldedRows, columns: yieldedRows > 0 ? Math.max(columns, 1) : 0 }
+}
+
 export async function csvTextSource(
   file: XlsxFile,
   knownHash?: string,
@@ -340,14 +419,12 @@ export async function csvTextSource(
   const text = decodeCsvBuffer(bytes)
   const dialect = dialectOf(bytes, text, isTsvPath(file.path))
   const preview: string[][] = []
-  let rowCount = 0
-  let columnCount = 0
   const limitRows = Math.max(1, Math.floor(maxPreviewRows))
   for (const row of csvRows(text, dialect.delimiter)) {
-    rowCount += 1
-    if (row.length > columnCount) columnCount = row.length
-    if (preview.length < limitRows) preview.push([...row])
+    preview.push([...row])
+    if (preview.length >= limitRows) break
   }
+  const { rows: rowCount, columns: columnCount } = csvShapeOfText(text, dialect.delimiter)
   return {
     sheetName: csvSheetName(file.path),
     hash,

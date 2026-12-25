@@ -11,6 +11,7 @@ const mod = await import(pathToFileURL(join(root, 'dist/engine.js')).href)
 const { workstudio } = mod
 const queryCmd = workstudio.commands['xlsx.query']
 const diagnoseCmd = workstudio.commands['xlsx.diagnose']
+const inspectCmd = workstudio.commands['xlsx.inspect']
 
 const tempDir = await mkdtemp(join(tmpdir(), 'xlsx-csv-direct-'))
 workstudio.lifecycle.activate({
@@ -68,6 +69,26 @@ test('CSV 直读：数值列脏值产生 typeMismatch、query skippedRows 与 di
   assert.equal(issue.disposition, 'skipped')
   assert.ok(issue.locator.endsWith('!B4'), issue.locator)
   assert.deepEqual(mod.__xlsxTest.sessionKeys(), [])
+})
+
+test('CSV 形状快扫：引号内换行/转义引号/空引号行/尾部空行与 csvRows 语义一致', async () => {
+  const path = join(tempDir, '引号.csv')
+  const ref = pathToFileURL(path).href
+  await writeFile(
+    path,
+    '名称,备注\r\n"多行\r\n内容",2\r\n"引号""测试",3\r\n"",4\r\n\r\n',
+    'utf8',
+  )
+  const inspect = await inspectCmd.run({ ref }, {})
+  assert.equal(inspect.data.sheets.length, 1)
+  assert.equal(inspect.data.sheets[0].rowCount, 3)
+  assert.equal(inspect.data.sheets[0].columns.length, 2)
+  assert.equal(inspect.data.sheets[0].preview.rows, 4)
+  const query = await queryCmd.run(
+    { ref, sql: 'SELECT COUNT(*) AS n FROM "引号"' },
+    {},
+  )
+  assert.equal(Number(query.data.rows[0].n), 3)
 })
 
 test('CSV 直读：schema/profile/aggregate 复用同一列式 Relation（不打开 wasm）', async () => {
