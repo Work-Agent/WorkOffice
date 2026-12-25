@@ -1,0 +1,368 @@
+# XLSX 分析架构边界与接口契约（冻结稿）
+
+状态：**冻结（v1 / 2026-12-25）**  
+适用范围：`@workstudio/plugin-xlsx` 分析能力（`inspect / query / diagnose / analyze`）。  
+本文件冻结**职责边界、接口契约、统一结果协议与实施拆分**；在任务实施前不改动命令、SQL 执行器与 Relation 物化层。若与 `docs/xlsx-analysis-inspect-query-design.md` 的实现细节冲突，以本契约为准并回写设计文档。
+
+---
+
+## 1. 总原则
+
+```text
+一套数据分析内核
+  ├── Schema 检测
+  ├── Relation Provider（XLSX/CSV → Relation）
+  ├── Semantic Validator（统一语义/口径校验）
+  ├── Query Service（统一 SQL 执行）
+  ├── Result Processor（统一结果/覆盖度/质量协议）
+  ├── Diagnostic Service（按需异常定位）
+  └── Unified Cache（L1/L2/L3）
+
+两种分析表达方式
+  ├── SQL            → xlsx.query
+  └── AnalysisSpec   → xlsx.analyze aggregate（编译为 SQL）
+
+三种工作流程
+  ├── 结构理解       → xlsx.inspect
+  ├── 数据分析       → xlsx.query / xlsx.analyze aggregate
+  └── 异常诊断       → xlsx.diagnose（按需，不默认执行）
+```
+
+- `xlsx.analyze` 不废弃：保留 `schema / profile / aggregate` 的结构化、高级与兼容能力；
+- `inspect / query / diagnose` 是 Agent 常规快速路径；
+- 两套入口**不得演化成两套执行引擎**：物化、语义校验、DuckDB 执行、结果处理、缓存必须单一实现。
+
+### 1.1 责任主体矩阵
+
+| 层 / 模块 | 责任主体 | 负责 | 不负责 |
+| --- | --- | --- | --- |
+| Excel 语义与导出 | `xlsx-engine WASM` / CSV 基线 / `export-relation` / `xrb1` | XLSX/CSV 解析、工作表/区域/表头/汇总行、公式缓存、错误与 side record、原始坐标/行号、稳定 `Relation` | 用户意图、SQL 生成、口径确认、查询级告警归属 |
+| Schema / Relation | `schema.ts` / `relation.ts` / `analyzer.ts`（materialize） | Schema 检测、列类型/角色/单位、`Relation` 构建、统一异常索引（待 T5） | 执行 SQL、选择分析口径、返回结果协议 |
+| Semantic Validator | `semantic-validator.ts`（待 T4，从 `analyze aggregate` 语义校验抽出） | 按统一规则校验列类型、单位、可聚合性、聚合操作；返回阻断错误或告警与确认记录 | DuckDB 执行、SQL 语法守卫、异常定位 |
+| Query Service | `query-service.ts`（待 T2，统一 `query` 与 `aggregate` 执行） | SQL 预检/绑定/执行、资源边界、依赖提取接入、DuckDB worker 生命周期 | Excel 语义、Schema 识别、单位口径判定 |
+| Result Processor | `result-processor.ts`（待 T2） | 统一组装 `success/complete/coverage/execution/dependencies/quality/data` | 解析数据、执行 SQL、二次扫描数据 |
+| Diagnostic Service | `diagnose`（服务层 + Relation 异常索引） | 读取 `Relation` 异常索引，按查询依赖列/指定列返回 locator 与影响说明；不重扫数据 | 全表画像、SQL 聚合、单位校验 |
+| 命令适配层 | `commands/analysis-tools.ts`、`commands/read.ts`、`index.ts` | 参数解析、命令目录、页面租约回退标记、统一返回包装 | 业务规则、SQL 解析、质量推导 |
+| Agent | 模型 + 技能 | 理解需求、必要时确认口径、选择入口/relation/列、生成 SQL 或 `AnalysisSpec`、依据 `quality.needsDiagnose` 决定是否 diagnose、汇报 | 充当解析器/质量扫描器/SQL 调度器；追查 `unrelatedWarnings` |
+| 技能策略层 | `skills/xlsx*` | 强制快速路径、停止规则、错误处置、渐进式加载 | 提供计算能力 |
+
+---
+
+## 2. 冻结的命令职责边界
+
+### 2.1 `xlsx.inspect`
+
+**定位**：让 Agent 知道数据是什么，不负责证明所有数据都没有问题。
+
+冻结契约：
+
+- 一次返回所选范围内全部 Sheet/关系（多文件通过 `sources` 一次提交）；
+- 只复用解析阶段已有元数据 + 有界预览（默认 100 行）做 Schema 检测与预览质量计数；
+- **不得**为返回完整信息重新扫描整表；**不得**计算/返回全表 `distinct/min/max/topValues` 画像；
+- **不得**因为支持多文件就默认物化全部文件；`sources` 仅做结构/预览检查，查询时再按 SQL 实际引用物化；
+- 预览质量必须显式标记 `preview: { rows, complete, basis: 'preview'|'full' }`，列计数带 `countsPreviewOnly`（未覆盖全表时）；
+- 完整数据异常以 `query.quality` / `diagnose` 为准；`inspect` 不产生阻断性数据质量结论；
+- 页面有租约时走磁盘，明确 `live: 'disk-fallback'` + `live-edits-not-included`。
+
+### 2.2 `xlsx.query`
+
+**定位**：Agent 用只读 SQL 做分析的主入口；表达方式是 SQL，执行底座是统一 Query Service。
+
+冻结契约：
+
+- 输入 `{ ref, sql | queries?, limit?, sources?, overrides? }`；
+- 只读单语句（`SELECT` / `WITH`）；支持多表 JOIN、CTE、子查询、`GROUPING SETS`、表达式/窗口函数；
+- 安全边界按 §3 执行；
+- 语义校验按 §4 执行：**query 不得绕过统一 Semantic Validator**；
+- 所有关系来自本次请求注册的 Relation（`sources` / 主工作簿按需关系）；不得访问未注册表、系统表或外部文件/网络；
+- 结果由统一 Result Processor 输出 §5 协议；`quality` 基于查询**全部实际依赖列**（度量、过滤、分组、JOIN、HAVING、ORDER BY、CTE/子查询/表达式），不只聚合列；
+- 页面有租约时当前阶段仍磁盘执行并明确标记；页面 live 统一物化列为 P2，不阻塞 P0。
+
+### 2.3 `xlsx.diagnose`
+
+**定位**：只回答“当前查询相关列（或用户指定列）异常具体在哪里”。
+
+冻结契约：
+
+- 输入 `{ ref, sheet?, range?, cols?, issue?, limit? }`；
+- 只读取 `Relation` 的统一异常索引（§6），**不得重新扫描/重新识别类型**；
+- 返回异常列表：`relation/column/name/row(1-based)/rowIndex(0-based)/address/value/actualType/expectedType/coercible/disposition/locator`；
+- 不计算整列分布/画像；不执行 SQL 聚合；
+- 未被 `quality` 标记为相关、用户也未指定的列，不默认诊断；
+- 输出计数、截断信息与覆盖度。
+
+### 2.4 `xlsx.analyze`（兼容 / 高级入口）
+
+冻结契约：
+
+- `schema`：完整 `DetectedSchema` 契约与多区域/view 模型；与 `inspect` 共用同一 Schema 检测核心；
+- `profile`：整列画像/采样/exact/错误样例；与 `diagnose` 共用同一 Relation 异常索引，不使用独立类型识别；
+- `aggregate`：结构化 `AnalysisSpec` 经编译器生成 SQL，再走统一 Query Service 与 Result Processor；保留 pivot/caseWhen/日期分桶/多区域规范化视图/JOIN/sources/overrides；
+- 语义校验不得独立实现第二套：与 `query` 共用 Semantic Validator（§4）；
+- 保留旧 `xlsx.read --what schema/profile/aggregate` 转发兼容；
+- 不新增与 SQL 临时查询重复的第三套聚合入口；新增分析能力默认加在统一内核/Query Service 上。
+
+---
+
+## 3. SQL 安全与资源隔离契约（P0，T1）
+
+安全不能只依赖关键词黑名单；冻结为四层门禁：
+
+1. **AST 解析 + 语法白名单**
+   - 只接受单条 `SELECT` / `WITH ... SELECT` 语句；
+   - 禁止多语句、DDL/DML、`COPY`、`ATTACH/DETACH`、`PRAGMA`、`SET`、`INSTALL/LOAD`、事务控制、`EXPLAIN/SHOW/DESCRIBE` 等；
+   - 禁止文件/网络/扩展/系统表函数（`read_csv*`、`read_parquet`、`read_json*`、`glob`、`httpfs`、`sqlite_scan`、`duckdb_*` 等）；
+   - 解析失败/不支持语法 fail closed。
+   - 实施时选择纯 JS SQL AST 解析器（PoC 评估许可证、SQL 覆盖与包体积后再定，不引入 native sidecar），并将 AST 适配器封装在独立模块。
+2. **对象白名单**
+   - AST 解析出的表引用/CTE/子查询只能绑定本次请求注册的 Relation 名；系统表、未注册表、跨库引用直接拒绝；
+   - 禁止 `SELECT ... INTO` 等写表变体。
+3. **DuckDB 环境隔离**
+   - 独立 worker + `:memory:` + `enable_external_access=false`；
+   - 禁止扩展自动加载/网络/文件访问；
+   - 只注册本次请求 Relation，不共享跨请求表空间。
+4. **资源上限**
+   - 执行超时（worker 终止策略沿用）；
+   - 设置/验证 DuckDB memory limit 与单请求预算；
+   - 结果行数上限（`analysisMaxResultRows`，可调小）、字节上限（`analysisMaxResultBytes`）、有界包裹查询；
+   - 批量 `queries` 限制条数与总预算；
+   - 错误映射统一：`analysis.invalid-sql` / `analysis.query-failed` / `analysis.query-requires-flat-source` / `analysis.limit-too-large` / `engine.timeout` 等。
+
+验收：攻击性 SQL 语料集（嵌套/CTE/特殊函数/多语句/注释混淆/字符串/标识符/文件函数/系统表/扩展加载尝试）全部被结构化拒绝；合法复杂 SELECT/CTE/GROUPING SETS 通过。
+
+---
+
+## 4. 统一语义校验契约（P1，T4；规则先冻结）
+
+**语义校验独立于 SQL 表达方式**：`query` 与 `aggregate` 都必须经过同一个 Semantic Validator。
+
+```text
+SQL ─────────┐
+             ├─→ Semantic Validator ─→ 通过 → Query Service → DuckDB
+AnalysisSpec ┘                       └→ 阻断/需确认 → 错误或确认流程
+```
+
+冻结规则（与现有 `aggregate` 行为对齐，扩大到 SQL 路径）：
+
+| 场景 | 规则 |
+| --- | --- |
+| 列类型/单位明确 | 允许；记录已应用 overrides/确认 |
+| `sum/avg/median` 等数值聚合遇到 `unitUnknown=true` | 默认**阻断** `analysis.unit-unknown`；仅在本次请求/会话 `overrides` 明确提供 `unit` 或 `aggregatable:true`（记录确认信息）后放行 |
+| `aggregatable=false` 的列用于 `sum/avg/median` | 阻断 `analysis.not-aggregatable`；需确认 override |
+| 非数值列用于 `sum/avg/median` | 阻断 `analysis.not-numeric` |
+| `count/countDistinct/min/max` | 允许非数值；仍需有效列引用 |
+| 非 flat 源用于 JOIN/查询 | 阻断 `analysis.query-requires-flat-source` / `analysis.joins-require-flat-source` |
+| 未确认/阻断项 | 不执行 SQL，不返回“成功结果” |
+
+- SQL 通过 AST 识别聚合调用与列引用（含表达式/CTE/子查询）后交给校验器；无法静态判定列来源时按 fail closed 或保守依赖策略处理（见 §5.3）；
+- 输出包含 `semantics: { appliedOverrides, confirmations, warnings, blocking }`（可并入统一结果或 data 兼容字段）；
+- `aggregate` 与 `query` 对同一列/同一操作必须给出一致结论，纳入交叉测试。
+
+---
+
+## 5. 统一结果协议（冻结，P0，T2/T3）
+
+`query` 和 `analyze aggregate` 的最终结果都由 **Result Processor** 生成同一结构（保留旧字段别名做兼容）：
+
+```json
+{
+  "success": true,
+  "complete": true,
+  "coverage": {
+    "kind": "exact",
+    "scannedRows": 500000,
+    "totalRows": 500000,
+    "excludedRows": 0,
+    "complete": true
+  },
+  "execution": {
+    "engine": "duckdb",
+    "durationMs": 1250,
+    "scannedRows": 500000,
+    "limit": 10000,
+    "truncated": false
+  },
+  "dependencies": {
+    "complete": true,
+    "byRelation": {
+      "orders": ["c4", "c8", "c10"]
+    },
+    "byRole": {
+      "measure": ["orders.c8"],
+      "filter": ["orders.c10"],
+      "groupBy": ["stores.c2"],
+      "join": ["orders.c4", "stores.c0"],
+      "having": [],
+      "orderBy": ["stores.c2"]
+    }
+  },
+  "semantics": {
+    "blocking": false,
+    "appliedOverrides": [],
+    "confirmations": [],
+    "warnings": []
+  },
+  "quality": {
+    "affectedWarnings": [],
+    "unrelatedWarnings": [],
+    "globalWarnings": [],
+    "affectedIssues": [],
+    "unrelatedIssues": [],
+    "coercedRows": 0,
+    "skippedRows": 0,
+    "needsDiagnose": false
+  },
+  "data": {
+    "rows": [],
+    "columns": []
+  },
+  "lineage": {}
+}
+```
+
+### 5.1 字段语义（严格区分，不得混用）
+
+- `success`：执行流程完成并返回数据（不代表数据质量完美）；阻断错误以 CommandError 抛出；
+- `complete`：`coverage.complete && !execution.truncated && coverage.kind === 'exact'`（批量查询为全部子查询 complete）；**数据质量 warning 不改变 `complete`**；
+- `coverage`：是否覆盖预期数据范围（扫描行/总行/排除行数/是否 exact）；详细排除行数组保留在 `lineage.excludedRows`；
+- `execution.truncated`：结果行/字节被结果上限截断，不代表源数据不全；
+- `coercedRows`：实际执行路径中发生类型转换的记录数（当前严格类型路径为 0；若后续引入显式 coerce 必须在此统计）；
+- `skippedRows`：实际执行路径中因类型不匹配/错误等未参与当前查询计算的记录数（按查询依赖列与关系实际 side record 统计）；
+- `needsDiagnose`：当前查询相关列存在实际跳过/错误、建议定位时为 true；`complete=true` 且 `needsDiagnose=false` 时 Agent 必须停止分析；
+- `quality.affectedWarnings` / `unrelatedWarnings`：按 `dependencies` 划分；顶层 `warnings` 只含 affected/global，不混入 unrelated；
+- `execution.durationMs`：新规范字段；旧 `elapsedMs` 作为兼容别名保留到下一个大版本。
+
+### 5.2 查询依赖分析契约（P0，T3）
+
+- **目标**：覆盖查询实际依赖的**所有列**，而不仅是聚合列；
+- **主来源**：SQL AST 解析 + 绑定/作用域解析（FROM/JOIN 别名、CTE、子查询、USING、表达式、HAVING、ORDER BY、窗口函数等）；
+- **辅助校验**：DuckDB `EXPLAIN` 绑定预检与计划表集合（用于确认引用关系与合法性；计划位置列 `#0/#2` 不作为可靠列名主映射）；
+- **角色分类**：`measure / filter / groupBy / join / having / orderBy`；同一列可出现在多个角色；
+- **不完整/无法静态解析**：保守回退为“该引用 relation 的全部列均为依赖”，并设置 `dependencies.complete=false`；宁可在 `affectedWarnings` 多报，不允许漏报；无法确定引用关系时 fail closed。
+- **质量计算**：`skippedRows/skippedCells/coercedRows/affectedIssues/affectedWarnings` 只按 `dependencies.byRelation` 统计（排除表头/汇总行），与 `aggregate` 共用同一质量计算器。
+
+验收：包含 JOIN、WHERE、GROUP BY、HAVING、ORDER BY、CTE、子查询、表达式、窗口函数的 SQL 均能列出完整依赖角色；未使用列的告警只进 `unrelatedWarnings`。
+
+---
+
+## 6. Relation 异常索引契约（P1，T5）
+
+当前 `Relation.sideRecords` 保留原始 `kind/flags/columnOrdinal/rowOffset/absoluteRow/aux`（用于血缘/协议），但不足以直接支撑统一定位/转换判断。冻结新增**派生异常索引**（在 Relation 构建时由同一套类型识别结果生成，不修改 XRB1 线协议、不重扫数据）：
+
+```ts
+interface RelationAnomaly {
+  relation: string
+  columnId: string          // c8
+  columnName: string        // 实付金额
+  kind: 'typeMismatch' | 'error'
+  row: number               // 1-based Excel 绝对行
+  rowIndex: number          // 0-based 绝对行（兼容迁移）
+  address: string           // I117
+  expectedType: string      // number / string / date...
+  actualType: string        // string / error...
+  rawValue: string
+  normalizedValue: unknown  // 可转换时的归一化值（不可转换则 null）
+  coercible: boolean
+  disposition: 'included' | 'skipped' | 'coerced' | 'blocked'
+  locator: string
+}
+```
+
+- `query.quality`、`diagnose`、`profile` 共用该索引与计数，不各自重新识别类型；
+- `diagnose` 不重新导出关系：优先读取已构建 Relation/缓存索引；若索引来自缓存需能反序列化或按同一缓存计划重建，禁止全表重新类型推断；
+- 表头/汇总行计入原始 `provenance`（血缘）但**不计入**数据质量告警、异常索引与画像计数（已修复）；
+- 兼容迁移：`diagnose.issues[].row` 从当前 0-based `absoluteRow` 迁移为 1-based `row`，同时提供 `rowIndex`；测试与技能同步。
+
+---
+
+## 7. 执行底座与缓存契约
+
+- **统一 Query Service**（T2）：
+  ```text
+  query SQL ─┐
+             ├─→ Semantic Validator → Query Service → DuckDB → Result Processor
+  aggregate ─┘  (AnalysisSpec → SQL Compiler)
+  ```
+- `query` 与 `aggregate` 的 SQL 都通过同一个 `execute(plan)` 接口执行；`aggregate` 不再自行拼装执行/结果/质量逻辑；
+- Relation Provider 统一负责：按内容哈希 + Range/Sheet/Overrides/列裁剪计划物化、L2 复用、按需注册表；
+- 缓存统一归 Analysis Service：
+  - L1 结构缓存（DetectedSchema + preview 元数据）；
+  - L2 Relation 缓存（按计划/列裁剪/内容哈希）；
+  - L3 结果缓存（按关系指纹 + SQL/spec + 参数 + 引擎版本）；
+  - 缓存是派生层，损坏/失效自动重算，不影响正确性；
+- 批处理（P1，T6）：`queries` / `GROUPING SETS` 复用已注册关系；关系注册顺序与失败边界可观测；批量结果每个子查询均含统一结果协议；
+- 页面 live（P2，T7）：如支持未保存页面数据上的 SQL，必须将 live snapshot 物化为同一 `Relation` 后走同一 Query Service/Result Processor；不在页面层另写 SQL/质量逻辑。
+
+---
+
+## 8. 现状与契约差距（供拆分任务）
+
+| 契约项 | 当前 0.3.22 现状 | 差距 |
+| --- | --- | --- |
+| inspect 职责 | 只做预览 schema/关系/预览质量；多源 inspect 会打开多个源 | 需强约束“不重扫全表/不默认物化多源”；优化多源打开成本（T1.5/P1） |
+| SQL 安全 | 词法单语句/关键词/函数守卫 + `enable_external_access=false` + 有界查询 | 需 AST 解析白名单 + 表引用白名单 + memory/资源边界 + 攻击语料（T1） |
+| 统一 Query Service / Result Processor | `query` 与 `aggregate` 共用 DuckDB/Relation/缓存，但执行与结果组装仍分散在 service.ts | 抽统一接口与 Result Processor，加统一协议字段（T2） |
+| 依赖分析 | SQL 词法 FROM/JOIN+别名解析 + EXPLAIN fallback；质量覆盖常规限定列，但无角色分类/CTE 严格绑定 | AST 作用域+计划联合、角色分类、全依赖覆盖、保守回退（T3） |
+| 语义校验 | `aggregate` 校验 unit/aggregatable/type；`query` 只以 warning 提示，不阻断 | 抽出共享 Semantic Validator；query 接入阻断/确认策略（T4） |
+| Relation 异常索引 | sideRecords 含 kind/ordinal/rowOffset/absoluteRow/aux；query/diagnose 派生统计；diagnose row 0-based | 增加统一 `RelationAnomaly` 索引、normalized/coercible/disposition/1-based row（T5） |
+| 统一结果协议 | query 有 execution/quality；aggregate 仍是旧信封字段；`complete/coverage/quality` 字段不完全同形 | Result Processor 统一输出 + 兼容别名（T2） |
+| 批处理/缓存复用 | `queries`/GROUPING SETS/L3 缓存已存在基础实现 | 统一预算/报告/失败边界/性能验收（T6） |
+| 页面 live | `analyze` 支持 live snapshot；`inspect/query/diagnose` 磁盘回退 | 页面 live 统一物化到 Relation 后走 Query Service（T7） |
+
+---
+
+## 9. 独立实施任务拆分（每个任务独立可复审/可回滚）
+
+> 约束：不同时修改命令层、SQL 执行器与 Relation 物化层；每个任务单独通过类型检查、单测、verify 与回归门禁。
+
+### T0（本任务）冻结架构边界与接口契约
+- 交付：本契约文档；
+- 验收：边界/职责/结果协议/差距/任务拆分评审通过；不修改运行时代码。
+
+### T1（P0）SQL AST 安全与资源隔离
+- 范围：独立 `sql-query` 模块（AST adapter + 白名单）+ DuckDB 资源限制接入；不改 Relation/命令语义；
+- 验收：恶意 SQL 语料全部拒绝；合法复杂 SELECT 通过；超时/内存/行/字节上限测试；`verify` + 全量测试。
+
+### T1.5（P0/P1）inspect 有界性与多源惰性
+- 范围：inspect/预览元数据复用；确保多源 inspect 不物化全表；不强改 Relation 物化；
+- 验收：大表 inspect 不触发全表 profile/物化；`countsPreviewOnly/preview.complete` 契约测试；多源只预览不预物化。
+
+### T2（P0）统一 Query Service 与 Result Processor
+- 范围：抽取统一执行/结果处理接口，`query` 与 `aggregate` 同时适配；不新增命令；
+- 验收：两入口同协议字段一致（`complete/coverage/execution/dependencies/quality`）；现有行为/测试兼容；统一缓存/预算复用测试。
+
+### T3（P0）SQL 依赖与查询级质量
+- 范围：AST 作用域/角色分类 + 绑定/EXPLAIN 辅助；接入 Result Processor 质量计算；
+- 验收：JOIN/WHERE/GROUP BY/HAVING/ORDER BY/CTE/子查询/表达式/窗口函数依赖全覆盖；无关列不进入 affected；保守回退测试。
+
+### T4（P1）统一 Semantic Validator
+- 范围：抽出共享语义校验器，query/aggregate 同时接入；支持 overrides/确认记录；
+- 验收：同列同操作两入口结论一致；单位未知/不可聚合/非数值阻断矩阵测试；确认后放行并记录 `semantics`。
+
+### T5（P1）Relation 异常索引与 diagnose/profile 复用
+- 范围：Relation 构建派生 `RelationAnomaly` 索引；query/diagnose/profile 共用；不重扫；迁移 1-based row + rowIndex；
+- 验收：异常地址/值/类型/coercible/disposition/计数一致；表头/汇总行不计入数据质量；diagnose 不触发重新物化/全表 profile。
+
+### T6（P1）聚合批处理与缓存复用
+- 范围：`queries` 批量预算/失败隔离/统一结果；GROUPING SETS/缓存命中验收；
+- 验收：多分组一次扫描/复用关系；截断/预算/失败边界清晰；性能基线对比。
+
+### T7（P2）页面 live 数据统一物化
+- 范围：live snapshot → Relation → Query Service/Result Processor；页面租约回退规则；
+- 验收：未保存修改参与 SQL 且令牌语义一致；超限/跨文件回退带明确 warning。
+
+---
+
+## 10. 待产品/评审确认项（不阻塞 T1/T2）
+
+1. **SQL AST 解析器选型**：纯 JS 解析器的许可证/包体积/SQL 方言覆盖 PoC 后确定（不作为 native sidecar）。
+2. **query 语义阻断默认值**：按 §4 默认对 `unitUnknown` 的 `sum/avg/median` 阻断（与 aggregate 对齐），通过 overrides/确认放行；如需“仅告警不阻断”策略，需显式配置开关并记录版本。
+3. **`row` 字段迁移**：diagnose 新契约以 1-based `row` + 0-based `rowIndex` 为准，保留兼容期（建议在 T5 同版本完成迁移并更新测试/技能）。
+
+---
+
+## 11. 冻结后的实施纪律
+
+- 先完成 T1/T2/T3/T4/T5 的内核收敛，再考虑新增 Agent 命令或页面 live；
+- 任何新分析能力必须指定属于 SQL 表达、AnalysisSpec 表达还是内核能力，不允许再复制第二份 Schema/Relation/语义校验/质量统计；
+- 每项任务必须有独立回归测试与回滚边界；禁止把命令、SQL 执行器、Relation 物化混在一个大提交里。
