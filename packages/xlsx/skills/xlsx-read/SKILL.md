@@ -1,6 +1,6 @@
 ---
 name: xlsx-read
-description: xlsx 读取能力（L2）：xlsx.read 的 context/sheets/range/formulas/find/audit/layout/format 与 xlsx.locate，包含返回字段、隐藏行列、版式/格式、基础分页与令牌。用户要查看表格内容、结构、公式、格式、查找/定位单元格时加载；数据分析用 xlsx-analysis，大表/分页/懒加载回退用 xlsx-large-data，报错恢复用 xlsx-recovery。
+description: xlsx 读取能力（L2）：xlsx.read 的 context/sheets/range/formulas/find/audit/layout/format 与 xlsx.locate，包含返回字段、隐藏行列、版式/格式、基础分页与令牌。用户要查看表格内容、结构、公式、格式、查找/定位单元格时加载；数据分析用 xlsx-analysis；跨文件多 CSV 关联/星型分析不要加载本技能，改用 xlsx-analysis-advanced；大表/分页/懒加载回退用 xlsx-large-data，报错恢复用 xlsx-recovery。
 ---
 
 # xlsx 读取类命令
