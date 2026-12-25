@@ -9,8 +9,8 @@
 // 缓存键是 `(ref, 磁盘哈希)`：保存后哈希变，旧基线自然失效，不需要显式清理；
 // 上限 2 份，与 `loadView` / wasm 会话的预算一致。
 
-import { copyFile, readFile, writeFile } from 'node:fs/promises'
-import { basename, extname } from 'node:path'
+import { copyFile, mkdir, readFile, readdir, rename, rm, stat, utimes, writeFile } from 'node:fs/promises'
+import { basename, extname, join } from 'node:path'
 
 import {
   csvRows,
@@ -30,6 +30,7 @@ import { a1Of, parseWorkbook, readRange, usedRange } from '../shared/workbook'
 import { CommandError, invalid } from './errors'
 import { hashOfFile } from './hash'
 import { limits } from './limits'
+import { getScope } from './scope'
 import { emitOpenProgress } from './open-progress'
 import { bytesOfPath, unlockedBytes } from './crypto'
 import { PAGE_PARSE_BYTES, isCsvPath, isTsvPath, pathOf, type XlsxFile } from './ref'
@@ -60,8 +61,100 @@ const MAX_SOURCES = 2
 const CSV_PREVIEW_ROWS = 600
 const sources = new Map<string, CacheEntry>()
 
+// ── CSV 物化基线持久化缓存（派生数据，可按 contentHash 重建）────────
+// CSV → XLSX 物化对 50 万行大文件约 15s；跨进程/多次分析复用同一基线，
+// 避免每次打开/诊断都重新生成。目录放在 dataDir/analysis-cache/csv-baseline，
+// 与 L1/L2 缓存同属派生层，失败自动回退重新物化。
+const CSV_BASELINE_CACHE_VERSION = 'v1'
+const CSV_BASELINE_CACHE_MAX_ENTRIES = 4
+const CSV_BASELINE_CACHE_MAX_BYTES = 128 * 1024 * 1024
+
+function baselineCacheDir(): string | null {
+  try {
+    const dir = (getScope() as { dataDir?: unknown }).dataDir
+    return typeof dir === 'string' && dir ? join(dir, 'analysis-cache', 'csv-baseline') : null
+  } catch {
+    return null
+  }
+}
+
+function baselineCachePath(dir: string, hash: string): string {
+  return join(dir, `csv-baseline-${CSV_BASELINE_CACHE_VERSION}-${hash}.xlsx`)
+}
+
+async function readCachedCsvBaseline(hash: string): Promise<Uint8Array | null> {
+  const dir = baselineCacheDir()
+  if (!dir) return null
+  const target = baselineCachePath(dir, hash)
+  try {
+    const bytes = await readFile(target)
+    if (bytes.byteLength === 0) return null
+    const now = new Date()
+    await utimes(target, now, now).catch(() => undefined)
+    return new Uint8Array(bytes)
+  } catch {
+    return null
+  }
+}
+
+async function pruneCsvBaselineCache(dir: string): Promise<void> {
+  try {
+    const names = (await readdir(dir)).filter(
+      (name) => name.startsWith('csv-baseline-') && name.endsWith('.xlsx'),
+    )
+    const entries: Array<{ name: string; size: number; mtimeMs: number }> = []
+    for (const name of names) {
+      try {
+        const info = await stat(join(dir, name))
+        if (info.isFile()) entries.push({ name, size: info.size, mtimeMs: info.mtimeMs })
+      } catch {
+        /* ignore */
+      }
+    }
+    entries.sort((a, b) => a.mtimeMs - b.mtimeMs)
+    let total = entries.reduce((sum, entry) => sum + entry.size, 0)
+    while (
+      entries.length > CSV_BASELINE_CACHE_MAX_ENTRIES ||
+      total > CSV_BASELINE_CACHE_MAX_BYTES
+    ) {
+      const oldest = entries.shift()
+      if (!oldest) break
+      await rm(join(dir, oldest.name), { force: true }).catch(() => undefined)
+      total -= oldest.size
+    }
+  } catch {
+    /* cache housekeeping failure is non-fatal */
+  }
+}
+
+async function writeCachedCsvBaseline(hash: string, baseline: Uint8Array): Promise<void> {
+  const dir = baselineCacheDir()
+  if (!dir) return
+  try {
+    await mkdir(dir, { recursive: true })
+    const target = baselineCachePath(dir, hash)
+    const tmp = `${target}.${process.pid}.${Date.now()}.tmp`
+    try {
+      await writeFile(tmp, baseline, { flag: 'wx' })
+      await rename(tmp, target)
+    } catch {
+      await rm(tmp, { force: true }).catch(() => undefined)
+      return
+    }
+    await pruneCsvBaselineCache(dir)
+  } catch {
+    /* cache write failure is non-fatal */
+  }
+}
+
 export function resetCsvSources(): void {
   sources.clear()
+}
+
+/** 清空持久化 CSV 基线缓存（缓存维护/重置用）。 */
+export async function clearCsvBaselineCache(): Promise<void> {
+  const dir = baselineCacheDir()
+  if (dir) await rm(dir, { recursive: true, force: true }).catch(() => undefined)
 }
 
 export { isCsvPath }
@@ -115,11 +208,14 @@ function dialectOf(bytes: Uint8Array, text: string, tabSeparated = false): CsvDi
 export async function sourceOf(file: XlsxFile, knownHash?: string): Promise<CsvSource | null> {
   if (!isCsvPath(file.path)) return null
   const hash = knownHash ?? (await hashOfFile(file))
-  const hit = sources.get(file.ref)
+  // 用规范化绝对路径做键：同一文件可能以未编码/百分号编码等不同 file URL 传入，
+  // 不能让同一份 CSV 基线和预览缓存因 URL 写法不同而重复物化。
+  const sourceKey = file.path
+  const hit = sources.get(sourceKey)
   if (hit && hit.hash === hash) {
     // 命中即刷成最近使用（LRU 用插入顺序）
-    sources.delete(file.ref)
-    sources.set(file.ref, hit)
+    sources.delete(sourceKey)
+    sources.set(sourceKey, hit)
     return hit.source
   }
 
@@ -163,14 +259,24 @@ export async function sourceOf(file: XlsxFile, knownHash?: string): Promise<CsvS
     )
   }
   // 分隔符显式传：让嗅探器再判一次会在“正文比表头更像表格”时换列。
-  const { buffer, empty } = await csvToXlsxBufferFast(
-    text,
-    csvSheetName(file.path),
-    dialect.delimiter,
-    { onProgress },
-  )
-  emitOpenProgress(file.ref, 'materialize-csv-write', 1)
-  const baseline = new Uint8Array(buffer)
+  let baseline: Uint8Array
+  let empty = preview.length === 0
+  const cachedBaseline = await readCachedCsvBaseline(hash)
+  if (cachedBaseline) {
+    baseline = cachedBaseline
+    emitOpenProgress(file.ref, 'materialize-csv-write', 1)
+  } else {
+    const materialized = await csvToXlsxBufferFast(
+      text,
+      csvSheetName(file.path),
+      dialect.delimiter,
+      { onProgress },
+    )
+    emitOpenProgress(file.ref, 'materialize-csv-write', 1)
+    baseline = new Uint8Array(materialized.buffer)
+    empty = materialized.empty
+    await writeCachedCsvBaseline(hash, baseline)
+  }
   if (baseline.byteLength > PAGE_PARSE_BYTES)
     throw new CommandError(
       'command.too-large',
@@ -187,7 +293,7 @@ export async function sourceOf(file: XlsxFile, knownHash?: string): Promise<CsvS
     sheetName: csvSheetName(file.path),
     preview,
   }
-  sources.set(file.ref, { hash, source })
+  sources.set(sourceKey, { hash, source })
   while (sources.size > MAX_SOURCES) {
     const oldest = sources.keys().next().value
     if (!oldest) break

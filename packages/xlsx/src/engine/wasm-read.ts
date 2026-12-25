@@ -4,6 +4,7 @@
 // 之后按可视区 `read_range`。会话按 (ref, hash) 缓存，保存后 hash 变即换会话。
 
 import { tmpdir } from 'node:os'
+import { pathToFileURL } from 'node:url'
 import { parseRange } from '@genoffice/xlsx-gateway/domain/cell-address'
 import { isNumericCell } from '@genoffice/xlsx-gateway/gateway/csv-import'
 import { materializeBaseline, sourceOf } from './csv-source'
@@ -65,7 +66,10 @@ export async function wasmSession(
   // 字节来源统一走 `baselineOf`：XLSX 是磁盘字节，CSV 是物化基线。
   // wasm 只应该看见 XLSX（CSV 的 meta 强制走 TS），但 apply / recalc / layout
   // 仍会经过这里，喂原始 CSV 字节只会得到一个“不是 ZIP”的报错。
-  const session = await ensureSession(engine, file.ref, hash, (target) => materializeBaseline(file, target))
+  // 会话键用规范化 file URL：同一路径的未编码/编码写法必须共享同一会话，
+  // 否则 CSV/中文路径会重复 open（大 CSV 单次 open 约 20s）。
+  const sessionRef = pathToFileURL(file.path).href
+  const session = await ensureSession(engine, sessionRef, hash, (target) => materializeBaseline(file, target))
   return {
     engine,
     session,

@@ -334,6 +334,8 @@ interface RelationAnomaly {
   - L1 结构缓存（DetectedSchema + preview 元数据）；
   - L2 Relation 缓存（按计划/列裁剪/内容哈希）；
   - L3 结果缓存（按关系指纹 + SQL/spec + 参数 + 引擎版本）；
+  - CSV 物化基线缓存（`analysis-cache/csv-baseline/`，按内容 hash 持久化，最多 4 份 / 128MB；`clearAnalysisCache` 一并清理）；
+  - wasm 会话键与 CSV 基线内存缓存按规范化绝对路径/编码 URL 对齐，避免同一 CSV 不同 `file://` 写法重复 open/物化；
   - 缓存是派生层，损坏/失效自动重算，不影响正确性；
 - 批处理（P1，T6，已实施）：`queries` / `GROUPING SETS` 复用已注册关系；关系注册顺序与失败边界可观测；批量结果每个子查询均含统一结果协议；顶层 `summary/budget/capabilities` 可审计；请求级安全/预算失败整体拒绝，运行时子查询失败按条隔离；
 - 页面 live（P2，T7，已实施）：live snapshot 经 `buildLiveRelation` 物化为同一 `Relation`，inspect/query/diagnose 复用同一 Query Service/Result Processor/质量/语义逻辑；页面回退（unsupported/懒加载/超限/跨文件/多 Sheet/非 flat）显式带 `live-edits-not-included`。

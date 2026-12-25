@@ -15,11 +15,11 @@ import { tmpdir } from 'node:os'
 import { CommandError, invalid } from '../errors'
 import { hashOfFile } from '../hash'
 import { limits } from '../limits'
-import { assertXlsxFile, isCsvPath, type XlsxFile } from '../ref'
+import { assertXlsxFile, isCsvPath, pathOf, type XlsxFile } from '../ref'
 import { getScope } from '../scope'
 import type { EngineTransport } from '../transport'
 import { wasmSession } from '../wasm-read'
-import { csvInspectPreview } from '../csv-source'
+import { clearCsvBaselineCache, csvInspectPreview } from '../csv-source'
 import { isNumericCell } from '@genoffice/xlsx-gateway/gateway/csv-import'
 import type { WasmSheetMeta, WasmWorkbookMeta } from '../wasm-contract'
 import {
@@ -254,6 +254,7 @@ export async function analysisCacheStats(): Promise<{
 
 export async function clearAnalysisCache(): Promise<void> {
   await cacheOf().clear()
+  await clearCsvBaselineCache()
 }
 
 export async function invalidateAnalysisCache(contentHash: string): Promise<number> {
@@ -1229,7 +1230,8 @@ function parseSourcesSpec(spec: AnyRecord): Map<string, SourceDef> {
 
 /** 解析多文件分析源的 ref：支持 file://、绝对路径或相对主文件目录的文件名。 */
 function resolveSourceRef(primary: XlsxFile, raw: string): string {
-  if (/^file:\/\//i.test(raw)) return raw
+  // file:// 统一规范化为百分号编码形式，保证同一文件与主 ref/缓存密钥一致。
+  if (/^file:\/\//i.test(raw)) return pathToFileURL(pathOf(raw)).href
   if (/^[a-z][a-z0-9+.-]*:\/\//i.test(raw))
     invalid(`分析源只支持工作区本地文件（file://）：${raw}`)
   const absolute = isAbsolute(raw) ? raw : resolve(dirname(primary.path), raw)
