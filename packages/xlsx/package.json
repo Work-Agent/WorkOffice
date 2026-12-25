@@ -1,6 +1,6 @@
 {
   "name": "@workstudio/plugin-xlsx",
-  "version": "0.3.22",
+  "version": "0.3.23",
   "description": "Excel 单个工作簿（.xlsx/.xls/.ods）：WorkStudio 新插件框架 + GenOffice Sheets 页面层。旧版工作簿导入为 .xlsx 副本；命令读写，字节只由引擎产生。",
   "author": "work-studio",
   "license": "Apache-2.0",
