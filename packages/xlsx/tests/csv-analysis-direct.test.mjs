@@ -69,3 +69,55 @@ test('CSV 直读：数值列脏值产生 typeMismatch、query skippedRows 与 di
   assert.ok(issue.locator.endsWith('!B4'), issue.locator)
   assert.deepEqual(mod.__xlsxTest.sessionKeys(), [])
 })
+
+test('CSV 直读：schema/profile/aggregate 复用同一列式 Relation（不打开 wasm）', async () => {
+  const path = join(tempDir, '商品.csv')
+  const ref = pathToFileURL(path).href
+  await writeFile(
+    path,
+    '类别,金额(元)\nA,10\nB,20\nA,30\n',
+    'utf8',
+  )
+  const analyzeCmd = workstudio.commands['xlsx.analyze']
+  mod.__xlsxTest.resetSessions?.()
+
+  const schema = await analyzeCmd.run({ ref, what: 'schema' }, {})
+  assert.deepEqual(
+    schema.data.columns.map((column) => column.id),
+    ['c0', 'c1'],
+  )
+  assert.equal(schema.data.columns[1].role, 'measure')
+  assert.deepEqual(mod.__xlsxTest.sessionKeys(), [])
+
+  const profile = await analyzeCmd.run(
+    { ref, what: 'profile', cols: 'c1' },
+    {},
+  )
+  const amount = profile.data.columns.find((column) => column.id === 'c1')
+  assert.equal(profile.data.rowCount, 3)
+  assert.equal(Number(amount.min), 10)
+  assert.equal(Number(amount.max), 30)
+  assert.deepEqual(mod.__xlsxTest.sessionKeys(), [])
+
+  const aggregate = await analyzeCmd.run(
+    {
+      ref,
+      what: 'aggregate',
+      spec: {
+        groupBy: [{ col: 'c0', as: 'kind' }],
+        measures: [{ col: 'c1', op: 'sum', as: 'total' }],
+        orderBy: [{ col: 'kind', direction: 'asc' }],
+      },
+    },
+    {},
+  )
+  assert.deepEqual(
+    aggregate.data.rows.map((row) => [row.kind, Number(row.total)]),
+    [
+      ['A', 40],
+      ['B', 20],
+    ],
+  )
+  assert.equal(aggregate.data.complete, true)
+  assert.deepEqual(mod.__xlsxTest.sessionKeys(), [])
+})

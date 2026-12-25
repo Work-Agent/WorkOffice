@@ -867,6 +867,26 @@ export async function analyzeSchema(
   try {
     const spec = applySessionOverrides(file.ref, hash, parseSpec(input))
     const extraWarnings: string[] = []
+    if (isCsvFlatFastPath(file, input, spec)) {
+      const csv = await csvTextSource(file, hash, 100)
+      if (!csv) throw new CommandError('command.invalid', `不是 CSV 文件：${file.ref}`)
+      const requestedSheet =
+        typeof spec['sheet'] === 'string'
+          ? spec['sheet']
+          : typeof input['sheet'] === 'string'
+            ? input['sheet']
+            : ''
+      validateCsvSheetName(csv, requestedSheet)
+      const schema = detectCsvAnalysisSchema(csv, spec, extraWarnings)
+      const envelope = schemaEnvelope(schema, { cached: false, warnings: extraWarnings })
+      return {
+        envelope: appendWarnings(
+          envelope,
+          [],
+          options.liveFallback === true,
+        ) as AnalysisEnvelope<DetectedSchema>,
+      }
+    }
     const context = await buildSource(file, hash, input, spec, extraWarnings)
     const cache = options.cache === false ? undefined : cacheOf()
     const detected = await detectAnalysisSchema({
@@ -1314,6 +1334,145 @@ function parseProfileSampling(
 
 // ─── profile ───────────────────────────────────────────────────────────
 
+async function profileRelationEnvelope(
+  relation: Relation,
+  focused: DetectedSchema,
+  relationName: string,
+  fingerprint: string,
+  modelId: string,
+  viewId: string,
+  spec: AnyRecord,
+  input: AnyRecord,
+  sampling: { sample?: number | 'auto'; exact?: boolean },
+  cache: AnalysisCache | undefined,
+  extraWarnings: string[],
+  options: AnalysisCommandOptions,
+): Promise<{ envelope: AnalysisEnvelope<ProfileData> }> {
+  const body = async (): Promise<AnalysisEnvelope<ProfileData>> => {
+      const rawCols = spec['cols'] ?? input['cols']
+      const selection = expandColumnSelection(rawCols)
+      let identifiers: string[] | undefined
+      if (selection) {
+        identifiers = selection.map((token) => {
+          const column =
+            findRelationColumn(relation, token) ??
+            relation.columns.find((item) => `c${item.sourceColumn}` === token) ??
+            relation.columns.find((item) => String(item.sourceColumn) === token)
+          if (!column)
+            throw new CommandError(
+              'relation.unknown-column',
+              `Relation ${relation.name} 中找不到列：${token}`,
+            )
+          return column.id
+        })
+      }
+      const normalizedSpec = stableStringify({
+        op: 'profile',
+        relation: relationName,
+        columns: identifiers ?? null,
+        region: modelId,
+        view: viewId,
+        sample: sampling.sample ?? null,
+        exact: sampling.exact === true,
+      })
+      const queryKey = queryCacheKey({
+        relationHash: `${fingerprint}|${relationName}`,
+        normalizedSpec,
+        engineVersion: ANALYSIS_CACHE_VERSIONS.engineVersion,
+      })
+      if (cache && options.cache !== false) {
+        const cached = await cache.getJson<AnalysisEnvelope<ProfileData>>(queryKey)
+        if (cached && cached.what === 'profile') {
+          const withWarnings = appendWarnings(
+            { ...cached, cached: true },
+            extraWarnings,
+            options.liveFallback === true,
+          ) as AnalysisEnvelope<ProfileData>
+          stampSchemaEcho(withWarnings, focused)
+          return withWarnings
+        }
+      }
+      const envelope = await withDuckDb(async (duck) => {
+        await duck.registerRelation(relation)
+        const limitsNow = limits()
+        return runProfile(duck, relation, identifiers, {
+          timeoutMs: timeoutMs(),
+          ...sampling,
+          exactMaxRows: limitsNow.analysisProfileExactMaxRows,
+          sampleThreshold: limitsNow.analysisProfileSampleThreshold,
+          autoSampleRows: limitsNow.analysisProfileAutoSampleRows,
+        })
+      })
+      stampSchemaEcho(envelope, focused)
+      const finalEnvelope = appendWarnings(
+        envelope as AnalysisEnvelope<unknown>,
+        extraWarnings,
+        options.liveFallback === true,
+      ) as AnalysisEnvelope<ProfileData>
+      stampSchemaEcho(finalEnvelope, focused)
+      if (cache && options.cache !== false) await cache.putJson(queryKey, envelope)
+      return finalEnvelope
+  }
+  return { envelope: await body() }
+}
+
+async function profileCsvFile(
+  file: XlsxFile,
+  hash: string,
+  input: AnyRecord,
+  spec: AnyRecord,
+  sampling: { sample?: number | 'auto'; exact?: boolean },
+  extraWarnings: string[],
+  options: AnalysisCommandOptions,
+): Promise<{ envelope: AnalysisEnvelope<ProfileData> }> {
+  const csv = await csvTextSource(file, hash, 100)
+  if (!csv) throw new CommandError('command.invalid', `不是 CSV 文件：${file.ref}`)
+  const requestedSheet =
+    typeof spec['sheet'] === 'string'
+      ? spec['sheet']
+      : typeof input['sheet'] === 'string'
+        ? input['sheet']
+        : ''
+  validateCsvSheetName(csv, requestedSheet)
+  const schema = detectCsvAnalysisSchema(csv, spec, extraWarnings)
+  const { model, view } = resolveSchemaRegion(
+    schema,
+    spec['region'] ?? input['region'],
+    spec['view'],
+  )
+  if (model.kind !== 'flat' || view.kind !== 'flat')
+    throw new CommandError(
+      'command.unsupported',
+      `CSV 分析暂不支持非 flat 区域（${model.kind}/${view.kind}）`,
+    )
+  const focused = focusedSchema(schema, model)
+  const relationName =
+    typeof spec['from'] === 'string' && spec['from'] ? spec['from'] : csv.sheetName
+  const cache = options.cache === false ? undefined : cacheOf()
+  const { relation, fingerprint } = csvRelationFor(
+    file,
+    hash,
+    csv,
+    focused,
+    relationName,
+    spec['includeSummaryRows'] === true,
+  )
+  return profileRelationEnvelope(
+    relation,
+    focused,
+    relationName,
+    fingerprint,
+    model.id,
+    view.id,
+    spec,
+    input,
+    sampling,
+    cache,
+    extraWarnings,
+    options,
+  )
+}
+
 export async function analyzeProfile(
   file: XlsxFile,
   hash: string,
@@ -1324,6 +1483,8 @@ export async function analyzeProfile(
     const spec = applySessionOverrides(file.ref, hash, parseSpec(input))
     const sampling = parseProfileSampling(spec, input)
     const extraWarnings: string[] = []
+    if (isCsvFlatFastPath(file, input, spec))
+      return await profileCsvFile(file, hash, input, spec, sampling, extraWarnings, options)
     const context = await buildSource(file, hash, input, spec, extraWarnings)
     const cache = options.cache === false ? undefined : cacheOf()
     const detected = await detectAnalysisSchema({
@@ -1351,69 +1512,21 @@ export async function analyzeProfile(
       spec['includeSummaryRows'] === true,
       cache,
     )
-    const rawCols = spec['cols'] ?? input['cols']
-    const selection = expandColumnSelection(rawCols)
-    let identifiers: string[] | undefined
-    if (selection) {
-      identifiers = selection.map((token) => {
-        const column =
-          findRelationColumn(relation, token) ??
-          relation.columns.find((item) => `c${item.sourceColumn}` === token) ??
-          relation.columns.find((item) => String(item.sourceColumn) === token)
-        if (!column)
-          throw new CommandError(
-            'relation.unknown-column',
-            `Relation ${relation.name} 中找不到列：${token}`,
-          )
-        return column.id
-      })
-    }
-    const normalizedSpec = stableStringify({
-      op: 'profile',
-      relation: relationName,
-      columns: identifiers ?? null,
-      region: model.id,
-      view: view.id,
-      sample: sampling.sample ?? null,
-      exact: sampling.exact === true,
-    })
-    const queryKey = queryCacheKey({
-      relationHash: `${fingerprint}|${relationName}`,
-      normalizedSpec,
-      engineVersion: ANALYSIS_CACHE_VERSIONS.engineVersion,
-    })
-    if (cache && options.cache !== false) {
-      const cached = await cache.getJson<AnalysisEnvelope<ProfileData>>(queryKey)
-      if (cached && cached.what === 'profile') {
-        const withWarnings = appendWarnings(
-          { ...cached, cached: true },
-          extraWarnings,
-          options.liveFallback === true,
-        ) as AnalysisEnvelope<ProfileData>
-        stampSchemaEcho(withWarnings, focused)
-        return { envelope: withWarnings }
-      }
-    }
-    const envelope = await withDuckDb(async (duck) => {
-      await duck.registerRelation(relation)
-      const limitsNow = limits()
-      return runProfile(duck, relation, identifiers, {
-        timeoutMs: timeoutMs(),
-        ...sampling,
-        exactMaxRows: limitsNow.analysisProfileExactMaxRows,
-        sampleThreshold: limitsNow.analysisProfileSampleThreshold,
-        autoSampleRows: limitsNow.analysisProfileAutoSampleRows,
-      })
-    })
-    stampSchemaEcho(envelope, focused)
-    const finalEnvelope = appendWarnings(
-      envelope as AnalysisEnvelope<unknown>,
+    return await profileRelationEnvelope(
+      relation,
+      focused,
+      relationName,
+      fingerprint,
+      model.id,
+      view.id,
+      spec,
+      input,
+      sampling,
+      cache,
       extraWarnings,
-      options.liveFallback === true,
-    ) as AnalysisEnvelope<ProfileData>
-    stampSchemaEcho(finalEnvelope, focused)
-    if (cache && options.cache !== false) await cache.putJson(queryKey, envelope)
-    return { envelope: finalEnvelope }
+      options,
+    )
+
   } catch (error) {
     wrapError(error)
   }
@@ -2144,46 +2257,86 @@ export async function analyzeAggregate(
     for (const key of ['sheet', 'range', 'region', 'view']) {
       if (buildSpec[key] === undefined) delete buildSpec[key]
     }
-    const context = await buildSource(
-      baseIdentity.file,
-      baseIdentity.hash,
-      baseForeign ? {} : input,
-      buildSpec,
-      extraWarnings,
-    )
     const includeSummaryRows =
       spec['includeSummaryRows'] === true || baseDef?.includeSummaryRows === true
     if (includeSummaryRows) extraWarnings.push('aggregate.summary-rows-included')
     const cache = options.cache === false ? undefined : cacheOf()
-    const detected = await detectAnalysisSchema({
-      engine: context.engine,
-      source: context.source,
-      overrides: schemaOverridesFromSpec(buildSpec),
-      ...(cache ? { cache } : {}),
-    })
-    const { model, view } = resolveSchemaRegion(
-      detected.schema,
-      baseDef?.region ?? (baseForeign ? undefined : spec['region'] ?? input['region']),
-      baseDef?.view ?? (baseForeign ? undefined : spec['view']),
-    )
-    if (model.kind !== 'flat' || view.kind !== 'flat')
-      return await analyzeNonFlatDisk('aggregate', { ...input, spec }, context, detected.schema, model, view)
-    const focused = focusedSchema(detected.schema, model)
-    const normalizedSpec = normalizeAggregateSpec(spec, context.sheet.name)
+    const baseCsvFast =
+      isCsvPath(baseIdentity.file.path) &&
+      buildSpec['range'] === undefined &&
+      buildSpec['region'] === undefined &&
+      (buildSpec['view'] === undefined || buildSpec['view'] === 'flat')
+    let context: SourceContext | null = null
+    let baseCsv: CsvTextSource | null = null
+    let focused: DetectedSchema
+    let baseSheetName: string
+    if (baseCsvFast) {
+      const csv = await csvTextSource(baseIdentity.file, baseIdentity.hash, 100)
+      if (!csv) throw new CommandError('command.invalid', `不是 CSV 文件：${baseIdentity.file.ref}`)
+      validateCsvSheetName(csv, typeof buildSpec['sheet'] === 'string' ? buildSpec['sheet'] : '')
+      const schema = detectCsvAnalysisSchema(csv, buildSpec, extraWarnings)
+      const resolved = resolveSchemaRegion(
+        schema,
+        baseDef?.region ?? (baseForeign ? undefined : spec['region'] ?? input['region']),
+        baseDef?.view ?? (baseForeign ? undefined : spec['view']),
+      )
+      if (resolved.model.kind !== 'flat' || resolved.view.kind !== 'flat')
+        throw new CommandError(
+          'command.unsupported',
+          `CSV 分析暂不支持非 flat 区域（${resolved.model.kind}/${resolved.view.kind}）`,
+        )
+      baseCsv = csv
+      focused = focusedSchema(schema, resolved.model)
+      baseSheetName = csv.sheetName
+    } else {
+      context = await buildSource(
+        baseIdentity.file,
+        baseIdentity.hash,
+        baseForeign ? {} : input,
+        buildSpec,
+        extraWarnings,
+      )
+      const detected = await detectAnalysisSchema({
+        engine: context.engine,
+        source: context.source,
+        overrides: schemaOverridesFromSpec(buildSpec),
+        ...(cache ? { cache } : {}),
+      })
+      const { model, view } = resolveSchemaRegion(
+        detected.schema,
+        baseDef?.region ?? (baseForeign ? undefined : spec['region'] ?? input['region']),
+        baseDef?.view ?? (baseForeign ? undefined : spec['view']),
+      )
+      if (model.kind !== 'flat' || view.kind !== 'flat')
+        return await analyzeNonFlatDisk('aggregate', { ...input, spec }, context, detected.schema, model, view)
+      focused = focusedSchema(detected.schema, model)
+      baseSheetName = context.sheet.name
+    }
+    const normalizedSpec = normalizeAggregateSpec(spec, baseSheetName)
     const referencedTokens = collectAggregateColumnTokens(normalizedSpec)
     const baseSelectColumns = selectSourceColumnsForRelation(
       focused,
       normalizedSpec.from,
       referencedTokens,
     )
-    const { relation, fingerprint } = await relationFor(
-      context,
-      focused,
-      normalizedSpec.from,
-      includeSummaryRows,
-      cache,
-      baseSelectColumns,
-    )
+    const { relation, fingerprint } = baseCsv
+      ? csvRelationFor(
+          baseIdentity.file,
+          baseIdentity.hash,
+          baseCsv,
+          focused,
+          normalizedSpec.from,
+          includeSummaryRows,
+          baseSelectColumns,
+        )
+      : await relationFor(
+          context!,
+          focused,
+          normalizedSpec.from,
+          includeSummaryRows,
+          cache,
+          baseSelectColumns,
+        )
     const schemas = new Map<string, DetectedSchema>([[normalizedSpec.from, focused]])
     const appliedOverrides = new Set<string>(focused.appliedOverrides)
     const joinedRelations: Relation[] = []
@@ -2205,51 +2358,91 @@ export async function analyzeAggregate(
         ...(def?.view ? { view: def.view } : {}),
         ...(def?.overrides ? { overrides: def.overrides } : {}),
       }
-      const joinContext = await buildSource(
-        joinIdentity.file,
-        joinIdentity.hash,
-        {},
-        joinSpec,
-        extraWarnings,
-      )
-      const joinDetected = await detectAnalysisSchema({
-        engine: joinContext.engine,
-        source: joinContext.source,
-        overrides: schemaOverridesFromSpec(joinSpec),
-        ...(cache ? { cache } : {}),
-      })
-      const joinRegion = resolveSchemaRegion(
-        joinDetected.schema,
-        def?.region,
-        def?.view,
-      )
-      if (joinRegion.model.kind !== 'flat' || joinRegion.view.kind !== 'flat')
-        throw new CommandError(
-          'analysis.joins-require-flat-source',
-          `JOIN 关系 ${join.relation} 需要 flat 区域`,
+      const joinCsvFast =
+        isCsvPath(joinIdentity.file.path) &&
+        joinSpec['range'] === undefined &&
+        joinSpec['region'] === undefined &&
+        (joinSpec['view'] === undefined || joinSpec['view'] === 'flat')
+      let joined: { relation: Relation; fingerprint: string }
+      let joinFocused: DetectedSchema
+      if (joinCsvFast) {
+        const joinCsv = await csvTextSource(joinIdentity.file, joinIdentity.hash, 100)
+        if (!joinCsv)
+          throw new CommandError('command.invalid', `不是 CSV 文件：${joinIdentity.file.ref}`)
+        validateCsvSheetName(joinCsv, typeof joinSpec['sheet'] === 'string' ? joinSpec['sheet'] : '')
+        const joinSchema = detectCsvAnalysisSchema(joinCsv, joinSpec, extraWarnings)
+        const joinRegion = resolveSchemaRegion(joinSchema, def?.region, def?.view)
+        if (joinRegion.model.kind !== 'flat' || joinRegion.view.kind !== 'flat')
+          throw new CommandError(
+            'analysis.joins-require-flat-source',
+            `JOIN 关系 ${join.relation} 需要 flat 区域`,
+          )
+        joinFocused = focusedSchema(joinSchema, joinRegion.model)
+        const joinIncludeSummary = def?.includeSummaryRows === true
+        const joinSelectColumns = selectSourceColumnsForRelation(
+          joinFocused,
+          join.relation,
+          referencedTokens,
         )
-      const joinFocused = focusedSchema(joinDetected.schema, joinRegion.model)
-      const joinIncludeSummary = def?.includeSummaryRows === true
-      const joinSelectColumns = selectSourceColumnsForRelation(
-        joinFocused,
-        join.relation,
-        referencedTokens,
-      )
-      const joinRelation = await materializeRelation({
-        engine: joinContext.engine,
-        source: joinContext.source,
-        schema: joinFocused,
-        relationName: join.relation,
-        includeSummaryRows: joinIncludeSummary,
-        ...(joinSelectColumns ? { selectSourceColumns: joinSelectColumns } : {}),
-        ...(cache ? { cache } : {}),
-      })
+        joined = csvRelationFor(
+          joinIdentity.file,
+          joinIdentity.hash,
+          joinCsv,
+          joinFocused,
+          join.relation,
+          joinIncludeSummary,
+          joinSelectColumns,
+        )
+      } else {
+        const joinContext = await buildSource(
+          joinIdentity.file,
+          joinIdentity.hash,
+          {},
+          joinSpec,
+          extraWarnings,
+        )
+        const joinDetected = await detectAnalysisSchema({
+          engine: joinContext.engine,
+          source: joinContext.source,
+          overrides: schemaOverridesFromSpec(joinSpec),
+          ...(cache ? { cache } : {}),
+        })
+        const joinRegion = resolveSchemaRegion(
+          joinDetected.schema,
+          def?.region,
+          def?.view,
+        )
+        if (joinRegion.model.kind !== 'flat' || joinRegion.view.kind !== 'flat')
+          throw new CommandError(
+            'analysis.joins-require-flat-source',
+            `JOIN 关系 ${join.relation} 需要 flat 区域`,
+          )
+        joinFocused = focusedSchema(joinDetected.schema, joinRegion.model)
+        const joinIncludeSummary = def?.includeSummaryRows === true
+        const joinSelectColumns = selectSourceColumnsForRelation(
+          joinFocused,
+          join.relation,
+          referencedTokens,
+        )
+        const joinRelation = await materializeRelation({
+          engine: joinContext.engine,
+          source: joinContext.source,
+          schema: joinFocused,
+          relationName: join.relation,
+          includeSummaryRows: joinIncludeSummary,
+          ...(joinSelectColumns ? { selectSourceColumns: joinSelectColumns } : {}),
+          ...(cache ? { cache } : {}),
+        })
+        joined = {
+          relation: joinRelation,
+          fingerprint: schemaFingerprint(joinContext.source, joinFocused, joinIncludeSummary),
+        }
+      }
+      const joinRelation = joined.relation
       joinedRelations.push(joinRelation)
       schemas.set(join.relation, joinFocused)
       for (const item of joinFocused.appliedOverrides) appliedOverrides.add(item)
-      joinFingerprints.push(
-        `${join.relation}:${schemaFingerprint(joinContext.source, joinFocused, joinIncludeSummary)}`,
-      )
+      joinFingerprints.push(`${join.relation}:${joined.fingerprint}`)
     }
     validateAggregateSemanticsMulti(normalizedSpec, schemas)
     const relationHash = `${fingerprint}|${relation.name}|joins=${joinFingerprints.join(';')}`

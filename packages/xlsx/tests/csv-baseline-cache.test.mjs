@@ -83,12 +83,12 @@ test('CSV 分析直读：query/diagnose 直接构建 Relation，不打开 wasm/�
   assert.deepEqual(mod.__xlsxTest.sessionKeys(), [])
 })
 
-test('CSV 基线持久化与规范化会话键：schema 路径复用基线缓存，clearAnalysisCache 清理', async () => {
+test('CSV 基线持久化与规范化会话键：显式 range 的通用路径复用基线缓存，clearAnalysisCache 清理', async () => {
   const { rawRef, encodedRef, sheetName } = await makeCsv('客户明细')
   mod.__xlsxTest.resetSessions?.()
 
   const schema = await analyzeCmd.run(
-    { ref: rawRef, what: 'schema', sheet: sheetName },
+    { ref: rawRef, what: 'schema', sheet: sheetName, range: 'A1:B4' },
     {},
   )
   assert.equal(schema.data.columns.length, 2)
@@ -103,7 +103,7 @@ test('CSV 基线持久化与规范化会话键：schema 路径复用基线缓存
 
   // 编码 URL 复用同一规范化 wasm 会话（不新增 session）
   const schema2 = await analyzeCmd.run(
-    { ref: encodedRef, what: 'schema', sheet: sheetName },
+    { ref: encodedRef, what: 'schema', sheet: sheetName, range: 'A1:B4' },
     {},
   )
   assert.equal(schema2.data.columns.length, 2)
