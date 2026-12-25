@@ -42,7 +42,7 @@ description: xlsx（含 inspect/query/diagnose）异常恢复策略（L3）：�
 
 出现以下信号时说明用了降级结果，必须在最终回复说明：
 
-- `live-edits-not-included` / `live=disk-fallback` / `live:'disk-fallback'`：结果基于磁盘已保存版本，未包含页面未保存修改；如用户要看最新改动，提示先保存或缩小页面范围（≤20,000 格）；
+- `live-edits-not-included` / `live=disk-fallback` / `live:'disk-fallback'`：结果基于磁盘已保存版本，未包含页面未保存修改；页面不支持、快照超限（>20,000 格）、懒加载范围不足、跨文件 sources 或多 Sheet 未指定 sheet 时触发；如用户要看最新改动，提示先保存或缩小页面范围；
 - `truncated=true` / `complete=false` / `nextCursor`：结果未读完，按 cursor 续读或缩小范围；**不能声称全部/完整**；
 - `coverage.kind='sampled'` + `profile.sampled:<n>/<total>`：画像基于样本；需要精确时 `spec.exact:true`（受行数预算约束）或缩小范围；
 - `coverage.kind='partial'` / `complete:false`：行数覆盖不完整，检查源文件/导出限制；

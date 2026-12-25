@@ -822,6 +822,8 @@ function wrapError(error: unknown): never {
 
 export interface AnalysisCommandOptions {
   liveFallback?: boolean
+  /** T7：结果来自页面 live 快照（统一 Relation → QueryService/ResultProcessor） */
+  pageLive?: boolean
   cache?: boolean
   /** 批量子查询运行时错误按条隔离（请求级 SQL 安全/预算校验仍整体拒绝） */
   isolateFailures?: boolean
@@ -2705,6 +2707,17 @@ export async function analyzeInspect(
       }
       }
     }
+    return { envelope: buildInspectEnvelope(sheets, extraWarnings, options) }
+  } catch (error) {
+    wrapError(error)
+  }
+}
+
+function buildInspectEnvelope(
+  sheets: AnyRecord[],
+  extraWarnings: string[],
+  options: AnalysisCommandOptions = {},
+): AnalysisEnvelope<Record<string, unknown>> {
     const relations = sheets.map((sheet) => ({
       name: sheet['relation'],
       source: sheet['source'],
@@ -2764,16 +2777,11 @@ export async function analyzeInspect(
         previewComplete,
       },
     }
-    return {
-      envelope: appendWarnings(
-        envelope as AnalysisEnvelope<unknown>,
-        [],
-        options.liveFallback === true,
-      ) as AnalysisEnvelope<Record<string, unknown>>,
-    }
-  } catch (error) {
-    wrapError(error)
-  }
+  return appendWarnings(
+    envelope as AnalysisEnvelope<unknown>,
+    [],
+    options.liveFallback === true,
+  ) as AnalysisEnvelope<Record<string, unknown>>
 }
 
 function selectSourceColumnsForSql(
@@ -3179,9 +3187,13 @@ async function executeReadOnlyQueries(
       semantics: semanticsResult,
       quality,
       warnings,
-      lineage,
+      lineage: {
+        ...lineage,
+        ...(options.pageLive === true ? { live: 'page' } : {}),
+      },
       elapsedMs: raw.elapsedMs,
       extras: {
+        ...(options.pageLive === true ? { source: 'page', live: 'page' } : {}),
         ...(options.liveFallback === true ? { live: 'disk-fallback' } : {}),
       },
     })
@@ -3229,7 +3241,7 @@ async function executeReadOnlyQueries(
         ...new Set([
           `analysis.batch-query-failed:${name}:${failure.code}`,
           ...extraWarnings,
-          ...(options.liveFallback === true ? ['live-edits-not-included'] : []),
+          ...(options.pageLive === true ? [] : options.liveFallback === true ? ['live-edits-not-included'] : []),
         ]),
       ]
       const failureData = buildUnifiedFailureResult({
@@ -3240,7 +3252,8 @@ async function executeReadOnlyQueries(
         warnings: failureWarnings,
         extras: {
           name,
-          ...(options.liveFallback === true ? { live: 'disk-fallback' } : {}),
+          ...(options.pageLive === true ? { source: 'page', live: 'page' } : {}),
+          ...(options.pageLive !== true && options.liveFallback === true ? { live: 'disk-fallback' } : {}),
         },
       })
       const failureEnvelope: AnalysisEnvelope<Record<string, unknown>> = {
@@ -3250,7 +3263,11 @@ async function executeReadOnlyQueries(
         warnings: failureWarnings,
         coverage: { kind: 'partial', complete: false },
         truncated: false,
-        ...(options.liveFallback === true ? { lineage: { live: 'disk-fallback' } } : {}),
+        ...(options.pageLive === true
+          ? { lineage: { live: 'page' } }
+          : options.liveFallback === true
+            ? { lineage: { live: 'disk-fallback' } }
+            : {}),
       }
       outputs.push({ result: failureData, envelope: failureEnvelope })
     }
@@ -3258,199 +3275,12 @@ async function executeReadOnlyQueries(
   return { results: outputs }
 }
 
-export async function analyzeQuery(
-  file: XlsxFile,
-  hash: string,
-  input: AnyRecord,
-  options: AnalysisCommandOptions = {},
-): Promise<{ envelope: AnalysisEnvelope<Record<string, unknown>> }> {
-  try {
-    const spec = applySessionOverrides(file.ref, hash, parseSpec(input))
-    const extraWarnings: string[] = []
-    const limitsNow = limits()
-    const rawQueries =
-      input['queries'] !== undefined ? parseJsonArg(input['queries'], 'queries') : undefined
-    const items: QueryItem[] = []
-    const defaultLimit = limitsNow.analysisMaxResultRows
-    if (rawQueries !== undefined) {
-      if (input['sql'] !== undefined && input['sql'] !== null && input['sql'] !== '')
-        invalid('sql 与 queries 不能同时提供')
-      if (!Array.isArray(rawQueries) || rawQueries.length === 0)
-        invalid('queries 必须是非空数组')
-      if (rawQueries.length > limitsNow.analysisBatchMaxQueries)
-        throw new CommandError(
-          'analysis.batch-too-many-queries',
-          `queries 一次最多 ${limitsNow.analysisBatchMaxQueries} 条（当前 ${rawQueries.length}）`,
-        )
-      for (const [index, entry] of rawQueries.entries()) {
-        if (typeof entry === 'string') {
-          items.push({
-            name: `q${index + 1}`,
-            guarded: guardReadOnlySql(entry),
-            limit: resolveQueryLimit(input['limit'], limitsNow.analysisMaxResultRows, defaultLimit),
-          })
-          continue
-        }
-        if (!isRecord(entry)) invalid(`queries[${index}] 必须是 SQL 字符串或 { name?, sql }`)
-        items.push({
-          ...(typeof entry['name'] === 'string' && entry['name']
-            ? { name: entry['name'] }
-            : { name: `q${index + 1}` }),
-          guarded: guardReadOnlySql(entry['sql']),
-          limit: resolveQueryLimit(
-            entry['limit'] ?? input['limit'],
-            limitsNow.analysisMaxResultRows,
-            defaultLimit,
-          ),
-        })
-      }
-    } else {
-      items.push({
-        ...(typeof input['name'] === 'string' && input['name'] ? { name: input['name'] } : {}),
-        guarded: guardReadOnlySql(input['sql']),
-        limit: resolveQueryLimit(input['limit'], limitsNow.analysisMaxResultRows, defaultLimit),
-      })
-    }
-    if (rawQueries !== undefined) {
-      const requestedRows = items.reduce((sum, item) => sum + item.limit, 0)
-      if (requestedRows > limitsNow.analysisBatchMaxTotalRows)
-        throw new CommandError(
-          'analysis.batch-budget-exceeded',
-          `queries 总行预算 ${requestedRows} 超过上限 ${limitsNow.analysisBatchMaxTotalRows}`,
-        )
-    }
-    const allTokens = items.flatMap((item) => item.guarded.tokens)
-    const hasStar = items.some((item) => item.guarded.hasStar)
-    const cache = options.cache === false ? undefined : cacheOf()
-    const built = await buildQueryRelations(
-      file,
-      hash,
-      input,
-      spec,
-      allTokens,
-      hasStar,
-      extraWarnings,
-      cache,
-    )
-    const relationHash = built
-      .map((entry) => `${entry.relation.name}:${entry.fingerprint}`)
-      .sort()
-      .join('|')
-    const cacheKeyFor = (item: QueryItem): string =>
-      queryCacheKey({
-        relationHash,
-        normalizedSpec: stableStringify({
-          kind: 'sql-query',
-          sql: item.guarded.sql,
-          limit: item.limit,
-        }),
-        engineVersion: ANALYSIS_CACHE_VERSIONS.engineVersion,
-      })
-    const single = items.length === 1
-    if (single) {
-      const singleCacheKey = cache ? cacheKeyFor(items[0]!) : null
-      if (cache && singleCacheKey && options.cache !== false) {
-        const cached = await cache.getJson<AnalysisEnvelope<Record<string, unknown>>>(
-          singleCacheKey,
-        )
-        if (cached && cached.what === 'query') {
-          const withWarnings = appendWarnings(
-            { ...cached, cached: true },
-            extraWarnings,
-            options.liveFallback === true,
-          ) as AnalysisEnvelope<Record<string, unknown>>
-          const data = withWarnings.data
-          data['warnings'] = withWarnings.warnings
-          if (options.liveFallback === true) data['live'] = 'disk-fallback'
-          return { envelope: withWarnings }
-        }
-      }
-      const executed = await withDuckDb((duck) =>
-        executeReadOnlyQueries(duck, built, items, extraWarnings, options),
-      )
-      const envelope = executed.results[0]!.envelope
-      if (cache && singleCacheKey && options.cache !== false) {
-        const baseEnvelope: AnalysisEnvelope<Record<string, unknown>> = {
-          ...envelope,
-          warnings: envelope.warnings.filter((warning) => warning !== 'live-edits-not-included'),
-        }
-        await cache.putJson(singleCacheKey, baseEnvelope).catch(() => undefined)
-      }
-      return { envelope }
-    }
-
-    // T6 批量 queries：按子查询复用 L3 缓存；未命中项共享同一次已注册关系执行；
-    // 请求级 SQL 安全/预算校验失败整体拒绝，运行时子查询错误按条隔离。
-    const itemCacheKeys = items.map(cacheKeyFor)
-    const outputsByIndex: Array<ExecutedQuery | null> = new Array(items.length).fill(null)
-    let cachedCount = 0
-    if (cache && options.cache !== false) {
-      for (let index = 0; index < items.length; index += 1) {
-        const cached = await cache.getJson<AnalysisEnvelope<Record<string, unknown>>>(
-          itemCacheKeys[index]!,
-        )
-        if (!cached || cached.what !== 'query') continue
-        const item = items[index]!
-        const withWarnings = appendWarnings(
-          {
-            ...cached,
-            cached: true,
-            data: { ...cached.data, name: item.name ?? null },
-          },
-          extraWarnings,
-          options.liveFallback === true,
-        ) as AnalysisEnvelope<Record<string, unknown>>
-        const data = withWarnings.data
-        data['warnings'] = withWarnings.warnings
-        data['cached'] = true
-        if (options.liveFallback === true) data['live'] = 'disk-fallback'
-        outputsByIndex[index] = { result: data, envelope: withWarnings }
-        cachedCount += 1
-      }
-    }
-    const missIndices = items
-      .map((_, index) => index)
-      .filter((index) => outputsByIndex[index] === null)
-    if (missIndices.length > 0) {
-      const missingItems = missIndices.map((index) => items[index]!)
-      const batchBudget = {
-        initialBytes: limitsNow.analysisBatchMaxTotalBytes,
-        remainingBytes: limitsNow.analysisBatchMaxTotalBytes,
-      }
-      const executed = await withDuckDb((duck) =>
-        executeReadOnlyQueries(duck, built, missingItems, extraWarnings, {
-          ...options,
-          isolateFailures: true,
-          batchBudget,
-        }),
-      )
-      for (let position = 0; position < missIndices.length; position += 1) {
-        const index = missIndices[position]!
-        const output = executed.results[position]!
-        outputsByIndex[index] = output
-        const outputRows = Array.isArray(output.result['rows'])
-          ? (output.result['rows'] as unknown[])
-          : []
-        // 共享字节预算导致的截断不是该 SQL 在自身 limit 下的确定结果，不能写入 L3 缓存。
-        const budgetTruncated =
-          output.result['truncated'] === true && outputRows.length < items[index]!.limit
-        if (
-          cache &&
-          options.cache !== false &&
-          output.result['success'] === true &&
-          !budgetTruncated
-        ) {
-          const baseEnvelope: AnalysisEnvelope<Record<string, unknown>> = {
-            ...output.envelope,
-            warnings: output.envelope.warnings.filter(
-              (warning) => warning !== 'live-edits-not-included',
-            ),
-          }
-          await cache.putJson(itemCacheKeys[index]!, baseEnvelope).catch(() => undefined)
-        }
-      }
-    }
-    const outputs = outputsByIndex.map((entry) => entry!)
+function assembleBatchEnvelope(
+  outputs: ExecutedQuery[],
+  items: readonly QueryItem[],
+  limitsNow: ReturnType<typeof limits>,
+  cachedCount: number,
+): AnalysisEnvelope<Record<string, unknown>> {
     const results = outputs.map((entry) => entry.result)
     const succeeded = results.filter((result) => result['success'] === true).length
     const failed = results.length - succeeded
@@ -3592,7 +3422,211 @@ export async function analyzeQuery(
       truncated: truncatedCount > 0 || failed > 0,
       ...(cachedCount > 0 ? { cached: cachedCount === items.length } : {}),
     }
-    return { envelope }
+  return envelope
+}
+
+function parseQueriesInput(
+  input: AnyRecord,
+  limitsNow: ReturnType<typeof limits>,
+): QueryItem[] {
+  const items: QueryItem[] = []
+  const defaultLimit = limitsNow.analysisMaxResultRows
+  const rawQueries =
+    input['queries'] !== undefined ? parseJsonArg(input['queries'], 'queries') : undefined
+  if (rawQueries !== undefined) {
+    if (input['sql'] !== undefined && input['sql'] !== null && input['sql'] !== '')
+      invalid('sql 与 queries 不能同时提供')
+    if (!Array.isArray(rawQueries) || rawQueries.length === 0)
+      invalid('queries 必须是非空数组')
+    if (rawQueries.length > limitsNow.analysisBatchMaxQueries)
+      throw new CommandError(
+        'analysis.batch-too-many-queries',
+        `queries 一次最多 ${limitsNow.analysisBatchMaxQueries} 条（当前 ${rawQueries.length}）`,
+      )
+    for (const [index, entry] of rawQueries.entries()) {
+      if (typeof entry === 'string') {
+        items.push({
+          name: `q${index + 1}`,
+          guarded: guardReadOnlySql(entry),
+          limit: resolveQueryLimit(input['limit'], limitsNow.analysisMaxResultRows, defaultLimit),
+        })
+        continue
+      }
+      if (!isRecord(entry)) invalid(`queries[${index}] 必须是 SQL 字符串或 { name?, sql }`)
+      items.push({
+        ...(typeof entry['name'] === 'string' && entry['name']
+          ? { name: entry['name'] }
+          : { name: `q${index + 1}` }),
+        guarded: guardReadOnlySql(entry['sql']),
+        limit: resolveQueryLimit(
+          entry['limit'] ?? input['limit'],
+          limitsNow.analysisMaxResultRows,
+          defaultLimit,
+        ),
+      })
+    }
+  } else {
+    items.push({
+      ...(typeof input['name'] === 'string' && input['name'] ? { name: input['name'] } : {}),
+      guarded: guardReadOnlySql(input['sql']),
+      limit: resolveQueryLimit(input['limit'], limitsNow.analysisMaxResultRows, defaultLimit),
+    })
+  }
+  if (rawQueries !== undefined) {
+    const requestedRows = items.reduce((sum, item) => sum + item.limit, 0)
+    if (requestedRows > limitsNow.analysisBatchMaxTotalRows)
+      throw new CommandError(
+        'analysis.batch-budget-exceeded',
+        `queries 总行预算 ${requestedRows} 超过上限 ${limitsNow.analysisBatchMaxTotalRows}`,
+      )
+  }
+  return items
+}
+
+export async function analyzeQuery(
+  file: XlsxFile,
+  hash: string,
+  input: AnyRecord,
+  options: AnalysisCommandOptions = {},
+): Promise<{ envelope: AnalysisEnvelope<Record<string, unknown>> }> {
+  try {
+    const spec = applySessionOverrides(file.ref, hash, parseSpec(input))
+    const extraWarnings: string[] = []
+    const limitsNow = limits()
+    const items = parseQueriesInput(input, limitsNow)
+    const allTokens = items.flatMap((item) => item.guarded.tokens)
+    const hasStar = items.some((item) => item.guarded.hasStar)
+    const cache = options.cache === false ? undefined : cacheOf()
+    const built = await buildQueryRelations(
+      file,
+      hash,
+      input,
+      spec,
+      allTokens,
+      hasStar,
+      extraWarnings,
+      cache,
+    )
+    const relationHash = built
+      .map((entry) => `${entry.relation.name}:${entry.fingerprint}`)
+      .sort()
+      .join('|')
+    const cacheKeyFor = (item: QueryItem): string =>
+      queryCacheKey({
+        relationHash,
+        normalizedSpec: stableStringify({
+          kind: 'sql-query',
+          sql: item.guarded.sql,
+          limit: item.limit,
+        }),
+        engineVersion: ANALYSIS_CACHE_VERSIONS.engineVersion,
+      })
+    const single = items.length === 1
+    if (single) {
+      const singleCacheKey = cache ? cacheKeyFor(items[0]!) : null
+      if (cache && singleCacheKey && options.cache !== false) {
+        const cached = await cache.getJson<AnalysisEnvelope<Record<string, unknown>>>(
+          singleCacheKey,
+        )
+        if (cached && cached.what === 'query') {
+          const withWarnings = appendWarnings(
+            { ...cached, cached: true },
+            extraWarnings,
+            options.liveFallback === true,
+          ) as AnalysisEnvelope<Record<string, unknown>>
+          const data = withWarnings.data
+          data['warnings'] = withWarnings.warnings
+          if (options.liveFallback === true) data['live'] = 'disk-fallback'
+          return { envelope: withWarnings }
+        }
+      }
+      const executed = await withDuckDb((duck) =>
+        executeReadOnlyQueries(duck, built, items, extraWarnings, options),
+      )
+      const envelope = executed.results[0]!.envelope
+      if (cache && singleCacheKey && options.cache !== false) {
+        const baseEnvelope: AnalysisEnvelope<Record<string, unknown>> = {
+          ...envelope,
+          warnings: envelope.warnings.filter((warning) => warning !== 'live-edits-not-included'),
+        }
+        await cache.putJson(singleCacheKey, baseEnvelope).catch(() => undefined)
+      }
+      return { envelope }
+    }
+
+    // T6 批量 queries：按子查询复用 L3 缓存；未命中项共享同一次已注册关系执行；
+    // 请求级 SQL 安全/预算校验失败整体拒绝，运行时子查询错误按条隔离。
+    const itemCacheKeys = items.map(cacheKeyFor)
+    const outputsByIndex: Array<ExecutedQuery | null> = new Array(items.length).fill(null)
+    let cachedCount = 0
+    if (cache && options.cache !== false) {
+      for (let index = 0; index < items.length; index += 1) {
+        const cached = await cache.getJson<AnalysisEnvelope<Record<string, unknown>>>(
+          itemCacheKeys[index]!,
+        )
+        if (!cached || cached.what !== 'query') continue
+        const item = items[index]!
+        const withWarnings = appendWarnings(
+          {
+            ...cached,
+            cached: true,
+            data: { ...cached.data, name: item.name ?? null },
+          },
+          extraWarnings,
+          options.liveFallback === true,
+        ) as AnalysisEnvelope<Record<string, unknown>>
+        const data = withWarnings.data
+        data['warnings'] = withWarnings.warnings
+        data['cached'] = true
+        if (options.liveFallback === true) data['live'] = 'disk-fallback'
+        outputsByIndex[index] = { result: data, envelope: withWarnings }
+        cachedCount += 1
+      }
+    }
+    const missIndices = items
+      .map((_, index) => index)
+      .filter((index) => outputsByIndex[index] === null)
+    if (missIndices.length > 0) {
+      const missingItems = missIndices.map((index) => items[index]!)
+      const batchBudget = {
+        initialBytes: limitsNow.analysisBatchMaxTotalBytes,
+        remainingBytes: limitsNow.analysisBatchMaxTotalBytes,
+      }
+      const executed = await withDuckDb((duck) =>
+        executeReadOnlyQueries(duck, built, missingItems, extraWarnings, {
+          ...options,
+          isolateFailures: true,
+          batchBudget,
+        }),
+      )
+      for (let position = 0; position < missIndices.length; position += 1) {
+        const index = missIndices[position]!
+        const output = executed.results[position]!
+        outputsByIndex[index] = output
+        const outputRows = Array.isArray(output.result['rows'])
+          ? (output.result['rows'] as unknown[])
+          : []
+        // 共享字节预算导致的截断不是该 SQL 在自身 limit 下的确定结果，不能写入 L3 缓存。
+        const budgetTruncated =
+          output.result['truncated'] === true && outputRows.length < items[index]!.limit
+        if (
+          cache &&
+          options.cache !== false &&
+          output.result['success'] === true &&
+          !budgetTruncated
+        ) {
+          const baseEnvelope: AnalysisEnvelope<Record<string, unknown>> = {
+            ...output.envelope,
+            warnings: output.envelope.warnings.filter(
+              (warning) => warning !== 'live-edits-not-included',
+            ),
+          }
+          await cache.putJson(itemCacheKeys[index]!, baseEnvelope).catch(() => undefined)
+        }
+      }
+    }
+    const outputs = outputsByIndex.map((entry) => entry!)
+    return { envelope: assembleBatchEnvelope(outputs, items, limitsNow, cachedCount) }
   } catch (error) {
     wrapError(error)
   }
@@ -3663,6 +3697,20 @@ export async function analyzeDiagnose(
       cache,
       sourceColumns,
     )
+    return buildDiagnoseEnvelope(relation, selectedIds, issue, limit, extraWarnings, options)
+  } catch (error) {
+    wrapError(error)
+  }
+}
+
+function buildDiagnoseEnvelope(
+  relation: Relation,
+  selectedIds: Set<string> | undefined,
+  issue: string,
+  limit: number,
+  extraWarnings: string[],
+  options: AnalysisCommandOptions = {},
+): { envelope: AnalysisEnvelope<Record<string, unknown>> } {
     const anomalyIndex = relation.anomalyIndex
     const wantedIds = selectedIds
     const issues: AnyRecord[] = []
@@ -3792,12 +3840,9 @@ export async function analyzeDiagnose(
       extraWarnings,
       options.liveFallback === true,
     ) as AnalysisEnvelope<Record<string, unknown>>
-    const finalData = finalEnvelope.data
-    finalData['warnings'] = finalEnvelope.warnings
-    return { envelope: finalEnvelope }
-  } catch (error) {
-    wrapError(error)
-  }
+  const finalData = finalEnvelope.data
+  finalData['warnings'] = finalEnvelope.warnings
+  return { envelope: finalEnvelope }
 }
 
 // ─── Phase 3 页面 live 快照分析 ──────────────────────────────────────────
@@ -4372,6 +4417,246 @@ export async function analyzeLiveSnapshot(
     ) as AnalysisEnvelope<AggregateData>
     stampSchemaEcho(finalEnvelope, focused)
     return { envelope: finalEnvelope }
+  } catch (error) {
+    wrapError(error)
+  }
+}
+
+
+// ─── T7 页面 live 快照：inspect / query / diagnose 复用同一 Relation 与查询内核 ───────
+
+export async function analyzeLiveInspectSnapshot(
+  snapshotInput: LiveSnapshot,
+  ref: string,
+  input: AnyRecord,
+  internal: { contentHash?: string } = {},
+): Promise<{ envelope: AnalysisEnvelope<Record<string, unknown>> }> {
+  try {
+    const snapshot = validateLiveSnapshot(snapshotInput)
+    const spec = applySessionOverrides(ref, internal.contentHash ?? ref, parseSpec(input))
+    const extraWarnings: string[] = []
+    if (parseSourcesSpec(spec).size > 0)
+      throw new CommandError(
+        'command.unsupported',
+        '页面 live inspect 暂不支持多源 sources（请回退磁盘分析）',
+      )
+    const liveSchema = detectLiveSchema(snapshot, spec)
+    const { model, view } = resolveSchemaRegion(liveSchema, spec['region'], spec['view'])
+    if (model.kind !== 'flat' || view.kind !== 'flat')
+      throw new CommandError(
+        'command.unsupported',
+        `页面 live inspect 暂不支持非 flat 区域（${model.kind}/${view.kind}，请回退磁盘分析）`,
+      )
+    const activeSnapshot = clipLiveSnapshot(snapshot, model.range)
+    const focused = focusedSchema(liveSchema, model)
+    const relationName =
+      typeof spec['from'] === 'string' && spec['from'] ? spec['from'] : snapshot.sheetName
+    const includeSummaryRows = spec['includeSummaryRows'] === true
+    const relation = buildLiveRelation(activeSnapshot, focused, ref, relationName, includeSummaryRows)
+    const previewRows = activeSnapshot.range.endRow - activeSnapshot.range.startRow + 1
+    const quality: NonNullable<DetectedSchema['preview']>['quality'] = {}
+    for (const column of focused.columns) {
+      const relationColumn = relation.columns.find(
+        (item) => item.sourceColumn === column.sourceColumn,
+      )
+      const stats = relationColumn
+        ? relation.anomalyIndex.countsByColumn[relationColumn.id]
+        : undefined
+      quality[column.id] = {
+        typeMismatchCount: stats?.typeMismatchCount ?? 0,
+        errorCount: stats?.errorCount ?? 0,
+        formulaCount: relationColumn?.provenance.formulaCount ?? 0,
+        cachedFormulaExported: relationColumn?.provenance.cachedFormulaExported ?? 0,
+      }
+    }
+    const schemaForInspect: DetectedSchema = {
+      ...focused,
+      preview: { rows: previewRows, complete: true, quality },
+    }
+    const sheetMeta: WasmSheetMeta = {
+      id: snapshot.sheetId,
+      name: snapshot.sheetName,
+      rowCount: previewRows,
+      columnCount: focused.columns.length,
+      columnWidths: [],
+      defaultRowHeight: null,
+      defaultColumnWidth: null,
+      valueRowCount: previewRows,
+      valueColumnCount: focused.columns.length,
+    }
+    const sheet = {
+      ...inspectSheetFromSchema(sheetMeta, relationName, schemaForInspect, extraWarnings),
+      source: ref,
+      sourceName: relationName,
+      ...(includeSummaryRows ? { includeSummaryRows: true } : {}),
+    }
+    const envelope = buildInspectEnvelope([sheet], extraWarnings, { pageLive: true })
+    return { envelope }
+  } catch (error) {
+    wrapError(error)
+  }
+}
+
+export async function analyzeLiveQuerySnapshot(
+  snapshotInput: LiveSnapshot,
+  ref: string,
+  input: AnyRecord,
+  internal: { contentHash?: string } = {},
+): Promise<{ envelope: AnalysisEnvelope<Record<string, unknown>> }> {
+  try {
+    const snapshot = validateLiveSnapshot(snapshotInput)
+    const spec = applySessionOverrides(ref, internal.contentHash ?? ref, parseSpec(input))
+    const extraWarnings: string[] = []
+    const limitsNow = limits()
+    const items = parseQueriesInput(input, limitsNow)
+    if (parseSourcesSpec(spec).size > 0)
+      throw new CommandError(
+        'command.unsupported',
+        '页面 live 查询暂不支持多源 sources（请回退磁盘分析）',
+      )
+    if (Array.isArray(spec['joins']) && spec['joins'].length > 0)
+      throw new CommandError(
+        'command.unsupported',
+        '页面 live 查询暂不支持跨表 joins（请回退磁盘分析）',
+      )
+    const liveSchema = detectLiveSchema(snapshot, spec)
+    const { model, view } = resolveSchemaRegion(liveSchema, spec['region'], spec['view'])
+    if (model.kind !== 'flat' || view.kind !== 'flat')
+      throw new CommandError(
+        'analysis.query-requires-flat-source',
+        `查询工作表需要 flat 区域（当前 ${model.kind}/${view.kind}）`,
+      )
+    const activeSnapshot = clipLiveSnapshot(snapshot, model.range)
+    const focused = focusedSchema(liveSchema, model)
+    const relationName =
+      typeof spec['from'] === 'string' && spec['from'] ? spec['from'] : snapshot.sheetName
+    const includeSummaryRows = spec['includeSummaryRows'] === true
+    if (includeSummaryRows) extraWarnings.push('aggregate.summary-rows-included')
+    const relation = buildLiveRelation(activeSnapshot, focused, ref, relationName, includeSummaryRows)
+    const snapshotHash = createHash('sha256')
+      .update(stableStringify(snapshot))
+      .digest('hex')
+      .slice(0, 16)
+    const built: BuiltQueryRelation[] = [
+      {
+        relation,
+        fingerprint: `live|${snapshotHash}|${model.id}|${view.id}|${relationName}`,
+        appliedOverrides: focused.appliedOverrides,
+      },
+    ]
+    const relationSpecs = built.map((entry) => ({
+      name: entry.relation.name,
+      columns: entry.relation.columns.map((column) => ({
+        id: column.id,
+        name: column.name,
+      })),
+    }))
+    for (const item of items) {
+      const resolution = resolveSqlAst(item.guarded.ast, relationSpecs)
+      if (resolution.unresolvedRelations.length > 0)
+        throw new CommandError(
+          'command.unsupported',
+          `页面 live 快照仅包含当前工作表；查询引用了未包含关系：${resolution.unresolvedRelations.join(' / ')}（请回退磁盘分析）`,
+        )
+    }
+    if (items.length === 1) {
+      const executed = await withDuckDb((duck) =>
+        executeReadOnlyQueries(duck, built, items, extraWarnings, {
+          pageLive: true,
+          liveFallback: false,
+        }),
+      )
+      return { envelope: executed.results[0]!.envelope }
+    }
+    const batchBudget = {
+      initialBytes: limitsNow.analysisBatchMaxTotalBytes,
+      remainingBytes: limitsNow.analysisBatchMaxTotalBytes,
+    }
+    const executed = await withDuckDb((duck) =>
+      executeReadOnlyQueries(duck, built, items, extraWarnings, {
+        pageLive: true,
+        liveFallback: false,
+        isolateFailures: true,
+        batchBudget,
+      }),
+    )
+    return {
+      envelope: assembleBatchEnvelope(executed.results, items, limitsNow, 0),
+    }
+  } catch (error) {
+    wrapError(error)
+  }
+}
+
+export async function analyzeLiveDiagnoseSnapshot(
+  snapshotInput: LiveSnapshot,
+  ref: string,
+  input: AnyRecord,
+  internal: { contentHash?: string } = {},
+): Promise<{ envelope: AnalysisEnvelope<Record<string, unknown>> }> {
+  try {
+    const snapshot = validateLiveSnapshot(snapshotInput)
+    const spec = applySessionOverrides(ref, internal.contentHash ?? ref, parseSpec(input))
+    const extraWarnings: string[] = []
+    if (parseSourcesSpec(spec).size > 0)
+      throw new CommandError(
+        'command.unsupported',
+        '页面 live diagnose 暂不支持多源 sources（请回退磁盘分析）',
+      )
+    const liveSchema = detectLiveSchema(snapshot, spec)
+    const { model, view } = resolveSchemaRegion(liveSchema, spec['region'], spec['view'])
+    if (model.kind !== 'flat' || view.kind !== 'flat')
+      throw new CommandError(
+        'command.unsupported',
+        `diagnose 目前只支持 flat 区域（当前 ${model.kind}/${view.kind}）`,
+      )
+    const activeSnapshot = clipLiveSnapshot(snapshot, model.range)
+    const focused = focusedSchema(liveSchema, model)
+    const relationName =
+      typeof spec['from'] === 'string' && spec['from'] ? spec['from'] : snapshot.sheetName
+    const relation = buildLiveRelation(
+      activeSnapshot,
+      focused,
+      ref,
+      relationName,
+      spec['includeSummaryRows'] === true,
+    )
+    const rawCols = input['cols'] ?? spec['cols']
+    const selection = expandColumnSelection(rawCols)
+    let selectedIds: Set<string> | undefined
+    if (selection) {
+      selectedIds = new Set<string>()
+      for (const token of selection) {
+        const column =
+          schemaColumnForToken(focused, token) ??
+          focused.columns.find((item) => item.id === token)
+        if (!column)
+          throw new CommandError(
+            'relation.unknown-column',
+            `Relation ${relationName} 中找不到列：${token}`,
+          )
+        const relationColumn = relation.columns.find(
+          (item) => item.sourceColumn === column.sourceColumn,
+        )
+        if (!relationColumn)
+          throw new CommandError(
+            'relation.unknown-column',
+            `Relation ${relationName} 中找不到列：${token}`,
+          )
+        selectedIds.add(relationColumn.id)
+      }
+    }
+    const issue = String(input['issue'] ?? spec['issue'] ?? 'all')
+    if (issue !== 'all' && issue !== 'typeMismatch' && issue !== 'error' && issue !== 'type-mismatch')
+      invalid(`issue 只能是 all / typeMismatch / error：${issue}`)
+    const limitRaw = input['limit'] ?? spec['limit']
+    const limit =
+      limitRaw === undefined || limitRaw === null || limitRaw === '' ? 100 : Number(limitRaw)
+    if (!Number.isInteger(limit) || limit <= 0 || limit > 1000)
+      invalid('diagnose limit 必须是 1..1000 的整数')
+    return buildDiagnoseEnvelope(relation, selectedIds, issue, limit, extraWarnings, {
+      pageLive: true,
+    })
   } catch (error) {
     wrapError(error)
   }

@@ -45,7 +45,7 @@ ws xlsx/xlsx inspect <ref> [--sheet <表名>] [--range A1:K500001]
 - `columns[].countsPreviewOnly=true` 表示该计数只来自预览窗口（大表后续异常由 `query.quality` 在实际导出路径统计）；
 - 多 Sheet 一次返回；多文件/多源传 `sources`（数组或 JSON 字符串，`[{ name, ref?, sheet?, range?, overrides? }]`），
   返回的 `sheets[].relation` 即源别名；
-- 先看 `needsConfirmation` / `confirmations` / `questions` 决定是否向用户确认口径；有页面租约时走磁盘并带 `live-edits-not-included`。
+- 先看 `needsConfirmation` / `confirmations` / `questions` 决定是否向用户确认口径；有页面租约且快照可用时优先使用页面 live（`source:'page'`/`live:'page'`），跨文件 sources/多 Sheet 未指定 sheet/非 flat/快照超限时回退磁盘并带 `live-edits-not-included`。
 
 ## 3. `query`：只读 SQL 分析
 
@@ -70,7 +70,8 @@ ws xlsx/xlsx query <ref> --queries '[{"name":"a","sql":"..."},{"name":"b","sql":
     必须通过 `overrides.columns`（如 `unit` 或 `aggregatable:true`）明确确认后才放行，并在 `semantics.appliedOverrides/confirmations` 记录；`COUNT/MIN/MAX` 等不按数值度量阻断；CASE WHEN/FILTER 等条件维度不误判；
 - `complete` 只看 coverage 完整性与结果是否截断，与 quality 解耦；`coverage.scannedRows/totalRows` 是数据源范围行数，扣除 `excludedRows` 后见 `effectiveScannedRows/effectiveTotalRows`；DuckDB 实际扫描行数当前 `capabilities.scanRows.status='unavailable'`，不要用源行数冒充；
 - 结果默认上限 `xlsx.limits.analysisMaxResultRows`（默认 10000，可用 `limit` 调小）；有 `truncated=true` 时在回复中说明并缩小/分页，不要当作完整结果；
-- 页面 live 不参与 SQL 查询：有页面租约时走磁盘并带 `live-edits-not-included`（`live:'disk-fallback'`），明确说明基于已保存版本。
+- 页面 live 参与 SQL 查询：有页面租约且快照覆盖当前工作表/请求范围（≤20,000 格）时，`inspect/query/diagnose` 将 liveSnapshot 物化为同一 Relation 后走 QueryService/ResultProcessor，结果 `source:'page'`/`live:'page'` 并带 `docRev`/`structureEpoch`，未保存修改会参与 SQL；
+- 页面不支持、快照超限、懒加载范围不足、跨文件 sources、多 Sheet 未指定 sheet 或非 flat 时自动回退磁盘，结果 `live:'disk-fallback'` 且必须带 `live-edits-not-included`；明确说明结果基于磁盘已保存版本。
 
 ## 4. `diagnose`：按需诊断
 

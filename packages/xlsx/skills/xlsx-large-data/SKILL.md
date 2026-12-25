@@ -60,10 +60,10 @@ xlsx.read({ ref, what: "range", sheet, range?: "A1:Z50000",
 
 ## 3. 页面 live 快照与磁盘回退
 
-- 页面有租约（已打开工作簿）且区域/范围快照 ≤ **20,000 格** 时，`range`（带高级分页参数）与 `schema/profile/aggregate` 优先用页面 live 快照（含未保存修改）：
+- 页面有租约（已打开工作簿）且区域/范围快照 ≤ **20,000 格** 时，`range`（带高级分页参数）、`inspect/query/diagnose` 与 `schema/profile/aggregate` 优先用页面 live 快照（含未保存修改）；`query` 在 live 快照物化的 Relation 上走同一 QueryService/ResultProcessor：
   - 结果 `source:'page'`、`live:'page'`，带 `docRev` / `structureEpoch`；
   - live `range` cursor 绑定 `docRev`/`structureEpoch`，页面编辑后旧 cursor 返回 `command.stale`；
-- 超过 20,000 格、流式大表、懒加载页面只加载了预览窗口（`loadedRange` 不覆盖请求范围/完整表）、页面不支持的操作（例如多源/跨文件 JOIN）回退磁盘：
+- 超过 20,000 格、流式大表、懒加载页面只加载了预览窗口（`loadedRange` 不覆盖请求范围/完整表）、多 Sheet 未指定 sheet、页面不支持的操作（例如多源/跨文件 JOIN）回退磁盘：
   - 必须带 warning `live-edits-not-included`（以及 `live:'disk-fallback'`），并在回复里明确结果基于磁盘已保存版本、未包含页面未保存修改；
   - 普通 `range` / `find` 越出 `loadedRange` 或页面搜索结果不完整时也会回退磁盘，不会返回空行或假 0 命中；
 - 不要为了绕过回退去强行开小范围猜数据；也不要把磁盘结果说成页面当前数据。

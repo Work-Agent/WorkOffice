@@ -331,7 +331,37 @@ async function readFromPage(
       params['maxRows'] !== undefined ||
       params['where'] !== undefined ||
       params['cursor'] !== undefined)
-  if (wanted === 'schema' || wanted === 'profile' || wanted === 'aggregate' || rangeAdvanced) {
+  if (
+    wanted === 'schema' ||
+    wanted === 'profile' ||
+    wanted === 'aggregate' ||
+    wanted === 'inspect' ||
+    wanted === 'query' ||
+    wanted === 'diagnose' ||
+    rangeAdvanced
+  ) {
+    if (wanted === 'inspect') {
+      // 页面快照只含一个工作表；未指定 sheet 的多表工作簿需要回退磁盘以返回全部 Sheet。
+      let requestedSheet =
+        typeof params['sheet'] === 'string' ? String(params['sheet']) : ''
+      if (!requestedSheet && params['spec']) {
+        try {
+          const spec =
+            typeof params['spec'] === 'string'
+              ? (JSON.parse(params['spec']) as AnyRecord)
+              : (params['spec'] as AnyRecord)
+          if (spec && typeof spec['sheet'] === 'string') requestedSheet = spec['sheet']
+        } catch {
+          /* 非法 spec 由 buildLiveSnapshot 统一报错 */
+        }
+      }
+      const sheetList = Array.isArray(ctx['sheets']) ? (ctx['sheets'] as AnyRecord[]) : []
+      if (!requestedSheet && sheetList.length > 1)
+        throw Object.assign(
+          new Error('页面 live inspect 未指定 sheet 且工作簿包含多个工作表；请指定 sheet 或回退磁盘分析'),
+          { code: 'command.unsupported' },
+        )
+    }
     const liveSnapshot = buildLiveSnapshot(handle, ctx, params)
     return { ...base, liveSnapshot, text: '（页面 live 快照）' }
   }
