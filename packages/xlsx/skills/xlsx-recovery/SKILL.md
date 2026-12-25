@@ -67,8 +67,11 @@ description: xlsx（含 inspect/query/diagnose）异常恢复策略（L3）：�
 | `analysis.query-failed` | DuckDB 绑定/执行 SQL 失败（表/列名错误、类型不匹配等）；按 `inspect` 的 relation 与列 id（c*）修正，必要时先用 `schema`/`inspect` 核对 |
 | `analysis.query-requires-flat-source` | 查询数据源不是 flat 区域；改用 flat 区域或 `xlsx.analyze` 的规范化视图 |
 | `analysis.too-large` / `analysis.limit-too-large` | 结果超过行/字节/limit 预算；缩小结果集或分页/拆查询 |
-| `quality.unrelatedWarnings` | 不是错误：与当前 SQL 无关的列/表质量提示；不要因此反复 profile/range；只有 `quality.needsDiagnose=true` 才对 `affectedIssues[].column` 调一次 `xlsx.diagnose` |
+| `analysis.batch-too-many-queries` | 批量 `queries` 条数超过 `xlsx.limits.analysisBatchMaxQueries`（默认 20）；拆成多批或合并到 GROUPING SETS / 单条 SQL |
+| `analysis.batch-budget-exceeded` | 批量总行预算超过 `analysisBatchMaxTotalRows`（整体拒绝），或批量共享字节预算耗尽（该条失败隔离）；减小各条 limit/结果列或分页后重试 |
+| `analysis.batch-query-failed:<name>:<code>` | 批量中某条运行时失败被隔离（其他条仍成功）；按 `results[].error` 修复该条后重试，`complete=false`/`partial=true` |
 | `diagnose.anomaly-index-truncated:*` / `profile.anomaly-samples-truncated:*` | 异常计数仍完整（`quality.skippedRows`/`needsDiagnose` 可信），但结构化定位样例受内存预算截断（`diagnostics.complete=false`）；需在报告中说明定位样例不完整，可提高 `xlsx.limits.analysisAnomaly*Index*` 预算后重试 |
+| `quality.unrelatedWarnings` | 不是错误：与当前 SQL 无关的列/表质量提示；不要因此反复 profile/range；只有 `quality.needsDiagnose=true` 才对 `affectedIssues[].column` 调一次 `xlsx.diagnose` |
 
 ## 提问建议
 

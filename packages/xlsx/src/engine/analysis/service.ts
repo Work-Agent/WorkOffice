@@ -44,8 +44,10 @@ import {
 import { DuckDbEngine } from './duckdb'
 import { QueryService } from './query-service'
 import {
+  buildUnifiedFailureResult,
   buildUnifiedResult,
   refreshUnifiedResultPaging,
+  UNIFIED_RESULT_PROTOCOL,
 } from './result-processor'
 import {
   analyzeSqlDependencies,
@@ -821,6 +823,10 @@ function wrapError(error: unknown): never {
 export interface AnalysisCommandOptions {
   liveFallback?: boolean
   cache?: boolean
+  /** 批量子查询运行时错误按条隔离（请求级 SQL 安全/预算校验仍整体拒绝） */
+  isolateFailures?: boolean
+  /** 批量共享字节预算（由 analyzeQuery 创建并在执行期间扣减） */
+  batchBudget?: { initialBytes: number; remainingBytes: number }
 }
 
 export interface AnalysisCommandResult {
@@ -2953,23 +2959,37 @@ function resolveQueryLimit(raw: unknown, maxLimit: number, fallback: number): nu
   return value
 }
 
-function mapQueryFailure(error: unknown): never {
-  if (error instanceof CommandError) throw error
-  if (error instanceof SqlQueryError) throw new CommandError(error.code, error.message)
+function stripCodePrefix(code: string, message: string): string {
+  return message.startsWith(`${code}: `) ? message.slice(code.length + 2) : message
+}
+
+function queryFailureInfo(error: unknown): { code: string; message: string } {
+  if (error instanceof CommandError)
+    return { code: error.code, message: stripCodePrefix(error.code, error.message) }
+  if (error instanceof SqlQueryError)
+    return { code: error.code, message: stripCodePrefix(error.code, error.message) }
   const coded = error as { code?: unknown; message?: unknown } | null
   if (
     coded &&
     coded.code === 'engine.duckdb-query-failed' &&
     typeof coded.message === 'string'
   ) {
-    throw new CommandError('analysis.query-failed', coded.message.replace(/^DuckDB 查询失败：/, ''))
+    return {
+      code: 'analysis.query-failed',
+      message: coded.message.replace(/^DuckDB 查询失败：/, ''),
+    }
   }
   if (coded && typeof coded.code === 'string' && typeof coded.message === 'string')
-    throw new CommandError(coded.code, coded.message)
-  throw new CommandError(
-    'analysis.query-failed',
-    error instanceof Error ? error.message : String(error),
-  )
+    return { code: coded.code, message: stripCodePrefix(coded.code, coded.message) }
+  return {
+    code: 'analysis.query-failed',
+    message: error instanceof Error ? error.message : String(error),
+  }
+}
+
+function mapQueryFailure(error: unknown): never {
+  const info = queryFailureInfo(error)
+  throw new CommandError(info.code, info.message)
 }
 
 interface ExecutedQuery {
@@ -2990,6 +3010,7 @@ async function executeReadOnlyQueries(
   await queryService.registerRelations(relations)
   const outputs: ExecutedQuery[] = []
   for (const item of items) {
+    try {
     const explainSql = `EXPLAIN (FORMAT json) ${item.guarded.sql}`
     const relationSpecs = relations.map((relation) => ({
       name: relation.name,
@@ -3030,17 +3051,27 @@ async function executeReadOnlyQueries(
       mapQueryFailure(error)
     }
     const wrapped = wrapBoundedSql(item.guarded.sql, item.limit + 1)
+    const batchBudget = options.batchBudget
+    if (batchBudget && batchBudget.remainingBytes <= 0)
+      throw new CommandError(
+        'analysis.batch-budget-exceeded',
+        `批量结果总字节预算已耗尽（上限 ${batchBudget.initialBytes} 字节）`,
+      )
+    const effectiveMaxBytes = batchBudget
+      ? Math.min(limitsNow.analysisMaxResultBytes, Math.max(1, batchBudget.remainingBytes))
+      : limitsNow.analysisMaxResultBytes
     let raw
     try {
       raw = await queryService.execute(wrapped, {
         timeoutMs: timeoutMs(),
         maxRows: item.limit + 1,
-        maxBytes: limitsNow.analysisMaxResultBytes,
+        maxBytes: effectiveMaxBytes,
       })
     } catch (error) {
       mapQueryFailure(error)
     }
-    const truncated = raw.rows.length > item.limit
+    if (batchBudget) batchBudget.remainingBytes = Math.max(0, batchBudget.remainingBytes - raw.bytes)
+    const truncated = raw.rows.length > item.limit || raw.truncated
     const rows = truncated ? raw.rows.slice(0, item.limit) : raw.rows
     const quality = buildQueryQuality(relations, dependencies, {
       dependenciesComplete: dependencyAnalysis.complete,
@@ -3084,6 +3115,7 @@ async function executeReadOnlyQueries(
       durationMs: raw.elapsedMs,
       limit: item.limit,
       truncated,
+      resultBytes: raw.bytes,
       relations: relations.map((relation) => ({
         name: relation.name,
         ref: relation.source.ref,
@@ -3189,6 +3221,39 @@ async function executeReadOnlyQueries(
       result: { ...finalData, name: item.name ?? null },
       envelope: finalEnvelope,
     })
+    } catch (error) {
+      if (options.isolateFailures !== true) throw error
+      const failure = queryFailureInfo(error)
+      const name = item.name ?? `q${outputs.length + 1}`
+      const failureWarnings = [
+        ...new Set([
+          `analysis.batch-query-failed:${name}:${failure.code}`,
+          ...extraWarnings,
+          ...(options.liveFallback === true ? ['live-edits-not-included'] : []),
+        ]),
+      ]
+      const failureData = buildUnifiedFailureResult({
+        what: 'query',
+        sql: item.guarded.sql,
+        code: failure.code,
+        message: failure.message,
+        warnings: failureWarnings,
+        extras: {
+          name,
+          ...(options.liveFallback === true ? { live: 'disk-fallback' } : {}),
+        },
+      })
+      const failureEnvelope: AnalysisEnvelope<Record<string, unknown>> = {
+        what: 'query',
+        text: `-- ${name} --\n[失败 ${failure.code}] ${failure.message}`,
+        data: failureData,
+        warnings: failureWarnings,
+        coverage: { kind: 'partial', complete: false },
+        truncated: false,
+        ...(options.liveFallback === true ? { lineage: { live: 'disk-fallback' } } : {}),
+      }
+      outputs.push({ result: failureData, envelope: failureEnvelope })
+    }
   }
   return { results: outputs }
 }
@@ -3212,7 +3277,11 @@ export async function analyzeQuery(
         invalid('sql 与 queries 不能同时提供')
       if (!Array.isArray(rawQueries) || rawQueries.length === 0)
         invalid('queries 必须是非空数组')
-      if (rawQueries.length > 20) invalid('queries 一次最多 20 条')
+      if (rawQueries.length > limitsNow.analysisBatchMaxQueries)
+        throw new CommandError(
+          'analysis.batch-too-many-queries',
+          `queries 一次最多 ${limitsNow.analysisBatchMaxQueries} 条（当前 ${rawQueries.length}）`,
+        )
       for (const [index, entry] of rawQueries.entries()) {
         if (typeof entry === 'string') {
           items.push({
@@ -3242,6 +3311,14 @@ export async function analyzeQuery(
         limit: resolveQueryLimit(input['limit'], limitsNow.analysisMaxResultRows, defaultLimit),
       })
     }
+    if (rawQueries !== undefined) {
+      const requestedRows = items.reduce((sum, item) => sum + item.limit, 0)
+      if (requestedRows > limitsNow.analysisBatchMaxTotalRows)
+        throw new CommandError(
+          'analysis.batch-budget-exceeded',
+          `queries 总行预算 ${requestedRows} 超过上限 ${limitsNow.analysisBatchMaxTotalRows}`,
+        )
+    }
     const allTokens = items.flatMap((item) => item.guarded.tokens)
     const hasStar = items.some((item) => item.guarded.hasStar)
     const cache = options.cache === false ? undefined : cacheOf()
@@ -3255,42 +3332,42 @@ export async function analyzeQuery(
       extraWarnings,
       cache,
     )
+    const relationHash = built
+      .map((entry) => `${entry.relation.name}:${entry.fingerprint}`)
+      .sort()
+      .join('|')
+    const cacheKeyFor = (item: QueryItem): string =>
+      queryCacheKey({
+        relationHash,
+        normalizedSpec: stableStringify({
+          kind: 'sql-query',
+          sql: item.guarded.sql,
+          limit: item.limit,
+        }),
+        engineVersion: ANALYSIS_CACHE_VERSIONS.engineVersion,
+      })
     const single = items.length === 1
-    const singleCacheKey =
-      single && cache
-        ? queryCacheKey({
-            relationHash: built
-              .map((item) => `${item.relation.name}:${item.fingerprint}`)
-              .sort()
-              .join('|'),
-            normalizedSpec: stableStringify({
-              kind: 'sql-query',
-              sql: items[0]!.guarded.sql,
-              limit: items[0]!.limit,
-            }),
-            engineVersion: ANALYSIS_CACHE_VERSIONS.engineVersion,
-          })
-        : null
-    if (single && cache && singleCacheKey && options.cache !== false) {
-      const cached = await cache.getJson<AnalysisEnvelope<Record<string, unknown>>>(
-        singleCacheKey,
-      )
-      if (cached && cached.what === 'query') {
-        const withWarnings = appendWarnings(
-          { ...cached, cached: true },
-          extraWarnings,
-          options.liveFallback === true,
-        ) as AnalysisEnvelope<Record<string, unknown>>
-        const data = withWarnings.data
-        data['warnings'] = withWarnings.warnings
-        if (options.liveFallback === true) data['live'] = 'disk-fallback'
-        return { envelope: withWarnings }
-      }
-    }
-    const executed = await withDuckDb((duck) =>
-      executeReadOnlyQueries(duck, built, items, extraWarnings, options),
-    )
     if (single) {
+      const singleCacheKey = cache ? cacheKeyFor(items[0]!) : null
+      if (cache && singleCacheKey && options.cache !== false) {
+        const cached = await cache.getJson<AnalysisEnvelope<Record<string, unknown>>>(
+          singleCacheKey,
+        )
+        if (cached && cached.what === 'query') {
+          const withWarnings = appendWarnings(
+            { ...cached, cached: true },
+            extraWarnings,
+            options.liveFallback === true,
+          ) as AnalysisEnvelope<Record<string, unknown>>
+          const data = withWarnings.data
+          data['warnings'] = withWarnings.warnings
+          if (options.liveFallback === true) data['live'] = 'disk-fallback'
+          return { envelope: withWarnings }
+        }
+      }
+      const executed = await withDuckDb((duck) =>
+        executeReadOnlyQueries(duck, built, items, extraWarnings, options),
+      )
       const envelope = executed.results[0]!.envelope
       if (cache && singleCacheKey && options.cache !== false) {
         const baseEnvelope: AnalysisEnvelope<Record<string, unknown>> = {
@@ -3301,42 +3378,219 @@ export async function analyzeQuery(
       }
       return { envelope }
     }
-    const results = executed.results.map((item) => item.result)
-    const allComplete = results.every((item) => item['complete'] === true)
+
+    // T6 批量 queries：按子查询复用 L3 缓存；未命中项共享同一次已注册关系执行；
+    // 请求级 SQL 安全/预算校验失败整体拒绝，运行时子查询错误按条隔离。
+    const itemCacheKeys = items.map(cacheKeyFor)
+    const outputsByIndex: Array<ExecutedQuery | null> = new Array(items.length).fill(null)
+    let cachedCount = 0
+    if (cache && options.cache !== false) {
+      for (let index = 0; index < items.length; index += 1) {
+        const cached = await cache.getJson<AnalysisEnvelope<Record<string, unknown>>>(
+          itemCacheKeys[index]!,
+        )
+        if (!cached || cached.what !== 'query') continue
+        const item = items[index]!
+        const withWarnings = appendWarnings(
+          {
+            ...cached,
+            cached: true,
+            data: { ...cached.data, name: item.name ?? null },
+          },
+          extraWarnings,
+          options.liveFallback === true,
+        ) as AnalysisEnvelope<Record<string, unknown>>
+        const data = withWarnings.data
+        data['warnings'] = withWarnings.warnings
+        data['cached'] = true
+        if (options.liveFallback === true) data['live'] = 'disk-fallback'
+        outputsByIndex[index] = { result: data, envelope: withWarnings }
+        cachedCount += 1
+      }
+    }
+    const missIndices = items
+      .map((_, index) => index)
+      .filter((index) => outputsByIndex[index] === null)
+    if (missIndices.length > 0) {
+      const missingItems = missIndices.map((index) => items[index]!)
+      const batchBudget = {
+        initialBytes: limitsNow.analysisBatchMaxTotalBytes,
+        remainingBytes: limitsNow.analysisBatchMaxTotalBytes,
+      }
+      const executed = await withDuckDb((duck) =>
+        executeReadOnlyQueries(duck, built, missingItems, extraWarnings, {
+          ...options,
+          isolateFailures: true,
+          batchBudget,
+        }),
+      )
+      for (let position = 0; position < missIndices.length; position += 1) {
+        const index = missIndices[position]!
+        const output = executed.results[position]!
+        outputsByIndex[index] = output
+        const outputRows = Array.isArray(output.result['rows'])
+          ? (output.result['rows'] as unknown[])
+          : []
+        // 共享字节预算导致的截断不是该 SQL 在自身 limit 下的确定结果，不能写入 L3 缓存。
+        const budgetTruncated =
+          output.result['truncated'] === true && outputRows.length < items[index]!.limit
+        if (
+          cache &&
+          options.cache !== false &&
+          output.result['success'] === true &&
+          !budgetTruncated
+        ) {
+          const baseEnvelope: AnalysisEnvelope<Record<string, unknown>> = {
+            ...output.envelope,
+            warnings: output.envelope.warnings.filter(
+              (warning) => warning !== 'live-edits-not-included',
+            ),
+          }
+          await cache.putJson(itemCacheKeys[index]!, baseEnvelope).catch(() => undefined)
+        }
+      }
+    }
+    const outputs = outputsByIndex.map((entry) => entry!)
+    const results = outputs.map((entry) => entry.result)
+    const succeeded = results.filter((result) => result['success'] === true).length
+    const failed = results.length - succeeded
+    const allComplete =
+      failed === 0 && results.every((result) => result['complete'] === true)
+    const truncatedCount = results.filter((result) => result['truncated'] === true).length
+    const consumedRows = results.reduce(
+      (sum, result) =>
+        sum + (typeof result['rowCount'] === 'number' ? result['rowCount'] : 0),
+      0,
+    )
+    const consumedBytes = results.reduce((sum, result) => {
+      const execution = result['execution']
+      return sum +
+        (isRecord(execution) && typeof execution['resultBytes'] === 'number'
+          ? execution['resultBytes']
+          : 0)
+    }, 0)
+    const budget = {
+      maxQueries: limitsNow.analysisBatchMaxQueries,
+      maxTotalRows: limitsNow.analysisBatchMaxTotalRows,
+      maxTotalBytes: limitsNow.analysisBatchMaxTotalBytes,
+      requestedRows: items.reduce((sum, item) => sum + item.limit, 0),
+      consumedRows,
+      consumedBytes,
+    }
+    const summary = {
+      total: results.length,
+      succeeded,
+      failed,
+      cached: cachedCount,
+      truncated: truncatedCount,
+    }
     const totalWarnings = [
-      ...new Set(executed.results.flatMap((item) => item.envelope.warnings)),
+      ...new Set(outputs.flatMap((entry) => entry.envelope.warnings)),
     ]
+    const allCoverageComplete =
+      failed === 0 &&
+      results.every((result) => {
+        const coverage = result['coverage']
+        return (
+          isRecord(coverage) &&
+          coverage['kind'] === 'exact' &&
+          coverage['complete'] === true
+        )
+      })
+    const batchCapabilities = {
+      execution:
+        failed > 0
+          ? {
+              status: 'partial',
+              complete: false,
+              reason: `批量查询 ${succeeded}/${results.length} 成功`,
+            }
+          : { status: 'available', complete: true },
+      coverage: {
+        status: allCoverageComplete ? 'available' : 'partial',
+        complete: allCoverageComplete,
+        ...(failed > 0
+          ? { reason: `批量查询 ${failed}/${results.length} 失败，覆盖度不完整` }
+          : {}),
+      },
+      dependencies: {
+        status: 'partial',
+        complete: failed === 0,
+        reason: '批量顶层不汇总子查询依赖；详见 results[].dependencies',
+      },
+      semantics: {
+        status: 'partial',
+        complete: failed === 0,
+        reason: '批量顶层不汇总子查询语义校验；详见 results[].semantics',
+      },
+      quality: {
+        status: 'partial',
+        complete: failed === 0,
+        reason: '批量顶层不汇总子查询质量；详见 results[].quality',
+      },
+      scanRows: {
+        status: 'unavailable',
+        complete: false,
+        reason:
+          'DuckDB 实际扫描/处理行数未准确暴露，不返回伪数值；批量顶层不汇总 coverage.scannedRows',
+      },
+    }
     const data: Record<string, unknown> = {
-      success: true,
+      resultProtocol: UNIFIED_RESULT_PROTOCOL,
+      success: succeeded === results.length,
       complete: allComplete,
+      partial: failed > 0 && succeeded > 0,
       results,
+      summary,
+      budget,
+      coverage: {
+        kind: allCoverageComplete ? 'exact' : 'partial',
+        complete: allCoverageComplete,
+        status: allCoverageComplete ? 'available' : 'partial',
+        ...(failed > 0
+          ? { reason: `批量查询 ${failed}/${results.length} 失败` }
+          : {}),
+      },
+      capabilities: batchCapabilities,
       warnings: totalWarnings,
     }
-    const text = results
-      .map((result) => {
-        const name = typeof result['name'] === 'string' ? result['name'] : 'query'
-        const cols = (result['columns'] as string[]) ?? []
-        const rows = (result['rows'] as Record<string, unknown>[]) ?? []
-        return `-- ${name} --\n${renderTableText(cols, rows)}`
-      })
-      .join('\n\n')
+    const text =
+      results
+        .map((result) => {
+          const name = typeof result['name'] === 'string' ? result['name'] : 'query'
+          if (result['success'] !== true) {
+            const error = isRecord(result['error']) ? result['error'] : {}
+            return `-- ${name} --\n[失败 ${String(error['code'] ?? 'analysis.query-failed')}] ${String(error['message'] ?? '查询失败')}`
+          }
+          const cols = (result['columns'] as string[]) ?? []
+          const rows = (result['rows'] as Record<string, unknown>[]) ?? []
+          return `-- ${name} --\n${renderTableText(cols, rows)}`
+        })
+        .join('\n\n') +
+      `\n\nbatch: total=${summary.total} succeeded=${summary.succeeded} failed=${summary.failed} cached=${summary.cached} complete=${allComplete}`
     const envelope: AnalysisEnvelope<Record<string, unknown>> = {
       what: 'query',
       text,
       data,
       warnings: totalWarnings,
       coverage: {
-        kind: allComplete ? 'exact' : 'partial',
-        complete: allComplete,
+        kind: allCoverageComplete ? 'exact' : 'partial',
+        complete: allCoverageComplete,
       },
       lineage: {
         results: results.map((result) => ({
           name: result['name'],
           sql: result['sql'],
+          success: result['success'],
+          cached: result['cached'] === true,
           execution: result['execution'],
           quality: result['quality'],
+          ...(result['error'] === undefined ? {} : { error: result['error'] }),
         })),
+        budget,
       },
+      truncated: truncatedCount > 0 || failed > 0,
+      ...(cachedCount > 0 ? { cached: cachedCount === items.length } : {}),
     }
     return { envelope }
   } catch (error) {

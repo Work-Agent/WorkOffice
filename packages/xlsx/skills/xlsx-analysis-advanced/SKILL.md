@@ -22,6 +22,7 @@ ws xlsx/xlsx query <ref> --sources '[{"name":"orders","ref":"file:///w/订单.cs
 - `sources` 支持数组或 JSON 字符串；`ref` 可跨文件只读（相对主文件目录或 `file://`），省略 `ref` 表示主工作簿内 Sheet；关系名用 `name`；
 - SQL 中列名用 `inspect.columns[].id`（`c0`/`c8`…），表名/关系名用 `sources[].name` 或 Sheet 名；
 - **一次扫描多分组**：在同一条 SQL 用 `GROUPING SETS`（例如按区域、门店类型、门店、总计），或 `xlsx.query({ queries: [{ name, sql }] })` 一次执行多条并复用已注册关系；
+- 批量 `queries`：每条子结果都含统一协议（`resultProtocol/success/complete/coverage/execution/dependencies/semantics/quality/capabilities`），顶层返回 `success/complete/partial/results/summary/budget/capabilities`；请求级 SQL 安全/limit/条数/总行预算校验整体拒绝（`analysis.invalid-sql` / `analysis.batch-too-many-queries` / `analysis.batch-budget-exceeded`），运行时子查询错误按条隔离（失败条 `success=false` + `error{code,message}` + warning `analysis.batch-query-failed:<name>:<code>`，其他条仍返回）；子查询结果进入 L3 查询缓存（重复 SQL/跨单条与批量复用），共享字节预算导致的截断不写缓存；
 - `sources[].overrides` 可修正单位/角色/表头；查询级 quality 只把当前 SQL 依赖列的 warning 列入 `affectedWarnings`，未用列（如 `stores.c7`）只在 `unrelatedWarnings`，不要追查；
 - JOIN 只支持 flat 区域（非平表报 `analysis.query-requires-flat-source`）；SQL 只读 SELECT/WITH，禁止 DDL/DML/多语句/文件表函数（`analysis.invalid-sql`）；
 - 查询结果 `dependencies` 由 AST 作用域/CTE/子查询+角色分析产生，`execution.referencedRelations`/`referencedColumns` 与其一致；`SUM/AVG/MEDIAN` 与 `xlsx.analyze aggregate` 共用统一语义门禁（`unitUnknown`/不可聚合/非数值阻断，需 overrides 确认）；

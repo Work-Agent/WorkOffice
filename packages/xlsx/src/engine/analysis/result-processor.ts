@@ -53,6 +53,8 @@ export interface UnifiedExecutionInput {
   relations?: unknown[]
   referencedRelations?: string[]
   referencedColumns?: Record<string, string[]>
+  /** T6：本条查询实际结果集字节数（QueryService/DuckDB 统计） */
+  resultBytes?: number
 }
 
 export interface UnifiedExecution extends UnifiedExecutionInput {
@@ -225,6 +227,64 @@ export function buildUnifiedResult(input: UnifiedResultInput): UnifiedResultData
 }
 
 /** 聚合分页 finalize 后刷新 complete/truncated（保持 complete 与 quality 解耦）。 */
+export interface UnifiedFailureInput {
+  what: 'query' | 'aggregate'
+  sql: string
+  code: string
+  message: string
+  warnings?: string[]
+  extras?: Record<string, unknown>
+}
+
+/** 失败结果也必须保持统一协议外形；未实现/未执行能力显式 unavailable，不伪造成功数据。 */
+export function buildUnifiedFailureResult(
+  input: UnifiedFailureInput,
+): Record<string, unknown> {
+  const reason = `${input.code}: ${input.message}`
+  const unavailable = (label: string) => ({
+    status: 'unavailable' as const,
+    complete: false,
+    reason: `${label}：${reason}`,
+  })
+  const capabilities = {
+    execution: unavailable('查询执行不可用'),
+    coverage: unavailable('覆盖度不可用'),
+    dependencies: unavailable('依赖分析不可用'),
+    semantics: unavailable('语义校验不可用'),
+    quality: unavailable('查询级质量不可用'),
+    scanRows: {
+      status: 'unavailable' as const,
+      complete: false,
+      reason: '查询失败，DuckDB 实际扫描/处理行数不可用',
+    },
+  }
+  return {
+    ...(input.extras ?? {}),
+    resultProtocol: UNIFIED_RESULT_PROTOCOL,
+    success: false,
+    complete: false,
+    rows: [],
+    columns: [],
+    rowCount: 0,
+    totalRows: 0,
+    truncated: false,
+    sql: input.sql,
+    error: { code: input.code, message: input.message },
+    coverage: {
+      kind: 'partial',
+      complete: false,
+      status: 'unavailable',
+      reason: `查询未成功完成：${reason}`,
+    },
+    execution: { ...capabilities.execution },
+    dependencies: { ...capabilities.dependencies },
+    semantics: { ...capabilities.semantics },
+    quality: { ...capabilities.quality },
+    warnings: [...new Set(input.warnings ?? [])],
+    capabilities,
+  }
+}
+
 export function refreshUnifiedResultPaging(
   data: Record<string, unknown>,
   truncated: boolean,

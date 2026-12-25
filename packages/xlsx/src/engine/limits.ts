@@ -59,6 +59,10 @@ export interface XlsxLimits {
   analysisProfileSampleThreshold: number
   analysisProfileAutoSampleRows: number
   analysisProfileExactMaxRows: number
+  /** T6 批量 queries 预算（条数/总行/总字节；批内子查询共享已注册关系） */
+  analysisBatchMaxQueries: number
+  analysisBatchMaxTotalRows: number
+  analysisBatchMaxTotalBytes: number
   /** T5 异常索引内存预算（计数完整保存；结构化样例受条数/字节/rawValue 截断约束） */
   analysisAnomalyIndexMaxItems: number
   analysisAnomalyIndexMaxBytes: number
@@ -93,6 +97,9 @@ export const DEFAULT_LIMITS: XlsxLimits = {
   analysisProfileSampleThreshold: 50_000,
   analysisProfileAutoSampleRows: 256,
   analysisProfileExactMaxRows: 200_000,
+  analysisBatchMaxQueries: 20,
+  analysisBatchMaxTotalRows: 100_000,
+  analysisBatchMaxTotalBytes: 16 * 1024 * 1024,
   analysisAnomalyIndexMaxItems: 10_000,
   analysisAnomalyIndexMaxBytes: 4 * 1024 * 1024,
   analysisAnomalyRawValueMaxChars: 256,
@@ -184,6 +191,12 @@ export function limits(): XlsxLimits {
     analysisProfileExactMaxRows:
       positive(raw.analysisProfileExactMaxRows) ??
       DEFAULT_LIMITS.analysisProfileExactMaxRows,
+    analysisBatchMaxQueries:
+      positive(raw.analysisBatchMaxQueries) ?? DEFAULT_LIMITS.analysisBatchMaxQueries,
+    analysisBatchMaxTotalRows:
+      positive(raw.analysisBatchMaxTotalRows) ?? DEFAULT_LIMITS.analysisBatchMaxTotalRows,
+    analysisBatchMaxTotalBytes:
+      positive(raw.analysisBatchMaxTotalBytes) ?? DEFAULT_LIMITS.analysisBatchMaxTotalBytes,
     analysisAnomalyIndexMaxItems:
       positive(raw.analysisAnomalyIndexMaxItems) ??
       DEFAULT_LIMITS.analysisAnomalyIndexMaxItems,

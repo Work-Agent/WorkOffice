@@ -470,7 +470,7 @@ check('渐进式技能', () => {
     assert.ok((bodies.get('xlsx-write') ?? '').includes(token), `xlsx-write 缺少关键字段 ${token}`)
   for (const token of ['xlsx.analyze', 'xlsx.inspect', 'xlsx.query', 'xlsx.diagnose', 'schema', 'profile', 'aggregate', 'unitUnknown', 'overrides', 'nextCursor', 'needsDiagnose', 'unrelatedWarnings', 'affectedWarnings'])
     assert.ok((bodies.get('xlsx-analysis') ?? '').includes(token), `xlsx-analysis 缺少关键字段 ${token}`)
-  for (const token of ['command.stale', 'command.timeout', 'command.too-large', 'live-edits-not-included', 'engine.duckdb-crashed', 'analysis.invalid-sql', 'analysis.query-failed', 'analysis.query-requires-flat-source'])
+  for (const token of ['command.stale', 'command.timeout', 'command.too-large', 'live-edits-not-included', 'engine.duckdb-crashed', 'analysis.invalid-sql', 'analysis.query-failed', 'analysis.query-requires-flat-source', 'analysis.batch-too-many-queries', 'analysis.batch-budget-exceeded'])
     assert.ok((bodies.get('xlsx-recovery') ?? '').includes(token), `xlsx-recovery 缺少关键错误码 ${token}`)
   for (const token of ['joins', 'pivot', 'having', 'caseWhen', 'bucket', 'matrix', 'xlsx.query', 'GROUPING SETS', 'queries'])
     assert.ok((bodies.get('xlsx-analysis-advanced') ?? '').includes(token), `xlsx-analysis-advanced 缺少 ${token}`)
