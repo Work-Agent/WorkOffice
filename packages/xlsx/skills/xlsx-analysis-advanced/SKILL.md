@@ -1,12 +1,30 @@
 ---
 name: xlsx-analysis-advanced
-description: xlsx 高级分析与透视（xlsx.analyze）：透视/pivot 展开（pivot rows/cols/measure）、多区域矩阵/键值/卡片规范化视图（矩阵展开、melted/fields/records）、多 Sheet / 多文件 CSV 星型模型 JOIN（sources[].ref）、sources 别名、日期分桶（1900/1904）、where/having/orderBy 配方、caseWhen 条件聚合、overrides 复杂配方、分析错误码与排障。需要透视/pivot、跨文件/跨 Sheet JOIN、复杂 spec 或多区域矩阵/非平表分析时加载；基础主流程见 xlsx-analysis，大表分页见 xlsx-large-data，错误恢复见 xlsx-recovery。
+description: xlsx 高级分析与透视：只读 SQL（xlsx.query）多表/跨文件 JOIN 与 GROUPING SETS、批量 queries，以及兼容 xlsx.analyze 的 pivot 展开、多区域矩阵/键值/卡片规范化视图（melted/fields/records）、sources[].ref 跨文件星型模型、日期分桶、where/having/orderBy、caseWhen 条件聚合、overrides 复杂配方、分析错误码。需要跨文件 JOIN、透视/pivot、复杂 spec 或多区域非平表分析时加载；基础主流程见 xlsx-analysis，大表分页见 xlsx-large-data，错误恢复见 xlsx-recovery。
 ---
 
 # xlsx 高级分析查询配方
 
-> 前置：先读 `xlsx-analysis` 的主流程、结果信封、口径与汇报约定；本技能只补充高级 spec 与语义细节。
-> 写完复杂 spec 后建议先做 `schema` 确认列 ID/角色/单位，再 `aggregate`；结果仍以 `coverage`、`warnings`、`lineage` 为准。
+> 前置：先读 `xlsx-analysis` 的主流程（inspect → query → 按需 diagnose）、查询级 quality、口径与汇报约定；本技能补充高级 SQL 与兼容结构化 spec。
+> 常规 JOIN/汇总优先用 `xlsx.inspect` 获取 relation 与列 id，再用 `xlsx.query` 写只读 SQL；需要 pivot/多区域规范化/旧 spec 时再用 `xlsx.analyze`。
+
+## 0. 只读 SQL（`xlsx.query`）：多源 JOIN 与批量聚合
+
+```text
+ws xlsx/xlsx inspect <ref> --sources '[{"name":"orders","ref":"file:///w/订单.csv"},{"name":"stores","ref":"file:///w/门店.csv"}]'
+ws xlsx/xlsx query <ref> --sources '[{"name":"orders","ref":"file:///w/订单.csv","overrides":{"columns":{"c8":{"unit":"元"}}}},{"name":"stores","ref":"file:///w/门店.csv"}]' \
+  --sql 'SELECT s."c2" AS region, SUM(o."c8") AS revenue, COUNT(*) AS n
+         FROM "orders" o JOIN "stores" s ON o."c4" = s."c0"
+         WHERE o."c10" IN (\'已完成\', \'已退货\')
+         GROUP BY s."c2" ORDER BY revenue DESC'
+```
+
+- `sources` 支持数组或 JSON 字符串；`ref` 可跨文件只读（相对主文件目录或 `file://`），省略 `ref` 表示主工作簿内 Sheet；关系名用 `name`；
+- SQL 中列名用 `inspect.columns[].id`（`c0`/`c8`…），表名/关系名用 `sources[].name` 或 Sheet 名；
+- **一次扫描多分组**：在同一条 SQL 用 `GROUPING SETS`（例如按区域、门店类型、门店、总计），或 `xlsx.query({ queries: [{ name, sql }] })` 一次执行多条并复用已注册关系；
+- `sources[].overrides` 可修正单位/角色/表头；查询级 quality 只把当前 SQL 依赖列的 warning 列入 `affectedWarnings`，未用列（如 `stores.c7`）只在 `unrelatedWarnings`，不要追查；
+- JOIN 只支持 flat 区域（非平表报 `analysis.query-requires-flat-source`）；SQL 只读 SELECT/WITH，禁止 DDL/DML/多语句/文件表函数（`analysis.invalid-sql`）；
+- 查询结果 `execution.referencedRelations`/`referencedColumns` 来自 DuckDB `EXPLAIN` 实际计划，可用于解释扫描范围与质量归属。
 
 ## 1. 多 Sheet / 多文件 JOIN（`sources` + `joins`）
 
@@ -230,10 +248,11 @@ description: xlsx 高级分析与透视（xlsx.analyze）：透视/pivot 展开�
 | `analysis.empty-pivot` | pivot 列维度没有可展开值；检查区域/列/筛选 |
 | `analysis.pivot-max-columns` | pivot.maxColumns 超过配置上限（默认 200）；调小或调 `xlsx.limits.analysisPivotMaxColumns` |
 | `analysis.unknown-region` / `analysis.unknown-view` | region/view 写错或该区域无此视图；先重读 schema |
-| `analysis.joins-require-flat-source` | JOIN 源不是 flat；对非平表先选 flat 区域或整理源表 |
+| `analysis.joins-require-flat-source` / `analysis.query-requires-flat-source` | JOIN 源不是 flat；对非平表先选 flat 区域或用 `xlsx.analyze` 规范化视图 |
 | `analysis.invalid-group-by` / `analysis.invalid-spec` / `analysis.duplicate-alias` | 分组/别名/spec 结构非法；检查 groupBy/alias |
 | `analysis.invalid-limit` / `analysis.limit-too-large` | limit 非整数或超过上限 10000；改小或分页 |
 | `analysis.unknown-column` / `analysis.unknown-relation` / `analysis.ambiguous-column` | 列/关系不存在或跨源重名；用 `关系.列` 限定 |
+| `analysis.invalid-sql` / `analysis.query-failed` | SQL 非只读/多语句/禁止函数，或 SQL 语法/表/列/类型错误；按 inspect 的 relation/列 id 修正只读 SQL |
 | `analysis.invalid-filter` / `command.unsupported` | 过滤操作/值类型不支持（如 `endsWith`）；换操作或 where 简化 |
 | `analysis.invalid-join` / `analysis.too-many-joins` / `analysis.too-many-measures` | JOIN 结构/数量或在度量超上限（默认 join≤8、measures≤64）；拆分或修正 |
 | `command.invalid` / `command.stale` / `command.too-large` / `command.timeout` / `command.unsupported` | 参数非法 / cursor或hash过期 / 超预算 / 超时 / 页面live不支持（回退磁盘或缩小范围） |

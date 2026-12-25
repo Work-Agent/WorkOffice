@@ -30,7 +30,10 @@ import {
   materializeRelation,
   runAggregate,
   runProfile,
+  relationSemanticWarnings,
+  renderTableText,
   schemaEnvelope,
+  type AnalysisCoverage,
   type AnalysisEnvelope,
   type AggregateData,
   type AnalysisSource,
@@ -70,6 +73,16 @@ import {
   type SchemaView,
 } from './schema'
 import type { ExportRelationRange } from './export-relation'
+import {
+  extractPlanDependencies,
+  guardReadOnlySql,
+  inferSqlDependencies,
+  SqlQueryError,
+  wrapBoundedSql,
+  type GuardedSql,
+} from './sql-query'
+import { formatAddress } from '@genoffice/xlsx-gateway/domain/cell-address'
+import { cellLocator } from '../../shared/search-location'
 import {
   Xrb1FormulaFlags,
   Xrb1MixedKind,
@@ -565,6 +578,47 @@ interface SourceContext {
   warnings: string[]
 }
 
+async function buildSourceForSheet(
+  file: XlsxFile,
+  hash: string,
+  battery: NonNullable<Awaited<ReturnType<typeof wasmSession>>>,
+  sheet: WasmSheetMeta,
+  rangeRawInput: unknown,
+  extraWarnings: string[],
+  maxColumnsInput?: unknown,
+): Promise<SourceContext> {
+  const rangeRaw = rangeRawInput
+  let range: ExportRelationRange
+  if (rangeRaw !== undefined) {
+    range = parseRangeBounds(rangeRaw)
+  } else {
+    const used = usedRangeOf(sheet)
+    if (!used)
+      throw new CommandError('command.invalid', `工作表 ${sheet.name} 为空，无法分析`)
+    range = used
+  }
+  const maxColumnsRaw = Number(maxColumnsInput ?? 200)
+  const maxColumns =
+    Number.isInteger(maxColumnsRaw) && maxColumnsRaw > 0 ? maxColumnsRaw : 200
+  if (rangeRaw === undefined && range.endColumn - range.startColumn + 1 > maxColumns) {
+    const original = range.endColumn - range.startColumn + 1
+    range = { ...range, endColumn: range.startColumn + maxColumns - 1 }
+    extraWarnings.push(`schema.columns-truncated:${original}>${maxColumns}`)
+  }
+  const styles = battery.meta.styles ?? []
+  const styleNumberFormats = styles.map((style) => style.numberFormat)
+  const source: AnalysisSource = {
+    ref: file.ref,
+    contentHash: hash,
+    sessionId: battery.session.sessionId,
+    sheetId: sheet.id,
+    sheetName: sheet.name,
+    range,
+    styleNumberFormats,
+  }
+  return { engine: battery.engine, source, sheet, warnings: extraWarnings }
+}
+
 async function buildSource(
   file: XlsxFile,
   hash: string,
@@ -602,35 +656,7 @@ async function buildSource(
         : input['range'] !== undefined
           ? input['range']
           : undefined
-  let range: ExportRelationRange
-  if (rangeRaw !== undefined) {
-    range = parseRangeBounds(rangeRaw)
-  } else {
-    const used = usedRangeOf(sheet)
-    if (!used)
-      throw new CommandError('command.invalid', `工作表 ${sheet.name} 为空，无法分析`)
-    range = used
-  }
-  const maxColumnsRaw = Number(spec['maxColumns'] ?? 200)
-  const maxColumns =
-    Number.isInteger(maxColumnsRaw) && maxColumnsRaw > 0 ? maxColumnsRaw : 200
-  if (rangeRaw === undefined && range.endColumn - range.startColumn + 1 > maxColumns) {
-    const original = range.endColumn - range.startColumn + 1
-    range = { ...range, endColumn: range.startColumn + maxColumns - 1 }
-    extraWarnings.push(`schema.columns-truncated:${original}>${maxColumns}`)
-  }
-  const styles = battery.meta.styles ?? []
-  const styleNumberFormats = styles.map((style) => style.numberFormat)
-  const source: AnalysisSource = {
-    ref: file.ref,
-    contentHash: hash,
-    sessionId: battery.session.sessionId,
-    sheetId: sheet.id,
-    sheetName: sheet.name,
-    range,
-    styleNumberFormats,
-  }
-  return { engine: battery.engine, source, sheet, warnings: extraWarnings }
+  return buildSourceForSheet(file, hash, battery, sheet, rangeRaw, extraWarnings, spec['maxColumns'])
 }
 
 function schemaFingerprint(
@@ -1116,7 +1142,14 @@ interface SourceDef {
 
 function parseSourcesSpec(spec: AnyRecord): Map<string, SourceDef> {
   const result = new Map<string, SourceDef>()
-  const raw = spec['sources']
+  let raw = spec['sources']
+  if (typeof raw === 'string' && raw.trim()) {
+    try {
+      raw = JSON.parse(raw)
+    } catch {
+      invalid('spec.sources 不是合法 JSON')
+    }
+  }
   if (raw === undefined || raw === null) return result
   const add = (name: string, entry: unknown): void => {
     if (!name) invalid('spec.sources 的关系名不能为空')
@@ -2201,6 +2234,1175 @@ export async function analyzeAggregate(
     envelope.data.planVersion = focused.planVersion
     envelope.data.appliedOverrides = focused.appliedOverrides
     if (cache && options.cache !== false) await cache.putJson(queryKey, envelope)
+    return { envelope: finalEnvelope }
+  } catch (error) {
+    wrapError(error)
+  }
+}
+
+// ─── 轻量 inspect / 只读 SQL query / 按需 diagnose ──────────────────────
+//
+// 三层职责边界：
+//   inspect  —— 一次返回全部 Sheet/关系/列语义/预览质量（不 profile 整表）；
+//   query    —— DuckDB 执行只读 SELECT/WITH；质量提示按 EXPLAIN 计划依赖的
+//               relation/column 划分 affected/unrelated，不再无差别返回 warning；
+//   diagnose —— 仅在被 query 标记为相关或用户明确要求时定位异常单元格。
+
+function parseJsonArg(raw: unknown, label: string): unknown {
+  if (typeof raw === 'string' && raw.trim()) {
+    try {
+      return JSON.parse(raw)
+    } catch {
+      invalid(`${label} 不是合法 JSON`)
+    }
+  }
+  return raw
+}
+
+function rangeRawFromSpec(input: AnyRecord, spec: AnyRecord): unknown {
+  if (spec['range'] !== undefined) return spec['range']
+  if (
+    spec['region'] !== undefined &&
+    typeof spec['region'] === 'string' &&
+    /^[A-Za-z]+\d+/.test(spec['region'])
+  )
+    return spec['region']
+  if (input['range'] !== undefined) return input['range']
+  return undefined
+}
+
+function inspectSheetFromSchema(
+  sheet: WasmSheetMeta,
+  relationName: string,
+  schema: DetectedSchema,
+  extraWarnings: string[],
+): AnyRecord {
+  const region =
+    schema.regions.find((item) => item.id === schema.primaryRegionId) ?? schema.regions[0]
+  const preview = schema.preview
+  const columns = schema.columns.map((column) => {
+    const regionColumn = region?.columns.find((item) => item.id === column.id)
+    const quality = preview?.quality[column.id]
+    return {
+      id: column.id,
+      col: regionColumn?.col ?? formatAddress(0, column.sourceColumn).replace(/\d+$/, ''),
+      name: column.name,
+      header: column.name,
+      type: regionColumn?.type ?? column.type,
+      relationType: column.type,
+      role: column.role,
+      ...(column.unit ? { unit: column.unit } : {}),
+      aggregatable: column.aggregatable,
+      ...(column.unitUnknown ? { unitUnknown: true } : {}),
+      ...(column.role === 'id' ? { key: true } : {}),
+      nullable: column.nullable === true,
+      typeMismatchCount: quality?.typeMismatchCount ?? 0,
+      errorCount: quality?.errorCount ?? 0,
+      formulaCount: quality?.formulaCount ?? 0,
+      ...(preview && preview.complete === false ? { countsPreviewOnly: true } : {}),
+    }
+  })
+  const rangeCanonical = (() => {
+    const first = formatAddress(schema.range.startRow, schema.range.startColumn)
+    const last = formatAddress(schema.range.endRow, schema.range.endColumn)
+    return first === last ? first : `${first}:${last}`
+  })()
+  const warnings = [...new Set([...schema.warnings, ...extraWarnings])]
+  return {
+    name: sheet.name,
+    id: sheet.id,
+    sheetId: sheet.id,
+    sheetName: sheet.name,
+    relation: relationName,
+    range: region?.range ?? rangeCanonical,
+    headerRows: region?.headerRows ?? schema.headerRows.map((row) => row + 1),
+    summaryRows: schema.summaryRows.map((row) => row + 1),
+    ...(region?.dataRange ? { dataRange: region.dataRange } : {}),
+    rowCount:
+      region?.dataRowCount ??
+      Math.max(0, schema.range.endRow - schema.range.startRow + 1 - schema.excludedRows.length),
+    dataColumnCount: columns.length,
+    columns,
+    primaryRegionId: schema.primaryRegionId,
+    regions: schema.regions.map((item) => ({
+      id: item.id,
+      kind: item.kind,
+      range: item.range,
+      ...(item.dataRange ? { dataRange: item.dataRange } : {}),
+      dataRowCount: item.dataRowCount,
+      dataColumnCount: item.dataColumnCount,
+      needsConfirmation: item.needsConfirmation,
+    })),
+    views: region?.views ?? [],
+    confidence: schema.confidence,
+    evidence: schema.evidence,
+    warnings,
+    questions: schema.questions,
+    confirmations: schema.confirmations,
+    needsConfirmation: schema.confirmations.length > 0,
+    coverage: { kind: 'exact', complete: true },
+    preview: {
+      rows: preview?.rows ?? 0,
+      complete: preview?.complete ?? true,
+      basis: preview?.complete === false ? 'preview' : 'full',
+    },
+    planVersion: schema.planVersion,
+    appliedOverrides: schema.appliedOverrides,
+    ...(region?.matrix ? { matrix: region.matrix } : {}),
+  }
+}
+
+export async function analyzeInspect(
+  file: XlsxFile,
+  hash: string,
+  input: AnyRecord,
+  options: AnalysisCommandOptions = {},
+): Promise<{ envelope: AnalysisEnvelope<Record<string, unknown>> }> {
+  try {
+    const spec = applySessionOverrides(file.ref, hash, parseSpec(input))
+    const cache = options.cache === false ? undefined : cacheOf()
+    const sourceDefs = parseSourcesSpec(spec)
+    const extraWarnings: string[] = []
+    const sheets: AnyRecord[] = []
+    if (sourceDefs.size > 0) {
+      for (const def of sourceDefs.values()) {
+        const identity = await sourceIdentity(file, hash, def)
+        const localWarnings: string[] = []
+        const mainOverrides =
+          !def.ref && isRecord(spec['overrides']) ? spec['overrides'] : undefined
+        const mergedOverrides = mergeOverrideSpecs(def.overrides, mainOverrides)
+        const buildSpec: AnyRecord = {
+          ...(def.sheet ? { sheet: def.sheet } : {}),
+          ...(def.range ? { range: def.range } : {}),
+          ...(def.region ? { region: def.region } : {}),
+          ...(def.view ? { view: def.view } : {}),
+          ...(mergedOverrides ? { overrides: mergedOverrides } : {}),
+          ...(spec['maxColumns'] !== undefined ? { maxColumns: spec['maxColumns'] } : {}),
+        }
+        const context = await buildSource(
+          identity.file,
+          identity.hash,
+          def.ref ? {} : input,
+          buildSpec,
+          localWarnings,
+        )
+        const detected = await detectAnalysisSchema({
+          engine: context.engine,
+          source: context.source,
+          overrides: schemaOverridesFromSpec(buildSpec),
+          ...(cache ? { cache } : {}),
+        })
+        extraWarnings.push(...localWarnings)
+        sheets.push({
+          ...inspectSheetFromSchema(context.sheet, def.name, detected.schema, localWarnings),
+          source: identity.file.ref,
+          sourceName: def.name,
+          includeSummaryRows: def.includeSummaryRows === true,
+        })
+      }
+    } else {
+      const battery = await wasmSession(file, hash)
+      if (!battery)
+        throw new CommandError(
+          'engine.unavailable',
+          '分析引擎需要 wasm 引擎（当前不可用），无法读取工作簿数据',
+        )
+      const requestedSheet = typeof spec['sheet'] === 'string' ? spec['sheet'] : ''
+      const allSheets = battery.meta.sheets ?? []
+      let target: WasmSheetMeta[]
+      if (requestedSheet) {
+        const resolved = resolveSheet(battery.meta, requestedSheet)
+        if (!resolved)
+          throw new CommandError(
+            'command.not-found',
+            `工作表不存在：${requestedSheet}（可用：${allSheets.map((item) => item.name).join(' / ')}）`,
+          )
+        target = [resolved]
+      } else {
+        target = allSheets
+      }
+      if (target.length === 0) invalid('工作簿没有可分析的工作表')
+      const rangeRaw = rangeRawFromSpec(input, spec)
+      for (const sheet of target) {
+        const localWarnings: string[] = []
+        const context = await buildSourceForSheet(
+          file,
+          hash,
+          battery,
+          sheet,
+          rangeRaw,
+          localWarnings,
+          spec['maxColumns'],
+        )
+        const detected = await detectAnalysisSchema({
+          engine: context.engine,
+          source: context.source,
+          overrides: schemaOverridesFromSpec(spec),
+          ...(cache ? { cache } : {}),
+        })
+        extraWarnings.push(...localWarnings)
+        sheets.push({
+          ...inspectSheetFromSchema(sheet, sheet.name, detected.schema, localWarnings),
+          source: file.ref,
+          sourceName: sheet.name,
+        })
+      }
+    }
+    const relations = sheets.map((sheet) => ({
+      name: sheet['relation'],
+      source: sheet['source'],
+      sheet: sheet['name'],
+      range: sheet['range'],
+      rowCount: sheet['rowCount'],
+    }))
+    const allWarnings = [
+      ...new Set([...sheets.flatMap((sheet) => sheet['warnings'] as string[]), ...extraWarnings]),
+    ]
+    const previewComplete = sheets.every(
+      (sheet) => (sheet['preview'] as { complete?: boolean } | undefined)?.complete !== false,
+    )
+    const lines: string[] = []
+    for (const sheet of sheets) {
+      const cols = sheet['columns'] as AnyRecord[]
+      lines.push(
+        `sheet=${String(sheet['name'])} relation=${String(sheet['relation'])} range=${String(sheet['range'])} rows=${String(sheet['rowCount'])} cols=${cols.length} confidence=${String(sheet['confidence'])} preview=${(sheet['preview'] as { rows?: number }).rows ?? 0}`,
+      )
+      for (const column of cols) {
+        const counts: string[] = []
+        if (Number(column['typeMismatchCount'] ?? 0) > 0)
+          counts.push(`typeMismatch=${String(column['typeMismatchCount'])}`)
+        if (Number(column['errorCount'] ?? 0) > 0)
+          counts.push(`errors=${String(column['errorCount'])}`)
+        if (Number(column['formulaCount'] ?? 0) > 0)
+          counts.push(`formulas=${String(column['formulaCount'])}`)
+        lines.push(
+          `  ${String(column['id'])}\t${String(column['col'])}\t${String(column['name'])}\ttype=${String(column['relationType'])} role=${String(column['role'])}` +
+            `${column['unit'] ? ` unit=${String(column['unit'])}` : ''}` +
+            `${column['unitUnknown'] ? ' unitUnknown=true' : ''}` +
+            `${column['aggregatable'] ? ' aggregatable=true' : ''}` +
+            `${counts.length > 0 ? ` ${counts.join(' ')}` : ''}`,
+        )
+      }
+      if (sheet['needsConfirmation'] === true) lines.push('  needsConfirmation=true')
+    }
+    const data: Record<string, unknown> = {
+      sheets,
+      relations,
+      coverage: {
+        kind: 'exact',
+        complete: true,
+        structureComplete: true,
+        previewComplete,
+      },
+      warnings: allWarnings,
+    }
+    const envelope: AnalysisEnvelope<Record<string, unknown>> = {
+      what: 'inspect',
+      text: lines.join('\n'),
+      data,
+      warnings: allWarnings,
+      coverage: { kind: 'exact', complete: true },
+      lineage: {
+        relations,
+        previewComplete,
+      },
+    }
+    return {
+      envelope: appendWarnings(
+        envelope as AnalysisEnvelope<unknown>,
+        [],
+        options.liveFallback === true,
+      ) as AnalysisEnvelope<Record<string, unknown>>,
+    }
+  } catch (error) {
+    wrapError(error)
+  }
+}
+
+function selectSourceColumnsForSql(
+  schema: DetectedSchema,
+  tokens: readonly string[],
+  hasStar: boolean,
+): number[] | undefined {
+  const totalCells =
+    (schema.range.endRow - schema.range.startRow + 1) * schema.columns.length
+  if (hasStar || totalCells < 10_000) return undefined
+  const tokenSet = new Set(tokens)
+  const selected = new Set<number>()
+  for (const column of schema.columns) {
+    if (tokenSet.has(column.id.toLowerCase()) || tokenSet.has(column.name.toLowerCase()))
+      selected.add(column.sourceColumn)
+  }
+  if (selected.size === 0 || selected.size >= schema.columns.length) return undefined
+  return [...selected].sort((a, b) => a - b)
+}
+
+interface BuiltQueryRelation {
+  relation: Relation
+  fingerprint: string
+}
+
+async function buildQueryRelations(
+  file: XlsxFile,
+  hash: string,
+  input: AnyRecord,
+  spec: AnyRecord,
+  tokens: readonly string[],
+  hasStar: boolean,
+  extraWarnings: string[],
+  cache: AnalysisCache | undefined,
+): Promise<BuiltQueryRelation[]> {
+  const sourceDefs = parseSourcesSpec(spec)
+  const built: BuiltQueryRelation[] = []
+  const names = new Set<string>()
+  const addRelation = async (
+    context: SourceContext,
+    schema: DetectedSchema,
+    relationName: string,
+    includeSummaryRows: boolean,
+  ): Promise<void> => {
+    if (names.has(relationName)) invalid(`查询关系名重复：${relationName}`)
+    names.add(relationName)
+    const selection = selectSourceColumnsForSql(schema, tokens, hasStar)
+    const { relation, fingerprint } = await relationFor(
+      context,
+      schema,
+      relationName,
+      includeSummaryRows,
+      cache,
+      selection,
+    )
+    built.push({ relation, fingerprint })
+  }
+  if (sourceDefs.size > 0) {
+    const tokenSet = new Set(tokens.map((token) => token.toLowerCase()))
+    const selectedDefs = [...sourceDefs.values()].filter(
+      (def) => sourceDefs.size === 1 || tokenSet.has(def.name.toLowerCase()),
+    )
+    for (const def of selectedDefs) {
+      const identity = await sourceIdentity(file, hash, def)
+      const localWarnings: string[] = []
+      const mainOverrides =
+        !def.ref && isRecord(spec['overrides']) ? spec['overrides'] : undefined
+      const mergedOverrides = mergeOverrideSpecs(def.overrides, mainOverrides)
+      const buildSpec: AnyRecord = {
+        ...(def.sheet ? { sheet: def.sheet } : {}),
+        ...(def.range ? { range: def.range } : {}),
+        ...(def.region ? { region: def.region } : {}),
+        ...(def.view ? { view: def.view } : {}),
+        ...(mergedOverrides ? { overrides: mergedOverrides } : {}),
+        ...(spec['maxColumns'] !== undefined ? { maxColumns: spec['maxColumns'] } : {}),
+      }
+      const context = await buildSource(
+        identity.file,
+        identity.hash,
+        def.ref ? {} : input,
+        buildSpec,
+        localWarnings,
+      )
+      const detected = await detectAnalysisSchema({
+        engine: context.engine,
+        source: context.source,
+        overrides: schemaOverridesFromSpec(buildSpec),
+        ...(cache ? { cache } : {}),
+      })
+      const { model, view } = resolveSchemaRegion(
+        detected.schema,
+        def.region ?? buildSpec['region'],
+        def.view ?? buildSpec['view'],
+      )
+      if (model.kind !== 'flat' || view.kind !== 'flat')
+        throw new CommandError(
+          'analysis.query-requires-flat-source',
+          `查询数据源 ${def.name} 需要 flat 区域（当前 ${model.kind}/${view.kind}）`,
+        )
+      const focused = focusedSchema(detected.schema, model)
+      const includeSummaryRows =
+        def.includeSummaryRows === true || spec['includeSummaryRows'] === true
+      if (includeSummaryRows && !def.ref) localWarnings.push('aggregate.summary-rows-included')
+      extraWarnings.push(...localWarnings)
+      await addRelation(context, focused, def.name, includeSummaryRows)
+    }
+  } else {
+    const battery = await wasmSession(file, hash)
+    if (!battery)
+      throw new CommandError(
+        'engine.unavailable',
+        '分析引擎需要 wasm 引擎（当前不可用），无法读取工作簿数据',
+      )
+    const allSheets = battery.meta.sheets ?? []
+    const requestedSheet = typeof spec['sheet'] === 'string' ? spec['sheet'] : ''
+    let target: WasmSheetMeta[]
+    if (requestedSheet) {
+      const resolved = resolveSheet(battery.meta, requestedSheet)
+      if (!resolved)
+        throw new CommandError(
+          'command.not-found',
+          `工作表不存在：${requestedSheet}（可用：${allSheets.map((item) => item.name).join(' / ')}）`,
+        )
+      target = [resolved]
+    } else {
+      const tokenSet = new Set(tokens)
+      const matched = allSheets.filter(
+        (sheet) =>
+          tokenSet.has(sheet.name.toLowerCase()) || tokenSet.has(sheet.id.toLowerCase()),
+      )
+      target = matched.length > 0 ? matched : allSheets.length === 1 ? [allSheets[0]!] : []
+    }
+    const rangeRaw = rangeRawFromSpec(input, spec)
+    for (const sheet of target) {
+      const localWarnings: string[] = []
+      const context = await buildSourceForSheet(
+        file,
+        hash,
+        battery,
+        sheet,
+        rangeRaw,
+        localWarnings,
+        spec['maxColumns'],
+      )
+      const detected = await detectAnalysisSchema({
+        engine: context.engine,
+        source: context.source,
+        overrides: schemaOverridesFromSpec(spec),
+        ...(cache ? { cache } : {}),
+      })
+      const { model, view } = resolveSchemaRegion(detected.schema, spec['region'], spec['view'])
+      if (model.kind !== 'flat' || view.kind !== 'flat')
+        throw new CommandError(
+          'analysis.query-requires-flat-source',
+          `查询工作表 ${sheet.name} 需要 flat 区域（当前 ${model.kind}/${view.kind}）`,
+        )
+      const focused = focusedSchema(detected.schema, model)
+      const includeSummaryRows = spec['includeSummaryRows'] === true
+      if (includeSummaryRows) localWarnings.push('aggregate.summary-rows-included')
+      extraWarnings.push(...localWarnings)
+      await addRelation(context, focused, sheet.name, includeSummaryRows)
+    }
+  }
+  return built
+}
+
+function actualRelationIssueCounts(
+  relation: Relation,
+): Map<string, { mismatch: number; error: number; rows: Set<number> }> {
+  const excluded = new Set(relation.excludedRows)
+  const idByOrdinal = new Map<number, string>()
+  for (const column of relation.columns) idByOrdinal.set(column.ordinal, column.id)
+  const counts = new Map<string, { mismatch: number; error: number; rows: Set<number> }>()
+  for (const column of relation.columns)
+    counts.set(column.id, { mismatch: 0, error: 0, rows: new Set() })
+  for (const record of relation.sideRecords) {
+    if (excluded.has(record.absoluteRow)) continue
+    if (record.kind !== Xrb1SideKind.Error && record.kind !== Xrb1SideKind.TypeMismatch)
+      continue
+    const id = idByOrdinal.get(record.columnOrdinal)
+    if (!id) continue
+    const entry = counts.get(id)
+    if (!entry) continue
+    if (record.kind === Xrb1SideKind.Error) entry.error += 1
+    else entry.mismatch += 1
+    entry.rows.add(record.absoluteRow)
+  }
+  return counts
+}
+
+function warningColumnIds(warning: string): string[] {
+  const found = new Set<string>()
+  for (const part of warning.split(':')) {
+    if (/^c\d+$/.test(part)) found.add(part)
+  }
+  if (found.size === 0) {
+    for (const match of warning.matchAll(/\bc\d+\b/g)) found.add(match[0])
+  }
+  return [...found]
+}
+
+interface QueryQualityIssue {
+  relation: string
+  column: string
+  name: string
+  typeMismatchCount: number
+  errorCount: number
+  skippedRows: number
+}
+
+interface QueryQuality {
+  affectedWarnings: string[]
+  unrelatedWarnings: string[]
+  globalWarnings: string[]
+  affectedIssues: QueryQualityIssue[]
+  unrelatedIssues: QueryQualityIssue[]
+  skippedRows: number
+  skippedCells: number
+  coercedRows: number
+  needsDiagnose: boolean
+}
+
+function buildQueryQuality(
+  relations: readonly Relation[],
+  dependencies: ReadonlyMap<string, ReadonlySet<string>>,
+): QueryQuality {
+  const affectedWarnings: string[] = []
+  const unrelatedWarnings: string[] = []
+  const globalWarnings: string[] = []
+  const affectedIssues: QueryQualityIssue[] = []
+  const unrelatedIssues: QueryQualityIssue[] = []
+  const skippedRowKeys = new Set<string>()
+  let skippedCells = 0
+  for (const relation of relations) {
+    const referencedColumns = dependencies.get(relation.name)
+    const counts = actualRelationIssueCounts(relation)
+    const generatedWarnings: string[] = []
+    for (const column of relation.columns) {
+      const count = counts.get(column.id)
+      if (!count) continue
+      if (count.mismatch > 0)
+        generatedWarnings.push(
+          `relation.column-type-mismatch:${column.id}:${count.mismatch}`,
+        )
+      if (count.error > 0)
+        generatedWarnings.push(`relation.column-errors:${column.id}:${count.error}`)
+    }
+    const baseWarnings = relation.warnings.filter(
+      (warning) =>
+        !warning.startsWith('relation.column-type-mismatch:') &&
+        !warning.startsWith('relation.column-errors:'),
+    )
+    const warnings = [
+      ...new Set([...baseWarnings, ...generatedWarnings, ...relationSemanticWarnings(relation)]),
+    ]
+    for (const warning of warnings) {
+      const columns = warningColumnIds(warning)
+      if (columns.length === 0) {
+        globalWarnings.push(warning)
+        continue
+      }
+      const affected =
+        referencedColumns !== undefined &&
+        columns.some((column) => referencedColumns.has(column))
+      if (affected) affectedWarnings.push(warning)
+      else unrelatedWarnings.push(warning)
+    }
+    for (const column of relation.columns) {
+      const count = counts.get(column.id)
+      if (!count || (count.mismatch === 0 && count.error === 0)) continue
+      const issue: QueryQualityIssue = {
+        relation: relation.name,
+        column: column.id,
+        name: column.name,
+        typeMismatchCount: count.mismatch,
+        errorCount: count.error,
+        skippedRows: count.rows.size,
+      }
+      const referenced = referencedColumns?.has(column.id) === true
+      if (referenced) {
+        affectedIssues.push(issue)
+        skippedCells += count.mismatch + count.error
+        for (const row of count.rows) skippedRowKeys.add(`${relation.name}:${row}`)
+      } else {
+        unrelatedIssues.push(issue)
+      }
+    }
+  }
+  const dedupe = (items: string[]): string[] => [...new Set(items)]
+  const affectedWarningsUnique = dedupe(affectedWarnings)
+  return {
+    affectedWarnings: affectedWarningsUnique,
+    unrelatedWarnings: dedupe(unrelatedWarnings),
+    globalWarnings: dedupe(globalWarnings),
+    affectedIssues,
+    unrelatedIssues: unrelatedIssues.slice(0, 100),
+    skippedRows: skippedRowKeys.size,
+    skippedCells,
+    coercedRows: 0,
+    needsDiagnose:
+      skippedCells > 0 ||
+      affectedWarningsUnique.some(
+        (warning) =>
+          warning.startsWith('value.skipped-') ||
+          warning.startsWith('relation.column-errors'),
+      ),
+  }
+}
+
+interface QueryItem {
+  name?: string
+  guarded: GuardedSql
+  limit: number
+}
+
+function resolveQueryLimit(raw: unknown, maxLimit: number, fallback: number): number {
+  const value = raw === undefined || raw === null || raw === '' ? fallback : Number(raw)
+  if (!Number.isInteger(value) || value <= 0)
+    throw new CommandError('analysis.invalid-limit', `limit 必须是正整数：${String(raw)}`)
+  if (value > maxLimit)
+    throw new CommandError(
+      'analysis.limit-too-large',
+      `limit=${value} 超过上限 ${maxLimit}`,
+    )
+  return value
+}
+
+function mapQueryFailure(error: unknown): never {
+  if (error instanceof CommandError) throw error
+  if (error instanceof SqlQueryError) throw new CommandError(error.code, error.message)
+  const coded = error as { code?: unknown; message?: unknown } | null
+  if (
+    coded &&
+    coded.code === 'engine.duckdb-query-failed' &&
+    typeof coded.message === 'string'
+  ) {
+    throw new CommandError('analysis.query-failed', coded.message.replace(/^DuckDB 查询失败：/, ''))
+  }
+  if (coded && typeof coded.code === 'string' && typeof coded.message === 'string')
+    throw new CommandError(coded.code, coded.message)
+  throw new CommandError(
+    'analysis.query-failed',
+    error instanceof Error ? error.message : String(error),
+  )
+}
+
+interface ExecutedQuery {
+  result: Record<string, unknown>
+  envelope: AnalysisEnvelope<Record<string, unknown>>
+}
+
+async function executeReadOnlyQueries(
+  duck: DuckDbEngine,
+  built: readonly BuiltQueryRelation[],
+  items: readonly QueryItem[],
+  extraWarnings: string[],
+  options: AnalysisCommandOptions,
+): Promise<{ results: ExecutedQuery[] }> {
+  const relations = built.map((item) => item.relation)
+  const limitsNow = limits()
+  for (const relation of relations) await duck.registerRelation(relation)
+  const outputs: ExecutedQuery[] = []
+  for (const item of items) {
+    const explainSql = `EXPLAIN (FORMAT json) ${item.guarded.sql}`
+    const relationSpecs = relations.map((relation) => ({
+      name: relation.name,
+      columns: relation.columns.map((column) => ({
+        id: column.id,
+        name: column.name,
+      })),
+    }))
+    let planDependencies = new Map<string, Set<string>>()
+    try {
+      const explain = await duck.query(explainSql, {
+        timeoutMs: timeoutMs(),
+        maxRows: 8,
+        maxBytes: 2 * 1024 * 1024,
+      })
+      const row =
+        explain.rows.find((entry) => entry['explain_key'] === 'physical_plan') ??
+        explain.rows.find((entry) => entry['explain_key'] === 'logical_plan') ??
+        explain.rows[0]
+      const rawPlan = row?.['explain_value']
+      let plan: unknown = rawPlan
+      if (typeof rawPlan === 'string') {
+        try {
+          plan = JSON.parse(rawPlan)
+        } catch {
+          plan = rawPlan
+        }
+      }
+      planDependencies = extractPlanDependencies(
+        plan,
+        relationSpecs,
+        item.guarded.tokens,
+      )
+    } catch (error) {
+      mapQueryFailure(error)
+    }
+    const inferredDependencies = inferSqlDependencies(item.guarded, relationSpecs)
+    const dependencies = new Map<string, Set<string>>()
+    for (const [name, columns] of inferredDependencies)
+      dependencies.set(name, new Set(columns))
+    for (const [name, columns] of planDependencies) {
+      const inherited = dependencies.get(name)
+      if (!inherited) dependencies.set(name, new Set(columns))
+      else if (inherited.size === 0 && columns.size > 0)
+        for (const column of columns) inherited.add(column)
+    }
+    const wrapped = wrapBoundedSql(item.guarded.sql, item.limit + 1)
+    let raw
+    try {
+      raw = await duck.query(wrapped, {
+        timeoutMs: timeoutMs(),
+        maxRows: item.limit + 1,
+        maxBytes: limitsNow.analysisMaxResultBytes,
+      })
+    } catch (error) {
+      mapQueryFailure(error)
+    }
+    const truncated = raw.rows.length > item.limit
+    const rows = truncated ? raw.rows.slice(0, item.limit) : raw.rows
+    const quality = buildQueryQuality(relations, dependencies)
+    const referencedRelations = relations.filter((relation) =>
+      dependencies.has(relation.name),
+    )
+    const scannedRows = referencedRelations.reduce(
+      (sum, relation) => sum + relation.coverage.scannedRows,
+      0,
+    )
+    const totalRows = referencedRelations.reduce(
+      (sum, relation) => sum + relation.coverage.totalRows,
+      0,
+    )
+    const coverageComplete = referencedRelations.every(
+      (relation) => relation.coverage.complete,
+    )
+    const coverage: AnalysisCoverage = {
+      kind: referencedRelations.some((relation) => relation.coverage.kind !== 'exact')
+        ? 'partial'
+        : 'exact',
+      scannedRows,
+      totalRows,
+      complete: coverageComplete,
+    }
+    const complete = coverageComplete && !truncated
+    const warnings = [
+      ...new Set([
+        ...quality.affectedWarnings,
+        ...quality.globalWarnings,
+        ...duck.warnings,
+      ]),
+    ]
+    const referencedColumns = Object.fromEntries(
+      [...dependencies.entries()].map(([name, columns]) => [name, [...columns]]),
+    )
+    const execution = {
+      engine: 'duckdb',
+      engineVersion: duck.version,
+      elapsedMs: raw.elapsedMs,
+      scannedRows,
+      totalRows,
+      relations: relations.map((relation) => ({
+        name: relation.name,
+        ref: relation.source.ref,
+        sheet: relation.source.sheetName,
+        rowCount: relation.rowCount,
+        scannedRows: relation.coverage.scannedRows,
+        totalRows: relation.coverage.totalRows,
+        complete: relation.coverage.complete,
+        referenced: dependencies.has(relation.name),
+      })),
+      referencedRelations: [...dependencies.keys()],
+      referencedColumns,
+      limit: item.limit,
+      truncated,
+    }
+    const lineage = {
+      relations: relations.map((relation) => ({
+        name: relation.name,
+        id: relation.id,
+        source: relation.source,
+        coverage: relation.coverage,
+        excludedRows: relation.excludedRows,
+        columns: relation.columns.map((column) => ({
+          id: column.id,
+          name: column.name,
+          role: column.role,
+          type: column.type,
+          unit: column.unit,
+          provenance: column.provenance,
+        })),
+      })),
+      referencedRelations: [...dependencies.keys()],
+      referencedColumns,
+      sql: item.guarded.sql,
+      executedSql: wrapped,
+    }
+    const data: Record<string, unknown> = {
+      success: true,
+      complete,
+      rows,
+      columns: raw.columns,
+      rowCount: rows.length,
+      totalRows: rows.length,
+      truncated,
+      sql: item.guarded.sql,
+      executedSql: wrapped,
+      execution,
+      quality,
+      coverage,
+      lineage,
+      ...(options.liveFallback === true ? { live: 'disk-fallback' } : {}),
+    }
+    const lines = [
+      renderTableText(raw.columns, rows),
+      `quality: skippedRows=${quality.skippedRows} skippedCells=${quality.skippedCells} affectedWarnings=${quality.affectedWarnings.length} unrelatedWarnings=${quality.unrelatedWarnings.length} needsDiagnose=${quality.needsDiagnose}`,
+    ]
+    const text = lines.join('\n')
+    const envelope: AnalysisEnvelope<Record<string, unknown>> = {
+      what: 'query',
+      text,
+      data,
+      warnings,
+      coverage,
+      lineage,
+      truncated,
+      elapsedMs: raw.elapsedMs,
+    }
+    const finalEnvelope = appendWarnings(
+      envelope as AnalysisEnvelope<unknown>,
+      extraWarnings,
+      options.liveFallback === true,
+    ) as AnalysisEnvelope<Record<string, unknown>>
+    const finalData = finalEnvelope.data
+    finalData['warnings'] = finalEnvelope.warnings
+    finalData['quality'] = {
+      ...(finalData['quality'] as QueryQuality),
+      globalWarnings: [
+        ...new Set([
+          ...((finalData['quality'] as QueryQuality).globalWarnings ?? []),
+          ...extraWarnings,
+          ...(options.liveFallback === true ? ['live-edits-not-included'] : []),
+        ]),
+      ],
+    }
+    outputs.push({
+      result: { ...finalData, name: item.name ?? null },
+      envelope: finalEnvelope,
+    })
+  }
+  return { results: outputs }
+}
+
+export async function analyzeQuery(
+  file: XlsxFile,
+  hash: string,
+  input: AnyRecord,
+  options: AnalysisCommandOptions = {},
+): Promise<{ envelope: AnalysisEnvelope<Record<string, unknown>> }> {
+  try {
+    const spec = applySessionOverrides(file.ref, hash, parseSpec(input))
+    const extraWarnings: string[] = []
+    const limitsNow = limits()
+    const rawQueries =
+      input['queries'] !== undefined ? parseJsonArg(input['queries'], 'queries') : undefined
+    const items: QueryItem[] = []
+    const defaultLimit = limitsNow.analysisMaxResultRows
+    if (rawQueries !== undefined) {
+      if (input['sql'] !== undefined && input['sql'] !== null && input['sql'] !== '')
+        invalid('sql 与 queries 不能同时提供')
+      if (!Array.isArray(rawQueries) || rawQueries.length === 0)
+        invalid('queries 必须是非空数组')
+      if (rawQueries.length > 20) invalid('queries 一次最多 20 条')
+      for (const [index, entry] of rawQueries.entries()) {
+        if (typeof entry === 'string') {
+          items.push({
+            name: `q${index + 1}`,
+            guarded: guardReadOnlySql(entry),
+            limit: resolveQueryLimit(input['limit'], limitsNow.analysisMaxResultRows, defaultLimit),
+          })
+          continue
+        }
+        if (!isRecord(entry)) invalid(`queries[${index}] 必须是 SQL 字符串或 { name?, sql }`)
+        items.push({
+          ...(typeof entry['name'] === 'string' && entry['name']
+            ? { name: entry['name'] }
+            : { name: `q${index + 1}` }),
+          guarded: guardReadOnlySql(entry['sql']),
+          limit: resolveQueryLimit(
+            entry['limit'] ?? input['limit'],
+            limitsNow.analysisMaxResultRows,
+            defaultLimit,
+          ),
+        })
+      }
+    } else {
+      items.push({
+        ...(typeof input['name'] === 'string' && input['name'] ? { name: input['name'] } : {}),
+        guarded: guardReadOnlySql(input['sql']),
+        limit: resolveQueryLimit(input['limit'], limitsNow.analysisMaxResultRows, defaultLimit),
+      })
+    }
+    const allTokens = items.flatMap((item) => item.guarded.tokens)
+    const hasStar = items.some((item) => item.guarded.hasStar)
+    const cache = options.cache === false ? undefined : cacheOf()
+    const built = await buildQueryRelations(
+      file,
+      hash,
+      input,
+      spec,
+      allTokens,
+      hasStar,
+      extraWarnings,
+      cache,
+    )
+    const single = items.length === 1
+    const singleCacheKey =
+      single && cache
+        ? queryCacheKey({
+            relationHash: built
+              .map((item) => `${item.relation.name}:${item.fingerprint}`)
+              .sort()
+              .join('|'),
+            normalizedSpec: stableStringify({
+              kind: 'sql-query',
+              sql: items[0]!.guarded.sql,
+              limit: items[0]!.limit,
+            }),
+            engineVersion: ANALYSIS_CACHE_VERSIONS.engineVersion,
+          })
+        : null
+    if (single && cache && singleCacheKey && options.cache !== false) {
+      const cached = await cache.getJson<AnalysisEnvelope<Record<string, unknown>>>(
+        singleCacheKey,
+      )
+      if (cached && cached.what === 'query') {
+        const withWarnings = appendWarnings(
+          { ...cached, cached: true },
+          extraWarnings,
+          options.liveFallback === true,
+        ) as AnalysisEnvelope<Record<string, unknown>>
+        const data = withWarnings.data
+        data['warnings'] = withWarnings.warnings
+        if (options.liveFallback === true) data['live'] = 'disk-fallback'
+        return { envelope: withWarnings }
+      }
+    }
+    const executed = await withDuckDb((duck) =>
+      executeReadOnlyQueries(duck, built, items, extraWarnings, options),
+    )
+    if (single) {
+      const envelope = executed.results[0]!.envelope
+      if (cache && singleCacheKey && options.cache !== false) {
+        const baseEnvelope: AnalysisEnvelope<Record<string, unknown>> = {
+          ...envelope,
+          warnings: envelope.warnings.filter((warning) => warning !== 'live-edits-not-included'),
+        }
+        await cache.putJson(singleCacheKey, baseEnvelope).catch(() => undefined)
+      }
+      return { envelope }
+    }
+    const results = executed.results.map((item) => item.result)
+    const allComplete = results.every((item) => item['complete'] === true)
+    const totalWarnings = [
+      ...new Set(executed.results.flatMap((item) => item.envelope.warnings)),
+    ]
+    const data: Record<string, unknown> = {
+      success: true,
+      complete: allComplete,
+      results,
+      warnings: totalWarnings,
+    }
+    const text = results
+      .map((result) => {
+        const name = typeof result['name'] === 'string' ? result['name'] : 'query'
+        const cols = (result['columns'] as string[]) ?? []
+        const rows = (result['rows'] as Record<string, unknown>[]) ?? []
+        return `-- ${name} --\n${renderTableText(cols, rows)}`
+      })
+      .join('\n\n')
+    const envelope: AnalysisEnvelope<Record<string, unknown>> = {
+      what: 'query',
+      text,
+      data,
+      warnings: totalWarnings,
+      coverage: {
+        kind: allComplete ? 'exact' : 'partial',
+        complete: allComplete,
+      },
+      lineage: {
+        results: results.map((result) => ({
+          name: result['name'],
+          sql: result['sql'],
+          execution: result['execution'],
+          quality: result['quality'],
+        })),
+      },
+    }
+    return { envelope }
+  } catch (error) {
+    wrapError(error)
+  }
+}
+
+export async function analyzeDiagnose(
+  file: XlsxFile,
+  hash: string,
+  input: AnyRecord,
+  options: AnalysisCommandOptions = {},
+): Promise<{ envelope: AnalysisEnvelope<Record<string, unknown>> }> {
+  try {
+    const spec = applySessionOverrides(file.ref, hash, parseSpec(input))
+    const extraWarnings: string[] = []
+    const context = await buildSource(file, hash, input, spec, extraWarnings)
+    const cache = options.cache === false ? undefined : cacheOf()
+    const detected = await detectAnalysisSchema({
+      engine: context.engine,
+      source: context.source,
+      overrides: schemaOverridesFromSpec(spec),
+      ...(cache ? { cache } : {}),
+    })
+    const { model, view } = resolveSchemaRegion(detected.schema, spec['region'], spec['view'])
+    if (model.kind !== 'flat' || view.kind !== 'flat')
+      throw new CommandError(
+        'command.unsupported',
+        `diagnose 目前只支持 flat 区域（当前 ${model.kind}/${view.kind}）`,
+      )
+    const focused = focusedSchema(detected.schema, model)
+    const relationName =
+      typeof spec['from'] === 'string' && spec['from']
+        ? spec['from']
+        : context.sheet.name
+    const rawCols = input['cols'] ?? spec['cols']
+    const selection = expandColumnSelection(rawCols)
+    let sourceColumns: number[] | undefined
+    let selectedIds: Set<string> | undefined
+    if (selection) {
+      selectedIds = new Set<string>()
+      const cols: number[] = []
+      for (const token of selection) {
+        const column =
+          schemaColumnForToken(focused, token) ??
+          focused.columns.find((item) => item.id === token)
+        if (!column)
+          throw new CommandError(
+            'relation.unknown-column',
+            `Relation ${relationName} 中找不到列：${token}`,
+          )
+        selectedIds.add(column.id)
+        cols.push(column.sourceColumn)
+      }
+      sourceColumns = [...new Set(cols)].sort((a, b) => a - b)
+    }
+    const issue = String(input['issue'] ?? spec['issue'] ?? 'all')
+    if (issue !== 'all' && issue !== 'typeMismatch' && issue !== 'error' && issue !== 'type-mismatch')
+      invalid(`issue 只能是 all / typeMismatch / error：${issue}`)
+    const limitRaw = input['limit'] ?? spec['limit']
+    const limit =
+      limitRaw === undefined || limitRaw === null || limitRaw === '' ? 100 : Number(limitRaw)
+    if (!Number.isInteger(limit) || limit <= 0 || limit > 1000)
+      invalid('diagnose limit 必须是 1..1000 的整数')
+    const { relation } = await relationFor(
+      context,
+      focused,
+      relationName,
+      spec['includeSummaryRows'] === true,
+      cache,
+      sourceColumns,
+    )
+    const excluded = new Set(relation.excludedRows)
+    const columnByOrdinal = new Map(relation.columns.map((column) => [column.ordinal, column]))
+    const wantedIds = selectedIds
+    const issues: AnyRecord[] = []
+    const counts = new Map<string, { typeMismatch: number; error: number }>()
+    let totalMatched = 0
+    for (const record of relation.sideRecords) {
+      if (excluded.has(record.absoluteRow)) continue
+      if (record.kind !== Xrb1SideKind.Error && record.kind !== Xrb1SideKind.TypeMismatch)
+        continue
+      const column = columnByOrdinal.get(record.columnOrdinal)
+      if (!column) continue
+      if (wantedIds && !wantedIds.has(column.id)) continue
+      const kind = record.kind === Xrb1SideKind.Error ? 'error' : 'typeMismatch'
+      if (issue === 'error' && kind !== 'error') continue
+      if ((issue === 'typeMismatch' || issue === 'type-mismatch') && kind !== 'typeMismatch')
+        continue
+      totalMatched += 1
+      const entry = counts.get(column.id) ?? { typeMismatch: 0, error: 0 }
+      if (kind === 'error') entry.error += 1
+      else entry.typeMismatch += 1
+      counts.set(column.id, entry)
+      if (issues.length >= limit) continue
+      const address = formatAddress(record.absoluteRow, column.sourceColumn)
+      issues.push({
+        type: kind,
+        relation: relation.name,
+        column: column.id,
+        name: column.name,
+        row: record.absoluteRow,
+        col: column.sourceColumn,
+        address,
+        value: record.aux,
+        locator: cellLocator(relation.source.sheetName, address),
+      })
+    }
+    issues.sort(
+      (a, b) =>
+        Number(a['row']) - Number(b['row']) ||
+        Number(a['col']) - Number(b['col']) ||
+        String(a['type']).localeCompare(String(b['type'])),
+    )
+    const columns = relation.columns
+      .filter((column) => !wantedIds || wantedIds.has(column.id))
+      .map((column) => {
+        const entry = counts.get(column.id) ?? { typeMismatch: 0, error: 0 }
+        return {
+          id: column.id,
+          name: column.name,
+          type: column.type,
+          role: column.role,
+          typeMismatchCount: entry.typeMismatch,
+          errorCount: entry.error,
+          formulaCount: column.provenance.formulaCount,
+        }
+      })
+    const warnings: string[] = []
+    for (const column of columns) {
+      if (column.typeMismatchCount > 0)
+        warnings.push(`relation.column-type-mismatch:${column.id}:${column.typeMismatchCount}`)
+      if (column.errorCount > 0)
+        warnings.push(`relation.column-errors:${column.id}:${column.errorCount}`)
+    }
+    const data: Record<string, unknown> = {
+      relation: relation.name,
+      rowCount: relation.rowCount,
+      scannedRows: relation.coverage.scannedRows,
+      columns,
+      issues,
+      totalIssues: totalMatched,
+      truncated: totalMatched > issues.length,
+      warnings,
+      coverage: relation.coverage,
+      lineage: {
+        relation: relation.name,
+        id: relation.id,
+        source: relation.source,
+        excludedRows: relation.excludedRows,
+        columns: relation.columns.map((column) => ({
+          id: column.id,
+          name: column.name,
+          type: column.type,
+          role: column.role,
+          provenance: column.provenance,
+        })),
+      },
+    }
+    const lines = [
+      `relation=${relation.name} rows=${relation.rowCount} columns=${columns.length} issues=${totalMatched}`,
+      ...issues.map(
+        (item) =>
+          `${String(item['type'])}\t${String(item['column'])}\t${String(item['address'])}\t${String(item['name'])}\t${String(item['value'])}`,
+      ),
+      ...(totalMatched > issues.length ? [`…（仅显示前 ${issues.length}/${totalMatched} 条）`] : []),
+    ]
+    const envelope: AnalysisEnvelope<Record<string, unknown>> = {
+      what: 'diagnose',
+      text: lines.join('\n'),
+      data,
+      warnings: [...new Set(warnings)],
+      coverage: {
+        kind: relation.coverage.kind,
+        scannedRows: relation.coverage.scannedRows,
+        totalRows: relation.coverage.totalRows,
+        complete: relation.coverage.complete,
+      },
+      lineage: data['lineage'],
+      truncated: totalMatched > issues.length,
+    }
+    const finalEnvelope = appendWarnings(
+      envelope as AnalysisEnvelope<unknown>,
+      extraWarnings,
+      options.liveFallback === true,
+    ) as AnalysisEnvelope<Record<string, unknown>>
+    const finalData = finalEnvelope.data
+    finalData['warnings'] = finalEnvelope.warnings
     return { envelope: finalEnvelope }
   } catch (error) {
     wrapError(error)

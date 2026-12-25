@@ -8,7 +8,7 @@
 
 | 项 | 值 |
 | --- | --- |
-| 包 | `@workstudio/plugin-xlsx` `0.3.21` |
+| 包 | `@workstudio/plugin-xlsx` `0.3.22` |
 | 宿主契约 | `@work-studio/sdk` `^0.2.0` |
 | 实现方案 | [`docs/xlsx-design.md`](../../docs/xlsx-design.md)（范围 / 契约映射 / fork 策略 / 通讯 / 引擎改造 / 验收） |
 
@@ -46,13 +46,16 @@ DuckDB-Wasm 分析引擎（`schema` / `profile` / `aggregate`、多区域规范�
 - 安装方式见主 [`README.md`](../../README.md#开发)；zip 自包含，装完**重启 WorkStudio**。
 - 宿主零改动：`ctx.origin`、脏态、语言通道都不依赖，页面身份用 `attach` 发放的租约令牌区分。
 
-## 命令（7 条）
+## 命令（10 条）
 
 | 命令 | 通道 | 用途 |
 | --- | --- | --- |
 | `xlsx.guide` | 助手 | 56 条 op 目录（cells 12 / structure 10 / sheets 6 / objects 28） |
-| `xlsx.read` | 助手 | 原始读取：`context/sheets/range/formulas/find/audit/layout/format`，只读不写盘；结果首行带 hash/size 基线令牌；`range` 支持 `cols/maxRows/where/cursor` 分页；兼容保留旧分析 what（新代码用 `xlsx.analyze`） |
-| `xlsx.analyze` | 助手 | 分析：`what=schema/profile/aggregate`；`spec` 结构化参数（`from/sources[{name,ref?}]/joins/groupBy/measures/where/having/orderBy/pivot/overrides` 等），DuckDB 引擎内编译 SQL，支持跨文件只读源 |
+| `xlsx.read` | 助手 | 原始读取：`context/sheets/range/formulas/find/audit/layout/format`，只读不写盘；结果首行带 hash/size 基线令牌；`range` 支持 `cols/maxRows/where/cursor` 分页；兼容保留旧分析 what |
+| `xlsx.inspect` | 助手 | 分析先调：一次返回全部 Sheet/relation/表头/数据区/列语义/预览质量与确认项；支持多文件 `sources`；不默认扫描全表 profile |
+| `xlsx.query` | 助手 | 只读 SQL（单条 SELECT/WITH；表名=relation、列名=`c*`），返回查询级 `quality.affectedWarnings`/`unrelatedWarnings`/`skippedRows`/`coercedRows` 与 `execution/coverage/lineage`；支持 `GROUPING SETS` 与 `queries` 批量；禁止 DDL/DML/多语句/文件表函数 |
+| `xlsx.diagnose` | 助手 | 按需诊断：只定位指定列（或 `quality.affectedIssues`）的 typeMismatch/error 单元格，返回 address/locator/value；不做整表 profile |
+| `xlsx.analyze` | 助手 | 兼容/高级结构化分析：`what=schema/profile/aggregate`；`spec` 支持 `from/sources[{name,ref?}]/joins/groupBy/measures/where/having/orderBy/pivot/overrides`、跨文件只读源 |
 | `xlsx.locate` | 助手 | 在已打开工作簿里定位单元格 / 区域，不重载 |
 | `xlsx.create` | 助手 | 单文件新建（`sheets/rows/csv`）：目标必须不存在、父目录已存在 |
 | `xlsx.apply` | 助手 | 一批命令（≤200）：有租约 → 事件 + `pending/ack`，页面事务后保存；无租约 → 网关展开写盘 |
@@ -94,7 +97,7 @@ xlsx.apply → (有租约) 事件 → Univer 事务 → save → ack
   （`flat` / `matrix` / `key-value` / `repeated-cards` / `outline-list` / `text` / `summary-only`）及规范化视图。
 - `profile`：逐列画像（非空/空值/去重、`topValues`、数值 min/max/sum/mean、日期范围、错误单元格定位）；
   大表默认确定性分层采样（`coverage.kind='sampled'` + `profile.sampled` warning），可显式 `spec.exact`。
-- `aggregate`：只接受结构化 `AnalysisSpec`，由程序编译 DuckDB SQL（不暴露任意 SQL）；支持分组、日期分桶、
+- `xlsx.query`：只读 SQL 查询层（只读单语句守卫 + DuckDB `enable_external_access=false` + 行/字节上限），查询级质量按 DuckDB 计划依赖列划分；兼容 `aggregate` 仍接受结构化 `AnalysisSpec` 由程序编译 SQL；支持分组、日期分桶、
   `where/having/orderBy`、`countDistinct`、`median`、`caseWhen` 条件聚合、`pivot`、同工作簿多 Sheet 与跨文件
   `sources[].ref` + `joins`（多 CSV 星型模型，源文件只读，任一源变化使缓存失效）、分组 `limit` +
   `nextCursor` 分页（默认 1000 / 上限 10000）与 `value.*` 语义 warning。
@@ -109,7 +112,7 @@ xlsx.apply → (有租约) 事件 → Univer 事务 → save → ack
   普通 `range`/`find` 越出已加载范围或页面搜索不完整时同样回退磁盘，避免空白/假 0 命中。
 - 渐进式技能（`skills/`）：`xlsx` 主技能只保留全局边界/命令总表/令牌/路由；按需加载
   `xlsx-read`（读取/格式/locate）、`xlsx-write`（create/apply/排序/公式/CSV 写入）、
-  `xlsx-analysis`（`xlsx.analyze` 主流程）、`xlsx-analysis-advanced`（跨文件/多表 JOIN/pivot/多区域）、
+  `xlsx-analysis`（`xlsx.inspect` → `xlsx.query` → 按需 `xlsx.diagnose` 主流程，兼容 `xlsx.analyze`）、`xlsx-analysis-advanced`（只读 SQL/JOIN/GROUPING SETS/批量查询、pivot/多区域）、
   `xlsx-large-data`（大表/分页/采样/缓存/限额）、`xlsx-recovery`（错误码/重试/降级）。
 
 ## 页面与设置

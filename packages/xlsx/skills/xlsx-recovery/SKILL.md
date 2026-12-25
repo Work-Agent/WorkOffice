@@ -1,6 +1,6 @@
 ---
 name: xlsx-recovery
-description: xlsx 异常恢复策略（L3）：错误码诊断、重试与降级决策，覆盖 command.stale/timeout/too-large/unsupported/page-unavailable/not-found、analysis.* 分析语义错误、engine.duckdb-crashed/timeout、页面 live 回退、CSV 限制与公式缓存 warnings。执行中遇到错误、截断/降级或不确定是否该重试时加载。
+description: xlsx（含 inspect/query/diagnose）异常恢复策略（L3）：错误码诊断、重试与降级决策，覆盖 command.stale/timeout/too-large/unsupported/page-unavailable/not-found、analysis.* 分析语义错误、engine.duckdb-crashed/timeout、页面 live 回退、CSV 限制与公式缓存 warnings。执行中遇到错误、截断/降级或不确定是否该重试时加载。
 ---
 
 # xlsx 异常恢复策略
@@ -21,7 +21,7 @@ description: xlsx 异常恢复策略（L3）：错误码诊断、重试与降级
 | 错误码 | 含义 | 处置 |
 | --- | --- | --- |
 | `command.invalid` | 参数/spec/cursor/op 非法 | 读 message 修正参数；不要原样重试 |
-| `command.not-found` | 文件/工作表/关系/资源不存在 | 先用 `xlsx.read context/sheets` 或 `xlsx.analyze schema` 核对名称；不猜 |
+| `command.not-found` | 文件/工作表/关系/资源不存在 | 先用 `xlsx.inspect` 或 `xlsx.read context/sheets` 核对名称/relation；不猜 |
 | `command.stale` / `command.stale-index` | hash/cursor/docRev/structureEpoch 过期或文件变化 | 重新读取拿新令牌/cursor；修正请求后再执行，不重放旧写批 |
 | `command.unsupported` | 当前通道/格式/区域不支持 | 页面 live 不支持已自动回退磁盘（检查 `live:'disk-fallback'`）；CSV 写格式/对象改另存 `.xlsx`；非平表 JOIN 需 flat 源；不要重复同一不支持调用 |
 | `command.too-large` | 超过文件/格数/结果/exact 预算 | 缩小 `range`/列/行、改用分页/聚合抽样；或查看 `xlsx-large-data` 限额；分析可先 `schema` 再只读需要的列 |
@@ -56,6 +56,17 @@ description: xlsx 异常恢复策略（L3）：错误码诊断、重试与降级
 - **不可原样重试**：`command.stale`、`command.invalid`、`command.unsupported`、`analysis.*` 语义错误、`command.too-large`（必须改参数/规模）；
 - **问用户**：只在口径/区域/单位确认会改变结果，或“读完/精确算”会显著改变耗时/预算时问；一次最多一张卡；
 - 用户跳过或委托时采用主技能默认值并说明；不要编造用户没选的答案。
+
+
+### 只读 SQL 分析错误（xlsx.inspect / xlsx.query / xlsx.diagnose）
+
+| 错误码 | 含义 / 处置 |
+| --- | --- |
+| `analysis.invalid-sql` | SQL 非 SELECT/WITH、多语句、含 DDL/DML/ATTACH/COPY/PRAGMA/SET/外部文件表函数或语法保护失败；改写只读单条 SQL |
+| `analysis.query-failed` | DuckDB 绑定/执行 SQL 失败（表/列名错误、类型不匹配等）；按 `inspect` 的 relation 与列 id（c*）修正，必要时先用 `schema`/`inspect` 核对 |
+| `analysis.query-requires-flat-source` | 查询数据源不是 flat 区域；改用 flat 区域或 `xlsx.analyze` 的规范化视图 |
+| `analysis.too-large` / `analysis.limit-too-large` | 结果超过行/字节/limit 预算；缩小结果集或分页/拆查询 |
+| `quality.unrelatedWarnings` | 不是错误：与当前 SQL 无关的列/表质量提示；不要因此反复 profile/range；只有 `quality.needsDiagnose=true` 才对 `affectedIssues[].column` 调一次 `xlsx.diagnose` |
 
 ## 提问建议
 

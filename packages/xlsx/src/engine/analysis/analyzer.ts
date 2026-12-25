@@ -39,7 +39,12 @@ import {
   type CompileOptions,
   type CompiledSql,
 } from './sql-compiler'
-import { decodeXrb1Frame, type Xrb1ColumnarBatch, type Xrb1SchemaColumn } from './xrb1'
+import {
+  decodeXrb1Frame,
+  Xrb1SideKind,
+  type Xrb1ColumnarBatch,
+  type Xrb1SchemaColumn,
+} from './xrb1'
 import { formatAddress } from '@genoffice/xlsx-gateway/domain/cell-address'
 import { cellLocator } from '../../shared/search-location'
 
@@ -61,7 +66,7 @@ export interface AnalysisCoverage {
 }
 
 export interface AnalysisEnvelope<T> {
-  what: 'schema' | 'profile' | 'aggregate'
+  what: 'schema' | 'profile' | 'aggregate' | 'inspect' | 'query' | 'diagnose'
   text: string
   data: T
   warnings: string[]
@@ -235,6 +240,42 @@ export async function detectAnalysisSchema(
         }
       }
     }
+  }
+  const previewQuality: NonNullable<DetectedSchema['preview']>['quality'] = {}
+  for (const column of schema.columns) {
+    previewQuality[column.id] = {
+      typeMismatchCount: 0,
+      errorCount: 0,
+      formulaCount: 0,
+      cachedFormulaExported: 0,
+    }
+  }
+  const excluded = new Set(schema.excludedRows)
+  let previewRowCount = 0
+  let rowBase = 0
+  for (const batch of batches) {
+    previewRowCount += batch.rowCount
+    for (const record of batch.sideRecords) {
+      const absoluteRow = descriptor.range.startRow + rowBase + record.rowOffset
+      if (excluded.has(absoluteRow)) continue
+      const descriptorColumn = descriptor.columns[record.columnOrdinal]
+      if (!descriptorColumn) continue
+      const id = `c${descriptorColumn.sourceColumn}`
+      const stats = previewQuality[id]
+      if (!stats) continue
+      if (record.kind === Xrb1SideKind.TypeMismatch) stats.typeMismatchCount += 1
+      else if (record.kind === Xrb1SideKind.Error) stats.errorCount += 1
+      else if (record.kind === Xrb1SideKind.Formula) {
+        stats.formulaCount += 1
+        if ((record.flags & 2) !== 0) stats.cachedFormulaExported += 1
+      }
+    }
+    rowBase += batch.rowCount
+  }
+  schema.preview = {
+    rows: previewRowCount,
+    complete: previewRange.endRow >= source.range.endRow,
+    quality: previewQuality,
   }
   if (cache) await cache.putJson(cacheKey, schema)
   return { schema, cached: false }
@@ -664,36 +705,39 @@ export async function registerRelations(
   return results
 }
 
-function semanticWarnings(relations: readonly Relation[]): string[] {
+export function relationSemanticWarnings(relation: Relation): string[] {
   const warnings: string[] = []
-  for (const relation of relations) {
-    const columnIdByOrdinal = new Map<number, string>()
-    for (const column of relation.columns) columnIdByOrdinal.set(column.ordinal, column.id)
-    const excluded = new Set(relation.excludedRows)
-    for (const column of relation.columns) {
-      if (column.provenance.cachedFormulaExported > 0)
-        warnings.push(`value.cached-formula:${column.id}:${column.provenance.cachedFormulaExported}`)
-      const uncached = column.provenance.formulaCount - column.provenance.cachedFormulaExported
-      if (uncached > 0) warnings.push(`value.formula-uncached:${column.id}:${uncached}`)
-    }
-    const errorCounts = new Map<string, number>()
-    const mismatchCounts = new Map<string, number>()
-    for (const record of relation.sideRecords) {
-      if (excluded.has(record.absoluteRow)) continue
-      const id = columnIdByOrdinal.get(record.columnOrdinal)
-      if (!id) continue
-      if (record.kind === 2) errorCounts.set(id, (errorCounts.get(id) ?? 0) + 1)
-      else if (record.kind === 3) mismatchCounts.set(id, (mismatchCounts.get(id) ?? 0) + 1)
-    }
-    for (const [id, count] of errorCounts)
-      warnings.push(`value.skipped-error:${id}:${count}`)
-    for (const [id, count] of mismatchCounts)
-      warnings.push(`value.skipped-type-mismatch:${id}:${count}`)
+  const columnIdByOrdinal = new Map<number, string>()
+  for (const column of relation.columns) columnIdByOrdinal.set(column.ordinal, column.id)
+  const excluded = new Set(relation.excludedRows)
+  const errorCounts = new Map<string, number>()
+  const mismatchCounts = new Map<string, number>()
+  for (const record of relation.sideRecords) {
+    if (excluded.has(record.absoluteRow)) continue
+    const id = columnIdByOrdinal.get(record.columnOrdinal)
+    if (!id) continue
+    if (record.kind === Xrb1SideKind.Error) errorCounts.set(id, (errorCounts.get(id) ?? 0) + 1)
+    else if (record.kind === Xrb1SideKind.TypeMismatch)
+      mismatchCounts.set(id, (mismatchCounts.get(id) ?? 0) + 1)
+  }
+  for (const column of relation.columns) {
+    const mismatches = mismatchCounts.get(column.id) ?? 0
+    const errors = errorCounts.get(column.id) ?? 0
+    if (column.provenance.cachedFormulaExported > 0)
+      warnings.push(`value.cached-formula:${column.id}:${column.provenance.cachedFormulaExported}`)
+    const uncached = column.provenance.formulaCount - column.provenance.cachedFormulaExported
+    if (uncached > 0) warnings.push(`value.formula-uncached:${column.id}:${uncached}`)
+    if (errors > 0) warnings.push(`value.skipped-error:${column.id}:${errors}`)
+    if (mismatches > 0) warnings.push(`value.skipped-type-mismatch:${column.id}:${mismatches}`)
   }
   return warnings
 }
 
-function renderTableText(columns: string[], rows: Record<string, unknown>[]): string {
+function semanticWarnings(relations: readonly Relation[]): string[] {
+  return relations.flatMap((relation) => relationSemanticWarnings(relation))
+}
+
+export function renderTableText(columns: string[], rows: Record<string, unknown>[]): string {
   const lines = [columns.join('\t')]
   for (const row of rows) {
     lines.push(
@@ -1029,16 +1073,19 @@ export async function runProfile(
       if (distinctCount > 1000)
         warnings.push(`profile.high-cardinality:${column.id}:${distinctCount}`)
       const errors: ProfileColumnResult['errors'] = []
+      let actualTypeMismatch = 0
       for (const record of relation.sideRecords) {
-        if (errors.length >= 20) break
-        if (record.columnOrdinal !== column.ordinal || record.kind !== 2) continue
+        if (record.columnOrdinal !== column.ordinal) continue
         if (excluded.has(record.absoluteRow)) continue
-        const address = formatAddress(record.absoluteRow, column.sourceColumn)
-        errors.push({
-          address,
-          value: record.aux,
-          locator: cellLocator(relation.source.sheetName, address),
-        })
+        if (record.kind === Xrb1SideKind.TypeMismatch) actualTypeMismatch += 1
+        if (record.kind === 2 && errors.length < 20) {
+          const address = formatAddress(record.absoluteRow, column.sourceColumn)
+          errors.push({
+            address,
+            value: record.aux,
+            locator: cellLocator(relation.source.sheetName, address),
+          })
+        }
       }
       results.push({
         id: column.id,
@@ -1060,7 +1107,7 @@ export async function runProfile(
         ...(date ? { date } : {}),
         formulaCells: column.provenance.formulaCount,
         ...(errors.length > 0 ? { errors } : {}),
-        typeMismatch: column.provenance.typeMismatchCount,
+        typeMismatch: actualTypeMismatch,
         provenance: column.provenance,
       })
     } catch (error) {

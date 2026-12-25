@@ -1,27 +1,87 @@
 ---
 name: xlsx-analysis
-description: xlsx 数据分析主流程（xlsx.analyze 的 schema → profile → aggregate）：表头/汇总行/区域识别、列类型角色/单位/置信度/确认项、overrides 会话记忆、profile 采样与画像、结构化 AnalysisSpec 聚合、coverage/lineage/warnings、分组分页与页面 live 快照。用户要对工作簿做表头口径识别、汇总、统计、分组、画像、趋势或口径核对时加载；透视/pivot 展开、多区域矩阵、同/跨文件 JOIN（多 CSV 星型模型）、sources[].ref、日期分桶见 xlsx-analysis-advanced，大表与分页见 xlsx-large-data，报错恢复见 xlsx-recovery。
+description: xlsx 数据分析主链路（xlsx.inspect → 只读 SQL xlsx.query → 按需 xlsx.diagnose），并兼容旧 xlsx.analyze 的 schema/profile/aggregate：表头/汇总行/区域识别、列类型角色/单位/口径、查询级 quality（affectedWarnings/unrelatedWarnings/skippedRows/coercedRows）、按需异常定位、coverage/lineage/warnings、页面 live 回退、overrides 会话与采样。用户要对工作簿做结构识别、汇总、统计、分组、画像、趋势、口径核对或异常排查时加载；跨文件 SQL/JOIN/透视、多区域视图见 xlsx-analysis-advanced，大表与分页见 xlsx-large-data，报错恢复见 xlsx-recovery。
 ---
 
 # xlsx 数据分析（主流程）
 
-> 基础命令、令牌、CSV、版式与写批约定见 `xlsx` 主技能。本技能讲 `xlsx.analyze` 的 `schema` / `profile` / `aggregate`（旧 `xlsx.read --what schema/profile/aggregate` 仍兼容，但新调用统一用 `xlsx.analyze`）。
+> 基础命令、令牌、CSV、版式与写批约定见 `xlsx` 主技能。本技能讲分析主链路 `xlsx.inspect` → 只读 `xlsx.query` → 按需 `xlsx.diagnose`，以及兼容的 `xlsx.analyze` / 旧 `xlsx.read --what schema/profile/aggregate`。
 > 复杂查询配方（JOIN / pivot / having / 日期分桶 / caseWhen / 多区域视图 / 错误码）按需加载 `xlsx-analysis-advanced`；
 > 大表限额、`range` 分页、采样与缓存预算加载 `xlsx-large-data`。
 
-## 1. 工作流（先看结构再取数）
+## 1. 主流程：inspect → query → 按需 diagnose
 
 ```text
-context / sheets / layout（看有哪些表、范围、隐藏行列、合并表头）
-  → schema（确认表头、数据区、汇总行、列类型/角色/单位、置信度与待确认项）
-  → profile（可选：列质量、空值、去重、topValues、错误单元格定位）
-  → aggregate（结构化分组/度量/过滤/排序/分页）
-  → 汇报：范围 + 排除行 + 覆盖度 + warnings + 单位
+xlsx.inspect（一次拿全 Sheet/relation、表头、数据区、列 id/类型/角色/单位、预览质量与确认项）
+  → Agent 理解字段语义，必要时确认口径（单位/表头/区域）
+  → xlsx.query（Agent 生成只读 SELECT/WITH SQL；表名=relation，列名=列 id c0/c1…）
+  → 读取 data.execution / data.quality / data.coverage
+       ├─ complete=true、coverage.kind=exact、needsDiagnose=false → 直接汇报并停止
+       ├─ affectedWarnings 有单位/口径等语义提示 → 在报告里说明，不追 profile
+       └─ needsDiagnose=true 或用户要求定位 → xlsx.diagnose（只传 affectedIssues/cols）
 ```
 
-不要用 `range` 导出整表再自己心算聚合；不要让模型估算总和。多文件分析用 `aggregate` 的 `sources[].ref`（见 `xlsx-analysis-advanced`），所有读取只读不写盘。
+**硬规则（防止把质量告警当阻断）**：
 
-## 2. `schema`：结构与列语义
+- 只要 SQL 已执行且返回 `complete=true`、`coverage.kind='exact'`，且 `quality.needsDiagnose=false`，**必须结束分析并汇报**；
+  不得因为 `quality.unrelatedWarnings`、`structure.unit-unknown` 等提示去反复 `profile`、`find`、切分 `range` 或二分定位。
+- `quality.unrelatedWarnings` 是与当前 SQL 无关的列/表告警，直接忽略，不要在回复里当作当前结果的问题；
+- 只有 `quality.needsDiagnose=true`（当前 SQL 实际用到 `affectedIssues` 的类型不匹配/错误/跳过单元格）时，才做一次
+  `xlsx.diagnose({ cols: 'c8' })` 定位；定位后用一句话说明影响，不要把同一个异常反复扫描。
+- SQL 只允许只读单条 `SELECT/WITH`；禁止 DDL/DML/多语句/文件表函数（`analysis.invalid-sql`）；结果有 limit/字节上限，`truncated=true` 或 `complete=false` 时不得声称全量。
+- 不要用 `range` 抽样估算聚合；多个分组/指标可在一条 SQL 用 `GROUPING SETS`，或 `xlsx.query({ queries: [...] })` 批量复用同一批关系。
+- 兼容的 `xlsx.analyze`（`what=schema/profile/aggregate`、结构化 `spec`、`overrides`、`pivot` 等）仍可用：仅在需要列画像/分布、复杂结构化 spec、非平表区域或旧调用兼容时使用；常规汇总/分组/JOIN 优先 `xlsx.query`。
+
+## 2. `inspect`：一次获取可分析数据模型
+
+```text
+ws xlsx/xlsx inspect <ref> [--sheet <表名>] [--range A1:K500001]
+```
+
+- 轻量结构发现：只导出预览窗口（默认 100 行）识别 schema，**不默认扫描全表做 profile**；
+- `data.sheets[]` 每个 Sheet 返回：`name` / `relation`（SQL 表名）/ `range` / `headerRows`（1-based）/ `summaryRows` /
+  `dataRange` / `rowCount`（数据行）/ `columns[]`（`id`=SQL 列名 `c0`、`col` 列字母、`name` 表头、`type`、`relationType`、`role`、
+  `unit`、`aggregatable`、`unitUnknown`、`typeMismatchCount`/`errorCount`/`formulaCount` 预览计数）；
+- `columns[].countsPreviewOnly=true` 表示该计数只来自预览窗口（大表后续异常由 `query.quality` 在实际导出路径统计）；
+- 多 Sheet 一次返回；多文件/多源传 `sources`（数组或 JSON 字符串，`[{ name, ref?, sheet?, range?, overrides? }]`），
+  返回的 `sheets[].relation` 即源别名；
+- 先看 `needsConfirmation` / `confirmations` / `questions` 决定是否向用户确认口径；有页面租约时走磁盘并带 `live-edits-not-included`。
+
+## 3. `query`：只读 SQL 分析
+
+```text
+ws xlsx/xlsx query <ref> --sql 'SELECT "c0" AS region, SUM("c1") AS total FROM "Sales" GROUP BY "c0"'
+ws xlsx/xlsx query <ref> --sql '...' --limit 1000
+ws xlsx/xlsx query <ref> --queries '[{"name":"a","sql":"..."},{"name":"b","sql":"..."}]'
+```
+
+- 表名来自 `inspect.sheets[].relation` 或 `sources[].name`；列名使用内部列 id（如 `"c8"`）；缺列/表/类型错误返回 `analysis.query-failed`，非法 SQL 返回 `analysis.invalid-sql`；
+- 跨文件/跨 Sheet：`sources` 定义关系后直接 SQL JOIN（例如 `orders o JOIN stores s ON o."c4" = s."c0"`）；
+- 结果字段：`data.rows`/`columns`/`rowCount`/`truncated`/`complete`/`sql`、`execution { engine, scannedRows, relations, referencedRelations, referencedColumns, elapsedMs }`、
+  `coverage`、`lineage` 和 `quality`：
+  - `quality.affectedWarnings`：经 DuckDB 执行计划确认、当前 SQL 实际依赖的关系/列相关告警（如 `relation.column-type-mismatch:c8:1`）；
+  - `quality.unrelatedWarnings`：当前 SQL 未使用的列/关系告警（如未用的 `stores.c7`），**不要追查**；
+  - `quality.affectedIssues[]`：相关列的实际 `typeMismatchCount`/`errorCount`/`skippedRows`；
+  - `quality.skippedRows`/`skippedCells`：按实际执行路径统计被跳过（严格类型下变 NULL）的行/单元格；`coercedRows` 为实际转换行数（当前严格类型为 0）；
+  - `quality.needsDiagnose`：是否建议按需定位（仅当引用列存在跳过/错误）；`complete=true` 且为 false 时直接汇报；
+- 结果默认上限 `xlsx.limits.analysisMaxResultRows`（默认 10000，可用 `limit` 调小）；有 `truncated=true` 时在回复中说明并缩小/分页，不要当作完整结果；
+- 页面 live 不参与 SQL 查询：有页面租约时走磁盘并带 `live-edits-not-included`（`live:'disk-fallback'`），明确说明基于已保存版本。
+
+## 4. `diagnose`：按需诊断
+
+```text
+ws xlsx/xlsx diagnose <ref> --sheet <表名> --cols c8 [--issue typeMismatch|error|all] [--limit 100]
+```
+
+- 只对指定列（推荐 `quality.affectedIssues[].column`）定位异常单元格，**不要用它做整表 profile**；
+- 返回 `data.issues[]`：`type`（typeMismatch/error）、`column`、`name`、`row`、`address`、`value`、`locator`；
+  以及 `columns[]` 计数、`totalIssues`、`truncated`、`coverage`；
+- `locator` 可直接传给 `xlsx.locate` 在页面定位；诊断结果说明异常是否影响当前聚合（跳过/错误）即可。
+
+## 5. 兼容 `xlsx.analyze`：`schema` / `profile` / `aggregate`
+
+以下结构化能力继续保留（旧 `xlsx.read --what schema/profile/aggregate` 也兼容），用于列画像、复杂 spec、非平表区域或旧调用：
+## 6. `schema`：结构与列语义
 
 ```text
 ws xlsx/xlsx analyze <ref> --what schema --sheet <表名>
@@ -64,7 +124,7 @@ ws xlsx/xlsx analyze <ref> --what schema --sheet <表名>
 ```
 未知区域/视图分别报 `analysis.unknown-region` / `analysis.unknown-view`；JOIN 只支持 flat 区域。
 
-## 3. `overrides`：固定口径与会话记忆
+## 7. `overrides`：固定口径与会话记忆
 
 ```json
 {
@@ -85,7 +145,7 @@ ws xlsx/xlsx analyze <ref> --what schema --sheet <表名>
 - 文件 hash 变化或缓存失效自动清除；要清空当前文件口径传 `spec: { resetOverrides: true }`（或 `overrides: null`）；
 - 修改口径后重新 `schema` / `aggregate` 校验；不要绕过 `analysis.unit-unknown` 硬算。
 
-## 4. `profile`：列画像
+## 8. `profile`（按需画像）：列画像
 
 ```text
 ws xlsx/xlsx analyze <ref> --what profile --sheet <表名> --cols 'A,C:E'
@@ -107,7 +167,7 @@ ws xlsx/xlsx analyze <ref> --what profile --sheet <表名> --cols 'A,C:E'
 - 高基数且 distinct 被截断时 warning `profile.high-cardinality:<col>:<n>`；
 - `profile` 不改源表；错误单元格的 `locator` 可直接传给 `xlsx.locate`。
 
-## 5. `aggregate`：结构化聚合（基础 spec）
+## 9. `aggregate`（结构化兼容）：结构化聚合（基础 spec）
 
 ```text
 ws xlsx/xlsx analyze <ref> --what aggregate --sheet <表名> --spec '<JSON>'
@@ -171,7 +231,7 @@ ws xlsx/xlsx analyze <ref> --what aggregate --sheet <表名> --spec '<JSON>'
 - 页面 live 优先：已打开页面且快照完整覆盖请求范围/整表（≤20,000 格）时结果 `source:'page'` / `live:'page'`（含未保存修改，带 `docRev`/`structureEpoch`）；
   超过上限、懒加载页面只加载了预览窗口（`loadedRange` 不覆盖）、跨文件 sources 或页面不支持时回退磁盘，并强制带 `live-edits-not-included` warning（`live:'disk-fallback'`）。
 
-## 6. 汇报与写报告
+## 10. 汇报与写报告
 
 汇报聚合/画像时必须说明：
 - 工作簿/工作表/区域、关系名、分析视图（如 melted）；
@@ -186,9 +246,9 @@ ws xlsx/xlsx analyze <ref> --what aggregate --sheet <表名> --spec '<JSON>'
 
 ### 1. 判断规则
 
-- 用户已在问题里给出区域/列/筛选/分组/单位口径，或 `schema.questions` 为空时，不提问直接算；
+- 用户已在问题里给出区域/列/筛选/分组/单位口径，或 `inspect` 的 `questions` / `schema.questions` 为空时，不提问直接算；
 - 只有 `needsConfirmation` / blocking `confirmations`、多区域歧义、`unitUnknown` / 单位混用、或“全部/完整”与截断冲突时提问；
-- 先尝试用 `schema` / `profile` / `layout` / `range` 自己确认，再问用户；
+- 先尝试用 `inspect` / `query.quality` / `profile` / `layout` / `range` 自己确认，再问用户；
 - 一次最多一张卡、4 题、每题 2–6 选项；用户跳过采用默认值并在回复里说明。
 
 ### 2. 必须确认
@@ -212,6 +272,6 @@ ws xlsx/xlsx analyze <ref> --what aggregate --sheet <表名> --spec '<JSON>'
 
 ### 4. 不要问
 
-- 能从 `schema` / `profile` / `context` / `sheets` / `layout` 直接读到的信息；
+- 能从 `inspect` / `query.quality` / `profile` / `context` / `sheets` / `layout` 直接读到的信息；
 - 用户已明确给出的区域、列、过滤条件、分组、度量或输出目标；
 - 只是为了更保险但不改变命令输入的问题。

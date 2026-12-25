@@ -408,13 +408,29 @@ export function buildRelation(options: BuildRelationOptions): Relation {
     batches.every((batch) => batch.status === 'ok') &&
     lastBatch?.done === true
   const warnings = [...(options.warnings ?? [])]
+  // warning/画像计数只统计实际进入 Relation 的数据行（排除表头/汇总行）；
+  // provenance 仍保留原始导出帧全部 side record 供诊断/血缘追溯。
+  const excludedRowSet = new Set(options.excludedRows ?? [])
+  const actualErrorCounts = new Map<string, number>()
+  const actualMismatchCounts = new Map<string, number>()
+  const idByOrdinal = new Map<number, string>()
+  for (const column of columns) idByOrdinal.set(column.ordinal, column.id)
+  for (const record of sideRecords) {
+    if (excludedRowSet.has(record.absoluteRow)) continue
+    const id = idByOrdinal.get(record.columnOrdinal)
+    if (!id) continue
+    if (record.kind === Xrb1SideKind.Error)
+      actualErrorCounts.set(id, (actualErrorCounts.get(id) ?? 0) + 1)
+    else if (record.kind === Xrb1SideKind.TypeMismatch)
+      actualMismatchCounts.set(id, (actualMismatchCounts.get(id) ?? 0) + 1)
+  }
   for (const column of columns) {
-    if (column.provenance.errorCount > 0)
-      warnings.push(`relation.column-errors:${column.id}:${column.provenance.errorCount}`)
-    if (column.provenance.typeMismatchCount > 0)
-      warnings.push(
-        `relation.column-type-mismatch:${column.id}:${column.provenance.typeMismatchCount}`,
-      )
+    const errorCount = actualErrorCounts.get(column.id) ?? 0
+    const mismatchCount = actualMismatchCounts.get(column.id) ?? 0
+    if (errorCount > 0)
+      warnings.push(`relation.column-errors:${column.id}:${errorCount}`)
+    if (mismatchCount > 0)
+      warnings.push(`relation.column-type-mismatch:${column.id}:${mismatchCount}`)
     if (column.type === 'unknown') warnings.push(`relation.column-unknown-type:${column.id}`)
   }
   return {

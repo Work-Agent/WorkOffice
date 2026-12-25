@@ -155,6 +155,20 @@ export interface DetectedSchema {
   questions: string[]
   confirmations: SchemaConfirmation[]
   appliedOverrides: string[]
+  /** 预览窗口的轻量质量统计（inspect 用；未扫描整表时只代表 preview rows） */
+  preview?: {
+    rows: number
+    complete: boolean
+    quality: Record<
+      string,
+      {
+        typeMismatchCount: number
+        errorCount: number
+        formulaCount: number
+        cachedFormulaExported: number
+      }
+    >
+  }
 }
 
 export interface DetectSchemaOptions {

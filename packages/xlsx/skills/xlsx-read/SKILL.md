@@ -5,7 +5,7 @@ description: xlsx 读取能力（L2）：xlsx.read 的 context/sheets/range/form
 
 # xlsx 读取类命令
 
-> 全局范围、令牌和提问规则见 `xlsx` 主技能；分析类命令在 `xlsx.analyze`（见 `xlsx-analysis`）。
+> 全局范围、令牌和提问规则见 `xlsx` 主技能；分析类命令优先 `xlsx.inspect` / `xlsx.query` / `xlsx.diagnose`（见 `xlsx-analysis`），结构化兼容在 `xlsx.analyze`。
 
 ## 1. `xlsx.read`
 
@@ -64,7 +64,7 @@ xlsx.locate({ ref, locator: "<命中结果的 locator>", structureEpoch? })
 context / sheets → layout（看合并表头/隐藏行列）→ range（看值/边界）
 find → locate（页面定位）
 format（读现状）→ xlsx-write 的 apply(format_range)（写入）
-schema/profile/aggregate 分析 → xlsx.analyze（见 xlsx-analysis）
+分析/汇总 → xlsx.inspect → xlsx.query（见 xlsx-analysis）；旧 schema/profile/aggregate 兼容 → xlsx.analyze
 ```
 
 - 页面打开且是懒加载/流式模型时，只有已加载 `loadedRange` 内的单元格可信；超出范围会由引擎回退磁盘并标 `live=disk-fallback` / `live-edits-not-included`，不要自行猜测空单元格；

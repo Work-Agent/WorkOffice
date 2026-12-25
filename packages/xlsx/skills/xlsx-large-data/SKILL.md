@@ -1,11 +1,11 @@
 ---
 name: xlsx-large-data
-description: xlsx 大表与流式读取策略（L3）：1M×20 限额（150MB / 2500 万格 / 1,048,576 行）、range 分页 cols/maxRows/where/cursor 与续读、截断规则、profile 采样与 exact 预算、aggregate limit/cursor 分页、页面 live 快照 20000 格上限与磁盘回退、三层缓存与超时/错误处理。处理大文件、长表、分页读取或性能相关分析时加载；命令参数见 xlsx-read / xlsx-analysis，错误码见 xlsx-recovery。
+description: xlsx 大表与流式读取策略（L3）：1M×20 限额（150MB / 2500 万格 / 1,048,576 行）、xlsx.inspect + 只读 SQL xlsx.query（limit/字节上限、GROUPING SETS/批量 queries、查询级 quality）、range 分页 cols/maxRows/where/cursor 与续读、截断规则、profile 采样与 exact 预算、aggregate limit/cursor 分页、页面 live 快照 20000 格上限与磁盘回退、三层缓存与超时/错误处理。处理大文件、长表、分页读取或性能相关分析时加载；命令参数见 xlsx-read / xlsx-analysis，错误码见 xlsx-recovery。
 ---
 
 # xlsx 大表与流式读取
 
-> 基础命令/令牌见 `xlsx`；读取参数见 `xlsx-read`；分析命令见 `xlsx.analyze` 与 `xlsx-analysis`；高级 JOIN/pivot/多区域见 `xlsx-analysis-advanced`；错误码见 `xlsx-recovery`。
+> 基础命令/令牌见 `xlsx`；读取参数见 `xlsx-read`；分析主链路见 `xlsx.inspect` / `xlsx.query` / `xlsx.diagnose` 与 `xlsx-analysis`；高级 SQL/JOIN/pivot/多区域见 `xlsx-analysis-advanced`；错误码见 `xlsx-recovery`。
 
 ## 1. 大工作簿限额（全部可由 `xlsx.limits` 设置覆盖）
 
@@ -24,6 +24,14 @@ description: xlsx 大表与流式读取策略（L3）：1M×20 限额（150MB / 
 | 引擎超时 | 打开 60s / readRange 180s / exportNext 120s / analysis 60s | `timeouts` |
 
 实测参考（1M×20，约 2000 万格）：首次 cold（schema+profile+aggregate）约 96s，峰值 RSS 约 712 MB；hot 查询约 9ms。超过阈值优先缩小 `range`/筛选或只分析所需列。
+
+## 1.1 大表分析首选：inspect → SQL query
+
+- 大表先 `xlsx.inspect`（只读预览识别结构，不扫全表 profile），再用 `xlsx.query` 写只读 SQL 聚合/JOIN；不要为了一次汇总反复 `profile` 或切 `range` 二分；
+- `xlsx.query` 结果默认上限 `analysisMaxResultRows`（10000，可用 `limit` 调小），底层会包裹有界查询；`truncated=true` / `complete=false` 时在回复说明，不要把截断当全量；
+- 多个分组/指标在同一 SQL 用 `GROUPING SETS`，或用 `queries` 批量一次执行，避免重复扫描；只读 SQL 结果与关系物化走同一 L1/L2/L3 缓存；
+- `data.quality.unrelatedWarnings` 是当前 SQL 未用列/表的告警，不影响查询，不要为它去 `profile` 或拆分 `range`；只有 `quality.needsDiagnose=true` 时按 `affectedIssues` 调一次 `xlsx.diagnose`；
+- 大表默认走磁盘（页面快照 >20,000 格回退），结果带 `live-edits-not-included`；`xlsx.analyze` 的 profile/aggregate 采样/分页规则仍适用于兼容路径。
 
 ## 2. `range` 分页与投影
 
@@ -69,7 +77,7 @@ xlsx.read({ ref, what: "range", sheet, range?: "A1:Z50000",
 - `aggregate`：默认 `limit=1000`（上限 10000）；高基数分组会 warning `aggregate.high-cardinality-group:<n>` 并给 `nextCursor`；
   - 续读把 `data.nextCursor` 传入 `spec.cursor`，保持相同 spec/limit（cursor 绑定查询 fingerprint/hash；冲突 `command.invalid`，文件 hash 变化 `command.stale`）；
   - 不要用大 `limit` 一次性拉全量明细；需要明细用分页 `range`，聚合用分组 + 分页；
-- SQL 在独立 DuckDB-Wasm worker 中下推执行，不暴露任意 SQL；`where` 尽量下推到 `spec.where` 减少扫描/结果；
+- 只读 SQL（`xlsx.query`）在独立 DuckDB-Wasm worker 中下推执行，经只读单语句守卫（禁止 DDL/DML/多语句/文件表函数且 `enable_external_access=false`）；兼容结构化 `xlsx.analyze` 的 `where` 也尽量下推减少扫描/结果；
 - 缓存是派生性能层（L1 结构、L2 Relation `XRL2`、L3 查询）：
   - 命中时结果 `cached=true`；缓存损坏/失效会自动重算，不影响正确性；
   - 1M×20 默认因 `analysisCacheMaxBytes=128MB` 跳过 L2 Relation 写盘（内存预算保护），需 L2 命中可调高 `xlsx.limits.analysisCacheMaxBytes`；

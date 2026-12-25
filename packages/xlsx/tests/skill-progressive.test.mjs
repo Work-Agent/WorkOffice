@@ -73,7 +73,8 @@ test('渐进式技能：主技能路由到 6 个扩展技能，且各技能覆�
     'xlsx-recovery',
   ])
     assert.ok(main.includes(name), `主技能未路由到 ${name}`)
-  assert.ok(main.includes('xlsx.analyze'), '主技能未声明 xlsx.analyze')
+  for (const token of ['xlsx.analyze', 'xlsx.inspect', 'xlsx.query', 'xlsx.diagnose', 'needsDiagnose', 'unrelatedWarnings'])
+    assert.ok(main.includes(token), `主技能未声明 ${token}`)
   assert.match(main, /按需加载|渐进式/)
   // 主技能不再复制整段分析 spec 细节（避免上下文膨胀）。
   assert.ok(main.length < 16000, `主技能过长：${main.length}`)
@@ -93,6 +94,12 @@ test('渐进式技能：主技能路由到 6 个扩展技能，且各技能覆�
   const analysis = parseSkill('skills/xlsx-analysis').text
   for (const token of [
     'xlsx.analyze',
+    'xlsx.inspect',
+    'xlsx.query',
+    'xlsx.diagnose',
+    'affectedWarnings',
+    'unrelatedWarnings',
+    'needsDiagnose',
     'schema',
     'profile',
     'aggregate',
@@ -125,6 +132,9 @@ test('渐进式技能：主技能路由到 6 个扩展技能，且各技能覆�
     'key-value',
     'repeated-cards',
     'analysis.invalid-pivot',
+    'xlsx.query',
+    'GROUPING SETS',
+    'queries',
   ])
     assert.ok(advanced.includes(token), `xlsx-analysis-advanced 缺少 ${token}`)
 
@@ -140,6 +150,8 @@ test('渐进式技能：主技能路由到 6 个扩展技能，且各技能覆�
     'exact',
     'analysisCacheMaxBytes',
     'command.too-large',
+    'xlsx.query',
+    'GROUPING SETS',
   ])
     assert.ok(large.includes(token), `xlsx-large-data 缺少 ${token}`)
 })

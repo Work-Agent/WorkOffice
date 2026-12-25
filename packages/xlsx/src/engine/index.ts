@@ -14,6 +14,7 @@ import { createWorkbook } from './commands/create'
 import { guide } from './commands/guide'
 import { page, PAGE_OPS } from './commands/page'
 import { analyze, read } from './commands/read'
+import { diagnose, inspect, query } from './commands/analysis-tools'
 import { resetHashes } from './hash'
 import { resetSessions, sessionKeys } from './sessions'
 import {
@@ -104,15 +105,54 @@ export const workstudio = definePlugin({
       run: (input) => read(input as Record<string, unknown>),
     },
 
+    'xlsx.inspect': {
+      summary:
+        '一次获取分析所需的轻量结构模型（不扫描全表画像）：返回全部 Sheet/relation、表头行、数据区域、行列数、列 id/name/类型/角色/单位、预览质量计数（typeMismatchCount/errorCount/formulaCount）与确认项。多文件星型模型可用未声明的 sources 数组/JSON（[{ name, ref?, sheet?, range?, overrides? }]）一次合并返回；常规分析先 inspect，再生成只读 SQL 调 xlsx.query。',
+      args: {
+        ref: REF,
+        sheet: { type: 'string' },
+        range: { type: 'string' },
+      },
+      expose: { agent: true },
+      run: (input) => inspect(input as Record<string, unknown>),
+    },
+
+    'xlsx.query': {
+      summary:
+        '在已解析的数据模型上执行只读 SQL（SELECT/WITH，单条；禁止 DDL/DML/ATTACH/COPY/PRAGMA/SET/多语句/文件表函数）。表名用 inspect 返回的 relation/sources[].name，列名用列 id（c0/c1…）；支持多表 JOIN 与 GROUPING SETS。返回 rows/execution/coverage 及查询级 quality（affectedWarnings 仅含当前 SQL 依赖的列，unrelatedWarnings 单列；skippedRows/coercedRows 按实际执行路径统计）。可传 queries 数组/JSON 一次执行多条并复用已注册关系；只读，结果有行数/字节上限（truncated/complete）。',
+      args: {
+        ref: REF,
+        sql: { type: 'string' },
+        limit: { type: 'number' },
+      },
+      expose: { agent: true },
+      run: (input) => query(input as Record<string, unknown>),
+    },
+
+    'xlsx.diagnose': {
+      summary:
+        '按需诊断（只读）：仅定位指定列（cols，支持 A1 列选择或 c* 列 id）或当前查询 quality.affectedIssues 指向的列中的类型不匹配/错误单元格，返回 issue 列表（address、locator、value、column、row）与计数，不生成整表 profile。issue 可选 all/typeMismatch/error；limit 1..1000。',
+      args: {
+        ref: REF,
+        sheet: { type: 'string' },
+        range: { type: 'string' },
+        cols: { type: 'string' },
+        issue: { enum: ['all', 'typeMismatch', 'error'] },
+        limit: { type: 'number' },
+      },
+      expose: { agent: true },
+      run: (input) => diagnose(input as Record<string, unknown>),
+    },
+
     'xlsx.analyze': {
       summary:
-        '分析单个工作簿（只读）：what=schema（表头/汇总行/区域/列类型角色单位/置信度）、' +
+        '结构化分析命令（兼容/高级 spec）：what=schema（表头/汇总行/区域/列类型角色单位/置信度）、' +
         'profile（列画像/采样/错误定位）、aggregate（结构化分组聚合）。' +
         '结构化参数放在 spec（对象或 JSON 字符串，透传，不声明）：' +
         'from/sources[{name,ref?,sheet?,range?,region?,view?,overrides?}]/measures[{column,op:sum|avg|median|min|max|count|countDistinct,alias,caseWhen?}]/' +
         'groupBy[{column,bucket?,alias?}]/where/having/orderBy/pivot/limit/offset/cursor/joins/overrides；' +
         'sources[].ref 可只读引用工作区其它 xlsx/csv 文件做跨文件 JOIN 分析（不暴露任意 SQL）。' +
-        '结果含 coverage/warnings/lineage，支持页面 live 快照与磁盘回退。',
+        '结果含 coverage/warnings/lineage，支持页面 live 快照与磁盘回退。常规快速路径优先用 xlsx.inspect → xlsx.query；仅在需要 profile/pivot/结构化 spec 或兼容旧调用时使用本命令。',
       args: {
         ref: REF,
         what: {
