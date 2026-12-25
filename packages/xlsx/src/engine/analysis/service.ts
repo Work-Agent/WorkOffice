@@ -19,8 +19,8 @@ import { assertXlsxFile, isCsvPath, pathOf, type XlsxFile } from '../ref'
 import { getScope } from '../scope'
 import type { EngineTransport } from '../transport'
 import { wasmSession } from '../wasm-read'
-import { clearCsvBaselineCache, csvInspectPreview } from '../csv-source'
-import { isNumericCell } from '@genoffice/xlsx-gateway/gateway/csv-import'
+import { clearCsvBaselineCache, csvInspectPreview, csvTextSource, type CsvTextSource } from '../csv-source'
+import { csvRows, isNumericCell } from '@genoffice/xlsx-gateway/gateway/csv-import'
 import type { WasmSheetMeta, WasmWorkbookMeta } from '../wasm-contract'
 import {
   AnalysisCache,
@@ -119,7 +119,26 @@ import {
 
 let duckPromise: Promise<DuckDbEngine> | null = null
 let queue: Promise<unknown> = Promise.resolve()
-let cachedRelation: { key: string; relation: Relation } | null = null
+const MAX_CACHED_RELATIONS = 2
+const cachedRelations = new Map<string, Relation>()
+
+function getCachedRelation(key: string): Relation | null {
+  const hit = cachedRelations.get(key)
+  if (!hit) return null
+  cachedRelations.delete(key)
+  cachedRelations.set(key, hit)
+  return hit
+}
+
+function setCachedRelation(key: string, relation: Relation): void {
+  cachedRelations.delete(key)
+  cachedRelations.set(key, relation)
+  while (cachedRelations.size > MAX_CACHED_RELATIONS) {
+    const oldest = cachedRelations.keys().next().value
+    if (oldest === undefined) break
+    cachedRelations.delete(oldest)
+  }
+}
 
 function timeoutMs(): number {
   return limits().timeouts.analysis
@@ -196,7 +215,7 @@ export async function killAnalysisDuckDbForTest(): Promise<boolean> {
 }
 
 export async function resetAnalysisService(): Promise<void> {
-  cachedRelation = null
+  cachedRelations.clear()
   overrideSessions.clear()
   const run = queue.then(async () => {
     const promise = duckPromise
@@ -773,8 +792,9 @@ async function relationFor(
     ? [...selectSourceColumns].sort((a, b) => a - b).join(',')
     : '*'
   const cacheKey = `${fingerprint}|name=${relationName}|cols=${selectedKey}`
-  if (cachedRelation?.key === cacheKey) {
-    return { relation: cachedRelation.relation, fingerprint }
+  const memoryHit = getCachedRelation(cacheKey)
+  if (memoryHit) {
+    return { relation: memoryHit, fingerprint }
   }
   const relation = await materializeRelation({
     engine: context.engine,
@@ -785,7 +805,7 @@ async function relationFor(
     ...(selectSourceColumns ? { selectSourceColumns } : {}),
     ...(cache ? { cache } : {}),
   })
-  cachedRelation = { key: cacheKey, relation }
+  setCachedRelation(cacheKey, relation)
   return { relation, fingerprint }
 }
 
@@ -2564,6 +2584,399 @@ async function inspectCsvSheetData(
   }
 }
 
+function isCsvFlatFastPath(file: XlsxFile, input: AnyRecord, spec: AnyRecord): boolean {
+  return (
+    isCsvPath(file.path) &&
+    rangeRawFromSpec(input, spec) === undefined &&
+    spec['region'] === undefined &&
+    (spec['view'] === undefined || spec['view'] === 'flat')
+  )
+}
+
+function detectCsvAnalysisSchema(
+  csv: CsvTextSource,
+  spec: AnyRecord,
+  extraWarnings: string[],
+): DetectedSchema {
+  if (csv.rowCount <= 0 || csv.columnCount <= 0)
+    throw new CommandError('command.invalid', `工作表 ${csv.sheetName} 为空，无法分析`)
+  const maxColumnsRaw = Number(spec['maxColumns'] ?? 200)
+  const maxColumns =
+    Number.isInteger(maxColumnsRaw) && maxColumnsRaw > 0 ? maxColumnsRaw : 200
+  let columnCount = csv.columnCount
+  if (columnCount > maxColumns) {
+    extraWarnings.push(`schema.columns-truncated:${columnCount}>${maxColumns}`)
+    columnCount = maxColumns
+  }
+  const cells: LiveCell[] = []
+  for (let rowIndex = 0; rowIndex < csv.preview.length; rowIndex += 1) {
+    const row = csv.preview[rowIndex] ?? []
+    for (let column = 0; column < Math.min(columnCount, row.length); column += 1) {
+      const text = row[column] ?? ''
+      if (text === '') continue
+      cells.push({
+        row: rowIndex,
+        column,
+        value: isNumericCell(text) ? Number(text) : text,
+      })
+    }
+  }
+  const snapshot: LiveSnapshot = {
+    sheetId: 'sheet-1',
+    sheetName: csv.sheetName,
+    range: {
+      startRow: 0,
+      endRow: Math.max(0, csv.preview.length - 1),
+      startColumn: 0,
+      endColumn: columnCount - 1,
+    },
+    cells,
+  }
+  const built = buildLivePreview(snapshot)
+  const overrides = schemaOverridesFromSpec(spec)
+  let schema = detectSchema({
+    descriptor: { ...built.descriptor, totalRows: csv.rowCount },
+    batches: built.batches,
+    ...(overrides ? { overrides } : {}),
+  })
+  schema = expandPreviewSchemaToRows(schema, csv.sheetName, csv.rowCount)
+  const quality: NonNullable<DetectedSchema['preview']>['quality'] = {}
+  for (const column of schema.columns) {
+    quality[column.id] = {
+      typeMismatchCount: 0,
+      errorCount: 0,
+      formulaCount: 0,
+      cachedFormulaExported: 0,
+    }
+  }
+  schema.preview = {
+    rows: csv.preview.length,
+    complete: csv.rowCount <= csv.preview.length,
+    quality,
+  }
+  return schema
+}
+
+function validateCsvSheetName(csv: CsvTextSource, requested: string): void {
+  if (
+    requested &&
+    requested !== csv.sheetName &&
+    requested.toLowerCase() !== csv.sheetName.toLowerCase() &&
+    requested !== 'sheet-1'
+  )
+    throw new CommandError(
+      'command.not-found',
+      `工作表不存在：${requested}（可用：${csv.sheetName}）`,
+    )
+}
+
+function buildCsvRelation(
+  file: XlsxFile,
+  hash: string,
+  csv: CsvTextSource,
+  schema: DetectedSchema,
+  relationName: string,
+  includeSummaryRows: boolean,
+  selectSourceColumns?: readonly number[],
+): Relation {
+  const requestedColumns = selectSourceColumns ? new Set(selectSourceColumns) : null
+  let selectedSchemaColumns = requestedColumns
+    ? schema.columns.filter((column) => requestedColumns.has(column.sourceColumn))
+    : schema.columns
+  if (selectedSchemaColumns.length === 0) selectedSchemaColumns = schema.columns
+  const ordered = selectedSchemaColumns
+    .slice()
+    .sort((a, b) => a.sourceColumn - b.sourceColumn)
+  const descriptorColumns: Xrb1SchemaColumn[] = ordered.map((column, ordinal) => ({
+    ordinal,
+    sourceColumn: column.sourceColumn,
+    name: column.name,
+    type: exportColumnTypeForSchema(column.type),
+  }))
+  const overrides: Record<string, RelationColumnOverride> = {}
+  const columnNames: Record<string, string> = {}
+  for (const column of ordered) {
+    columnNames[column.id] = column.name
+    overrides[column.id] = {
+      name: column.name,
+      role: column.role,
+      type: column.type,
+      aggregatable: column.aggregatable,
+      ...(column.unit ? { unit: column.unit } : {}),
+      ...(column.unitUnknown ? { unitUnknown: true } : {}),
+    }
+  }
+  const excludedRows = includeSummaryRows ? schema.headerRows : schema.excludedRows
+  const rowRange: ExportRelationRange = {
+    startRow: 0,
+    endRow: Math.max(0, csv.rowCount - 1),
+    startColumn: 0,
+    endColumn: Math.max(0, schema.range.endColumn),
+  }
+  const buildBatch = (
+    rows: string[][],
+    startRow: number,
+    sequence: number,
+    done: boolean,
+  ): Xrb1ColumnarBatch => {
+    const rowCount = rows.length
+    const columns: Xrb1ColumnBuffer[] = []
+    const sideRecords: Xrb1SideRecord[] = []
+    for (let ordinal = 0; ordinal < ordered.length; ordinal += 1) {
+      const schemaColumn = ordered[ordinal]!
+      const sourceColumn = schemaColumn.sourceColumn
+      const type = schemaColumn.type
+      if (type === 'null') {
+        columns.push({
+          ordinal,
+          type: 'null',
+          rowCount,
+          hasNulls: true,
+          validity: null,
+        })
+        continue
+      }
+      if (type === 'unknown') {
+        const kinds = new Uint8Array(rowCount)
+        const values: Array<number | bigint | boolean | string | null> = new Array(rowCount).fill(null)
+        let hasNulls = false
+        for (let rowIndex = 0; rowIndex < rowCount; rowIndex += 1) {
+          const text = rows[rowIndex]?.[sourceColumn] ?? ''
+          if (text === '') {
+            hasNulls = true
+            continue
+          }
+          if (isNumericCell(text)) {
+            kinds[rowIndex] = Xrb1MixedKind.Float64
+            values[rowIndex] = Number(text)
+          } else {
+            kinds[rowIndex] = Xrb1MixedKind.Utf8
+            values[rowIndex] = text
+          }
+        }
+        columns.push({
+          ordinal,
+          type: 'mixed',
+          rowCount,
+          hasNulls,
+          kinds,
+          values,
+          validity: null,
+        } as Xrb1ColumnBuffer)
+        continue
+      }
+      const validity = new Uint8Array(Math.ceil(rowCount / 8))
+      let hasNulls = false
+      if (type === 'number') {
+        const typed = new Float64Array(rowCount)
+        for (let rowIndex = 0; rowIndex < rowCount; rowIndex += 1) {
+          const text = rows[rowIndex]?.[sourceColumn] ?? ''
+          if (text === '') {
+            hasNulls = true
+            continue
+          }
+          if (isNumericCell(text)) {
+            const value = Number(text)
+            if (Number.isFinite(value)) {
+              typed[rowIndex] = value
+              validity[rowIndex >> 3]! |= 1 << (rowIndex & 7)
+              continue
+            }
+          }
+          hasNulls = true
+          sideRecords.push({
+            kind: Xrb1SideKind.TypeMismatch,
+            flags: 1,
+            columnOrdinal: ordinal,
+            rowOffset: rowIndex,
+            aux: text,
+          })
+        }
+        columns.push({
+          ordinal,
+          type: 'float64',
+          rowCount,
+          hasNulls,
+          values: typed,
+          validity,
+        } as Xrb1ColumnBuffer)
+      } else if (type === 'int64') {
+        const typed = new BigInt64Array(rowCount)
+        for (let rowIndex = 0; rowIndex < rowCount; rowIndex += 1) {
+          const text = rows[rowIndex]?.[sourceColumn] ?? ''
+          if (text === '') {
+            hasNulls = true
+            continue
+          }
+          if (isNumericCell(text)) {
+            const value = Number(text)
+            if (Number.isFinite(value)) {
+              typed[rowIndex] = BigInt(Math.trunc(value))
+              validity[rowIndex >> 3]! |= 1 << (rowIndex & 7)
+              continue
+            }
+          }
+          hasNulls = true
+          sideRecords.push({
+            kind: Xrb1SideKind.TypeMismatch,
+            flags: 1,
+            columnOrdinal: ordinal,
+            rowOffset: rowIndex,
+            aux: text,
+          })
+        }
+        columns.push({
+          ordinal,
+          type: 'int64',
+          rowCount,
+          hasNulls,
+          values: typed,
+          validity,
+        } as Xrb1ColumnBuffer)
+      } else if (type === 'boolean') {
+        const typed = new Uint8Array(rowCount)
+        for (let rowIndex = 0; rowIndex < rowCount; rowIndex += 1) {
+          const text = rows[rowIndex]?.[sourceColumn] ?? ''
+          if (text === '') {
+            hasNulls = true
+            continue
+          }
+          // CSV 基线把 true/false 写成 inlineStr 文本，严格 bool 列按类型不匹配处理。
+          hasNulls = true
+          sideRecords.push({
+            kind: Xrb1SideKind.TypeMismatch,
+            flags: 1,
+            columnOrdinal: ordinal,
+            rowOffset: rowIndex,
+            aux: text,
+          })
+        }
+        columns.push({
+          ordinal,
+          type: 'bool',
+          rowCount,
+          hasNulls,
+          values: typed,
+          validity,
+        } as Xrb1ColumnBuffer)
+      } else {
+        const strings: Array<string | null> = new Array(rowCount).fill(null)
+        for (let rowIndex = 0; rowIndex < rowCount; rowIndex += 1) {
+          const text = rows[rowIndex]?.[sourceColumn] ?? ''
+          if (text === '') {
+            hasNulls = true
+            continue
+          }
+          strings[rowIndex] = text
+          validity[rowIndex >> 3]! |= 1 << (rowIndex & 7)
+        }
+        columns.push({
+          ordinal,
+          type: 'utf8',
+          rowCount,
+          hasNulls,
+          values: strings,
+          validity,
+        } as Xrb1ColumnBuffer)
+      }
+    }
+    return {
+      sequence,
+      rowOffset: startRow,
+      sourceStartRow: 0,
+      rowCount,
+      done,
+      status: 'ok',
+      schemaHash: 0,
+      columns,
+      sideRecords,
+    }
+  }
+  const batches: Xrb1ColumnarBatch[] = []
+  const batchSize = 4096
+  let pending: string[][] = []
+  let rowBase = 0
+  let sequence = 0
+  for (const row of csvRows(csv.text, csv.dialect.delimiter)) {
+    pending.push(row)
+    if (pending.length >= batchSize) {
+      batches.push(buildBatch(pending, rowBase, sequence, false))
+      rowBase += pending.length
+      sequence += 1
+      pending = []
+    }
+  }
+  if (pending.length > 0) {
+    batches.push(buildBatch(pending, rowBase, sequence, true))
+  } else if (batches.length > 0) {
+    batches[batches.length - 1]!.done = true
+  }
+  const limitsNow = limits()
+  return buildRelation({
+    id: relationName,
+    name: relationName,
+    ref: file.ref,
+    contentHash: hash,
+    descriptor: {
+      sheetId: 'sheet-1',
+      sheetName: csv.sheetName,
+      range: rowRange,
+      date1904: false,
+      columns: descriptorColumns,
+      totalRows: csv.rowCount,
+    },
+    batches,
+    columnNames,
+    overrides,
+    excludedRows,
+    warnings: schema.warnings,
+    anomalyBudget: {
+      maxItems: limitsNow.analysisAnomalyIndexMaxItems,
+      maxBytes: limitsNow.analysisAnomalyIndexMaxBytes,
+      rawValueMaxChars: limitsNow.analysisAnomalyRawValueMaxChars,
+    },
+  })
+}
+
+function csvRelationFor(
+  file: XlsxFile,
+  hash: string,
+  csv: CsvTextSource,
+  schema: DetectedSchema,
+  relationName: string,
+  includeSummaryRows: boolean,
+  selectSourceColumns?: readonly number[],
+): { relation: Relation; fingerprint: string } {
+  const sourceForFingerprint: AnalysisSource = {
+    ref: file.ref,
+    contentHash: hash,
+    sessionId: 'csv',
+    sheetId: 'sheet-1',
+    sheetName: csv.sheetName,
+    range: schema.range,
+  }
+  const fingerprint = schemaFingerprint(sourceForFingerprint, schema, includeSummaryRows)
+  const selectedKey = selectSourceColumns
+    ? [...selectSourceColumns].sort((a, b) => a - b).join(',')
+    : '*'
+  const cacheKey = `${fingerprint}|name=${relationName}|cols=${selectedKey}`
+  const memoryHit = getCachedRelation(cacheKey)
+  if (memoryHit) {
+    return { relation: memoryHit, fingerprint }
+  }
+  const relation = buildCsvRelation(
+    file,
+    hash,
+    csv,
+    schema,
+    relationName,
+    includeSummaryRows,
+    selectSourceColumns,
+  )
+  setCachedRelation(cacheKey, relation)
+  return { relation, fingerprint }
+}
+
 export async function analyzeInspect(
   file: XlsxFile,
   hash: string,
@@ -2861,6 +3274,48 @@ async function buildQueryRelations(
         ...(mergedOverrides ? { overrides: mergedOverrides } : {}),
         ...(spec['maxColumns'] !== undefined ? { maxColumns: spec['maxColumns'] } : {}),
       }
+      const csvFast =
+        isCsvPath(identity.file.path) &&
+        buildSpec['range'] === undefined &&
+        buildSpec['region'] === undefined &&
+        (buildSpec['view'] === undefined || buildSpec['view'] === 'flat')
+      if (csvFast) {
+        const csv = await csvTextSource(identity.file, identity.hash, 100)
+        if (!csv) throw new CommandError('command.invalid', `不是 CSV 文件：${identity.file.ref}`)
+        validateCsvSheetName(csv, typeof buildSpec['sheet'] === 'string' ? buildSpec['sheet'] : '')
+        const schema = detectCsvAnalysisSchema(csv, buildSpec, localWarnings)
+        const { model, view } = resolveSchemaRegion(
+          schema,
+          def.region ?? buildSpec['region'],
+          def.view ?? buildSpec['view'],
+        )
+        if (model.kind !== 'flat' || view.kind !== 'flat')
+          throw new CommandError(
+            'analysis.query-requires-flat-source',
+            `查询数据源 ${def.name} 需要 flat 区域（当前 ${model.kind}/${view.kind}）`,
+          )
+        const focused = focusedSchema(schema, model)
+        const includeSummaryRows =
+          def.includeSummaryRows === true || spec['includeSummaryRows'] === true
+        if (includeSummaryRows && !def.ref) localWarnings.push('aggregate.summary-rows-included')
+        extraWarnings.push(...localWarnings)
+        const selection = selectSourceColumnsForSql(focused, tokens, hasStar)
+        const csvBuilt = csvRelationFor(
+          identity.file,
+          identity.hash,
+          csv,
+          focused,
+          def.name,
+          includeSummaryRows,
+          selection,
+        )
+        built.push({
+          relation: csvBuilt.relation,
+          fingerprint: csvBuilt.fingerprint,
+          appliedOverrides: focused.appliedOverrides,
+        })
+        continue
+      }
       const context = await buildSource(
         identity.file,
         identity.hash,
@@ -2892,6 +3347,43 @@ async function buildQueryRelations(
       await addRelation(context, focused, def.name, includeSummaryRows)
     }
   } else {
+    if (isCsvFlatFastPath(file, input, spec)) {
+      const csv = await csvTextSource(file, hash, 100)
+      if (!csv) throw new CommandError('command.invalid', `不是 CSV 文件：${file.ref}`)
+      const requestedSheet =
+        typeof spec['sheet'] === 'string'
+          ? spec['sheet']
+          : typeof input['sheet'] === 'string'
+            ? input['sheet']
+            : ''
+      validateCsvSheetName(csv, requestedSheet)
+      const schema = detectCsvAnalysisSchema(csv, spec, extraWarnings)
+      const { model, view } = resolveSchemaRegion(schema, spec['region'], spec['view'])
+      if (model.kind !== 'flat' || view.kind !== 'flat')
+        throw new CommandError(
+          'analysis.query-requires-flat-source',
+          `查询工作表 ${csv.sheetName} 需要 flat 区域（当前 ${model.kind}/${view.kind}）`,
+        )
+      const focused = focusedSchema(schema, model)
+      const includeSummaryRows = spec['includeSummaryRows'] === true
+      if (includeSummaryRows) extraWarnings.push('aggregate.summary-rows-included')
+      const selection = selectSourceColumnsForSql(focused, tokens, hasStar)
+      const csvBuilt = csvRelationFor(
+        file,
+        hash,
+        csv,
+        focused,
+        csv.sheetName,
+        includeSummaryRows,
+        selection,
+      )
+      built.push({
+        relation: csvBuilt.relation,
+        fingerprint: csvBuilt.fingerprint,
+        appliedOverrides: focused.appliedOverrides,
+      })
+      return built
+    }
     const battery = await wasmSession(file, hash)
     if (!battery)
       throw new CommandError(
@@ -3634,6 +4126,81 @@ export async function analyzeQuery(
   }
 }
 
+async function diagnoseCsvFile(
+  file: XlsxFile,
+  hash: string,
+  input: AnyRecord,
+  spec: AnyRecord,
+  extraWarnings: string[],
+  options: AnalysisCommandOptions,
+): Promise<{ envelope: AnalysisEnvelope<Record<string, unknown>> }> {
+  const csv = await csvTextSource(file, hash, 100)
+  if (!csv) throw new CommandError('command.invalid', `不是 CSV 文件：${file.ref}`)
+  const requestedSheet =
+    typeof spec['sheet'] === 'string'
+      ? spec['sheet']
+      : typeof input['sheet'] === 'string'
+        ? input['sheet']
+        : ''
+  validateCsvSheetName(csv, requestedSheet)
+  const schema = detectCsvAnalysisSchema(csv, spec, extraWarnings)
+  const { model, view } = resolveSchemaRegion(schema, spec['region'], spec['view'])
+  if (model.kind !== 'flat' || view.kind !== 'flat')
+    throw new CommandError(
+      'command.unsupported',
+      `diagnose 目前只支持 flat 区域（当前 ${model.kind}/${view.kind}）`,
+    )
+  const focused = focusedSchema(schema, model)
+  const relationName =
+    typeof spec['from'] === 'string' && spec['from'] ? spec['from'] : csv.sheetName
+  const rawCols = input['cols'] ?? spec['cols']
+  const selection = expandColumnSelection(rawCols)
+  let sourceColumns: number[] | undefined
+  let selectedSourceColumns: Set<number> | undefined
+  if (selection) {
+    selectedSourceColumns = new Set<number>()
+    const cols: number[] = []
+    for (const token of selection) {
+      const column =
+        schemaColumnForToken(focused, token) ??
+        focused.columns.find((item) => item.id === token)
+      if (!column)
+        throw new CommandError(
+          'relation.unknown-column',
+          `Relation ${relationName} 中找不到列：${token}`,
+        )
+      selectedSourceColumns.add(column.sourceColumn)
+      cols.push(column.sourceColumn)
+    }
+    sourceColumns = [...new Set(cols)].sort((a, b) => a - b)
+  }
+  const issue = String(input['issue'] ?? spec['issue'] ?? 'all')
+  if (issue !== 'all' && issue !== 'typeMismatch' && issue !== 'error' && issue !== 'type-mismatch')
+    invalid(`issue 只能是 all / typeMismatch / error：${issue}`)
+  const limitRaw = input['limit'] ?? spec['limit']
+  const limit =
+    limitRaw === undefined || limitRaw === null || limitRaw === '' ? 100 : Number(limitRaw)
+  if (!Number.isInteger(limit) || limit <= 0 || limit > 1000)
+    invalid('diagnose limit 必须是 1..1000 的整数')
+  const { relation } = csvRelationFor(
+    file,
+    hash,
+    csv,
+    focused,
+    relationName,
+    spec['includeSummaryRows'] === true,
+    sourceColumns,
+  )
+  const selectedIds = selectedSourceColumns
+    ? new Set(
+        relation.columns
+          .filter((column) => selectedSourceColumns.has(column.sourceColumn))
+          .map((column) => column.id),
+      )
+    : undefined
+  return buildDiagnoseEnvelope(relation, selectedIds, issue, limit, extraWarnings, options)
+}
+
 export async function analyzeDiagnose(
   file: XlsxFile,
   hash: string,
@@ -3643,6 +4210,8 @@ export async function analyzeDiagnose(
   try {
     const spec = applySessionOverrides(file.ref, hash, parseSpec(input))
     const extraWarnings: string[] = []
+    if (isCsvFlatFastPath(file, input, spec))
+      return await diagnoseCsvFile(file, hash, input, spec, extraWarnings, options)
     const context = await buildSource(file, hash, input, spec, extraWarnings)
     const cache = options.cache === false ? undefined : cacheOf()
     const detected = await detectAnalysisSchema({

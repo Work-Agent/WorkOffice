@@ -111,7 +111,10 @@ xlsx.apply → (有租约) 事件 → Univer 事务 → save → ack
   XLSX 仍是唯一事实来源，公式缓存值/错误值/1904 日期/样式索引等语义在 TS 层处理。
 - 缓存：L1 schema（结构与 overrides）、L2 Relation（`XRL2` 原始 XRB1 帧，流式写盘，按 `analysisCacheMaxBytes` 预算）、
   L3 查询结果，以及 CSV 物化基线持久化缓存（`analysis-cache/csv-baseline/`，按内容 hash 复用，最多 4 份 / 128MB）；
-  CSV 基线与 wasm 会话键按规范化路径/URL 复用，同一文件不同 URL 写法不会重复物化/打开；缓存是派生性能层，清理/损坏不影响正确性。
+  CSV 基线与 wasm 会话键按规范化路径/URL 复用；缓存是派生性能层，清理/损坏不影响正确性。
+- CSV 分析直读：`xlsx.query` / `xlsx.diagnose` 在 CSV 源上直接把 CSV 行流式构建为列式 `Relation`（严格类型/异常索引与 XLSX 基线一致），
+  不经 XLSX 基线物化与 wasm open；首次 500k 行查询由 ~40s 降至约 3~7s（多源按引用源数量增长），
+  `xlsx.inspect` 走 100 行有界预览；schema/profile/aggregate 等通用路径仍可复用 CSV 基线持久化缓存。
 - 页面 live 优先：已打开页面且快照完整覆盖请求范围/整表（≤20000 格）时 `inspect/query/diagnose`、分析及高级 range 使用页面 live 数据（`source:'page'`、`live:'page'`），liveSnapshot 物化为同一 Relation 后走同一 QueryService/ResultProcessor；
   超限、懒加载页面仅加载预览窗口（`loadedRange` 不覆盖）、跨文件 sources、多 Sheet 未指定 sheet 或页面不支持时回退磁盘并显式带 `live-edits-not-included` / `live:'disk-fallback'`；
   普通 `range`/`find` 越出已加载范围或页面搜索不完整时同样回退磁盘，避免空白/假 0 命中。

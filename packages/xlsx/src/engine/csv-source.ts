@@ -311,16 +311,22 @@ export interface CsvInspectPreview {
   preview: string[][]
 }
 
+export interface CsvTextSource extends CsvInspectPreview {
+  text: string
+  dialect: CsvDialect
+}
+
 /**
- * T1.5：inspect 专用轻量 CSV 预览。
+ * T1.5：CSV 轻量预览 + 完整文本源。
  * 只读取文本 + 扫描行数/列数 + 保留前 maxPreviewRows 行，不物化 XLSX 基线；
- * 避免多源 inspect 为结构发现触发整份 CSV 基线生成。
+ * 分析直读列式 Relation（diagnose/query）与 inspect 共用这层文本解析，
+ * 避免为结构发现或首次查询触发整份 CSV 基线生成与 wasm open。
  */
-export async function csvInspectPreview(
+export async function csvTextSource(
   file: XlsxFile,
   knownHash?: string,
   maxPreviewRows = 100,
-): Promise<CsvInspectPreview | null> {
+): Promise<CsvTextSource | null> {
   if (!isCsvPath(file.path)) return null
   const maxSourceBytes = limits().maxCsvSourceBytes
   if (file.size > maxSourceBytes)
@@ -348,6 +354,25 @@ export async function csvInspectPreview(
     rowCount,
     columnCount,
     preview,
+    text,
+    dialect,
+  }
+}
+
+/** T1.5：inspect 专用轻量 CSV 预览（不物化 XLSX 基线）。 */
+export async function csvInspectPreview(
+  file: XlsxFile,
+  knownHash?: string,
+  maxPreviewRows = 100,
+): Promise<CsvInspectPreview | null> {
+  const source = await csvTextSource(file, knownHash, maxPreviewRows)
+  if (!source) return null
+  return {
+    sheetName: source.sheetName,
+    hash: source.hash,
+    rowCount: source.rowCount,
+    columnCount: source.columnCount,
+    preview: source.preview,
   }
 }
 

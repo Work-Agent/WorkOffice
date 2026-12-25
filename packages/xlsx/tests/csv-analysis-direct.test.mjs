@@ -1,0 +1,71 @@
+// CSV 分析直读列式 Relation：异常计数/诊断行号/严格类型与磁盘基线语义一致。
+import assert from 'node:assert/strict'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { after, test } from 'node:test'
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..')
+const mod = await import(pathToFileURL(join(root, 'dist/engine.js')).href)
+const { workstudio } = mod
+const queryCmd = workstudio.commands['xlsx.query']
+const diagnoseCmd = workstudio.commands['xlsx.diagnose']
+
+const tempDir = await mkdtemp(join(tmpdir(), 'xlsx-csv-direct-'))
+workstudio.lifecycle.activate({
+  pluginId: 'xlsx',
+  tempDir,
+  dataDir: tempDir,
+  files: { resolveSave: () => join(tempDir, 'unused.xlsx') },
+  events: { emit: () => undefined },
+})
+after(async () => {
+  await mod.__xlsxTest?.resetAnalysis?.().catch(() => undefined)
+  workstudio.lifecycle.deactivate?.()
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  await rm(tempDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+})
+
+test('CSV 直读：数值列脏值产生 typeMismatch、query skippedRows 与 diagnose 1-based row 一致', async () => {
+  const path = join(tempDir, '订单.csv')
+  const ref = pathToFileURL(path).href
+  await writeFile(
+    path,
+    '地区,金额(元)\n华东,100\n华北,200\n华东,坏值\n华东,50\n',
+    'utf8',
+  )
+  const overrides = { columns: { c1: { type: 'number', role: 'measure', unit: '元' } } }
+  const query = await queryCmd.run(
+    { ref, overrides, sql: 'SELECT SUM("c1") AS total FROM "订单"' },
+    {},
+  )
+  assert.equal(query.data.complete, true)
+  assert.equal(Number(query.data.rows[0].total), 350)
+  assert.equal(query.data.quality.status, 'available')
+  assert.equal(query.data.quality.skippedRows, 1)
+  assert.equal(query.data.quality.skippedCells, 1)
+  assert.equal(query.data.quality.needsDiagnose, true)
+  const affected = query.data.quality.affectedIssues.find((item) => item.column === 'c1')
+  assert.equal(affected.typeMismatchCount, 1)
+  assert.equal(affected.skippedRows, 1)
+  assert.deepEqual(mod.__xlsxTest.sessionKeys(), [])
+
+  const diag = await diagnoseCmd.run(
+    { ref, sheet: '订单', cols: 'c1', overrides },
+    {},
+  )
+  assert.equal(diag.data.totalIssues, 1)
+  assert.equal(diag.data.diagnostics.complete, true)
+  const issue = diag.data.issues[0]
+  assert.equal(issue.row, 4)
+  assert.equal(issue.rowIndex, 3)
+  assert.equal(issue.address, 'B4')
+  assert.equal(issue.column, 'c1')
+  assert.equal(issue.value, '坏值')
+  assert.equal(issue.expectedType, 'number')
+  assert.equal(issue.actualType, 'string')
+  assert.equal(issue.disposition, 'skipped')
+  assert.ok(issue.locator.endsWith('!B4'), issue.locator)
+  assert.deepEqual(mod.__xlsxTest.sessionKeys(), [])
+})
