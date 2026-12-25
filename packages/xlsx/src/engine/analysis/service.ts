@@ -3409,68 +3409,82 @@ export async function analyzeDiagnose(
       cache,
       sourceColumns,
     )
-    const excluded = new Set(relation.excludedRows)
-    const columnByOrdinal = new Map(relation.columns.map((column) => [column.ordinal, column]))
+    const anomalyIndex = relation.anomalyIndex
     const wantedIds = selectedIds
     const issues: AnyRecord[] = []
-    const counts = new Map<string, { typeMismatch: number; error: number }>()
-    let totalMatched = 0
-    for (const record of relation.sideRecords) {
-      if (excluded.has(record.absoluteRow)) continue
-      if (record.kind !== Xrb1SideKind.Error && record.kind !== Xrb1SideKind.TypeMismatch)
-        continue
-      const column = columnByOrdinal.get(record.columnOrdinal)
-      if (!column) continue
-      if (wantedIds && !wantedIds.has(column.id)) continue
-      const kind = record.kind === Xrb1SideKind.Error ? 'error' : 'typeMismatch'
-      if (issue === 'error' && kind !== 'error') continue
-      if ((issue === 'typeMismatch' || issue === 'type-mismatch') && kind !== 'typeMismatch')
-        continue
-      totalMatched += 1
-      const entry = counts.get(column.id) ?? { typeMismatch: 0, error: 0 }
-      if (kind === 'error') entry.error += 1
-      else entry.typeMismatch += 1
-      counts.set(column.id, entry)
-      if (issues.length >= limit) continue
-      const address = formatAddress(record.absoluteRow, column.sourceColumn)
-      issues.push({
-        type: kind,
-        relation: relation.name,
-        column: column.id,
-        name: column.name,
-        row: record.absoluteRow,
-        col: column.sourceColumn,
-        address,
-        value: record.aux,
-        locator: cellLocator(relation.source.sheetName, address),
-      })
-    }
-    issues.sort(
-      (a, b) =>
-        Number(a['row']) - Number(b['row']) ||
-        Number(a['col']) - Number(b['col']) ||
-        String(a['type']).localeCompare(String(b['type'])),
-    )
     const columns = relation.columns
       .filter((column) => !wantedIds || wantedIds.has(column.id))
       .map((column) => {
-        const entry = counts.get(column.id) ?? { typeMismatch: 0, error: 0 }
+        const stats = anomalyIndex.countsByColumn[column.id] ?? {
+          typeMismatchCount: 0,
+          errorCount: 0,
+        }
         return {
           id: column.id,
           name: column.name,
           type: column.type,
           role: column.role,
-          typeMismatchCount: entry.typeMismatch,
-          errorCount: entry.error,
+          typeMismatchCount: stats.typeMismatchCount,
+          errorCount: stats.errorCount,
           formulaCount: column.provenance.formulaCount,
         }
       })
+    const allowedIds = new Set(columns.map((column) => column.id))
+    let totalMatched = 0
+    for (const column of columns) {
+      if (issue === 'error') totalMatched += column.errorCount
+      else if (issue === 'typeMismatch' || issue === 'type-mismatch')
+        totalMatched += column.typeMismatchCount
+      else totalMatched += column.typeMismatchCount + column.errorCount
+    }
+    for (const item of anomalyIndex.items) {
+      if (issues.length >= limit) break
+      if (!allowedIds.has(item.columnId)) continue
+      if (issue === 'error' && item.kind !== 'error') continue
+      if (
+        (issue === 'typeMismatch' || issue === 'type-mismatch') &&
+        item.kind !== 'typeMismatch'
+      )
+        continue
+      issues.push({
+        type: item.kind,
+        relation: item.relation,
+        column: item.columnId,
+        name: item.columnName,
+        row: item.row,
+        rowIndex: item.rowIndex,
+        address: item.address,
+        value: item.rawValue,
+        rawValue: item.rawValue,
+        rawValueTruncated: item.rawValueTruncated,
+        expectedType: item.expectedType,
+        actualType: item.actualType,
+        normalizedValue: item.normalizedValue,
+        coercible: item.coercible,
+        disposition: item.disposition,
+        locator: item.locator,
+      })
+    }
     const warnings: string[] = []
     for (const column of columns) {
       if (column.typeMismatchCount > 0)
         warnings.push(`relation.column-type-mismatch:${column.id}:${column.typeMismatchCount}`)
       if (column.errorCount > 0)
         warnings.push(`relation.column-errors:${column.id}:${column.errorCount}`)
+    }
+    if (anomalyIndex.truncated)
+      warnings.push(
+        `diagnose.anomaly-index-truncated:${anomalyIndex.storedCount}/${anomalyIndex.totalCount}`,
+      )
+    const diagnostics = {
+      complete: anomalyIndex.diagnosticsComplete,
+      truncated: anomalyIndex.truncated,
+      storedCount: anomalyIndex.storedCount,
+      totalCount: anomalyIndex.totalCount,
+      omittedCount: anomalyIndex.omittedCount,
+      memoryBytes: anomalyIndex.memoryBytes,
+      budget: anomalyIndex.budget,
+      ...(anomalyIndex.reason ? { reason: anomalyIndex.reason } : {}),
     }
     const data: Record<string, unknown> = {
       relation: relation.name,
@@ -3479,7 +3493,8 @@ export async function analyzeDiagnose(
       columns,
       issues,
       totalIssues: totalMatched,
-      truncated: totalMatched > issues.length,
+      truncated: totalMatched > issues.length || anomalyIndex.truncated,
+      diagnostics,
       warnings,
       coverage: relation.coverage,
       lineage: {
@@ -3516,7 +3531,7 @@ export async function analyzeDiagnose(
         complete: relation.coverage.complete,
       },
       lineage: data['lineage'],
-      truncated: totalMatched > issues.length,
+      truncated: totalMatched > issues.length || relation.anomalyIndex.truncated,
     }
     const finalEnvelope = appendWarnings(
       envelope as AnalysisEnvelope<unknown>,

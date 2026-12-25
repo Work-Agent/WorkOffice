@@ -7,6 +7,8 @@
 import type { Xrb1ColumnarBatch, Xrb1ColumnBuffer, Xrb1SchemaColumn } from './xrb1'
 import { Xrb1FormulaFlags, Xrb1MixedKind, Xrb1SideKind } from './xrb1'
 import type { ExportRelationRange } from './export-relation'
+import { formatAddress } from '@genoffice/xlsx-gateway/domain/cell-address'
+import { cellLocator } from '../../shared/search-location'
 
 export type RelationColumnType =
   | 'number'
@@ -56,6 +58,51 @@ export interface RelationSideRecord {
   aux: string
 }
 
+export interface RelationAnomalyColumnStats {
+  typeMismatchCount: number
+  errorCount: number
+}
+
+export interface RelationAnomaly {
+  relation: string
+  columnId: string
+  columnName: string
+  kind: 'typeMismatch' | 'error'
+  /** 1-based Excel 绝对行号 */
+  row: number
+  /** 0-based 绝对行号（兼容迁移） */
+  rowIndex: number
+  address: string
+  expectedType: RelationColumnType
+  actualType: string
+  rawValue: string
+  rawValueTruncated: boolean
+  normalizedValue: number | boolean | string | null
+  coercible: boolean
+  /** 实际执行路径处置：当前严格类型路径跳过异常单元格 */
+  disposition: 'skipped' | 'coerced' | 'included' | 'blocked'
+  locator: string
+}
+
+export interface RelationAnomalyBudget {
+  maxItems: number
+  maxBytes: number
+  rawValueMaxChars: number
+}
+
+export interface RelationAnomalyIndex {
+  items: RelationAnomaly[]
+  countsByColumn: Record<string, RelationAnomalyColumnStats>
+  totalCount: number
+  storedCount: number
+  omittedCount: number
+  truncated: boolean
+  diagnosticsComplete: boolean
+  memoryBytes: number
+  budget: RelationAnomalyBudget
+  reason?: string
+}
+
 export interface RelationSource {
   ref: string
   sheetId: string
@@ -95,6 +142,7 @@ export interface Relation {
   coverage: RelationCoverage
   excludedRows: number[]
   warnings: string[]
+  anomalyIndex: RelationAnomalyIndex
   lineage: RelationLineage
 }
 
@@ -131,6 +179,7 @@ export interface BuildRelationOptions {
   excludedRows?: number[]
   warnings?: string[]
   coverage?: Partial<RelationCoverage>
+  anomalyBudget?: Partial<RelationAnomalyBudget>
 }
 
 export interface RelationSetCatalog {
@@ -278,6 +327,146 @@ function lookupOverride(
   return undefined
 }
 
+const DEFAULT_ANOMALY_MAX_ITEMS = 10_000
+const DEFAULT_ANOMALY_MAX_BYTES = 4 * 1024 * 1024
+const DEFAULT_ANOMALY_RAW_VALUE_MAX_CHARS = 256
+
+function positiveInt(value: number | undefined, fallback: number): number {
+  return Number.isFinite(value) && (value ?? 0) > 0 ? Math.floor(value!) : fallback
+}
+
+function inferAnomalyActualType(raw: string, expectedType: RelationColumnType): string {
+  const text = raw.trim()
+  if (expectedType === 'string') {
+    if (text !== '' && Number.isFinite(Number(text))) return 'number'
+    if (/^(true|false)$/i.test(text)) return 'boolean'
+    return 'string'
+  }
+  // 数值/布尔列出现类型不匹配时，原始单元格通常是文本（如 "865.34" / 脏文本）。
+  if (expectedType === 'boolean' && /^(true|false)$/i.test(text)) return 'boolean'
+  return 'string'
+}
+
+function estimateAnomalyBytes(item: RelationAnomaly): number {
+  const normalized =
+    typeof item.normalizedValue === 'string' ? item.normalizedValue.length : 0
+  return 192 + item.rawValue.length * 2 + normalized * 2 + item.columnName.length * 2
+}
+
+function buildAnomalyIndex(
+  relationName: string,
+  sheetName: string,
+  columns: readonly RelationColumn[],
+  sideRecords: readonly RelationSideRecord[],
+  excludedRowSet: ReadonlySet<number>,
+  budgetInput: Partial<RelationAnomalyBudget> | undefined,
+): RelationAnomalyIndex {
+  const budget: RelationAnomalyBudget = {
+    maxItems: positiveInt(budgetInput?.maxItems, DEFAULT_ANOMALY_MAX_ITEMS),
+    maxBytes: positiveInt(budgetInput?.maxBytes, DEFAULT_ANOMALY_MAX_BYTES),
+    rawValueMaxChars: positiveInt(
+      budgetInput?.rawValueMaxChars,
+      DEFAULT_ANOMALY_RAW_VALUE_MAX_CHARS,
+    ),
+  }
+  const countsByColumn: Record<string, RelationAnomalyColumnStats> = {}
+  for (const column of columns) {
+    countsByColumn[column.id] = { typeMismatchCount: 0, errorCount: 0 }
+  }
+  const columnByOrdinal = new Map<number, RelationColumn>()
+  for (const column of columns) columnByOrdinal.set(column.ordinal, column)
+  const items: RelationAnomaly[] = []
+  let totalCount = 0
+  let omittedCount = 0
+  let memoryBytes = 0
+  for (const record of sideRecords) {
+    if (excludedRowSet.has(record.absoluteRow)) continue
+    if (record.kind !== Xrb1SideKind.Error && record.kind !== Xrb1SideKind.TypeMismatch)
+      continue
+    const column = columnByOrdinal.get(record.columnOrdinal)
+    if (!column) continue
+    const kind = record.kind === Xrb1SideKind.Error ? 'error' : 'typeMismatch'
+    const stats = countsByColumn[column.id]!
+    if (kind === 'error') stats.errorCount += 1
+    else stats.typeMismatchCount += 1
+    totalCount += 1
+    const rawFull = record.aux ?? ''
+    const rawValueTruncated = rawFull.length > budget.rawValueMaxChars
+    const rawValue = rawValueTruncated
+      ? rawFull.slice(0, budget.rawValueMaxChars)
+      : rawFull
+    const address = formatAddress(record.absoluteRow, column.sourceColumn)
+    let normalizedValue: RelationAnomaly['normalizedValue'] = null
+    let coercible = false
+    if (kind === 'typeMismatch') {
+      if (column.type === 'number' || column.type === 'int64') {
+        const trimmed = rawFull.trim()
+        if (trimmed !== '' && Number.isFinite(Number(trimmed))) {
+          const parsed = Number(trimmed)
+          normalizedValue = column.type === 'int64' ? Math.trunc(parsed) : parsed
+          coercible = true
+        }
+      } else if (column.type === 'boolean') {
+        if (/^(true|false)$/i.test(rawFull.trim())) {
+          normalizedValue = rawFull.trim().toLowerCase() === 'true'
+          coercible = true
+        }
+      } else if (column.type === 'string') {
+        normalizedValue = rawValue
+        coercible = true
+      }
+    }
+    const item: RelationAnomaly = {
+      relation: relationName,
+      columnId: column.id,
+      columnName: column.name,
+      kind,
+      row: record.absoluteRow + 1,
+      rowIndex: record.absoluteRow,
+      address,
+      expectedType: column.type,
+      actualType:
+        kind === 'error' ? 'error' : inferAnomalyActualType(rawFull, column.type),
+      rawValue,
+      rawValueTruncated,
+      normalizedValue,
+      coercible,
+      disposition: 'skipped',
+      locator: cellLocator(sheetName, address),
+    }
+    const estimated = estimateAnomalyBytes(item)
+    if (
+      items.length < budget.maxItems &&
+      memoryBytes + estimated <= budget.maxBytes
+    ) {
+      items.push(item)
+      memoryBytes += estimated
+    } else {
+      omittedCount += 1
+    }
+  }
+  items.sort(
+    (a, b) => a.rowIndex - b.rowIndex || a.columnId.localeCompare(b.columnId) || a.kind.localeCompare(b.kind),
+  )
+  const truncated = omittedCount > 0
+  return {
+    items,
+    countsByColumn,
+    totalCount,
+    storedCount: items.length,
+    omittedCount,
+    truncated,
+    diagnosticsComplete: !truncated,
+    memoryBytes,
+    budget,
+    ...(truncated
+      ? {
+          reason: `异常样例索引达到内存预算（stored=${items.length}/${totalCount}，omitted=${omittedCount}）；计数完整，但定位样例不完整`,
+        }
+      : {}),
+  }
+}
+
 export function buildRelation(options: BuildRelationOptions): Relation {
   if (!options.name?.trim()) throw codedError(ERROR_CODE, 'Relation 名称不能为空')
   const batches = [...options.batches]
@@ -407,26 +596,21 @@ export function buildRelation(options: BuildRelationOptions): Relation {
     rowCount === totalRows &&
     batches.every((batch) => batch.status === 'ok') &&
     lastBatch?.done === true
-  const warnings = [...(options.warnings ?? [])]
-  // warning/画像计数只统计实际进入 Relation 的数据行（排除表头/汇总行）；
-  // provenance 仍保留原始导出帧全部 side record 供诊断/血缘追溯。
   const excludedRowSet = new Set(options.excludedRows ?? [])
-  const actualErrorCounts = new Map<string, number>()
-  const actualMismatchCounts = new Map<string, number>()
-  const idByOrdinal = new Map<number, string>()
-  for (const column of columns) idByOrdinal.set(column.ordinal, column.id)
-  for (const record of sideRecords) {
-    if (excludedRowSet.has(record.absoluteRow)) continue
-    const id = idByOrdinal.get(record.columnOrdinal)
-    if (!id) continue
-    if (record.kind === Xrb1SideKind.Error)
-      actualErrorCounts.set(id, (actualErrorCounts.get(id) ?? 0) + 1)
-    else if (record.kind === Xrb1SideKind.TypeMismatch)
-      actualMismatchCounts.set(id, (actualMismatchCounts.get(id) ?? 0) + 1)
-  }
+  const anomalyIndex = buildAnomalyIndex(
+    options.name,
+    options.descriptor.sheetName,
+    columns,
+    sideRecords,
+    excludedRowSet,
+    options.anomalyBudget,
+  )
+  const warnings = [...(options.warnings ?? [])]
+  // warning 计数与异常索引共用同一份数据行统计（排除表头/汇总行）。
   for (const column of columns) {
-    const errorCount = actualErrorCounts.get(column.id) ?? 0
-    const mismatchCount = actualMismatchCounts.get(column.id) ?? 0
+    const stats = anomalyIndex.countsByColumn[column.id]
+    const errorCount = stats?.errorCount ?? 0
+    const mismatchCount = stats?.typeMismatchCount ?? 0
     if (errorCount > 0)
       warnings.push(`relation.column-errors:${column.id}:${errorCount}`)
     if (mismatchCount > 0)
@@ -457,6 +641,7 @@ export function buildRelation(options: BuildRelationOptions): Relation {
     },
     excludedRows: [...(options.excludedRows ?? [])],
     warnings,
+    anomalyIndex,
     lineage: {
       sourceRef: options.ref,
       ...(options.contentHash ? { contentHash: options.contentHash } : {}),

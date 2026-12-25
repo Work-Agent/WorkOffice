@@ -59,6 +59,10 @@ export interface XlsxLimits {
   analysisProfileSampleThreshold: number
   analysisProfileAutoSampleRows: number
   analysisProfileExactMaxRows: number
+  /** T5 异常索引内存预算（计数完整保存；结构化样例受条数/字节/rawValue 截断约束） */
+  analysisAnomalyIndexMaxItems: number
+  analysisAnomalyIndexMaxBytes: number
+  analysisAnomalyRawValueMaxChars: number
   timeouts: XlsxEngineTimeouts
 }
 
@@ -89,6 +93,9 @@ export const DEFAULT_LIMITS: XlsxLimits = {
   analysisProfileSampleThreshold: 50_000,
   analysisProfileAutoSampleRows: 256,
   analysisProfileExactMaxRows: 200_000,
+  analysisAnomalyIndexMaxItems: 10_000,
+  analysisAnomalyIndexMaxBytes: 4 * 1024 * 1024,
+  analysisAnomalyRawValueMaxChars: 256,
   timeouts: {
     open: 60_000,
     readRange: 180_000,
@@ -177,6 +184,15 @@ export function limits(): XlsxLimits {
     analysisProfileExactMaxRows:
       positive(raw.analysisProfileExactMaxRows) ??
       DEFAULT_LIMITS.analysisProfileExactMaxRows,
+    analysisAnomalyIndexMaxItems:
+      positive(raw.analysisAnomalyIndexMaxItems) ??
+      DEFAULT_LIMITS.analysisAnomalyIndexMaxItems,
+    analysisAnomalyIndexMaxBytes:
+      positive(raw.analysisAnomalyIndexMaxBytes) ??
+      DEFAULT_LIMITS.analysisAnomalyIndexMaxBytes,
+    analysisAnomalyRawValueMaxChars:
+      positive(raw.analysisAnomalyRawValueMaxChars) ??
+      DEFAULT_LIMITS.analysisAnomalyRawValueMaxChars,
     timeouts,
   }
 }

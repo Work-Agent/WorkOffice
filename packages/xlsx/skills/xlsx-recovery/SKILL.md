@@ -68,6 +68,7 @@ description: xlsx（含 inspect/query/diagnose）异常恢复策略（L3）：�
 | `analysis.query-requires-flat-source` | 查询数据源不是 flat 区域；改用 flat 区域或 `xlsx.analyze` 的规范化视图 |
 | `analysis.too-large` / `analysis.limit-too-large` | 结果超过行/字节/limit 预算；缩小结果集或分页/拆查询 |
 | `quality.unrelatedWarnings` | 不是错误：与当前 SQL 无关的列/表质量提示；不要因此反复 profile/range；只有 `quality.needsDiagnose=true` 才对 `affectedIssues[].column` 调一次 `xlsx.diagnose` |
+| `diagnose.anomaly-index-truncated:*` / `profile.anomaly-samples-truncated:*` | 异常计数仍完整（`quality.skippedRows`/`needsDiagnose` 可信），但结构化定位样例受内存预算截断（`diagnostics.complete=false`）；需在报告中说明定位样例不完整，可提高 `xlsx.limits.analysisAnomaly*Index*` 预算后重试 |
 
 ## 提问建议
 

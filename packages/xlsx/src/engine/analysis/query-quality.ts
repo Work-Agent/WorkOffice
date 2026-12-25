@@ -38,22 +38,11 @@ export interface QueryQualityOptions {
 
 export function relationSemanticWarnings(relation: Relation): string[] {
   const warnings: string[] = []
-  const columnIdByOrdinal = new Map<number, string>()
-  for (const column of relation.columns) columnIdByOrdinal.set(column.ordinal, column.id)
-  const excluded = new Set(relation.excludedRows)
-  const errorCounts = new Map<string, number>()
-  const mismatchCounts = new Map<string, number>()
-  for (const record of relation.sideRecords) {
-    if (excluded.has(record.absoluteRow)) continue
-    const id = columnIdByOrdinal.get(record.columnOrdinal)
-    if (!id) continue
-    if (record.kind === Xrb1SideKind.Error) errorCounts.set(id, (errorCounts.get(id) ?? 0) + 1)
-    else if (record.kind === Xrb1SideKind.TypeMismatch)
-      mismatchCounts.set(id, (mismatchCounts.get(id) ?? 0) + 1)
-  }
+  const counts = relation.anomalyIndex?.countsByColumn ?? {}
   for (const column of relation.columns) {
-    const mismatches = mismatchCounts.get(column.id) ?? 0
-    const errors = errorCounts.get(column.id) ?? 0
+    const stats = counts[column.id]
+    const mismatches = stats?.typeMismatchCount ?? 0
+    const errors = stats?.errorCount ?? 0
     if (column.provenance.cachedFormulaExported > 0)
       warnings.push(`value.cached-formula:${column.id}:${column.provenance.cachedFormulaExported}`)
     const uncached = column.provenance.formulaCount - column.provenance.cachedFormulaExported
@@ -67,23 +56,35 @@ export function relationSemanticWarnings(relation: Relation): string[] {
 function actualRelationIssueCounts(
   relation: Relation,
 ): Map<string, { mismatch: number; error: number; rows: Set<number> }> {
+  const counts = new Map<string, { mismatch: number; error: number; rows: Set<number> }>()
+  const index = relation.anomalyIndex
+  for (const column of relation.columns) {
+    const stats = index?.countsByColumn[column.id]
+    counts.set(column.id, {
+      mismatch: stats?.typeMismatchCount ?? 0,
+      error: stats?.errorCount ?? 0,
+      rows: new Set(),
+    })
+  }
+  if (index?.diagnosticsComplete === true) {
+    for (const item of index.items) {
+      const entry = counts.get(item.columnId)
+      if (entry) entry.rows.add(item.rowIndex)
+    }
+    return counts
+  }
+  // 样例索引超出预算时候选计数仍来自 anomalyIndex，行号集合从原始 side record 补齐
+  // 以保证 skippedRows 仍然精确（不重新做类型识别）。
   const excluded = new Set(relation.excludedRows)
   const idByOrdinal = new Map<number, string>()
   for (const column of relation.columns) idByOrdinal.set(column.ordinal, column.id)
-  const counts = new Map<string, { mismatch: number; error: number; rows: Set<number> }>()
-  for (const column of relation.columns)
-    counts.set(column.id, { mismatch: 0, error: 0, rows: new Set() })
   for (const record of relation.sideRecords) {
     if (excluded.has(record.absoluteRow)) continue
     if (record.kind !== Xrb1SideKind.Error && record.kind !== Xrb1SideKind.TypeMismatch)
       continue
     const id = idByOrdinal.get(record.columnOrdinal)
     if (!id) continue
-    const entry = counts.get(id)
-    if (!entry) continue
-    if (record.kind === Xrb1SideKind.Error) entry.error += 1
-    else entry.mismatch += 1
-    entry.rows.add(record.absoluteRow)
+    counts.get(id)?.rows.add(record.absoluteRow)
   }
   return counts
 }

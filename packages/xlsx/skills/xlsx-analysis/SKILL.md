@@ -79,8 +79,9 @@ ws xlsx/xlsx diagnose <ref> --sheet <表名> --cols c8 [--issue typeMismatch|err
 ```
 
 - 只对指定列（推荐 `quality.affectedIssues[].column`）定位异常单元格，**不要用它做整表 profile**；
-- 返回 `data.issues[]`：`type`（typeMismatch/error）、`column`、`name`、`row`、`address`、`value`、`locator`；
-  以及 `columns[]` 计数、`totalIssues`、`truncated`、`coverage`；
+- 读取 Relation 统一异常索引（非重新扫描/重新识别类型）；返回 `data.issues[]`：`type`（typeMismatch/error）、`column`、`name`、`row`（1-based Excel 行）、`rowIndex`（0-based 绝对行）、`address`、`value/rawValue`、`rawValueTruncated`、`expectedType`、`actualType`、`normalizedValue`、`coercible`、`disposition`、`locator`；
+  以及 `columns[]` 计数（完整）、`totalIssues`、`truncated`、`diagnostics { complete, truncated, storedCount, totalCount, omittedCount, budget, reason? }`、`coverage`；
+- 样例索引受内存预算限制：`diagnostics.complete=false` / warning `diagnose.anomaly-index-truncated:*` 表示计数仍完整但定位样例不全，必须在报告中说明，不能假称已定位全部异常；
 - `locator` 可直接传给 `xlsx.locate` 在页面定位；诊断结果说明异常是否影响当前聚合（跳过/错误）即可。
 
 ## 5. 兼容 `xlsx.analyze`：`schema` / `profile` / `aggregate`

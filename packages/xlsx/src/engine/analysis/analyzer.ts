@@ -4,6 +4,7 @@
 // 所有分析都遵守：源文件只读、缓存派生、DuckDB 临时计算、结果带覆盖度/血缘。
 
 import type { EngineTransport } from '../transport'
+import { limits } from '../limits'
 import {
   AnalysisCache,
   ANALYSIS_CACHE_VERSIONS,
@@ -547,6 +548,12 @@ export async function materializeRelation(
     }
   }
   const excludedRows = includeSummaryRows ? schema.headerRows : schema.excludedRows
+  const limitsNow = limits()
+  const anomalyBudget = {
+    maxItems: limitsNow.analysisAnomalyIndexMaxItems,
+    maxBytes: limitsNow.analysisAnomalyIndexMaxBytes,
+    rawValueMaxChars: limitsNow.analysisAnomalyRawValueMaxChars,
+  }
   const build = (
     descriptorInput: {
       sheetId: string
@@ -570,6 +577,7 @@ export async function materializeRelation(
       overrides,
       excludedRows,
       warnings: schema.warnings,
+      anomalyBudget,
     })
 
   const cache = options.cache
@@ -1212,20 +1220,22 @@ export async function runProfile(
       if (distinctCount > 1000)
         warnings.push(`profile.high-cardinality:${column.id}:${distinctCount}`)
       const errors: ProfileColumnResult['errors'] = []
-      let actualTypeMismatch = 0
-      for (const record of relation.sideRecords) {
-        if (record.columnOrdinal !== column.ordinal) continue
-        if (excluded.has(record.absoluteRow)) continue
-        if (record.kind === Xrb1SideKind.TypeMismatch) actualTypeMismatch += 1
-        if (record.kind === 2 && errors.length < 20) {
-          const address = formatAddress(record.absoluteRow, column.sourceColumn)
-          errors.push({
-            address,
-            value: record.aux,
-            locator: cellLocator(relation.source.sheetName, address),
-          })
-        }
+      const anomalyStats = relation.anomalyIndex?.countsByColumn[column.id]
+      const actualTypeMismatch = anomalyStats?.typeMismatchCount ?? 0
+      const errorCount = anomalyStats?.errorCount ?? 0
+      for (const item of relation.anomalyIndex?.items ?? []) {
+        if (errors.length >= 20) break
+        if (item.columnId !== column.id || item.kind !== 'error') continue
+        errors.push({
+          address: item.address,
+          value: item.rawValue,
+          locator: item.locator,
+        })
       }
+      if (errorCount > errors.length)
+        warnings.push(
+          `profile.anomaly-samples-truncated:${column.id}:${errors.length}/${errorCount}`,
+        )
       results.push({
         id: column.id,
         name: column.name,
