@@ -97,7 +97,11 @@ xlsx.apply → (有租约) 事件 → Univer 事务 → save → ack
   （`flat` / `matrix` / `key-value` / `repeated-cards` / `outline-list` / `text` / `summary-only`）及规范化视图。
 - `profile`：逐列画像（非空/空值/去重、`topValues`、数值 min/max/sum/mean、日期范围、错误单元格定位）；
   大表默认确定性分层采样（`coverage.kind='sampled'` + `profile.sampled` warning），可显式 `spec.exact`。
-- `xlsx.query`：只读 SQL 查询层（只读单语句守卫 + DuckDB `enable_external_access=false` + 行/字节上限），查询级质量按 DuckDB 计划依赖列划分；兼容 `aggregate` 仍接受结构化 `AnalysisSpec` 由程序编译 SQL；支持分组、日期分桶、
+- `xlsx.query`：只读 SQL 查询层（只读 AST parse/validate/resolve 守卫 + 关系白名单 + DuckDB `enable_external_access=false` + 512MB memory_limit + 行/字节/超时上限）；
+  `dependencies` 按 AST 作用域/CTE/子查询回溯真实 Relation 列并按 role 分类；
+  `quality` 覆盖查询全部依赖列；`coverage` 区分数据源范围行/排除行/有效行（不返回伪 `execution.scannedRows`）；
+  数值聚合与 `aggregate` 共用 Semantic Validator（`unitUnknown/not-aggregatable/not-numeric` 默认阻断，overrides 确认放行并记录）；
+  兼容 `aggregate` 仍接受结构化 `AnalysisSpec` 由程序编译 SQL；支持分组、日期分桶、
   `where/having/orderBy`、`countDistinct`、`median`、`caseWhen` 条件聚合、`pivot`、同工作簿多 Sheet 与跨文件
   `sources[].ref` + `joins`（多 CSV 星型模型，源文件只读，任一源变化使缓存失效）、分组 `limit` +
   `nextCursor` 分页（默认 1000 / 上限 10000）与 `value.*` 语义 warning。
