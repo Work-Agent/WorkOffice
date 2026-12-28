@@ -1,0 +1,129 @@
+{
+  "protocol": "xlsx-downstream-performance-v1",
+  "generatedAt": "2026-12-28T03:38:05.850Z",
+  "experiment": "production-arrow-b2-raw-utf8",
+  "environment": {
+    "node": "v22.23.2",
+    "platform": "win32",
+    "arch": "x64",
+    "cpuCount": 8,
+    "totalMemMb": 16167.3,
+    "arrowVersion": "17.0.0",
+    "duckdbVersion": "1.32.0",
+    "wasm": {
+      "status": "not-used",
+      "reason": "T1/T2/T3 downstream experiments use deterministic benchmark-generated XRB1 frames; C2b wasm path is frozen and not part of these measurements"
+    },
+    "gc": "exposed"
+  },
+  "rows": [
+    100000,
+    500000
+  ],
+  "cols": 20,
+  "batchRows": 2048,
+  "runs": 3,
+  "warmup": 1,
+  "results": [
+    {
+      "rows": 100000,
+      "file": "D:\\TS\\Work Agent\\WorkOffice\\packages\\xlsx\\benchmarks\\xlsx-materialization\\results\\production-arrow-b2-rows100000.json",
+      "delta": {
+        "decodeMs": {
+          "defaultMeanMs": 928.515,
+          "rawMeanMs": 150.396,
+          "deltaMs": -778.119,
+          "reductionPct": 83.803
+        },
+        "arrowBuildMs": {
+          "defaultMeanMs": 1858.706,
+          "rawMeanMs": 29.261,
+          "deltaMs": -1829.445,
+          "reductionPct": 98.426
+        },
+        "ipcEncodeMs": {
+          "defaultMeanMs": 29.739,
+          "rawMeanMs": 28.241,
+          "deltaMs": -1.498,
+          "reductionPct": 5.037
+        },
+        "totalMs": {
+          "defaultMeanMs": 2816.96,
+          "rawMeanMs": 207.898,
+          "deltaMs": -2609.062,
+          "reductionPct": 92.62
+        }
+      },
+      "correctness": {
+        "mode": "default-materialize-vs-raw-skip",
+        "dataset": "strings",
+        "rows": 100000,
+        "cols": 20,
+        "batchRows": 2048,
+        "batchesChecked": 49,
+        "rowsChecked": 100000,
+        "schemaEqual": true,
+        "rowCountEqual": true,
+        "nullParity": true,
+        "numericParity": true,
+        "int64Precision": true,
+        "emptyStringVsNull": true,
+        "stringUtf8BytesParity": true,
+        "rowOrderPreserved": true,
+        "ipcRoundtripParity": true,
+        "allPassed": true,
+        "firstMismatch": null
+      }
+    },
+    {
+      "rows": 500000,
+      "file": "D:\\TS\\Work Agent\\WorkOffice\\packages\\xlsx\\benchmarks\\xlsx-materialization\\results\\production-arrow-b2-rows500000.json",
+      "delta": {
+        "decodeMs": {
+          "defaultMeanMs": 5312.701,
+          "rawMeanMs": 693.045,
+          "deltaMs": -4619.656,
+          "reductionPct": 86.955
+        },
+        "arrowBuildMs": {
+          "defaultMeanMs": 9410.003,
+          "rawMeanMs": 129.781,
+          "deltaMs": -9280.222,
+          "reductionPct": 98.621
+        },
+        "ipcEncodeMs": {
+          "defaultMeanMs": 150.083,
+          "rawMeanMs": 112.947,
+          "deltaMs": -37.136,
+          "reductionPct": 24.744
+        },
+        "totalMs": {
+          "defaultMeanMs": 14872.787,
+          "rawMeanMs": 935.774,
+          "deltaMs": -13937.013,
+          "reductionPct": 93.708
+        }
+      },
+      "correctness": {
+        "mode": "default-materialize-vs-raw-skip",
+        "dataset": "strings",
+        "rows": 500000,
+        "cols": 20,
+        "batchRows": 2048,
+        "batchesChecked": 245,
+        "rowsChecked": 500000,
+        "schemaEqual": true,
+        "rowCountEqual": true,
+        "nullParity": true,
+        "numericParity": true,
+        "int64Precision": true,
+        "emptyStringVsNull": true,
+        "stringUtf8BytesParity": true,
+        "rowOrderPreserved": true,
+        "ipcRoundtripParity": true,
+        "allPassed": true,
+        "firstMismatch": null
+      }
+    }
+  ]
+}

@@ -228,7 +228,7 @@ test('A1 selected columns / duplicate column names / 多批次 / 空 Relation', 
   assert.equal(emptyRoundtrip.numCols, 3)
 })
 
-test('B1.1 未物化 Utf8 列在 Arrow Adapter 中显式 fail closed（等待 B2 raw-aware 路径）', () => {
+test('B2 未物化 Utf8 列走 raw-aware Arrow 直构；release 后禁止新 Vector', () => {
   const frame = enc.encodeXrb1Frame({
     last: true,
     columns: [{ name: 'u', type: 'utf8', values: ['a', null, '中文😀'] }],
@@ -237,8 +237,15 @@ test('B1.1 未物化 Utf8 列在 Arrow Adapter 中显式 fail closed（等待 B2
     rawUtf8: true,
     utf8Materialization: 'skip',
   })
+  const built = mod.columnarBatchToArrowTable(batch)
+  assert.equal(built.columns[0].utf8.direct, true)
+  assert.deepEqual(
+    built.table.toArray().map((row) => row.toJSON().c0),
+    ['a', null, '中文😀'],
+  )
+  for (const lease of new Set([...batch.rawUtf8.values()].map((view) => view.lease))) lease.release()
   assert.throws(
     () => mod.columnarBatchToArrowTable(batch),
-    (error) => error.code === 'xrb1-arrow.unmaterialized-utf8',
+    (error) => error.code === 'xrb1-arrow.lease-released',
   )
 })

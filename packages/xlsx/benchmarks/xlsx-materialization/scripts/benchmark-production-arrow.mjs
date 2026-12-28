@@ -110,6 +110,11 @@ async function loadVariants(baselineRev) {
   const currentSources = {
     'xrb1.ts': await readFile(join(root, 'src/engine/analysis/xrb1.ts'), 'utf8'),
     'xrb1-arrow.ts': await readFile(join(root, 'src/engine/analysis/xrb1-arrow.ts'), 'utf8'),
+    'raw-frame.ts': await readFile(join(root, 'src/engine/analysis/raw-frame.ts'), 'utf8'),
+    'utf8-validation.ts': await readFile(
+      join(root, 'src/engine/analysis/utf8-validation.ts'),
+      'utf8',
+    ),
   }
   const baselineSources = {
     'xrb1.ts': gitShow(baselineRev, 'packages/xlsx/src/engine/analysis/xrb1.ts'),

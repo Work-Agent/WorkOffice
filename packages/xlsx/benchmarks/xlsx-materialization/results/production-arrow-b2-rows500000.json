@@ -1,0 +1,274 @@
+{
+  "protocol": "xlsx-downstream-performance-v1",
+  "generatedAt": "2026-12-28T03:38:05.844Z",
+  "experiment": "production-arrow-b2-raw-utf8",
+  "variant": "materialize-vs-raw-skip",
+  "dataset": "strings-500000x20",
+  "environment": {
+    "node": "v22.23.2",
+    "platform": "win32",
+    "arch": "x64",
+    "cpuCount": 8,
+    "totalMemMb": 16167.3,
+    "arrowVersion": "17.0.0",
+    "duckdbVersion": "1.32.0",
+    "wasm": {
+      "status": "not-used",
+      "reason": "T1/T2/T3 downstream experiments use deterministic benchmark-generated XRB1 frames; C2b wasm path is frozen and not part of these measurements"
+    },
+    "gc": "exposed"
+  },
+  "run": {
+    "warmupRuns": 1,
+    "formalRuns": 3,
+    "order": "alternating default/raw",
+    "gc": "exposed",
+    "coldState": "hot; frames pre-generated outside phase timing"
+  },
+  "timings": {
+    "default": {
+      "decodeMs": {
+        "runs": 3,
+        "min": 5222.514,
+        "max": 5380.535,
+        "mean": 5312.701,
+        "p50": 5335.054,
+        "p95": 5380.535,
+        "samples": [
+          5222.514,
+          5335.054,
+          5380.535
+        ]
+      },
+      "arrowBuildMs": {
+        "runs": 3,
+        "min": 9192.783,
+        "max": 9826.944,
+        "mean": 9410.003,
+        "p50": 9210.282,
+        "p95": 9826.944,
+        "samples": [
+          9192.783,
+          9210.282,
+          9826.944
+        ]
+      },
+      "ipcEncodeMs": {
+        "runs": 3,
+        "min": 145.045,
+        "max": 152.905,
+        "mean": 150.083,
+        "p50": 152.298,
+        "p95": 152.905,
+        "samples": [
+          145.045,
+          152.298,
+          152.905
+        ]
+      },
+      "totalMs": {
+        "runs": 3,
+        "min": 14697.634,
+        "max": 15194.502,
+        "mean": 14872.787,
+        "p50": 14726.224,
+        "p95": 15194.502,
+        "samples": [
+          14697.634,
+          14726.224,
+          15194.502
+        ]
+      },
+      "ipcBytes": {
+        "runs": 3,
+        "min": 266616536,
+        "max": 266616536,
+        "mean": 266616536,
+        "p50": 266616536,
+        "p95": 266616536,
+        "samples": [
+          266616536,
+          266616536,
+          266616536
+        ]
+      },
+      "rawDirectColumns": {
+        "runs": 3,
+        "min": 0,
+        "max": 0,
+        "mean": 0,
+        "p50": 0,
+        "p95": 0,
+        "samples": [
+          0,
+          0,
+          0
+        ]
+      },
+      "rawCopiedColumns": {
+        "runs": 3,
+        "min": 0,
+        "max": 0,
+        "mean": 0,
+        "p50": 0,
+        "p95": 0,
+        "samples": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    "raw": {
+      "decodeMs": {
+        "runs": 3,
+        "min": 609.23,
+        "max": 858.624,
+        "mean": 693.045,
+        "p50": 611.282,
+        "p95": 858.624,
+        "samples": [
+          609.23,
+          611.282,
+          858.624
+        ]
+      },
+      "arrowBuildMs": {
+        "runs": 3,
+        "min": 126.91,
+        "max": 131.645,
+        "mean": 129.781,
+        "p50": 130.789,
+        "p95": 131.645,
+        "samples": [
+          126.91,
+          130.789,
+          131.645
+        ]
+      },
+      "ipcEncodeMs": {
+        "runs": 3,
+        "min": 111.122,
+        "max": 116.343,
+        "mean": 112.947,
+        "p50": 111.376,
+        "p95": 116.343,
+        "samples": [
+          111.122,
+          111.376,
+          116.343
+        ]
+      },
+      "totalMs": {
+        "runs": 3,
+        "min": 849.568,
+        "max": 1105.756,
+        "mean": 935.774,
+        "p50": 851.997,
+        "p95": 1105.756,
+        "samples": [
+          849.568,
+          851.997,
+          1105.756
+        ]
+      },
+      "ipcBytes": {
+        "runs": 3,
+        "min": 266616056,
+        "max": 266616056,
+        "mean": 266616056,
+        "p50": 266616056,
+        "p95": 266616056,
+        "samples": [
+          266616056,
+          266616056,
+          266616056
+        ]
+      },
+      "rawDirectColumns": {
+        "runs": 3,
+        "min": 4900,
+        "max": 4900,
+        "mean": 4900,
+        "p50": 4900,
+        "p95": 4900,
+        "samples": [
+          4900,
+          4900,
+          4900
+        ]
+      },
+      "rawCopiedColumns": {
+        "runs": 3,
+        "min": 0,
+        "max": 0,
+        "mean": 0,
+        "p50": 0,
+        "p95": 0,
+        "samples": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    "delta": {
+      "decodeMs": {
+        "defaultMeanMs": 5312.701,
+        "rawMeanMs": 693.045,
+        "deltaMs": -4619.656,
+        "reductionPct": 86.955
+      },
+      "arrowBuildMs": {
+        "defaultMeanMs": 9410.003,
+        "rawMeanMs": 129.781,
+        "deltaMs": -9280.222,
+        "reductionPct": 98.621
+      },
+      "ipcEncodeMs": {
+        "defaultMeanMs": 150.083,
+        "rawMeanMs": 112.947,
+        "deltaMs": -37.136,
+        "reductionPct": 24.744
+      },
+      "totalMs": {
+        "defaultMeanMs": 14872.787,
+        "rawMeanMs": 935.774,
+        "deltaMs": -13937.013,
+        "reductionPct": 93.708
+      }
+    }
+  },
+  "memory": {
+    "note": "sampleProcessMemory is informational only; B2 is a throughput/phase attribution experiment"
+  },
+  "correctness": {
+    "mode": "default-materialize-vs-raw-skip",
+    "dataset": "strings",
+    "rows": 500000,
+    "cols": 20,
+    "batchRows": 2048,
+    "batchesChecked": 245,
+    "rowsChecked": 500000,
+    "schemaEqual": true,
+    "rowCountEqual": true,
+    "nullParity": true,
+    "numericParity": true,
+    "int64Precision": true,
+    "emptyStringVsNull": true,
+    "stringUtf8BytesParity": true,
+    "rowOrderPreserved": true,
+    "ipcRoundtripParity": true,
+    "allPassed": true,
+    "firstMismatch": null
+  },
+  "fixture": {
+    "rows": 500000,
+    "cols": 20,
+    "batchRows": 2048,
+    "frameCount": 245,
+    "frameBytes": 266527856,
+    "fixtureBuildMs": 12416.147
+  },
+  "phaseNote": "decodeMs includes Decoder Utf8 materialization (default) or no-String validation+raw view (raw); arrowBuildMs is ColumnarBatch→Arrow Table only; ipcEncodeMs is arrow.tableToIPC only"
+}

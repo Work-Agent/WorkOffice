@@ -137,7 +137,7 @@ export interface Xrb1Utf8Column {
   hasNulls: boolean
   values: Array<string | null>
   validity: Uint8Array | null
-  utf8Materialized?: true
+  utf8Materialized: true
 }
 
 /**
@@ -733,6 +733,7 @@ function decodeFrameInner(bytes: Uint8Array, options: DecodeXrb1Options): Xrb1Co
           hasNulls,
           values: values!,
           validity,
+          utf8Materialized: true,
         })
       }
       continue

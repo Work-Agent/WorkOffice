@@ -8,7 +8,8 @@
 > - `268abd1` `fix(xlsx): detach decoded validity bitmap from XRB1 frame`：B0 推荐的 validity bitmap 复制到独立 buffer 已独立实现；`results/production-b0-validity-retention.json` 已更新为 detached 验证结果。
 > - `fbff7ad` `feat(xlsx): add opt-in raw Utf8 frame view with owner lease`：B1 Raw Frame Owner/Lease + Decoder `rawUtf8`/`rawFrameCopy` opt-in view 已实现并通过单元测试；**默认 decode 输出/Arrow Utf8/Relation/DuckDB/缓存均未改变**。
 > - B1.1（Raw 模式真正跳过 String 物化 + 无 String UTF-8 校验 + View 校验补强）：已实现并通过测试；新增 opt-in `utf8Materialization:'skip'`（必须配合 `rawUtf8:true`），输出显式 `Xrb1RawUtf8Column`（`values:null`、`utf8Materialized:false`、`raw` view），默认 materialize 契约不变。非 raw-aware 消费者（Relation/Schema/当前 Arrow Adapter）对未物化列显式 fail closed。
-> - B2（Arrow Utf8 直构）、B3（Registration Payload/Relation/Register 集成）、B4（性能/内存验收）**尚未启动**，等待 B1/B1.1 评审后另行确认。
+> - B2（Arrow Utf8/LargeUtf8 直构 + BOM/rowFilter/selected/对齐复制回退 + parity/IPC/生命周期测试）：已实现并通过测试；新增 `xrb1-arrow.ts` 生产路径与 `benchmark:production:utf8` 分阶段基线（`results/production-arrow-b2-*.json`）。B2 不改 Relation/LRU、注册调用链或 DuckDB。
+> - B3（Registration Payload/Relation/Register 集成）、B4（性能/内存验收 + DuckDB-Wasm LargeUtf8 语义验证）**尚未启动**，等待 B2 评审后另行确认。
 
 ## 0. B0：生命周期与调用链修订（评审前置）
 
@@ -35,6 +36,29 @@
 - **Owner/Lease 使用边界（B3）**：Decode 初始 Lease 只属于 Decode 批次；独立注册任务必须通过 `owner.retain()` 创建自己的 Lease/View，任务结束只释放自己的 Lease；不同任务不共享可释放 Lease。`release()` 后已有 View 仍可读，新 View 被拒，幂等释放；跨 owner Lease 拒绝。
 - **Raw View 校验补强**：`maxOffset === offsets[rowCount]`；`data`/`validity` 运行时类型校验；`offsetsByteOffset`/`dataByteOffset` 范围校验；非 frame offsets 必须显式 `offsetsCopyFallback:true`（仅 Decoder 内部在未对齐/非小端回退时设置），否则拒绝。
 - **消费者 fail-closed**：未物化 Utf8 列进入 Relation / Schema / 当前 Arrow Adapter 分别抛 `relation.raw-utf8-unsupported` / `schema.raw-utf8-unsupported` / `xrb1-arrow.unmaterialized-utf8`；B2 只新增 raw-aware Arrow 直构路径，不改变默认路径。
+
+### 0.5 B2 实施与验收（Arrow Utf8/LargeUtf8 直构）
+
+- **判别联合类型**：`Xrb1Utf8Column` 现在显式 `utf8Materialized: true` + `values: Array<string|null>`；`Xrb1RawUtf8Column` 为 `utf8Materialized: false` + `values: null` + `raw`。Decoder 默认路径输出 `utf8Materialized: true`，既有值/schema 契约不变。
+- **消费路径**：`xrb1-arrow.ts` 对 `utf8Materialized:false` 列走 `makeRawUtf8Vector`，使用 raw view 的 offsets/data/validity；默认 materialize 列继续原 `vectorFromArray` 路径。Relation/Schema 仍对 raw column fail closed；B2 未修改缓存/注册/DuckDB。
+- **BOM 语义**：按列检测有效 cell 首部 `EF BB BF`；无 BOM 列继续直接共享；发现 BOM 的列整列复制压缩，逐 cell 剥离一个首 BOM（与默认 `TextDecoder` ignoreBOM=false 一致；连续 BOM 保留剩余部分），null 行保持 null 且不复制其原始字节区间。非 BOM 列共享收益不受影响，不做整 batch 回退。
+- **rowFilter/selected**：rowFilter 总是复制重排 offsets/data/validity（不复用原 offsets；identity rowFilter 也按过滤路径处理）；selected 子集/重排在无过滤时可共享各列 raw view，并按 ordinal 正确绑定列。
+- **对齐/端序**：raw view offsets 非 frame 回退副本（byteOffset 未对齐）时，Arrow 仍复用该副本并保持 parity；小端且 Int32 安全时复用 Int32 offsets 视图，非小端/不可安全映射时复制转换。
+- **LargeUtf8**：默认 `utf8Type:'auto'` 在 `maxOffset <= 0x7fffffff` 用 Utf8，否则 LargeUtf8；`utf8Type:'utf8'` 溢出抛 `xrb1-arrow.utf8-offset-overflow`；`utf8Type:'large'` 强制 LargeUtf8（BigInt64 offsets 复制，data/validity 无 BOM/无过滤时可共享）。导出 `resolveUtf8ArrowEncoding()` 供溢出决策单测；`ArrowColumnInfo.utf8` 提供 `encoding/direct/copied/offsetsShared/dataShared/validityShared/bomCompacted/rowFiltered/largeUtf8Fallback/sourceMaxOffset/outputMaxOffset/leaseActive` 诊断。
+- **Lease 生命周期**：创建每个 raw Arrow Vector 前检查 `raw.lease.active`；释放后已有 Table/Vector 仍可读取并完成 `tableToIPC`，但再次创建 Vector 抛 `xrb1-arrow.lease-released`；不改变 B1 Owner/Lease 语义。
+- **测试**：`tests/arrow-raw-utf8-b2.test.mjs`（8 项）覆盖 Decoder→Arrow parity、Arrow→IPC roundtrip、BOM 组合（空串/null/单 BOM/连续 BOM/BOM+ASCII/BOM+多字节）、rowFilter+selected、对齐回退、null 行非零 raw 区间、LargeUtf8/溢出决策、rawFrameCopy、lease 生命周期；既有 A1/A2/默认路径回归保持通过。
+- **性能（`benchmark:production:utf8`，strings 20 列，3 次正式 + 1 次预热，均值 ms）**：
+
+| 数据集 | 模式 | decodeMs | arrowBuildMs | ipcEncodeMs | totalMs | 总降幅 | parity |
+|---|---|---:|---:|---:|---:|---:|---|
+| 100K×20 | default materialize | 928.515 | 1858.706 | 29.739 | 2816.960 | — | 49 batches |
+| 100K×20 | raw skip direct | 150.396 | 29.261 | 28.241 | 207.898 | -92.62% | 通过 |
+| 500K×20 | default materialize | 5312.701 | 9410.003 | 150.083 | 14872.787 | — | 245 batches |
+| 500K×20 | raw skip direct | 693.045 | 129.781 | 112.947 | 935.774 | -93.71% | 通过 |
+
+  - 阶段降幅（100K / 500K）：decodeMs -83.80% / -86.95%；arrowBuildMs -98.43% / -98.62%；ipcEncodeMs -5.04% / -24.74%。raw 模式全部列 direct，无 BOM/过滤复制列。结果文件：`results/production-arrow-b2-rows100000.json`、`results/production-arrow-b2-rows500000.json`、`results/production-arrow-b2-manifest.json`。
+  - 说明：raw `decodeMs` 包含无 String 逐 cell UTF-8 校验与 raw view 构建；默认 `decodeMs` 包含 JS String 物化；`arrowBuildMs` 不再包含 String 解码成本。B1.1 validity-copy 对 Decode 的影响留待 B4 单独统计。
+- **B4 待办边界**：DuckDB-Wasm 对 LargeUtf8 的导入语义/列类型/查询仍需单独验证；B2 只验证 Arrow/IPC 侧。
 
 ### 0.2 Registration Payload：实际调用链与第三种机制
 
@@ -414,8 +438,8 @@ export interface Xrb1ColumnarBatch {
 | **B0** | 本修订评审：validity 基线核实、Registration Payload 调用链/缓存 fallback、Owner/Lease 多租约/幂等/异常语义；独立 validity-copy 前置变更已提交 `268abd1` | 验证结果 `production-b0-validity-retention.json` |
 | B1（已完成 `fbff7ad`） | Raw frame owner/lease + Decoder `rawUtf8`/`rawFrameCopy` opt-in raw Utf8 view 接口 + 边界单元测试 | 不改默认 decode 输出；不接入 Relation 缓存；已验证 offset/validity/null/empty/对齐回退、多 lease/幂等/release 后拒绝新 view/跨 owner 拒绝 |
 | B1.1（已完成） | `utf8Materialization:'skip'` 独立输出 + 无 String 逐 cell UTF-8 校验 + View 校验补强 + 独立任务 Lease 测试 | 默认模式 parity 不变；Raw skip 0 次 TextDecoder；非 raw-aware 消费者 fail closed |
-| B2（待启动） | `xrb1-arrow.ts` Utf8/LargeUtf8 直构 + rowFilter/selected/copy fallback + parity/IPC 测试 | 与 A1/A2 共存；不改变 Mixed 异质字符串化语义；可 feature flag 关闭回退旧路径；不得改 Relation 缓存/Decoder 默认输出 |
+| B2（已完成） | `xrb1-arrow.ts` Utf8/LargeUtf8 直构 + BOM/rowFilter/selected/对齐 copy fallback + parity/IPC/生命周期测试 + 分阶段基准 | 与 A1/A2 共存；Mixed 语义不变；默认 materialize 路径不变；未改 Relation 缓存/注册/DuckDB |
 | B3（待评审/启动） | Registration Payload 调用链与 Relation/register 集成（同次请求返回 Relation+临时 payload；缓存命中 fallback；不把 raw view/owner 放入 Relation/LRU） | 需修改 service/QueryService/registerRelation 接口并覆盖 A4 事务/锁/恢复；单独评审缓存策略 |
 | B4 | 100K/500K E2E + 内存/生命周期基准 + DuckDB LargeUtf8 验证 | 达到性能收益且无回归；Task A 与 Task B 独立提交/独立回滚 |
 
-**Task B 当前状态：B0 修订与 validity-copy 前置提交已完成；B1（Raw Frame Owner/Lease + opt-in raw Utf8 view）已完成并提交 `fbff7ad`；B2/B3/B4 尚未启动。B1 不改 Arrow Adapter / DuckDB 注册链路 / Relation 缓存；B2 起需按阶段单独评审。**
+**Task B 当前状态：B0 修订与 validity-copy 前置提交、B1（Owner/Lease + opt-in raw view）、B1.1（skip string materialization + no-String UTF-8 validation）、B2（Arrow Utf8/LargeUtf8 直构 + BOM/rowFilter/selected/对齐回退 + parity/IPC/生命周期测试 + 分阶段基准）均已完成；B3（Registration Payload/register 集成）与 B4（E2E/内存/DuckDB LargeUtf8 验证）尚未启动。B2 未改 Relation 缓存、注册调用链、DuckDB 或 Decoder 默认输出。**
