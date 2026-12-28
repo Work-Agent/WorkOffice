@@ -6,6 +6,20 @@
 //   2. 把帧解码为 ColumnarBatch（typed arrays + sparse side records）。
 // Arrow RecordBatch 转换在独立模块里做，避免 Arrow 版本变化污染协议层。
 
+import {
+  Xrb1RawFrameOwnerImpl,
+  createRawUtf8View,
+  type Xrb1RawFrameLease,
+  type Xrb1RawFrameOwner,
+  type Xrb1Utf8RawView,
+} from './raw-frame'
+
+export type {
+  Xrb1RawFrameLease,
+  Xrb1RawFrameOwner,
+  Xrb1Utf8RawView,
+} from './raw-frame'
+
 export const XRB1_MAGIC = new Uint8Array([0x58, 0x52, 0x42, 0x31]) // 'XRB1'
 export const XRB1_VERSION = 1
 export const XRB1_HEADER_BYTES = 64
@@ -154,12 +168,20 @@ export interface Xrb1ColumnarBatch {
   schemaHash: number
   columns: Xrb1ColumnBuffer[]
   sideRecords: Xrb1SideRecord[]
+  /** B1 opt-in：Utf8 raw views（仅 `rawUtf8:true` 且存在 Utf8 列时出现） */
+  rawUtf8?: ReadonlyMap<number, Xrb1Utf8RawView>
+  /** B1 opt-in：该 batch raw views 所属 frame owner */
+  rawFrameOwner?: Xrb1RawFrameOwner
 }
 
 export interface DecodeXrb1Options {
   descriptor?: Xrb1DescriptorLike
   rangeStartRow?: number
   maxBytes?: number
+  /** B1 opt-in：额外返回 Utf8 raw views；默认 false，不改变既有输出契约 */
+  rawUtf8?: boolean
+  /** B1 opt-in：rawUtf8 时复制输入 frame bytes，隔离调用方后续写入；默认 false */
+  rawFrameCopy?: boolean
 }
 
 export class Xrb1Error extends Error {
@@ -263,7 +285,9 @@ export function decodeXrb1Frame(
   options: DecodeXrb1Options = {},
 ): Xrb1ColumnarBatch {
   try {
-    return decodeFrameInner(normalizeBytes(input), options)
+    const normalized = normalizeBytes(input)
+    const bytes = options.rawUtf8 && options.rawFrameCopy ? normalized.slice() : normalized
+    return decodeFrameInner(bytes, options)
   } catch (error) {
     if (error instanceof Xrb1Error) throw error
     throw new Xrb1Error(
@@ -427,6 +451,9 @@ function decodeFrameInner(bytes: Uint8Array, options: DecodeXrb1Options): Xrb1Co
   }
 
   const mixedErrorCells = new Set<string>()
+  const rawUtf8Views = options.rawUtf8 ? new Map<number, Xrb1Utf8RawView>() : null
+  let rawFrameOwner: Xrb1RawFrameOwnerImpl | null = null
+  let rawFrameLease: Xrb1RawFrameLease | null = null
   for (let index = 0; index < columnCount; index += 1) {
     const base = columnDirOffset + index * XRB1_COLUMN_ENTRY_BYTES
     const ordinal = readU32(view, base, 'column.ordinal')
@@ -485,6 +512,7 @@ function decodeFrameInner(bytes: Uint8Array, options: DecodeXrb1Options): Xrb1Co
         throw new Xrb1Error('xrb1.invalid-column', `列 ${index} hasNulls=1 但没有 validity bitmap`)
     }
     let validity: Uint8Array | null = null
+    let rawValidity: Uint8Array | null = null
     if (hasValidity) {
       const expected = Math.ceil(rowCount / 8)
       if (validityBytes !== expected)
@@ -495,7 +523,8 @@ function decodeFrameInner(bytes: Uint8Array, options: DecodeXrb1Options): Xrb1Co
       // B0：validity bitmap 复制到独立 buffer，避免 decoded ColumnarBatch/Relation
       // 通过 frame subarray 隐式持有整个 XRB1 frame ArrayBuffer。Raw view 路径
       // 如需 frame 视图会显式通过 owner/lease 持有 frame。
-      validity = sliceBuffer(validityOffset, validityBytes, `列 ${index} validity`).slice()
+      rawValidity = sliceBuffer(validityOffset, validityBytes, `列 ${index} validity`)
+      validity = rawValidity.slice()
     }
     const bufOffsets: number[] = []
     const bufLengths: number[] = []
@@ -605,6 +634,24 @@ function decodeFrameInner(bytes: Uint8Array, options: DecodeXrb1Options): Xrb1Co
           `Utf8 列 ${index} 第 ${row} 行`,
         )
       }
+      if (options.rawUtf8 && rawUtf8Views) {
+        if (!rawFrameOwner) {
+          rawFrameOwner = new Xrb1RawFrameOwnerImpl(bytes)
+          rawFrameLease = rawFrameOwner.retain()
+        }
+        const sharedOffsets = rawOffsetsView(bytes, bufOffsets[0]!, rowCount + 1) ?? offsets
+        const view = createRawUtf8View(rawFrameOwner, rawFrameLease!, {
+          ordinal: index,
+          rowCount,
+          offsets: sharedOffsets,
+          data: stringsBytes,
+          validity: rawValidity,
+          offsetsByteOffset: bufOffsets[0]!,
+          dataByteOffset: bufOffsets[1]!,
+          maxOffset: offsets[rowCount]!,
+        })
+        rawUtf8Views.set(index, view)
+      }
       columns.push({
         ordinal: index,
         type: 'utf8',
@@ -693,7 +740,25 @@ function decodeFrameInner(bytes: Uint8Array, options: DecodeXrb1Options): Xrb1Co
     schemaHash,
     columns,
     sideRecords,
+    ...(rawUtf8Views && rawUtf8Views.size > 0 && rawFrameOwner
+      ? { rawUtf8: rawUtf8Views, rawFrameOwner }
+      : {}),
   }
+}
+
+const IS_LITTLE_ENDIAN =
+  new Uint8Array(new Uint32Array([1]).buffer)[0] === 1
+
+function rawOffsetsView(
+  frameBytes: Uint8Array,
+  offset: number,
+  length: number,
+): Uint32Array | null {
+  if (!IS_LITTLE_ENDIAN) return null
+  const absOffset = frameBytes.byteOffset + offset
+  if (absOffset % 4 !== 0) return null
+  if (offset < 0 || offset + length * 4 > frameBytes.byteLength) return null
+  return new Uint32Array(frameBytes.buffer, absOffset, length)
 }
 
 function countNulls(validity: Uint8Array | null, rowCount: number): number {
