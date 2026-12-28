@@ -492,7 +492,10 @@ function decodeFrameInner(bytes: Uint8Array, options: DecodeXrb1Options): Xrb1Co
           'xrb1.invalid-column',
           `列 ${index} validityBytes=${validityBytes}，期望 ${expected}`,
         )
-      validity = sliceBuffer(validityOffset, validityBytes, `列 ${index} validity`)
+      // B0：validity bitmap 复制到独立 buffer，避免 decoded ColumnarBatch/Relation
+      // 通过 frame subarray 隐式持有整个 XRB1 frame ArrayBuffer。Raw view 路径
+      // 如需 frame 视图会显式通过 owner/lease 持有 frame。
+      validity = sliceBuffer(validityOffset, validityBytes, `列 ${index} validity`).slice()
     }
     const bufOffsets: number[] = []
     const bufLengths: number[] = []

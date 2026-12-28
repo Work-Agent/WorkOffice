@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-// B0 verification: current XRB1 Decoder returns validity as a subarray of the
-// input frame ArrayBuffer. This script records the resulting frame-retention
-// behavior for nullable vs non-nullable columns, without modifying production.
+// B0 verification: XRB1 Decoder copies validity bitmaps to an independent
+// Uint8Array so decoded batches/Relations no longer retain the input frame
+// ArrayBuffer through a validity subarray. Records nullable vs non-nullable
+// frame-retention behavior using WeakRef(ArrayBuffer).
 //
 // Run: node --expose-gc .../verify-utf8-validity-retention.mjs
 
@@ -132,28 +133,28 @@ try {
   }
 
   const results = []
-  // UTF8 with null -> validity subarray of frame buffer.
+  // UTF8 with null -> validity bitmap copied off the frame buffer.
   results.push(await checkColumn('utf8-with-null-batch', ['a', null, '', '中文😀'], 'utf8', false))
   results.push(await checkColumn('utf8-with-null-relation', ['a', null, '', '中文😀'], 'utf8', true))
   // UTF8 without null -> no validity; decoded strings are copies.
   results.push(await checkColumn('utf8-no-null-batch', ['a', 'b', '', '中文😀'], 'utf8', false))
-  // Float64 with null -> validity subarray of frame buffer.
+  // Float64 with null -> validity bitmap copied off the frame buffer.
   results.push(await checkColumn('float64-with-null-batch', [1.5, null, 3.5, 4.5], 'float64', false))
   results.push(await checkColumn('float64-no-null-batch', [1.5, 2.5, 3.5, 4.5], 'float64', false))
 
   const byLabel = Object.fromEntries(results.map((item) => [item.label, item]))
   const checks = {
-    nullableUtf8ValidityIsFrameSubarray: {
-      expected: { validitySharesFrameBuffer: true, frameBufferAliveWhileDecodedAlive: true },
+    nullableUtf8ValidityDetachedFromFrame: {
+      expected: { validitySharesFrameBuffer: false, frameBufferAliveWhileDecodedAlive: false },
       observed: byLabel['utf8-with-null-batch'],
       passed:
-        byLabel['utf8-with-null-batch'].validitySharesFrameBuffer === true &&
-        byLabel['utf8-with-null-batch'].frameBufferAliveWhileDecodedAlive === true,
+        byLabel['utf8-with-null-batch'].validitySharesFrameBuffer === false &&
+        byLabel['utf8-with-null-batch'].frameBufferAliveWhileDecodedAlive === false,
     },
-    nullableUtf8RelationRetainsFrameBuffer: {
-      expected: { frameBufferAliveWhileRelationAlive: true },
+    nullableUtf8RelationDoesNotRetainFrame: {
+      expected: { frameBufferAliveWhileRelationAlive: false },
       observed: byLabel['utf8-with-null-relation'],
-      passed: byLabel['utf8-with-null-relation'].frameBufferAliveWhileRelationAlive === true,
+      passed: byLabel['utf8-with-null-relation'].frameBufferAliveWhileRelationAlive === false,
     },
     nullableUtf8FrameReleasedAfterRelationDrop: {
       expected: { frameBufferReleasedAfterPayloadDrop: true },
@@ -167,12 +168,12 @@ try {
         byLabel['utf8-no-null-batch'].validitySharesFrameBuffer === null &&
         byLabel['utf8-no-null-batch'].frameBufferAliveWhileDecodedAlive === false,
     },
-    nullableFloat64ValidityIsFrameSubarray: {
-      expected: { validitySharesFrameBuffer: true, frameBufferAliveWhileDecodedAlive: true },
+    nullableFloat64ValidityDetachedFromFrame: {
+      expected: { validitySharesFrameBuffer: false, frameBufferAliveWhileDecodedAlive: false },
       observed: byLabel['float64-with-null-batch'],
       passed:
-        byLabel['float64-with-null-batch'].validitySharesFrameBuffer === true &&
-        byLabel['float64-with-null-batch'].frameBufferAliveWhileDecodedAlive === true,
+        byLabel['float64-with-null-batch'].validitySharesFrameBuffer === false &&
+        byLabel['float64-with-null-batch'].frameBufferAliveWhileDecodedAlive === false,
     },
     nonNullableFloat64DoesNotHoldFrameBuffer: {
       expected: { frameBufferAliveWhileDecodedAlive: false },
@@ -189,7 +190,7 @@ try {
       platform: process.platform,
     },
     conclusion:
-      'Current XRB1 Decoder returns validity via frame.subarray; any decoded column with nulls retains the entire XRB1 frame ArrayBuffer through its validity view. Utf8/Float64 without nulls do not retain the frame. Task A lifecycle test used no-null numeric fixtures and therefore did not cover this case.',
+      'XRB1 Decoder now copies validity bitmap to an independent Uint8Array; nullable Utf8/Float64 decoded batches and Relations no longer retain the input XRB1 frame ArrayBuffer through validity views. Non-nullable columns do not create validity and also do not retain frames. This verifies the independent validity-detach prerequisite from B0.',
     checks,
     observations: results,
     memory: sampleProcessMemory(),

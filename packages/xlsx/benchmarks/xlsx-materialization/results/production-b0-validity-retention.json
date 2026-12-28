@@ -1,42 +1,42 @@
 {
   "protocol": "xlsx-b0-validity-retention-v1",
-  "generatedAt": "2026-12-28T03:03:22.394Z",
+  "generatedAt": "2026-12-28T03:08:39.086Z",
   "gc": "exposed",
   "environment": {
     "node": "v22.23.2",
     "platform": "win32"
   },
-  "conclusion": "Current XRB1 Decoder returns validity via frame.subarray; any decoded column with nulls retains the entire XRB1 frame ArrayBuffer through its validity view. Utf8/Float64 without nulls do not retain the frame. Task A lifecycle test used no-null numeric fixtures and therefore did not cover this case.",
+  "conclusion": "XRB1 Decoder now copies validity bitmap to an independent Uint8Array; nullable Utf8/Float64 decoded batches and Relations no longer retain the input XRB1 frame ArrayBuffer through validity views. Non-nullable columns do not create validity and also do not retain frames. This verifies the independent validity-detach prerequisite from B0.",
   "checks": {
-    "nullableUtf8ValidityIsFrameSubarray": {
+    "nullableUtf8ValidityDetachedFromFrame": {
       "expected": {
-        "validitySharesFrameBuffer": true,
-        "frameBufferAliveWhileDecodedAlive": true
+        "validitySharesFrameBuffer": false,
+        "frameBufferAliveWhileDecodedAlive": false
       },
       "observed": {
         "label": "utf8-with-null-batch",
         "type": "utf8",
         "hasValidity": true,
-        "validitySharesFrameBuffer": true,
+        "validitySharesFrameBuffer": false,
         "frameViewReleasedWhileDecodedAlive": true,
-        "frameBufferAliveWhileDecodedAlive": true,
+        "frameBufferAliveWhileDecodedAlive": false,
         "frameBufferAliveWhileRelationAlive": null,
         "frameBufferReleasedAfterPayloadDrop": true
       },
       "passed": true
     },
-    "nullableUtf8RelationRetainsFrameBuffer": {
+    "nullableUtf8RelationDoesNotRetainFrame": {
       "expected": {
-        "frameBufferAliveWhileRelationAlive": true
+        "frameBufferAliveWhileRelationAlive": false
       },
       "observed": {
         "label": "utf8-with-null-relation",
         "type": "utf8",
         "hasValidity": true,
-        "validitySharesFrameBuffer": true,
+        "validitySharesFrameBuffer": false,
         "frameViewReleasedWhileDecodedAlive": true,
-        "frameBufferAliveWhileDecodedAlive": true,
-        "frameBufferAliveWhileRelationAlive": true,
+        "frameBufferAliveWhileDecodedAlive": false,
+        "frameBufferAliveWhileRelationAlive": false,
         "frameBufferReleasedAfterPayloadDrop": true
       },
       "passed": true
@@ -49,10 +49,10 @@
         "label": "utf8-with-null-relation",
         "type": "utf8",
         "hasValidity": true,
-        "validitySharesFrameBuffer": true,
+        "validitySharesFrameBuffer": false,
         "frameViewReleasedWhileDecodedAlive": true,
-        "frameBufferAliveWhileDecodedAlive": true,
-        "frameBufferAliveWhileRelationAlive": true,
+        "frameBufferAliveWhileDecodedAlive": false,
+        "frameBufferAliveWhileRelationAlive": false,
         "frameBufferReleasedAfterPayloadDrop": true
       },
       "passed": true
@@ -74,18 +74,18 @@
       },
       "passed": true
     },
-    "nullableFloat64ValidityIsFrameSubarray": {
+    "nullableFloat64ValidityDetachedFromFrame": {
       "expected": {
-        "validitySharesFrameBuffer": true,
-        "frameBufferAliveWhileDecodedAlive": true
+        "validitySharesFrameBuffer": false,
+        "frameBufferAliveWhileDecodedAlive": false
       },
       "observed": {
         "label": "float64-with-null-batch",
         "type": "float64",
         "hasValidity": true,
-        "validitySharesFrameBuffer": true,
+        "validitySharesFrameBuffer": false,
         "frameViewReleasedWhileDecodedAlive": true,
-        "frameBufferAliveWhileDecodedAlive": true,
+        "frameBufferAliveWhileDecodedAlive": false,
         "frameBufferAliveWhileRelationAlive": null,
         "frameBufferReleasedAfterPayloadDrop": true
       },
@@ -113,9 +113,9 @@
       "label": "utf8-with-null-batch",
       "type": "utf8",
       "hasValidity": true,
-      "validitySharesFrameBuffer": true,
+      "validitySharesFrameBuffer": false,
       "frameViewReleasedWhileDecodedAlive": true,
-      "frameBufferAliveWhileDecodedAlive": true,
+      "frameBufferAliveWhileDecodedAlive": false,
       "frameBufferAliveWhileRelationAlive": null,
       "frameBufferReleasedAfterPayloadDrop": true
     },
@@ -123,10 +123,10 @@
       "label": "utf8-with-null-relation",
       "type": "utf8",
       "hasValidity": true,
-      "validitySharesFrameBuffer": true,
+      "validitySharesFrameBuffer": false,
       "frameViewReleasedWhileDecodedAlive": true,
-      "frameBufferAliveWhileDecodedAlive": true,
-      "frameBufferAliveWhileRelationAlive": true,
+      "frameBufferAliveWhileDecodedAlive": false,
+      "frameBufferAliveWhileRelationAlive": false,
       "frameBufferReleasedAfterPayloadDrop": true
     },
     {
@@ -143,9 +143,9 @@
       "label": "float64-with-null-batch",
       "type": "float64",
       "hasValidity": true,
-      "validitySharesFrameBuffer": true,
+      "validitySharesFrameBuffer": false,
       "frameViewReleasedWhileDecodedAlive": true,
-      "frameBufferAliveWhileDecodedAlive": true,
+      "frameBufferAliveWhileDecodedAlive": false,
       "frameBufferAliveWhileRelationAlive": null,
       "frameBufferReleasedAfterPayloadDrop": true
     },
@@ -161,9 +161,9 @@
     }
   ],
   "memory": {
-    "rssBytes": 51699712,
-    "heapUsedBytes": 8827896,
-    "heapTotalBytes": 11374592,
+    "rssBytes": 51478528,
+    "heapUsedBytes": 8828768,
+    "heapTotalBytes": 11636736,
     "externalBytes": 2307343,
     "arrayBuffersBytes": 41215
   },
