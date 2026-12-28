@@ -25,7 +25,8 @@
 | `analysisOwnedRawCacheMaxBytes` | `512 * 1024 * 1024` | 内存 LRU Owned bytes retention budget；与条目数上限 2 共同约束 |
 
 - 显式服务选项（`AnalysisCommandOptions.relationStorageMode*`）仍可覆盖 `xlsx.limits`（优先于配置），便于内部测试/benchmark；
-- 配置值经 `limits()` 归一化：非正数回落默认；非法 storage mode 回落 `'materialized'`；
+- 配置值经 `limits()` 归一化：数值预算字段必须为**正安全整数**（`Number.isSafeInteger(value) && value > 0`）；`NaN`、`±Infinity`、小数、0/负数、超出安全整数范围、空串/非数值均回落默认值；数值字符串兼容解析；非法 storage mode 回落 `'materialized'`；
+- `AnalysisCommandOptions` 显式覆盖同样经过正安全整数校验（非法值回落当前配置默认，不产生小数/不安全预算）；`materializeRelation` 直接调用仍对非法显式预算 fail closed `relation.invalid-options`；
 - 默认 `materialized` 下无任何行为/shape/缓存格式变化。
 
 ### 2.2 运行行为
@@ -57,12 +58,15 @@
 
 - `xlsx.limits.analysisRelationStorageMode='owned-raw-utf8'` 时，通过正常 `xlsx.analyze`（profile/aggregate）与 `xlsx.query` 命令实际走 Owned 缓存（`cachedOwnedRawBytes>0`），结果与默认 materialized 一致；
 - 默认/非法模式回落 materialized（`cachedOwnedRawBytes=0`）；
-- `xlsx.limits` 的 cache budget / per-relation budget 生效：budget 统计更新、超限回退 + warning、非 owned 无 fallback warning。
+- `xlsx.limits` 的 cache budget / per-relation budget 生效：budget 统计更新、超限回退 + warning、非 owned 无 fallback warning；
+- 数值校验边界：`NaN`、`±Infinity`、小数、超出安全整数范围、0/负数均回落默认，且 owned 路径不崩溃/不误触发 fallback。
 
-### 4.2 回滚
+### 4.2 回滚与配置生效策略
 
-- 将 `analysisRelationStorageMode` 改回 `'materialized'` 或删除配置即可；内存 LRU 中 owned Relation 随进程重启/缓存淘汰释放；L2/L3 缓存格式未变，无需清理；
-- 不涉及 manifest/版本/协议迁移；默认行为下与原实现一致。
+- 将 `analysisRelationStorageMode` 改回 `'materialized'` 或删除配置即可回滚；不涉及 manifest/版本/协议迁移；默认行为下与原实现一致；
+- **部署采用重启生效策略**：配置变更后重启进程，确保所有新请求使用新模式；不为动态切换增加缓存迁移逻辑；
+- **运行时动态修改配置**：仅影响之后新建/未命中的 Relation；已存在于进程内 LRU 的 Owned Relation 不会被自动转换成 materialized，仍可用于同 storage key 的缓存命中（owned/materialized 缓存 key 已区分），不影响正确性；
+- **无需清理 L2/L3**：两者未发生格式变化；内存中旧 Relation 随进程重启或 LRU 淘汰释放。
 
 ## 5. 未做/后续
 

@@ -144,8 +144,12 @@ function readOverride(key: string): unknown {
 }
 
 function positive(value: unknown): number | undefined {
+  // 配置可来自 JS API/内部入口：拒绝 NaN/±Infinity/小数/超出安全整数范围等，
+  // 非法值统一回落默认值；保留数值字符串兼容。
+  if (typeof value !== 'number' && typeof value !== 'string') return undefined
+  if (typeof value === 'string' && value.trim() === '') return undefined
   const parsed = Number(value)
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined
+  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : undefined
 }
 
 /** 读取（合并设置覆盖后的）限额。 */

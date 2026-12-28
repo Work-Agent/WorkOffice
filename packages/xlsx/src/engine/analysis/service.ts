@@ -149,20 +149,22 @@ function cachedOwnedRawBytesNow(): number {
   return total
 }
 
+function positiveSafeInteger(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0
+    ? value
+    : undefined
+}
+
 function configuredOwnedRawCacheMaxBytes(): number {
-  const configured = limits().analysisOwnedRawCacheMaxBytes
-  return Number.isFinite(configured) && configured > 0
-    ? Math.floor(configured)
-    : DEFAULT_OWNED_RAW_CACHE_MAX_BYTES
+  return (
+    positiveSafeInteger(limits().analysisOwnedRawCacheMaxBytes) ??
+    DEFAULT_OWNED_RAW_CACHE_MAX_BYTES
+  )
 }
 
 function setCachedRelation(key: string, relation: Relation, maxOwnedBytes?: number): void {
   cachedOwnedRawCacheMaxBytes =
-    typeof maxOwnedBytes === 'number' &&
-    Number.isFinite(maxOwnedBytes) &&
-    maxOwnedBytes > 0
-      ? Math.floor(maxOwnedBytes)
-      : configuredOwnedRawCacheMaxBytes()
+    positiveSafeInteger(maxOwnedBytes) ?? configuredOwnedRawCacheMaxBytes()
   cachedRelations.delete(key)
   cachedRelations.set(key, relation)
   while (
@@ -868,10 +870,11 @@ function ownedRelationOptions(
   return {
     relationStorageMode: 'owned-raw-utf8',
     ownedRawMaxBytesPerRelation:
-      options.ownedRawMaxBytesPerRelation ??
+      positiveSafeInteger(options.ownedRawMaxBytesPerRelation) ??
       limitsNow.analysisOwnedRawMaxBytesPerRelation,
     ownedRawCacheMaxBytes:
-      options.ownedRawCacheMaxBytes ?? limitsNow.analysisOwnedRawCacheMaxBytes,
+      positiveSafeInteger(options.ownedRawCacheMaxBytes) ??
+      limitsNow.analysisOwnedRawCacheMaxBytes,
   }
 }
 

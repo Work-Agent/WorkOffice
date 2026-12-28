@@ -676,10 +676,10 @@ export async function materializeRelation(
     )
   const ownedMaxBytes =
     options.ownedRawMaxBytesPerRelation ?? DEFAULT_OWNED_RAW_MAX_BYTES_PER_RELATION
-  if (!Number.isFinite(ownedMaxBytes) || ownedMaxBytes <= 0)
+  if (!Number.isSafeInteger(ownedMaxBytes) || ownedMaxBytes <= 0)
     throw analyzerCodedError(
       'relation.invalid-options',
-      `ownedRawMaxBytesPerRelation 必须是正数：${String(ownedMaxBytes)}`,
+      `ownedRawMaxBytesPerRelation 必须是正安全整数：${String(ownedMaxBytes)}`,
     )
   const rawRegistrationPayload = options.rawRegistrationPayload === true
   const registrationFingerprint =

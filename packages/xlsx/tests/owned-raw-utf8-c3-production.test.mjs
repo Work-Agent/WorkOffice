@@ -166,3 +166,42 @@ test('C3 生产配置：预算由 xlsx.limits 生效；超 per-relation 预算�
     false,
   )
 })
+
+test('C3 配置数值校验：NaN/±Infinity/小数/超安全整数回落默认，不破坏 owned/fallback', async () => {
+  const invalidBudgets = [
+    Number.NaN,
+    Number.POSITIVE_INFINITY,
+    Number.NEGATIVE_INFINITY,
+    1.5,
+    Number.MAX_SAFE_INTEGER + 1,
+    0,
+    -1,
+  ]
+  for (const invalid of invalidBudgets) {
+    limitsOverride = {
+      analysisRelationStorageMode: 'owned-raw-utf8',
+      analysisOwnedRawMaxBytesPerRelation: invalid,
+      analysisOwnedRawCacheMaxBytes: invalid,
+    }
+    await __xlsxTest.resetAnalysis()
+    const result = await analyzeCmd.run(
+      { ref: workbookRef, what: 'profile', sheet: 'S1', cache: false },
+      {},
+    )
+    assert.equal(result.what, 'profile', `invalid=${String(invalid)}`)
+    const stats = __xlsxTest.relationCacheStats()
+    assert.equal(
+      stats.cacheRetentionBudgetBytes,
+      512 * 1024 * 1024,
+      `invalid cache budget 应回落默认：${String(invalid)}`,
+    )
+    assert.ok(
+      stats.cachedOwnedRawBytes > 0,
+      `invalid per-relation budget 应回落默认 256MiB，而不是回退/崩溃：${String(invalid)}`,
+    )
+    assert.equal(
+      result.data.warnings.some((w) => w.startsWith('relation.owned-raw-fallback')),
+      false,
+    )
+  }
+})
