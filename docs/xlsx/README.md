@@ -33,6 +33,7 @@
 | [`xlsx-bool-raw-bitmap-assessment.md`](./xlsx-bool-raw-bitmap-assessment.md) | Bool 原始 Bitmap Arrow 直构路径评估（A3，不进入生产） |
 | [`xlsx-task-c1-owned-raw-utf8-design.md`](./xlsx-task-c1-owned-raw-utf8-design.md) | Task C1：Owned Raw Utf8 Column 设计（C1.1 修订版） |
 | [`xlsx-owned-raw-utf8-deployment-guide.md`](./xlsx-owned-raw-utf8-deployment-guide.md) | P2：Owned Raw Utf8 部署配置与内存风险说明（opt-in、预算、fallback、回滚） |
+| [`xlsx-owned-raw-utf8-p3-reliability-report.md`](./xlsx-owned-raw-utf8-p3-reliability-report.md) | P3：Owned Raw Utf8 失败路径与在途查询/缓存淘汰可靠性测试报告 |
 
 ## 验收与审计报告
 

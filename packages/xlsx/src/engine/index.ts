@@ -37,6 +37,7 @@ import {
   timeoutAnalysisDuckDbForTest,
   resetAnalysisService,
   resetOverrideSessions,
+  setAnalysisServiceTestHooks,
   type AnalysisCommandOptions,
 } from './analysis/service'
 import { xlsxResource, xlsxResourcesWorker } from './resource'
@@ -285,6 +286,8 @@ export const __xlsxTest = {
   resetOverrides: resetOverrideSessions,
   cacheStats: analysisCacheStats,
   relationCacheStats: analysisRelationCacheStats,
+  /** P3 测试注入：默认 null；仅用于确定性生命周期/缓存淘汰验证，不改变默认行为。 */
+  setAnalysisTestHooks: setAnalysisServiceTestHooks,
   /** C2-B PoC 测试入口：显式传 AnalysisCommandOptions（relationStorageMode 等），不改命令默认行为。 */
   analysisWithOptions: async (
     ref: string,

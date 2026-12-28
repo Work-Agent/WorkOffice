@@ -175,8 +175,11 @@ function setCachedRelation(key: string, relation: Relation, maxOwnedBytes?: numb
     if (oldest === undefined) break
     // 单个 Owned Relation 本身超 cache budget 时保留最新项，避免缓存自淘汰。
     if (oldest === key && cachedRelations.size === 1) break
+    const evicted = cachedRelations.get(oldest)
     cachedRelations.delete(oldest)
+    if (evicted) analysisServiceTestHooks?.onRelationEvicted?.(evicted)
   }
+  analysisServiceTestHooks?.onRelationCached?.(relation, key)
 }
 
 export interface AnalysisRelationCacheStats {
@@ -190,6 +193,24 @@ export interface AnalysisRelationCacheStats {
   liveOwnedRawBytes: null
   peakOwnedRawBytes: null
   liveOwnedRawBytesReason: string
+}
+
+/**
+ * P3 测试/诊断注入点（__xlsxTest 专用；默认 null，不改变生产路径行为）。
+ * 用于确定性暂停查询执行/观察缓存淘汰与强引用生命周期，不引入新的 Owner/Lease。
+ */
+export interface AnalysisServiceTestHooks {
+  beforeQueryExecute?: (relations: readonly Relation[], sql: string) => void | Promise<void>
+  onRelationCached?: (relation: Relation, key: string) => void
+  onRelationEvicted?: (relation: Relation) => void
+}
+
+let analysisServiceTestHooks: AnalysisServiceTestHooks | null = null
+
+export function setAnalysisServiceTestHooks(
+  hooks: AnalysisServiceTestHooks | null,
+): void {
+  analysisServiceTestHooks = hooks
 }
 
 /** C2-B 内部诊断：内存 LRU Owned 字节预算与 pending 峰值观测（不进入统一结果协议）。 */
@@ -286,6 +307,7 @@ export async function killAnalysisDuckDbForTest(): Promise<boolean> {
 export async function resetAnalysisService(): Promise<void> {
   cachedRelations.clear()
   cachedOwnedRawCacheMaxBytes = configuredOwnedRawCacheMaxBytes()
+  analysisServiceTestHooks = null
   resetOwnedRawPendingMetrics()
   overrideSessions.clear()
   const run = queue.then(async () => {
@@ -3947,6 +3969,8 @@ async function executeReadOnlyQueries(
   const outputs: ExecutedQuery[] = []
   for (const item of items) {
     try {
+    if (analysisServiceTestHooks?.beforeQueryExecute)
+      await analysisServiceTestHooks.beforeQueryExecute(relations, item.guarded.sql)
     const explainSql = `EXPLAIN (FORMAT json) ${item.guarded.sql}`
     const relationSpecs = relations.map((relation) => ({
       name: relation.name,
