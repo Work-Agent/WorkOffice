@@ -1,0 +1,171 @@
+{
+  "protocol": "xlsx-b0-validity-retention-v1",
+  "generatedAt": "2026-12-28T03:03:22.394Z",
+  "gc": "exposed",
+  "environment": {
+    "node": "v22.23.2",
+    "platform": "win32"
+  },
+  "conclusion": "Current XRB1 Decoder returns validity via frame.subarray; any decoded column with nulls retains the entire XRB1 frame ArrayBuffer through its validity view. Utf8/Float64 without nulls do not retain the frame. Task A lifecycle test used no-null numeric fixtures and therefore did not cover this case.",
+  "checks": {
+    "nullableUtf8ValidityIsFrameSubarray": {
+      "expected": {
+        "validitySharesFrameBuffer": true,
+        "frameBufferAliveWhileDecodedAlive": true
+      },
+      "observed": {
+        "label": "utf8-with-null-batch",
+        "type": "utf8",
+        "hasValidity": true,
+        "validitySharesFrameBuffer": true,
+        "frameViewReleasedWhileDecodedAlive": true,
+        "frameBufferAliveWhileDecodedAlive": true,
+        "frameBufferAliveWhileRelationAlive": null,
+        "frameBufferReleasedAfterPayloadDrop": true
+      },
+      "passed": true
+    },
+    "nullableUtf8RelationRetainsFrameBuffer": {
+      "expected": {
+        "frameBufferAliveWhileRelationAlive": true
+      },
+      "observed": {
+        "label": "utf8-with-null-relation",
+        "type": "utf8",
+        "hasValidity": true,
+        "validitySharesFrameBuffer": true,
+        "frameViewReleasedWhileDecodedAlive": true,
+        "frameBufferAliveWhileDecodedAlive": true,
+        "frameBufferAliveWhileRelationAlive": true,
+        "frameBufferReleasedAfterPayloadDrop": true
+      },
+      "passed": true
+    },
+    "nullableUtf8FrameReleasedAfterRelationDrop": {
+      "expected": {
+        "frameBufferReleasedAfterPayloadDrop": true
+      },
+      "observed": {
+        "label": "utf8-with-null-relation",
+        "type": "utf8",
+        "hasValidity": true,
+        "validitySharesFrameBuffer": true,
+        "frameViewReleasedWhileDecodedAlive": true,
+        "frameBufferAliveWhileDecodedAlive": true,
+        "frameBufferAliveWhileRelationAlive": true,
+        "frameBufferReleasedAfterPayloadDrop": true
+      },
+      "passed": true
+    },
+    "nonNullableUtf8DoesNotHoldFrameBuffer": {
+      "expected": {
+        "validitySharesFrameBuffer": null,
+        "frameBufferAliveWhileDecodedAlive": false
+      },
+      "observed": {
+        "label": "utf8-no-null-batch",
+        "type": "utf8",
+        "hasValidity": false,
+        "validitySharesFrameBuffer": null,
+        "frameViewReleasedWhileDecodedAlive": true,
+        "frameBufferAliveWhileDecodedAlive": false,
+        "frameBufferAliveWhileRelationAlive": null,
+        "frameBufferReleasedAfterPayloadDrop": true
+      },
+      "passed": true
+    },
+    "nullableFloat64ValidityIsFrameSubarray": {
+      "expected": {
+        "validitySharesFrameBuffer": true,
+        "frameBufferAliveWhileDecodedAlive": true
+      },
+      "observed": {
+        "label": "float64-with-null-batch",
+        "type": "float64",
+        "hasValidity": true,
+        "validitySharesFrameBuffer": true,
+        "frameViewReleasedWhileDecodedAlive": true,
+        "frameBufferAliveWhileDecodedAlive": true,
+        "frameBufferAliveWhileRelationAlive": null,
+        "frameBufferReleasedAfterPayloadDrop": true
+      },
+      "passed": true
+    },
+    "nonNullableFloat64DoesNotHoldFrameBuffer": {
+      "expected": {
+        "frameBufferAliveWhileDecodedAlive": false
+      },
+      "observed": {
+        "label": "float64-no-null-batch",
+        "type": "float64",
+        "hasValidity": false,
+        "validitySharesFrameBuffer": null,
+        "frameViewReleasedWhileDecodedAlive": true,
+        "frameBufferAliveWhileDecodedAlive": false,
+        "frameBufferAliveWhileRelationAlive": null,
+        "frameBufferReleasedAfterPayloadDrop": true
+      },
+      "passed": true
+    }
+  },
+  "observations": [
+    {
+      "label": "utf8-with-null-batch",
+      "type": "utf8",
+      "hasValidity": true,
+      "validitySharesFrameBuffer": true,
+      "frameViewReleasedWhileDecodedAlive": true,
+      "frameBufferAliveWhileDecodedAlive": true,
+      "frameBufferAliveWhileRelationAlive": null,
+      "frameBufferReleasedAfterPayloadDrop": true
+    },
+    {
+      "label": "utf8-with-null-relation",
+      "type": "utf8",
+      "hasValidity": true,
+      "validitySharesFrameBuffer": true,
+      "frameViewReleasedWhileDecodedAlive": true,
+      "frameBufferAliveWhileDecodedAlive": true,
+      "frameBufferAliveWhileRelationAlive": true,
+      "frameBufferReleasedAfterPayloadDrop": true
+    },
+    {
+      "label": "utf8-no-null-batch",
+      "type": "utf8",
+      "hasValidity": false,
+      "validitySharesFrameBuffer": null,
+      "frameViewReleasedWhileDecodedAlive": true,
+      "frameBufferAliveWhileDecodedAlive": false,
+      "frameBufferAliveWhileRelationAlive": null,
+      "frameBufferReleasedAfterPayloadDrop": true
+    },
+    {
+      "label": "float64-with-null-batch",
+      "type": "float64",
+      "hasValidity": true,
+      "validitySharesFrameBuffer": true,
+      "frameViewReleasedWhileDecodedAlive": true,
+      "frameBufferAliveWhileDecodedAlive": true,
+      "frameBufferAliveWhileRelationAlive": null,
+      "frameBufferReleasedAfterPayloadDrop": true
+    },
+    {
+      "label": "float64-no-null-batch",
+      "type": "float64",
+      "hasValidity": false,
+      "validitySharesFrameBuffer": null,
+      "frameViewReleasedWhileDecodedAlive": true,
+      "frameBufferAliveWhileDecodedAlive": false,
+      "frameBufferAliveWhileRelationAlive": null,
+      "frameBufferReleasedAfterPayloadDrop": true
+    }
+  ],
+  "memory": {
+    "rssBytes": 51699712,
+    "heapUsedBytes": 8827896,
+    "heapTotalBytes": 11374592,
+    "externalBytes": 2307343,
+    "arrayBuffersBytes": 41215
+  },
+  "allEvidenceAsExpected": true
+}

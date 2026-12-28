@@ -2,6 +2,103 @@
 
 状态：**设计文档，未修改任何生产代码**。本设计基于实验提交 `1dd7a32`、Task A1/A2（Numeric/Null/纯型 Mixed 直构）与 A4（分块事务注册）现状，C2b Direct Reader / XRB1 协议冻结；插件版本保持 `0.3.18`，`wasm.lock.json` 不变。
 
+> **B0 修订（当前评审前置，2026-12-28）**：本版在初稿基础上补齐三项必须澄清的设计问题：① Registration Payload 如何穿过 Decode→Relation→LRU→Register；② 现有 Decoder `validity` 子视图隐式持有 frame 的核实；③ Owner/Lease 多引用、幂等释放与异常退出语义。**本修订仍不包含任何生产代码变更，B1 尚未启动。** 新增验证脚本/结果：`scripts/verify-utf8-validity-retention.mjs`、`results/production-b0-validity-retention.json`。
+
+## 0. B0：生命周期与调用链修订（评审前置）
+
+### 0.1 现状核实：Utf8 `validity` 确实可能隐式持有整个 frame
+
+代码事实：
+- `xrb1.ts` 的 `sliceBuffer`（约 417-426 行）对非空缓冲区直接返回 `bytes.subarray(offset, offset + length)`；`validity = sliceBuffer(...)`（约 495 行）因此是输入 XRB1 frame `ArrayBuffer` 的子视图。
+- 已解码列中：Float64/Int64/Bool 的 `values` 是复制/展开后的 TypedArray；Utf8 的 `values` 是逐 cell 解码后的 JS String[]、offsets 是复制的 Uint32Array、raw data 不保留；Mixed 没有 `validity`；但**任意带 null（validity 非空）的列都会通过 `validity` 子视图引用整个 frame ArrayBuffer**。
+- `buildRelation` 把 decoded batches 存入 `Relation.batches`，因此带 null 的 Relation 会通过 `validity.buffer` 保留整个 XRB1 frame（包括未选中列/非 Utf8 区段）。
+- L2 缓存路径（`analyzer.ts` `decodeCachedRelation` / `decodeCachedRelationBatches`）：从缓存读取的整块 `bytes` 被切成 frame `subarray` 后 decode，validity 子视图还会把整块 L2 缓存 buffer 作为底层 ArrayBuffer 保留到 Relation 释放。这是现有基线的真实行为，不是 Task B 新引入的问题。
+- **Task A 生命周期报告修正**：Task A 的 `production-lifecycle-a4.json` 使用无 null 的 numeric fixture，且 WeakRef 指向 frame 的 `Uint8Array` 视图对象而非底层 ArrayBuffer；该结果只能证明“无 validity 的 fixture 不保留 frame 视图”，**不能推广为 Relation 不保留 frame**。B0 新验证 `production-b0-validity-retention.json` 记录：
+  - nullable Utf8 / nullable Float64：`validitySharesFrameBuffer=true`；丢弃 frame view 后 frame 视图对象可回收，但底层 ArrayBuffer 在 decoded batch/Relation 存活期间仍存活（`frameBufferAliveWhileRelationAlive=true`）；Relation 释放并 GC 后 frame buffer 可回收（`frameBufferReleasedAfterPayloadDrop=true`）。
+  - non-nullable Utf8 / non-nullable Float64：无 validity 视图，frame buffer 在 decoded batch 存活期间即可回收。
+- **设计结论**：B1 的 raw view 设计必须建立在修正后的基线认识上；不能假定 decoded Relation 天然不持有 frame。
+  - 推荐决策项（尚未实施，B0 仅设计）：若希望现有 decoded Relation/缓存不再隐式保留 frame，应单独批准一个小的 Decoder 行为变更：在 decode 时把 validity bitmap **复制到独立 `Uint8Array`**（`validity = sliceView.slice()`，成本仅 `ceil(rowCount/8)` 字节/列；协议/输出语义不变，但它会改变内存归属与少量分配），作为 B1 的独立前置提交并单独验收；不能把该变更悄悄混入 B1/B2。
+  - 若采用 raw Utf8 view：raw 路径的 frame 由 Registration Payload 的 owner/lease 显式持有；decoded Relation fallback 路径仍建议配合上述 validity 复制（或明确保留 frame 的代价）；不得把 raw view 写入 `Relation`/LRU 来“顺手”解决。
+
+### 0.2 Registration Payload：实际调用链与第三种机制
+
+当前调用链（源码核实）：
+1. `service.ts` `relationFor()`（约 782-810 行）：构造指纹/cacheKey → `getCachedRelation(cacheKey)` 命中直接返回 Relation；未命中调用 `analyzer.ts materializeRelation()` → `setCachedRelation(cacheKey, relation)`。
+2. `analyzer.ts materializeRelation()`（约 512 行起）：先用 `cache.getBytes(cacheKey)` 读 L2 缓存（`decodeCachedRelation` 把整块 bytes 切成 frame subarray，再 `decodeXrb1Frame`）；未命中则 `beginExportRelation` / `iterateExportRelationFrames` 获取 frame 并 decode，同时把原始 frames 写入 L2 缓存（`XRL2`），最后 `buildRelation()` 返回 Relation。当前函数只返回 Relation，不返回 payload。
+3. 后续执行：
+   - `runProfile`（`service.ts` ~1396 行）在 `withDuckDb` 内 `duck.registerRelation(relation)`；
+   - `executeAggregateWithDuck`（~1910 行）`QueryService.registerRelations(relationList)`；
+   - `executeReadOnlyQueries`（~3705 行）`QueryService.registerRelations(relations)`；
+   - `analyzer.ts registerRelations()`（~720 行）直接逐个 `duck.registerRelation(relation)`；
+   - `QueryService.registerRelations()`（`query-service.ts` ~54 行）只接受 `readonly Relation[]`。
+4. live snapshot (`buildLiveRelation`) 与 CSV 快路径 (`buildCsvRelation`) 没有 XRB1 frame；只有 XLSX Relation 需要 Registration Payload。
+
+因此当前没有从 Decoder 到 Register 的临时 payload 通道：
+
+- 若 raw view 只存在于 `materializeRelation` 局部作用域，register 时已经拿不到；
+- 若 raw view 附加在 `Relation.batches`，则 `setCachedRelation` 与 LRU2 会持有 frame owner（且多个请求复用），生命周期被缓存延长；
+- **第三种机制（推荐）**：显式引入**临时 `RelationRegistrationPayload`**，与语义 `Relation` 分离：
+
+```text
+materializeRelation（同一请求、同一次 decode）
+   ├─ Relation（decoded batches 等语义数据） ──▶ cachedRelations LRU（仅保存 Relation，不含 raw view/owner）
+   └─ RelationRegistrationPayload（可选、临时）
+          ├─ fingerprint/relationName（与 Relation 匹配校验）
+          ├─ Xrb1RawFrameOwner[]（frame 强引用，不复制 decoded 数据）
+          ├─ rawUtf8ByBatch / raw views（每 batch 每列）
+          └─ Xrb1RawFrameLease[]（本注册任务持有）
+                 │
+                 ▼
+      QueryService.registerRelations(relations, payloads?) / DuckDbEngine.registerRelation(relation, payload?)
+                 │  （borrow payload，不取得所有权）
+                 ▼
+      按 A4 chunk 构建 Arrow Vector / Table / IPC / Insert
+                 │
+                 ▼
+      调用方 try/finally：payload.release()（幂等释放 lease，丢弃引用）
+```
+
+概念接口（仅设计，不改生产类型）：
+
+```ts
+export interface RelationRegistrationPayload {
+  readonly relationName: string
+  readonly fingerprint: string
+  readonly rawUtf8ByBatch: ReadonlyArray<ReadonlyMap<number, Xrb1Utf8RawView>>
+  readonly owners: readonly Xrb1RawFrameOwner[]
+  readonly leases: readonly Xrb1RawFrameLease[]
+  /** 幂等；释放全部 lease 并丢弃 payload 内部强引用；不强制释放仍被 Vector 引用的 ArrayBuffer */
+  release(): void
+}
+
+export interface MaterializedRelationHandle {
+  readonly relation: Relation
+  /** 仅 raw 物化/未缓存路径提供；内存/L2 缓存命中或非 XRB1 路径可为 undefined */
+  readonly registrationPayload?: RelationRegistrationPayload
+}
+```
+
+调用顺序与回退规则（B0 决策，B3 实现）：
+
+1. **未命中缓存**：`materializeRelation({ rawRegistrationPayload: true })` 在同一次 decode 中同时产生 Relation 与临时 Registration Payload；Relation 继续按现有逻辑进入 LRU；Payload 随请求句柄返回，不进入 LRU。
+2. **内存 LRU 命中**：目前没有 payload；**第一版明确回退现有 JS String/Arrow Builder 路径**（Relations 的 decoded batches 仍然完整，正确性不变），不从 LRU 中恢复 frame，不重新打开 XLSX，也不隐式重新 export；只记录 fallback 次数。避免为了缓存命中引入不可控 frame 生命周期。
+3. **L2 缓存命中**：可选未来优化为从缓存 bytes 构建临时 owner/payload（不重新 export XLSX），但 owner 必须持有并按 finally 释放缓存 buffer；第一版建议同样走 fallback，或作为独立决策项（需测缓存 bytes 被 owner/validity 保留的峰值内存）；不得把 L2 bytes 通过 validity 视图留在 Relation/LRU 中。
+4. **多 Relation / 跨文件**：请求内每个 XRB1 Relation 独立 payload，独立 release；`try/finally` 覆盖全部注册（包括中间失败）；任何 payload fingerprint/名称与 Relation 不匹配时拒绝使用 payload 并回退/报错，禁止错配。
+5. **注册失败 / 恢复**：A4 的 rollback、connection 重建、fail-closed 逻辑不变；payload 的 release 由调用方 `finally` 保证；已创建的 Arrow Vector/Table/chunk 引用必须在失败清理中丢弃，避免 lease 释放后仍长期持有 frame；不因注册失败修改 `cachedRelations` 中已缓存的 Relation。
+6. **无 payload 场景**：live snapshot、CSV 直读、非 XRB1 / 旧调用方、缓存命中全部走现有 decoded JS String 路径；raw 优化是可选的快速路径，不改变结果语义。
+
+> 这条“同次请求返回 Relation + 临时 Payload，register 借用，finally 释放；缓存命中 fallback”的链路是 B0 需要评审确认的核心决策；B1 之前必须确认 `service.ts` 各调用点是否能安全改造为传递 payload，且不得在 B0/B1 顺手修改 `cachedRelations` 的缓存策略。
+
+### 0.3 Owner / Lease 精确语义（B0 定稿草案）
+
+1. **Owner**：每个 XRB1 frame 一个 owner，持有 frame `ArrayBuffer`/bytes 强引用；owner 不强制释放底层 ArrayBuffer，也不强制 detach views；owner 可被同 frame 多个 Utf8 列的 views 共享。
+2. **多 Lease**：一个 owner 可同时存在多个 lease；每个独立注册/使用任务 `retain()` 自己的 lease；同一任务内一个 lease 可创建多个 columns/Arrow Vectors。
+3. **幂等释放**：`lease.release()` 必须幂等，重复调用无副作用；`lease.active=false` 后禁止创建新 raw view / 新 Arrow Vector；**已经创建的 Vector/Table 仍可在其生命周期内继续用于 IPC 编码/读取**（视图对 ArrayBuffer 的强引用使其有效）。
+4. **释放不等于内存释放**：lease 释放只结束逻辑借用；只有 Arrow Vector/Table、Relation（若含 validity 视图）以及其他所有强引用消失后，frame buffer 才能由 GC 回收；禁止在仍有 view/Vector 时复用或覆写 frame 内存（不能把 frame 放回可复用 pool）。
+5. **异常与责任边界**：Registration Payload 由调用方/服务层持有；`registerRelation` **借用** payload（不取得所有权），不替调用方 release；调用方必须在 `try/finally` 中对每个 payload 调用 `release()`（覆盖注册成功、抛出、A4 recovery/fail-closed）。若 payload 在 chunk 级释放，必须确保已有 chunk Arrow Table/IPC 已丢弃；建议注册任务级 lease 在整个 `registerRelation` 完成后释放。
+6. **引用计数/诊断**：owner 维护 active lease 计数仅用于测试/诊断（不作为强制释放机制）；同一 frame 多列共享 owner 时由 owner/lease 统一管理，禁止各列独立 double release；测试必须覆盖多租约、多列、异常 finally、release 后既有 Vector IPC 仍可用、新 Vector 拒绝。
+
+
 ## 1. 当前调用链与现状
 
 ### 1.1 数据链路
@@ -79,7 +176,7 @@ XRB1 frame bytes（worker transfer 的 ArrayBuffer）
 
 ## 3. Raw View 接口草案（仅设计，不落地生产）
 
-> 以下为接口草案，用于评审所有权与调用边界；不是已实现代码。
+> 以下为初稿接口；B0 修订后的多租约/幂等/异常语义见 §0.3，Registration Payload 接口见 §0.2；均不是已实现代码。
 
 ```ts
 /** 每个 XRB1 frame 一个 owner；持有 frame ArrayBuffer/Uint8Array 的强引用。 */
@@ -151,6 +248,7 @@ export interface Xrb1ColumnarBatch {
 2. **Lease 层**：每个使用 raw view 的注册/物化单元显式 `retain()`；在对应 Arrow Table/IPC 编码完成后 `release()`。lease 不替代 JS GC 对 ArrayBuffer 的强引用，但提供“逻辑上是否仍允许使用 raw buffer”的边界与泄漏检测计数。
 3. **Arrow Vector 层**：Arrow `Data` 保存 `valueOffsets`/`values`/`nullBitmap` 视图；视图本身强引用 frame ArrayBuffer，因此只要 Arrow Table/Vector 存活，frame buffer 不会被 GC。
 4. **IPC 层**：`tableToIPC` 必须把 Vector 数据复制到独立 IPC `Uint8Array`；IPC buffer 被 transfer 给 DuckDB worker 后 detach。IPC 编码完成后，生产路径应显式丢弃 `Arrow Table/Vector` 与 chunk lease，再允许 frame 回收。
+5. **B0 补充**：多 lease/幂等 release/release 后已有 Vector 可用/异常 finally 释放等精确规则以 §0.3 为准；Registration Payload 传递与缓存命中 fallback 以 §0.2 为准。
 
 ### 4.2 生命周期图
 
@@ -223,15 +321,17 @@ export interface Xrb1ColumnarBatch {
 
 | 状态 | Relation / Frame 生命周期 | Raw 方案要求 |
 | --- | --- | --- |
-| 1. 正常注册期间 | Relation 持有 decoded batches（和可选 raw views）；`registerRelation` 的 chunk 构建 Arrow Table，再 `tableToIPC` | frame 必须存活至 chunk IPC 编码完成；chunk 级 lease 与 Relation 级 lease 分离，避免提前释放 |
-| 2. 注册成功后（Relation 仍在缓存） | 若 Relation 保留 raw view，frame 继续驻留；若 Relation 只保留 decoded strings，frame 可释放 | 第一版建议 Relation 不默认保留 raw frame；若保留，必须计算进 retainedMemory/LRU 预算 |
+| 1. 正常注册期间 | 语义 Relation（decoded batches）与临时 Registration Payload 分离；Payload 持有 owner/lease；register 借用并按 A4 chunk 构建 Arrow/IPC | frame 必须存活至所有 chunk IPC 编码完成；payload 由调用方 finally release；Relation/LRU 不持有 raw view |
+| 2. 注册成功后（Relation 仍在缓存） | Relation 仅保存 decoded batches，不保留 raw owner；Payload 释放后若 Arrow chunk 已丢弃则 frame 可回收；注意当前 decoded Relation 的 validity 子视图仍可能保留 frame（B0 §0.1，需独立 validity 复制修复） | 第一版不得将 raw view/owner 放入 Relation；缓存命中无 payload 时回退现有 JS String 路径 |
 | 3. IPC 编码完成后 | IPC 是独立副本；Arrow chunk table/vectors 可丢弃；frame 引用由 Relation/其它 view 决定 | 丢弃 chunk table + release chunk lease；不保留 chunk 级 Arrow Table |
 | 4. Relation 缓存命中 | 命中时复用 Relation；若含 raw view 则复用 frame 数据，避免重解码 | raw view 必须保持不可变；缓存命中不计为新的 frame owner；需监控 retained memory |
 | 5. LRU 淘汰 | 淘汰 Relation 必须释放其持有的 raw view/lease；若无其它引用，frame/decoded payload 可回收 | 不做全局 frame 缓存/全局强引用；淘汰测试用 WeakRef/--expose-gc 验证无残留 |
 | 6. Relation 显式释放 / resetAnalysis | 释放 Relation 全部 batches/raw views/sideRecords/anomalyIndex | 生命周期测试验证释放后 frame 与 decoded payload 均可回收 |
 | 7. 注册失败与异常退出 | Task A4 会回滚事务、重建 connection/fail-closed；中间 chunk Arrow Table/IPC 与临时 lease 必须释放 | `try/finally` 释放 chunk lease；失败不改变已缓存 Relation 的 owner；不产生 frame 泄漏 |
 
-结论：**在未修改 Relation/LRU 实现的前提下，第一版最安全的方案是 raw Utf8 view 仅作为 decode→Arrow/IPC 的短生命周期 lease，不进入 `cachedRelations` 的长期持有；若要在 Relation 长期保留 raw view，必须单独设计 owned raw column + 缓存预算/淘汰释放，并单独评审。**
+结论：**在未修改 Relation/LRU 实现的前提下，第一版最安全的方案是 raw Utf8 view 仅作为 decode→Arrow/IPC 的短生命周期 Registration Payload lease，不进入 `cachedRelations`；缓存命中采用现有 decoded JS String fallback（不重新 export、不隐式恢复 frame）；若要在 Relation 长期保留 raw view，必须单独设计 owned raw column + 缓存预算/淘汰释放，并单独评审。**
+
+补充（B0 §0.1）：即使不引入 raw view，当前 decoded Relation 的 `validity` 子视图仍会隐式持有 frame/L2 bytes；B0 推荐单独批准 validity bitmap 复制到独立 buffer 的小改动，或明确记录该基线保留成本。B0 不修改该实现。
 
 ## 7. 测试矩阵
 
@@ -250,6 +350,9 @@ export interface Xrb1ColumnarBatch {
 | Relation 释放后 frame 可回收 | `--expose-gc` + WeakRef 生命周期 | Relation/drop/GC 后 WeakRef 释放，无全局残留 |
 | LRU 淘汰后无意外保留 | 容量 2 LRU 模拟/真实 service 缓存（后续） | 淘汰 Relation 的 payload/frame 可回收；保留项仍可用 |
 | 注册失败后无 frame 泄漏 | Task A4 事务失败/recovery 场景配合 raw view | 失败后 lease/Arrow/IPC 临时对象释放，旧表可用 |
+| B0 validity 隐式持有（新增） | nullable Utf8/Float64 vs non-nullable；frame view 释放/ArrayBuffer 存活/Relation 释放后回收 | 记录 `validitySharesFrameBuffer` 与 WeakRef(ArrayBuffer) 观测；验证 `production-b0-validity-retention.json` |
+| B0 Owner/Lease 语义（新增） | 多 lease、幂等 release、release 后已有 Vector IPC、release 后拒绝新 Vector、异常 finally | 与 B1 测试门禁一致；release != 内存释放 |
+| B0 Registration Payload（新增） | cache miss payload→register→release；memory/L2 cache hit fallback；多 relation/失败退出无泄漏 | payload 不进入 Relation/LRU；fallback 正确；try/finally 全覆盖 |
 | 生产 fallback parity | Numeric/Mixed/Strings 100K/500K | schema/rowCount/null/numeric/UTF-8 bytes/Int64/IPC roundtrip parity |
 
 测试分层：单元（offsets/validity/边界/rowFilter/LargeUtf8）、生命周期（WeakRef/GC/lease release/IPC 存活）、集成（Relation→registerRelation 事务/恢复/缓存）、E2E（100K/500K strings 与 mixed/numeric 回归）。
@@ -275,24 +378,27 @@ export interface Xrb1ColumnarBatch {
 
 ## 9. 风险与未决问题
 
-1. **Decode 成本是否真正省掉**：若 Relation/语义层继续保留 JS String[]，raw view 只省 Arrow Builder 的 JS String→UTF8 二次编码与数组构建；只有进一步采用“raw/owned Utf8 列 + 语义层按需解码”才能省掉每 cell `TextDecoder`（实验 100K strings decode 约 1010ms 未计入 Arrow 阶段）。后者是更大的契约变更，需单独立项。
-2. **Frame 保留 vs 复制策略**：共享单列视图会保留整个 frame；selected columns 很少/列跨度大时复制可能更省内存；需要预算阈值与实测。
-3. **Relation/LRU 长期驻留**：若 raw view 存进 Relation，frame 生命周期延长到缓存淘汰；本设计第一版建议不进入长期缓存，后续需专门设计 owned raw column 与 LRU release。
-4. **可变性防护**：JS TypedArray 不能运行时冻结；只能靠内部模块边界/只读契约/测试约束；若输入 frame 可能被外部修改，需提供 copy 保底。
-5. **偏移/端序/对齐**：u32→Int32 共享仅在小端且 offsets<=Int32 max 时安全；其它情况复制/转换 LargeUtf8。
-6. **DuckDB-Wasm LargeUtf8 语义**：需单独验证 DuckDB 列类型、查询与 Arrow LargeUtf8 映射；溢出路径不能默认使用。
-7. **IPC 复制仍存在**：raw Utf8 直构不会消除 `tableToIPC` 完整复制；strings 直构后 IPC encode 可能成为最大阶段，后续可能需要在 Task B 之外另立 IPC 优化任务。
-8. **与 Task A4 分块/事务/恢复的交互**：chunk 级 Arrow Table 必须不跨 IPC 编码/insert 保留；失败回滚/重建 connection 时释放 lease 与临时表；需新增失败生命周期测试。
-9. **多 frame/多 page 并发**：worker transfer/owner 独立；不允许全局 owner 表；并发生成/释放需引用计数准确。
-10. **API 兼容**：raw view 必须 opt-in；不得改变 `decodeXrb1Frame` 默认输出、既有 `Xrb1ColumnarBatch` 消费方、XRB1 协议或 `wasm.lock.json`。
+1. **B0 阻塞项：validity 隐式持有 frame**：现有解码路径 via validity subarray 保留整个 frame，可能显著影响 strings/mixed 的保留内存；在 B0 评审中决定单独 validity-copy 前置提交或接受基线成本；B1 不得在未声明的前提下改变 Decoder 默认行为。
+2. **B0 阻塞项：Registration Payload 调用链**：现有 service/LRU/L2 缓存在 decode 后只保留 Relation；若不同时改造 `relationFor`/`registerRelations` 传递临时 payload，raw view 要么无法到 register，要么被缓存延长生命周期；缓存命中必须明确 fallback 策略。
+3. **Decode 成本是否真正省掉**：若 Relation/语义层继续保留 JS String[]，raw view 只省 Arrow Builder 的 JS String→UTF8 二次编码与数组构建；只有进一步采用“raw/owned Utf8 列 + 语义层按需解码”才能省掉每 cell `TextDecoder`（实验 100K strings decode 约 1010ms 未计入 Arrow 阶段）。后者是更大的契约变更，需单独立项。
+4. **Frame 保留 vs 复制策略**：共享单列视图会保留整个 frame；selected columns 很少/列跨度大时复制可能更省内存；需要预算阈值与实测。
+5. **Relation/LRU 长期驻留**：若 raw view 存进 Relation，frame 生命周期延长到缓存淘汰；本设计第一版建议不进入长期缓存，后续需专门设计 owned raw column 与 LRU release。
+6. **可变性防护**：JS TypedArray 不能运行时冻结；只能靠内部模块边界/只读契约/测试约束；若输入 frame 可能被外部修改，需提供 copy 保底。
+7. **偏移/端序/对齐**：u32→Int32 共享仅在小端且 offsets<=Int32 max 时安全；其它情况复制/转换 LargeUtf8。
+8. **DuckDB-Wasm LargeUtf8 语义**：需单独验证 DuckDB 列类型、查询与 Arrow LargeUtf8 映射；溢出路径不能默认使用。
+9. **IPC 复制仍存在**：raw Utf8 直构不会消除 `tableToIPC` 完整复制；strings 直构后 IPC encode 可能成为最大阶段，后续可能需要在 Task B 之外另立 IPC 优化任务。
+10. **与 Task A4 分块/事务/恢复的交互**：chunk 级 Arrow Table 必须不跨 IPC 编码/insert 保留；失败回滚/重建 connection 时释放 lease 与临时表；需新增失败生命周期测试。
+11. **多 frame/多 page 并发**：worker transfer/owner 独立；不允许全局 owner 表；并发生成/释放需引用计数准确。
+12. **API 兼容**：raw view 必须 opt-in；不得改变 `decodeXrb1Frame` 默认输出、既有 `Xrb1ColumnarBatch` 消费方、XRB1 协议或 `wasm.lock.json`。
 
 ## 10. 后续生产实施拆分建议（评审通过后）
 
 | 阶段 | 内容 | 边界/门禁 |
 | --- | --- | --- |
-| B1 | Raw frame owner/lease + Decoder opt-in raw Utf8 view 接口 + 边界单元测试 | 不改默认 decode 输出；不接入 Relation 缓存；验证 offset/validity/null/empty/oom/overflow 拒绝 |
+| **B0** | 本修订评审：validity 基线核实、Registration Payload 调用链/缓存 fallback、Owner/Lease 多租约/幂等/异常语义；独立 validity-copy 前置变更决策（仅设计/验证，不改生产代码） | 评审通过前不启动 B1；验证结果 `production-b0-validity-retention.json` |
+| B1 | Raw frame owner/lease + Decoder opt-in raw Utf8 view 接口 + 边界单元测试（若批准，含独立 validity-copy 前置提交） | 不改默认 decode 输出；不接入 Relation 缓存；验证 offset/validity/null/empty/oom/overflow 拒绝、多 lease/幂等/异常 finally |
 | B2 | `xrb1-arrow.ts` Utf8/LargeUtf8 直构 + rowFilter/selected/copy fallback + parity/IPC 测试 | 与 A1/A2 共存；不改变 Mixed 异质字符串化语义；可 feature flag 关闭回退旧路径 |
 | B3 | Relation/register 集成与生命周期策略（第一版建议 ephemeral lease，不默认缓存 raw view；评估 owned raw column 方案） | A4 事务/锁/恢复路径集成；释放/LRU/失败无泄漏；单独评审缓存策略 |
 | B4 | 100K/500K E2E + 内存/生命周期基准 + DuckDB LargeUtf8 验证 | 达到性能收益且无回归；Task A 与 Task B 独立提交/独立回滚 |
 
-**Task B 当前完成标准：设计文档评审通过；生产 Decoder / Arrow Adapter / DuckDB 注册链路在评审通过前不得修改。**
+**Task B 当前完成标准（B0）：设计文档修订评审通过；B0 验证结果归档；生产 Decoder / Arrow Adapter / DuckDB 注册链路 / Relation 缓存不得修改。B1 尚未启动，等待 B0 评审结论。**
