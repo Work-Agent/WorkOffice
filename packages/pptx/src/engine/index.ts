@@ -1242,6 +1242,8 @@ const commands: Record<string, PluginCommand> = {
           notes.push(unpicked.message)
         }
         notes.push(...formatPageIssues(deck.issues))
+        // 展开提示（覆盖警告 / 字体解析 / 未知版式等）：check 与 create 同源
+        notes.push(...deck.notes)
         const baseDir = baseDirOfRef(ref)
         const built = await buildDesignDeck(deck, { ...(baseDir ? { baseDir } : {}) })
         bytes = await applyNativeCharts(built.bytes, built.nativeCharts)

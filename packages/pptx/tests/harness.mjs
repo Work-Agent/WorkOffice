@@ -151,6 +151,8 @@ export async function vendorOps() {
       contents: [
         "export { openPptx, savePptx, listMasterParts, parseMasterPart } from '@genoffice/pptx-engine'",
         "export { runTxn } from '@genoffice/pptx-ops'",
+        "export { buildRenderSlide, EMU_PER_PX_96 } from '@genoffice/pptx-render'",
+        "export { auditSlideFindings } from '@genoffice/pipelines/slides/layout-audit'",
         // 插件侧的纯函数（图片格式：校正 / 重新着色）也打进来，测试与页面同源
         `export { normalizePictureAdjust, adjustBlipNodes, applyPictureAdjust, recolorPresetKey, previewFilter, effectsOfNode } from '${srcOf('shared/picture-adjust')}'`,
         `export { setPictureAdjust, registerPictureAdjustOp } from '${srcOf('shared/ops-picture-adjust')}'`,

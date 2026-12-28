@@ -24,6 +24,8 @@ import { fetchSpecImage, type FetchedImage } from './images'
 import { asPagesInput } from '../shared/check'
 import { assetPlanOf, type AssetPlanPage } from '../shared/asset-plan'
 import { expandDeck } from '../shared/design'
+import { chartSeriesColors, type StyleSpec } from '../shared/style-spec'
+import { findPreset } from '../shared/styles'
 import { applyImageStyles } from './image-effects'
 import { normalizeImageStyle, type ImageStyleSpec } from '../shared/image-effects'
 
@@ -35,6 +37,8 @@ export interface NativeChartSpec {
   title?: string
   categories: string[]
   values: number[]
+  /** 来自 StyleSpec.chart.series（按系列数确定性循环）；缺失时保持旧的默认主题色 */
+  colorScheme?: string[]
 }
 
 export interface NativeTableSpec {
@@ -81,7 +85,10 @@ function imageStylesOf(pages: Array<Record<string, unknown>>): ImageStyleSpec[] 
   return specs
 }
 
-function nativeChartsOf(pages: Array<Record<string, unknown>>): NativeChartSpec[] {
+function nativeChartsOf(
+  pages: Array<Record<string, unknown>>,
+  deckStyle: StyleSpec | null,
+): NativeChartSpec[] {
   const out: NativeChartSpec[] = []
   pages.forEach((page, index) => {
     if (page['nativeChart'] !== true || page['layout'] !== 'chart_with_insight') return
@@ -90,6 +97,9 @@ function nativeChartsOf(pages: Array<Record<string, unknown>>): NativeChartSpec[
       numericValue((item as Record<string, unknown>)['value'] ?? (item as Record<string, unknown>)['title']),
     )
     if (items.length < 2 || values.some((value) => value === null)) return
+    // 页级 style 可覆盖整份风格；tone 只翻转明暗，不影响图表系列色。
+    const pageStyle = typeof page['style'] === 'string' ? findPreset(page['style']) : null
+    const colors = chartSeriesColors(pageStyle ?? deckStyle, 1)
     out.push({
       page: index,
       ...(typeof page['title'] === 'string' ? { title: page['title'] } : {}),
@@ -98,6 +108,7 @@ function nativeChartsOf(pages: Array<Record<string, unknown>>): NativeChartSpec[
         return typeof title === 'string' && title.trim() ? title : `${i + 1}`
       }),
       values: values as number[],
+      ...(colors.length > 0 ? { colorScheme: colors } : {}),
     })
   })
   return out
@@ -133,6 +144,12 @@ export function parseDesignDeck(rawPages: unknown, styleInput?: unknown): Design
   if (!input) throw coded('command.invalid', 'pages 必须是页面数组、{pages:[…]} 或单个页面对象')
   // 高层页面（版式 + 内容）先摆成低层 spec；低层页面原样透传。
   const expanded = expandDeck(input.pages, styleInput)
+  if (expanded.validation.errors.length > 0) {
+    const detail = expanded.validation.errors
+      .map((issue) => `${issue.path}: ${issue.message}`)
+      .join('；')
+    throw coded('command.invalid', `风格校验失败：${detail}`)
+  }
   let parsed: ReturnType<typeof parseDeckSpec>
   try {
     parsed = parseDeckSpec(JSON.stringify({ pages: expanded.pages }), { localImages: true })
@@ -146,7 +163,7 @@ export function parseDesignDeck(rawPages: unknown, styleInput?: unknown): Design
     spec: parsed.spec,
     issues: parsed.issues,
     notes: expanded.notes,
-    nativeCharts: nativeChartsOf(expanded.pages),
+    nativeCharts: nativeChartsOf(expanded.pages, expanded.spec),
     nativeTables: nativeTablesOf(expanded.pages),
     imageStyles: imageStylesOf(expanded.pages),
     assetPlan: assetPlanOf(expanded.pages, expanded.brand?.productImages ?? []),
@@ -199,6 +216,7 @@ export async function applyNativeCharts(
           ...(chart.title ? { title: chart.title } : {}),
           categories: chart.categories,
           series: [{ name: chart.title ?? '数据', values: chart.values }],
+          ...(chart.colorScheme ? { colorScheme: chart.colorScheme } : {}),
           offset: { x: 80 * px, y: 220 * px, cx: 620 * px, cy: 300 * px },
         },
       ],

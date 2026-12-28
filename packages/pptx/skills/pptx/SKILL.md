@@ -50,44 +50,56 @@ ws pptx/pptx insertImage file:///w/a.pptx --slide 1 --image "https://…/a.jpg" 
 2. **没有模板、要能交付** → **设计稿**（默认）：先按内容选风格预设，再逐页写"版式 + 内容"。**坐标由引擎算**，你只写内容和版式名。
 3. **只要文字骨架** → `slides` / Markdown `content`。白底两段文字，只适合草稿。
 
-**不要因为"没有模板"就退回文字稿。** 风格来自预设或 style.md，版式来自版式库，两者都不需要模板文件。
+**不要因为"没有模板"就退回文字稿。** 风格来自预设（或 `{ preset, colors, … }` 覆盖），版式来自版式库，两者都不需要模板文件。`style.md` 纯文本不是设计源：只按里面的色值做调色板检查，不参与配色/版式。
 
 ### 第 1 步：按内容选风格（一次，1 分钟）
 
-`pptx_check({styles:true})` 列出全部预设。选择依据是**内容形态**，不是个人审美：
+**预设清单、场景推荐、预设视觉属性和 artDirection，一律以 `pptx_check({styles:true})` 的实际输出为准**（传 `style` 时还会给出当前风格的三个方向）。SKILL 不维护第二份预设表，不自行推导未列出的配对关系；新增预设不需要改 SKILL。
 
-| 内容 | 预设 | 理由 |
-| --- | --- | --- |
-| 汇报 / 复盘 / 商业分析 | `consulting-navy` | 深蓝 + 单一琥珀强调色，数据可信感强 |
-| 产品发布 / 技术方案 / 路演 | `tech-dark` | 暗场投影，亮青强调 |
-| 品牌 / 市场 / 内容策划 | `editorial-warm` | 暖白纸感 + 衬线标题，图多不脏 |
-| 学术 / 内部评审 / 制度说明 | `minimal-mono` | 无装饰，信息密度优先 |
-| 培训 / 产品介绍 / 团队分享 | `fresh-teal` | 青绿 + 大圆角，亲和 |
-| 发布会 / 招商 / 竞选 | `bold-red` | 主张优先，超大标题 |
+选型流程：
 
-要自己的配色就传 `{ preset: "consulting-navy", colors: { accent: "#E4572E", bg: "#101820" } }`，
+1. 按任务内容、受众、使用场景判断属于哪个 **scene**（`business` / `finance` / `gov` / `tech` / `education` / `creative` / `health` / `print`）。
+2. 调用 `pptx_check({styles:true})` 取最新风格指南。
+3. 先看该 scene 的**默认预设**和**备选预设**（推荐排序，不是白名单）。
+4. 结合 PresetGuide 的**适合场景 / 避免场景 / 视觉特征 / 推荐版式**判断。
+5. 查看**当前基准风格的三个 artDirection**，必要时换方向（见第 1.5 步）。
+6. 确定 preset 与方向后，再写 outline 和逐页内容。
+7. 预设的 `layouts` / PresetGuide 的 `layoutPreferences` 只是**推荐版式（advisory）**，不是限制：`LAYOUT_NAMES` 里的合法版式都可以用，选非推荐版式不报错。
+
+稳定的选择原则（不依赖动态输出，也不能被动态输出替代）：
+
+- 先看受众和内容属性，不凭预设名字猜效果（`check styles` 里有视觉特征与关键色/字体）；
+- 数据密集型页面优先可读性（表格/图表/数字对齐），装饰克制；
+- 正式汇报/政务/制度材料避免过度装饰；创意/发布可接受更强对比；
+- 整份 deck 保持同一预设/同一风格基调，个别页只用 `tone/density/decor` 做节奏变化；
+- 用户给了模板/品牌规范时按模板或 Brand Kit 走，不自行挑预设；
+- **不要把推荐变成限制**：scene default 是首选建议，alternatives 是可选替代，均不是完整白名单；可按品牌/用户明确要求/内容需要选其他合法预设。
+
+**降级**：如果 `pptx_check({styles:true})` 调用失败，不要凭空编造预设 ID、颜色 token 或方向配对——可以使用已知合法的预设（如 `consulting-navy`）作为临时 fallback，并明确告知用户动态风格指南暂不可用；指南恢复前不得自创新预设定义。
+
+要自己的配色就传 `{ preset: "<合法预设 id>", colors: { accent: "#E4572E", bg: "#101820" } }`，
 或干脆用低层 `elements` 自己写颜色（见文末）。
 
 ### 第 1.5 步：先给方向，再写整份（推荐）
 
-同一份内容先给 **2–3 个方向**，每个方向只出「封面 + 一页正文」样板，让用户选；选定后再展开全 deck。
-方向 = 风格 + 明暗 + 密度 + 装饰，四个参数都在页面上生效：
+同一份内容先给 **3 个方向**，每个方向只出「封面 + 一页正文」样板，让用户选；选定后再展开全 deck。
+三个方向由当前基准风格实际生成，**直接取 `pptx_check({styles:true, style})` 输出里的「当前风格的 art directions」**（`artDirections()` 的真实结果；同一输入固定，`dir-1` 是基准，`dir-2/3` 是跨风格搭档）。字段形状示意（实际 `style/tone/density/decor/differences` 以命令输出为准，本文件不维护配对表）：
 
-```json
-[
-  { "id": "dir-1", "label": "稳妥可信", "style": "consulting-navy", "tone": "light",
-    "density": "normal", "decor": "line", "why": "汇报/复盘，最不容易出错" },
-  { "id": "dir-2", "label": "高对比", "style": "tech-dark", "tone": "dark",
-    "density": "normal", "decor": "block", "why": "发布会/路演，远看有焦点" },
-  { "id": "dir-3", "label": "留白编辑感", "style": "editorial-warm", "tone": "light",
-    "density": "airy", "decor": "none", "why": "品牌/观点稿，靠标题和图片立住" }
-]
+```text
+- dir-1 稳妥可信 ｜ style <当前基准预设> ｜ tone light ｜ density normal ｜ decor <基准装饰>
+    差异：基准方向……
+- dir-2 高对比 ｜ style <对比搭档> ｜ tone dark ｜ density normal ｜ decor <搭档装饰>
+    差异：明暗 dark；强调色/底色/圆角/字体等具体变化（见输出）
+- dir-3 留白编辑感 ｜ style <留白搭档> ｜ tone light ｜ density airy ｜ decor none
+    差异：密度 airy；装饰 none；强调色/底色/圆角/字体等具体变化（见输出）
 ```
 
-- 三个方向必须**风格或 tone/density/decor 至少两项不同**，不要只换强调色；
+- 不要自己编造 preset 配对或方向参数；用命令输出的 `style/tone/density/decor` 与 `differences`；
+- 三个方向本来就有可解释的视觉差异（至少 tone/density/decor 与预设 token 多项不同），不要只换强调色；
 - 样板只写封面 + 一页内容，不要先生成 20 页再让用户挑；
 - 用户回「dir-2」后，把该方向的四个参数写进每一页（或整份统一用该 `style`，个别页再覆盖）；
-- 用户明确给了模板/品牌规范时跳过这一步，按模板走。
+- 用户明确给了模板/品牌规范时跳过这一步，按模板走；
+- 指南不可用时的降级同第 1 步：不编造方向，直接按已知合法预设出样板并说明。
 
 ### 第 2 步：写 outline（一次）
 
@@ -327,9 +339,11 @@ pptx_review({ ref, round: 1, verdicts: [
 
 **不写 `layout`** 时会按内容自动挑（首页封面 / 末页结尾 / 3 项→三栏 / 2 项→对比 / 1 个 value→大数字 / 图+正文→图文 / 其余→项目符号）。自动挑能跑，但**显式写版式更稳**，也才好让 outline 校验版式变化。
 
+**版式建议是 advisory**：`check({styles:true})` 里的 `推荐版式（advisory，不是限制）` 与预设的 `layouts` 只是建议排序；上表任何合法版式都可以用，选了不在推荐列表里的版式不会报错（只有不存在的版式名才会被 check 报错）。
+
 ## 风格 = 色 + 字 + 尺度 + 装饰规则
 
-预设已经写好 6 套 token。想在预设上改一两个色：
+预设清单与每套的色/字/尺度/装饰 token 以 `pptx_check({styles:true})` 输出为准（不要在 SKILL 里维护静态表）。想在预设上改一两个色：
 
 ```json
 { "preset": "editorial-warm", "colors": { "accent": "#C2410C", "bg": "#FBF7F0" } }
@@ -353,10 +367,12 @@ pptx_review({ ref, round: 1, verdicts: [
 `logo` 会放在封面/章节/结尾右上角；`productImages` 会在图片版式没给
 `image` / `images` 时作为后备。它们都只接受本地路径、`file://` 或 `data:` URL。
 
-要完全自定义（自定义配色/字号），两条路：
+要改风格，优先在预设上做受限覆盖（不写完整 StyleSpec）：
 
-1. 传 `style` 为 style.md 文本（只做调色板检查），版式仍按默认预设上色；
-2. 或用**低层 `elements`** 自己写颜色与坐标（见文末），此时 `layout` 不生效。
+1. `style: { preset: "consulting-navy", colors: { accent: "#0F766E" }, font: { title: "Georgia" }, backgrounds: { cover: "#123456", content: "#F5F5F5" }, chart: { series: ["#2563EB", "#0F766E", "#D97706"] } }`；
+   覆盖会做对比度/字号/版式名校验，不达标直接报错（不静默改值），`notes` 里会给出字体解析结果（写入名称 vs 实际可用性 unknown）；
+2. 需要完全自由排版时才用**低层 `elements`** 自己写颜色与坐标（见文末），此时 `layout` 不生效；
+3. `style` 传纯文本（style.md）只会按里面的色值做调色板检查，不改变配色。
 
 ## 图片
 

@@ -41,7 +41,8 @@ import {
   type LengthFinding,
 } from './length'
 import { findingSeverity, rubricFindings } from './rubric'
-import { presetColors, presetsGuide } from './styles'
+import { presetColors } from './styles'
+import { stylesBlock } from './style-guide'
 import {
   extractLayoutSkeleton,
   formatSkeletonForPrompt,
@@ -125,16 +126,17 @@ function pagesBlock(raw: unknown, outlineRaw: unknown, styleInput: unknown): str
   const rawPages = deck.pages
   const outline = outlineRaw === undefined ? null : outlineOf(outlineRaw)
   const entries = outline?.outline.pages ?? null
-  const palette = deck.preset
-    ? new Set(presetColors(deck.preset))
+  const palette = deck.spec
+    ? new Set(presetColors(deck.spec))
     : deck.markdown
       ? stylePalette(deck.markdown)
       : null
 
   const lines: string[] = [
     `pages 检查：${rawPages.length} 页${entries ? ` · outline ${entries.length} 页` : ''}${
-      deck.preset ? ` · 风格 ${deck.preset.label}` : palette && palette.size > 0 ? ' · style 调色板' : ''
+      deck.spec ? ` · 风格 ${deck.spec.label}` : palette && palette.size > 0 ? ' · style 调色板' : ''
     }`,
+    ...deck.validation.errors.map((issue) => `error style: ${issue.path}: ${issue.message}`),
     ...deck.notes,
   ]
   if (entries && entries.length !== rawPages.length)
@@ -151,7 +153,12 @@ function pagesBlock(raw: unknown, outlineRaw: unknown, styleInput: unknown): str
       issues.push(`warning: ${finding.message}`)
     for (const finding of rhythm.filter((item) => item.page === index))
       issues.push(`warning: ${finding.message}`)
-    const unsafeFonts = unsafeFontsOf((parsed.spec as { elements?: never[] }).elements ?? [])
+    const sourcePage = input.pages[index]
+    const rawElements =
+      sourcePage && typeof sourcePage === 'object' && Array.isArray((sourcePage as { elements?: unknown }).elements)
+        ? ((sourcePage as { elements: never[] }).elements)
+        : []
+    const unsafeFonts = unsafeFontsOf(rawElements)
     if (unsafeFonts.length > 0)
       issues.push(
         `blocking: 字体不在安全清单 → ${unsafeFonts.join(' / ')}（PowerPoint 会替换，换行会变）`,
@@ -173,7 +180,7 @@ function pagesBlock(raw: unknown, outlineRaw: unknown, styleInput: unknown): str
       const off = offPaletteColors(parsed.spec, palette)
       if (off.length > 0)
         issues.push(
-          `warning: 这些颜色不在${deck.preset ? '预设' : ' style.md '}的调色板里 → ${off.join(' ')}`,
+          `warning: 这些颜色不在${deck.spec ? '预设' : ' style.md '}的调色板里 → ${off.join(' ')}`,
         )
     }
     if (issues.length === 0) lines.push(`p${index} ok`)
@@ -363,7 +370,7 @@ export async function runCheck(
   const needsOpened = wantsAudit || wantsSkeleton || (wantsLength && !hasOutline && !hasPages)
 
   const blocks: string[] = []
-  if (wantsStyles) blocks.push(presetsGuide())
+  if (wantsStyles) blocks.push(stylesBlock(params['style']))
   if (hasOutline) {
     const outline = outlineOf(params.outline)
     blocks.push(formatOutlineIssues(outline.issues, outline.outline.pages.length).join('\n'))

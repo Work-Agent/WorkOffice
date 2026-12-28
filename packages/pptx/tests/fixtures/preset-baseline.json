@@ -1,0 +1,62 @@
+{
+  "consulting-navy": {
+    "cover_typography_hero": "c9e628acf06977eac8ed6c0de1c1f58d543acac4083cb5363047c199768da053",
+    "title_and_bullets": "f5281c29e8a047f5c6ffdabf26709c7ca5fe10ee83de1e23e858255cf8c7e73d",
+    "kpi_cards_row": "3a2016c38bce0fb38eb0f177f5e2b4d70f1ff3bbbd66f41e38dd4017dbc1b90f",
+    "three_column_cards": "852d9df386000e7a3bb59d863d4cce5ebd4bfadb3a8703da5148f6e532a90efe",
+    "chart_with_insight": "bc0b8711a079efc879ca2b6cc798baf243243c6391666a27a95421f2887fdb5f",
+    "section_divider": "f867e197be6c8ce16e7a925bd5c0d45a98f684141e069179108df6fef04a3cfb",
+    "closing_thank_you": "9a89cdecc61c949641488c53e67fed6bd6001cf1a80320882db45cf5aa46888e",
+    "two_column_comparison": "8adf589e8162850ed4bb6c5c8ff6e417eb35fa171cd250c2adc248e2c8c53df4"
+  },
+  "tech-dark": {
+    "cover_typography_hero": "bd625f57afa165d21102efdb313342728acb2ba4d26339ec12177c3b8437fa31",
+    "title_and_bullets": "089aff6cb0c8e2eca3480eb2f352937bd14ae1e42f7a590b9f036a390e846b5f",
+    "kpi_cards_row": "1a8c1d2bb46c767284b938b1779dd3cc69e59e3f5d3f9dab2da84d5e63bc05d5",
+    "three_column_cards": "268e6a0e59f6ebcd860c3f8b9a2260a13f70dfc77765c988d863391f1238ed38",
+    "chart_with_insight": "1fee6decc5ab405de9c019f62ae6782d669d3538580e5736d2c9e81c6971f0f5",
+    "section_divider": "27ea8d7b1c211c87e107d4cb62e779e0336c42ff7a896691508ce56eadd3e4fc",
+    "closing_thank_you": "fecc73cae0b4ef1558ed234127ad06815695ed583c5aa1fb548d0937a0472462",
+    "two_column_comparison": "3d775c63697d1624ef6ae4020fe06456714c9e56d794eb9d5c33b7e1d0623f8e"
+  },
+  "editorial-warm": {
+    "cover_typography_hero": "9abe5baca3de82746a083dfee6a2eb95b2fb98464029906de027fd2ac80e6b92",
+    "title_and_bullets": "6b06c3b1bf43b467390536bde302cc50a6f0c808d48e97f74e6f12b6221240b4",
+    "kpi_cards_row": "2000b041918c25ae500284ff7419921d32b12cf0ecda2def5fe0bbc2da80875d",
+    "three_column_cards": "84f78ffab41beb0ba3dced059d97f6e7d866a4eeada87627559544106926226c",
+    "chart_with_insight": "c22e34f150e347e20d4f12d7296577b4265e22a4d0793889230f8f01010d1416",
+    "section_divider": "7b7d7c7e2bff699f7dc39364d63d8739d8c1f9bd819128419bfb4c4be002599a",
+    "closing_thank_you": "d39056b1322f8bd4ed26dd12d07a673581f0adc8c4f5fc8c87b296ebcc667714",
+    "two_column_comparison": "0017d2942828fce63bfbf632f96d23b9b59f4e9d61e7146362f7fc0d30102bbe"
+  },
+  "minimal-mono": {
+    "cover_typography_hero": "076fd1930cee4cb14b27dc707f78c3c5e08a21923b443b7e1e0f0d26f24ec5e5",
+    "title_and_bullets": "94c6bac2781e4afd5e27958ce9ed7df0f74aee4734e2b22eaf4fea30741b3787",
+    "kpi_cards_row": "5646c67eeaddb7166a3be321afe1a930cb885ccbd2185235330fa7268e9d87c5",
+    "three_column_cards": "a8aca93d44541086b95336bebbdf5960ec9178e2d2a4a88d95adcae9e44da8d1",
+    "chart_with_insight": "aa919319fa646aad1dee8384adce73d83782182ebb7a3e362806c3862d1392f3",
+    "section_divider": "47fd7a10b38366a49ead4e19ac8918addcfaef53ccc30daaf2d9d0387afc52c7",
+    "closing_thank_you": "6e4aa8988d8e5e53088ad1ef3cae4ebc32c2192d412670ca464d872ac6108b93",
+    "two_column_comparison": "4bd310ba1ef4adb873a9ee8bc260170943fb0e703bb2b9ef2e49b86340ab2746"
+  },
+  "fresh-teal": {
+    "cover_typography_hero": "4e9c3c4ca233e1e7d7ec5ee40d5fbc78e3b5ca97e0d10f8dbbff73d73c23348a",
+    "title_and_bullets": "c7e9db47ea7ceff397e40bb826800167dbd14bf54262a6eebb25ec9599a3894e",
+    "kpi_cards_row": "55086c5dea412d18a2ee756f08a75b12c8bfaa66b5013e001b9ea5a19917030e",
+    "three_column_cards": "5acf00c8eac6d73aa5bdfe2276269c01fc1c2f30751ddf09b66376091910730d",
+    "chart_with_insight": "e15b6103052edeedf4e49b206e3d5d3d7fe7b3fc399cb22dd0f39d4f5a2da0ac",
+    "section_divider": "c3c7b4e94cf76e03cd1354e4d44ee24e37dbb5fa0ba6e94092662ff5cc4f9d77",
+    "closing_thank_you": "773b184c0d53a6521c67dbee5a58d52322fa240c74b11b03cea9c7d4db943535",
+    "two_column_comparison": "ac095d8a6172b014e43c3d1ee052434e58d63ed8434acfd5c64c2bc689244c4c"
+  },
+  "bold-red": {
+    "cover_typography_hero": "371ca2276197eb9e4c3ed5763fafdfbe1fcd8323570d0c1557e314d39f1c59e4",
+    "title_and_bullets": "b4fca7822ad7c8c4487a3bb34ededeb0526191607e3d6bb0ee0b7d4d96170b82",
+    "kpi_cards_row": "cd81054a0245b7cdbcd4728ed6fdddb9279dbca15d5e1cf0e8e1d97445187ca0",
+    "three_column_cards": "666881dd4048d03aa767f57b15548fd5a6dfc3e9711d76c754c449134528c70a",
+    "chart_with_insight": "d4a40c70ee41d28031a889f93cbb06ad767a2a5622ba62089dc1a4783f465adc",
+    "section_divider": "2e93a2cbf199f93c921f925572d416525a265d9002c1df2e4b440ec93933b4e2",
+    "closing_thank_you": "b76109943c8a4c1f963dbd4eba713a546c2986d1d65cbbdf14a3bb1cc49f294c",
+    "two_column_comparison": "0600a17684a31579d460b6f19ec1809da702c7d556d8d3643cbb91ce96b70898"
+  }
+}

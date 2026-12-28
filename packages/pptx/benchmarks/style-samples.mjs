@@ -1,0 +1,160 @@
+// ─── P1 预设样板渲染（L4 人工/Agent 视觉抽检用） ───────────────────────
+//
+// 把 10 套预设 × 5 类样板页渲染成 PNG（workspace 内 benchmarks/.render/style/），
+// 生成 review.md / review.json 供逐页看。
+//
+// 用法：
+//   node benchmarks/style-samples.mjs            # 全部 10 套
+//   node benchmarks/style-samples.mjs --only corporate-light,finance-clean
+//
+// 注意：这只是 L4 人工抽检的素材，不是像素 diff 门禁；
+// L1–L3 自动化断言在 tests/preset-samples.test.mjs。
+
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { fileURLToPath } from 'node:url'
+import { build as esbuild } from 'esbuild'
+import { createCanvas, Path2D, Image, loadImage } from '@napi-rs/canvas'
+import { createHarness, loadEngine } from '../tests/harness.mjs'
+import {
+  STYLE_SAMPLE_PAGES,
+  STYLE_SAMPLE_PRESET_IDS,
+} from '../tests/fixtures/style-sample-pages.mjs'
+
+const root = fileURLToPath(new URL('..', import.meta.url))
+const outRoot = new URL('./.render/style/', import.meta.url)
+const buildDir = new URL('./.build/', import.meta.url)
+
+globalThis.Path2D = Path2D
+globalThis.Image = Image
+globalThis.window = { devicePixelRatio: 1 }
+globalThis.document = {
+  createElement(tag) {
+    if (tag === 'canvas') return createCanvas(1, 1)
+    throw new Error(`unsupported canvas host element: ${tag}`)
+  },
+  fonts: { addEventListener() {}, removeEventListener() {} },
+}
+
+await mkdir(outRoot, { recursive: true })
+await mkdir(buildDir, { recursive: true })
+await esbuild({
+  absWorkingDir: root,
+  entryPoints: [fileURLToPath(new URL('./render-entry.ts', import.meta.url))],
+  outfile: fileURLToPath(new URL('./.build/render-entry.mjs', buildDir)),
+  bundle: true,
+  platform: 'node',
+  format: 'esm',
+  target: 'node22',
+  tsconfig: fileURLToPath(new URL('../tsconfig.json', import.meta.url)),
+  logLevel: 'silent',
+})
+
+const onlyArg = process.argv.indexOf('--only')
+const only =
+  onlyArg >= 0
+    ? new Set(String(process.argv[onlyArg + 1] ?? '').split(',').map((s) => s.trim()).filter(Boolean))
+    : null
+const presets = STYLE_SAMPLE_PRESET_IDS.filter((id) => !only || only.has(id))
+if (presets.length === 0) {
+  console.error('没有匹配的预设 id')
+  process.exit(1)
+}
+
+const seed = new Uint8Array(await readFile(new URL('../dist/seed.pptx', import.meta.url)))
+const engine = await loadEngine()
+const { renderPptx } = await import(new URL('./.build/render-entry.mjs', buildDir).href)
+
+const rows = []
+for (const presetId of presets) {
+  const dir = new URL(`${presetId}/`, outRoot)
+  await mkdir(dir, { recursive: true })
+  const deckPath = fileURLToPath(new URL('deck.pptx', dir))
+  const harness = createHarness(engine, seed)
+  const ref = `file:///style-samples/${presetId}.pptx`
+  try {
+    await harness.run('create', {
+      ref,
+      pages: JSON.stringify(STYLE_SAMPLE_PAGES),
+      style: presetId,
+    })
+    await writeFile(deckPath, harness.files.get(ref))
+  } finally {
+    harness.stop()
+  }
+  const svgs = await renderPptx(deckPath)
+  for (const [index, svg] of svgs.entries()) {
+    const page = STYLE_SAMPLE_PAGES[index]
+    const pngName = `page-${index + 1}.png`
+    try {
+      const image = await loadImage(`data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`)
+      const canvas = createCanvas(image.width, image.height)
+      const context = canvas.getContext('2d')
+      context.drawImage(image, 0, 0)
+      const png = canvas.toBuffer('image/png')
+      await writeFile(fileURLToPath(new URL(pngName, dir)), png)
+      rows.push({
+        preset: presetId,
+        page: index + 1,
+        layout: page.layout,
+        title: page.title ?? '',
+        width: image.width,
+        height: image.height,
+        bytes: png.byteLength,
+        image: `${presetId}/${pngName}`,
+      })
+    } catch (error) {
+      rows.push({ preset: presetId, page: index + 1, layout: page.layout, error: String(error?.message ?? error) })
+    }
+  }
+}
+
+console.table(rows.map((row) => ({ preset: row.preset, page: row.page, layout: row.layout, bytes: row.bytes, error: row.error })))
+if (rows.some((row) => row.error)) process.exit(1)
+
+const expected = presets.length * STYLE_SAMPLE_PAGES.length
+if (rows.length !== expected) {
+  console.error(`样板页数量不对：期望 ${expected}，实际 ${rows.length}`)
+  process.exit(1)
+}
+
+const review = {
+  generatedBy: 'benchmarks/style-samples.mjs',
+  presets,
+  pages: rows.map((row) => ({
+    preset: row.preset,
+    page: row.page,
+    layout: row.layout,
+    title: row.title,
+    image: row.image,
+    width: row.width,
+    height: row.height,
+  })),
+  rubric: [
+    '封面/内容/数据/双栏/结尾 五类页在同一预设下视觉是否一致',
+    '标题与正文层级是否清晰，颜色对比是否舒服（不是只有对比度达标）',
+    '数据页：柱子颜色区分度、标签可读性、原生图表是否协调',
+    '卡片/线/块装饰是否克制，不抢内容',
+    '是否有明显 AI 模板感 / 像换个颜色的同一套模板（尤其 corporate-light vs finance-clean）',
+  ],
+  note: '逐页看 PNG；只记录 blocking 与明确收益的 polish，不做像素 diff。',
+}
+await writeFile(new URL('review.json', outRoot), `${JSON.stringify(review, null, 2)}\n`, 'utf8')
+const markdown = [
+  '# PPTX P1 预设样板视觉评审包',
+  '',
+  `预设：${presets.join(' / ')}`,
+  '',
+  ...rows.flatMap((row) => [
+    `## ${row.preset} · p${row.page} (${row.layout}) — ${row.title}`,
+    '',
+    `![${row.preset} page ${row.page}](${row.image})`,
+    '',
+  ]),
+  '## Rubric',
+  '',
+  ...review.rubric.map((item) => `- ${item}`),
+  '',
+]
+await writeFile(new URL('review.md', outRoot), `${markdown.join('\n')}\n`, 'utf8')
+console.log(`style samples ok · ${rows.length} 张 → packages/pptx/benchmarks/.render/style/`)
+console.log('review packet → packages/pptx/benchmarks/.render/style/review.md')

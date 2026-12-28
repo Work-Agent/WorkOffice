@@ -4,7 +4,7 @@
 // 理由和 genoffice 的 layout script 一样：坐标不该经过 LLM token 往返，
 // 手算出来的间距一定不齐，版式也就没有层次。
 //
-// 每个版式都只依赖 StylePreset 的 token（色/字号/圆角），换预设就换皮。
+// 每个版式都只依赖 StyleSpec 的 token（色/字号/圆角），换预设就换皮。
 
 import type {
   SpecElement,
@@ -13,7 +13,7 @@ import type {
   SpecShape,
   SpecText,
 } from '@genoffice/pipelines/slides/page-spec'
-import type { StylePreset } from './styles'
+import type { StyleSpec } from './style-spec'
 import { readableText } from './color'
 import { resolveFont } from './fonts'
 
@@ -164,13 +164,13 @@ function picture(x: number, y: number, w: number, h: number, url: string, captio
   return out
 }
 
-function rule(x: number, y: number, w: number, preset: StylePreset): SpecElement[] {
+function rule(x: number, y: number, w: number, preset: StyleSpec): SpecElement[] {
   if (preset.decor === 'none') return []
   if (preset.decor === 'block') return [rect(x, y, Math.min(w, 96), 8, preset.palette.accent)]
   return [rect(x, y, Math.min(w, 220), 3, preset.palette.accent)]
 }
 
-function bodyParagraphs(page: DesignPage, preset: StylePreset, color: string): SpecParagraph[] {
+function bodyParagraphs(page: DesignPage, preset: StyleSpec, color: string): SpecParagraph[] {
   const p = preset.palette
   const lines = Array.isArray(page.body) ? page.body : page.body ? page.body.split('\n') : []
   const out = lines
@@ -200,7 +200,7 @@ function card(
   w: number,
   h: number,
   item: DesignItem,
-  preset: StylePreset,
+  preset: StyleSpec,
 ): SpecElement[] {
   const p = preset.palette
   const pad = 28
@@ -248,7 +248,7 @@ function numericValue(value?: string): number | null {
 }
 
 /** 标题区：眉标 + 页标题 + 强调线。 */
-function heading(page: DesignPage, preset: StylePreset, y = 64): SpecElement[] {
+function heading(page: DesignPage, preset: StyleSpec, y = 64): SpecElement[] {
   const p = preset.palette
   const out: SpecElement[] = []
   let cursor = y
@@ -268,7 +268,7 @@ function heading(page: DesignPage, preset: StylePreset, y = 64): SpecElement[] {
   return out
 }
 
-function footnote(page: DesignPage, preset: StylePreset): SpecElement[] {
+function footnote(page: DesignPage, preset: StyleSpec): SpecElement[] {
   if (!page.footnote) return []
   return [
     text(M, CANVAS_H - 56, W, 28, [
@@ -279,7 +279,7 @@ function footnote(page: DesignPage, preset: StylePreset): SpecElement[] {
 
 // ─── 封面 ────────────────────────────────────────────────────────────
 
-function coverTypographyHero(page: DesignPage, preset: StylePreset): SpecElement[] {
+function coverTypographyHero(page: DesignPage, preset: StyleSpec): SpecElement[] {
   const p = preset.palette
   const out: SpecElement[] = []
   if (page.kicker)
@@ -306,7 +306,7 @@ function coverTypographyHero(page: DesignPage, preset: StylePreset): SpecElement
   return out
 }
 
-function coverDarkMinimal(page: DesignPage, preset: StylePreset): SpecElement[] {
+function coverDarkMinimal(page: DesignPage, preset: StyleSpec): SpecElement[] {
   const p = preset.palette
   const out: SpecElement[] = [rect(M, 140, 72, 10, p.accent)]
   out.push(
@@ -327,7 +327,7 @@ function coverDarkMinimal(page: DesignPage, preset: StylePreset): SpecElement[] 
   return out
 }
 
-function coverSplitColor(page: DesignPage, preset: StylePreset): SpecElement[] {
+function coverSplitColor(page: DesignPage, preset: StyleSpec): SpecElement[] {
   const p = preset.palette
   const splitW = Math.round(CANVAS_W * 0.42)
   const out: SpecElement[] = [
@@ -361,7 +361,7 @@ function coverSplitColor(page: DesignPage, preset: StylePreset): SpecElement[] {
   return out
 }
 
-function coverMagazine(page: DesignPage, preset: StylePreset): SpecElement[] {
+function coverMagazine(page: DesignPage, preset: StyleSpec): SpecElement[] {
   const p = preset.palette
   const out: SpecElement[] = []
   if (page.kicker)
@@ -388,7 +388,7 @@ function coverMagazine(page: DesignPage, preset: StylePreset): SpecElement[] {
   return out
 }
 
-function coverSplitImage(page: DesignPage, preset: StylePreset): SpecElement[] {
+function coverSplitImage(page: DesignPage, preset: StyleSpec): SpecElement[] {
   const p = preset.palette
   const leftW = Math.round(CANVAS_W * 0.52)
   const out: SpecElement[] = []
@@ -414,7 +414,7 @@ function coverSplitImage(page: DesignPage, preset: StylePreset): SpecElement[] {
   return out
 }
 
-function coverFullImageOverlay(page: DesignPage, preset: StylePreset): SpecElement[] {
+function coverFullImageOverlay(page: DesignPage, preset: StyleSpec): SpecElement[] {
   const p = preset.palette
   if (!page.image) return coverTypographyHero(page, preset)
   return [
@@ -437,7 +437,7 @@ function coverFullImageOverlay(page: DesignPage, preset: StylePreset): SpecEleme
 
 // ─── 内容页 ──────────────────────────────────────────────────────────
 
-function threeColumnCards(page: DesignPage, preset: StylePreset): SpecElement[] {
+function threeColumnCards(page: DesignPage, preset: StyleSpec): SpecElement[] {
   const items = (page.items ?? []).slice(0, 4)
   if (items.length === 0) return heroBigNumber(page, preset)
   const n = items.length
@@ -450,7 +450,7 @@ function threeColumnCards(page: DesignPage, preset: StylePreset): SpecElement[] 
   return out
 }
 
-function kpiCardsRow(page: DesignPage, preset: StylePreset): SpecElement[] {
+function kpiCardsRow(page: DesignPage, preset: StyleSpec): SpecElement[] {
   const items = (page.items ?? []).slice(0, 4)
   if (items.length === 0) return heroBigNumber(page, preset)
   const n = items.length
@@ -493,7 +493,7 @@ function kpiCardsRow(page: DesignPage, preset: StylePreset): SpecElement[] {
   return out
 }
 
-function heroBigNumber(page: DesignPage, preset: StylePreset): SpecElement[] {
+function heroBigNumber(page: DesignPage, preset: StyleSpec): SpecElement[] {
   const p = preset.palette
   const items = page.items ?? []
   const head = items[0]
@@ -524,7 +524,7 @@ function heroBigNumber(page: DesignPage, preset: StylePreset): SpecElement[] {
   return out
 }
 
-function twoColumnComparison(page: DesignPage, preset: StylePreset): SpecElement[] {
+function twoColumnComparison(page: DesignPage, preset: StyleSpec): SpecElement[] {
   const p = preset.palette
   const items = (page.items ?? []).slice(0, 2)
   const out: SpecElement[] = heading(page, preset)
@@ -579,7 +579,7 @@ function twoColumnComparison(page: DesignPage, preset: StylePreset): SpecElement
 }
 
 /** 数据页：柱状图 + 右侧洞察。没有可解析的数值时退回 KPI 卡片。 */
-function chartWithInsight(page: DesignPage, preset: StylePreset): SpecElement[] {
+function chartWithInsight(page: DesignPage, preset: StyleSpec): SpecElement[] {
   const p = preset.palette
   const items = (page.items ?? []).slice(0, 4)
   const values = items.map((item) => numericValue(item.value ?? item.title))
@@ -606,18 +606,23 @@ function chartWithInsight(page: DesignPage, preset: StylePreset): SpecElement[] 
   const plotH = 220
   const n = items.length
   const barW = Math.round((plotW - GAP * (n - 1)) / n)
+  // 图表系列色：StyleSpec.chart.series 按顺序确定性循环；缺失时维持旧的单 accent 行为。
+  const seriesColors = preset.chart?.series ?? []
+  const barColor = (index: number): string =>
+    seriesColors.length > 0 ? seriesColors[index % seriesColors.length]! : p.accent
 
   out.push(rect(M, baseline, plotW, 2, p.border))
   items.forEach((item, i) => {
     const x = M + i * (barW + GAP)
     const height = Math.max(8, Math.round((numbers[i]! / max) * plotH))
-    out.push(rect(x, baseline - height, barW, height, p.accent, { radius: Math.min(preset.radius, 8) }))
+    const color = barColor(i)
+    out.push(rect(x, baseline - height, barW, height, color, { radius: Math.min(preset.radius, 8) }))
     out.push(
       text(x, baseline - height - 34, barW, 28, [
         para(item.value ?? String(numbers[i]), {
           sizePt: preset.scale.caption + 4,
           bold: true,
-          color: readableText(p.accent, p.bgContent, p.inkOnLight, 4.5),
+          color: readableText(color, p.bgContent, p.inkOnLight, 4.5),
           align: 'center',
         }),
       ]),
@@ -653,7 +658,7 @@ function chartWithInsight(page: DesignPage, preset: StylePreset): SpecElement[] 
 }
 
 /** 章节页：大号章节号 + 标题 + 副标题。 */
-function sectionDivider(page: DesignPage, preset: StylePreset): SpecElement[] {
+function sectionDivider(page: DesignPage, preset: StyleSpec): SpecElement[] {
   const p = preset.palette
   const out: SpecElement[] = [rect(M, 120, 72, 10, p.accent)]
   const number = page.items?.[0]?.value
@@ -695,7 +700,7 @@ function sectionDivider(page: DesignPage, preset: StylePreset): SpecElement[] {
 }
 
 /** 议程：编号 + 条目标题 + 说明。 */
-function agenda(page: DesignPage, preset: StylePreset): SpecElement[] {
+function agenda(page: DesignPage, preset: StyleSpec): SpecElement[] {
   const p = preset.palette
   const items = (page.items ?? []).slice(0, 6)
   if (items.length === 0) return titleAndBullets(page, preset)
@@ -735,7 +740,7 @@ function agenda(page: DesignPage, preset: StylePreset): SpecElement[] {
 }
 
 /** 引用页：大引号 + 引文 + 出处。 */
-function quote(page: DesignPage, preset: StylePreset): SpecElement[] {
+function quote(page: DesignPage, preset: StyleSpec): SpecElement[] {
   const p = preset.palette
   if (!page.title) return titleAndBullets(page, preset)
   const out: SpecElement[] = [
@@ -770,7 +775,7 @@ function quote(page: DesignPage, preset: StylePreset): SpecElement[] {
 }
 
 /** 图片网格：2–4 张图 + 图注；没有图时退回卡片网格。 */
-function imageGrid(page: DesignPage, preset: StylePreset): SpecElement[] {
+function imageGrid(page: DesignPage, preset: StyleSpec): SpecElement[] {
   const source = page.images?.length ? page.images : page.productImages ?? []
   const images = source.filter(Boolean).slice(0, 4)
   if (images.length === 0) return twoByTwoGrid(page, preset)
@@ -792,7 +797,7 @@ function imageGrid(page: DesignPage, preset: StylePreset): SpecElement[] {
 }
 
 /** 团队页：首字母 / 头像位 + 姓名 + 角色。 */
-function teamGrid(page: DesignPage, preset: StylePreset): SpecElement[] {
+function teamGrid(page: DesignPage, preset: StyleSpec): SpecElement[] {
   const p = preset.palette
   const items = (page.items ?? []).slice(0, 4)
   if (items.length === 0) return threeColumnCards(page, preset)
@@ -842,7 +847,7 @@ function teamGrid(page: DesignPage, preset: StylePreset): SpecElement[] {
 }
 
 /** 数据表：三列表格（项目 / 数值 / 说明），用形状 + 文本摆，不依赖原生 table。 */
-function dataTable(page: DesignPage, preset: StylePreset): SpecElement[] {
+function dataTable(page: DesignPage, preset: StyleSpec): SpecElement[] {
   const p = preset.palette
   const rows = (page.items ?? []).slice(0, 8)
   if (rows.length === 0) return kpiCardsRow(page, preset)
@@ -893,7 +898,7 @@ function dataTable(page: DesignPage, preset: StylePreset): SpecElement[] {
 }
 
 /** 对比页：左右两块 + 中间箭头。 */
-function beforeAfter(page: DesignPage, preset: StylePreset): SpecElement[] {
+function beforeAfter(page: DesignPage, preset: StyleSpec): SpecElement[] {
   const items = (page.items ?? []).slice(0, 2)
   if (items.length < 2) return twoColumnComparison(page, preset)
   const p = preset.palette
@@ -933,7 +938,7 @@ function beforeAfter(page: DesignPage, preset: StylePreset): SpecElement[] {
   return out
 }
 
-function twoByTwoGrid(page: DesignPage, preset: StylePreset): SpecElement[] {
+function twoByTwoGrid(page: DesignPage, preset: StyleSpec): SpecElement[] {
   const items = (page.items ?? []).slice(0, 4)
   const out: SpecElement[] = heading(page, preset)
   const w = Math.round((W - GAP) / 2)
@@ -947,7 +952,7 @@ function twoByTwoGrid(page: DesignPage, preset: StylePreset): SpecElement[] {
   return out
 }
 
-function timelineHorizontal(page: DesignPage, preset: StylePreset): SpecElement[] {
+function timelineHorizontal(page: DesignPage, preset: StyleSpec): SpecElement[] {
   const p = preset.palette
   const items = (page.items ?? []).slice(0, 5)
   const out: SpecElement[] = heading(page, preset)
@@ -991,7 +996,7 @@ function timelineHorizontal(page: DesignPage, preset: StylePreset): SpecElement[
   return out
 }
 
-function titleAndBullets(page: DesignPage, preset: StylePreset): SpecElement[] {
+function titleAndBullets(page: DesignPage, preset: StyleSpec): SpecElement[] {
   const p = preset.palette
   const out: SpecElement[] = heading(page, preset)
   out.push(text(M, 220, Math.min(W, 980), 400, bodyParagraphs(page, preset, p.inkOnLight)))
@@ -999,7 +1004,7 @@ function titleAndBullets(page: DesignPage, preset: StylePreset): SpecElement[] {
   return out
 }
 
-function leftTextRightImage(page: DesignPage, preset: StylePreset): SpecElement[] {
+function leftTextRightImage(page: DesignPage, preset: StyleSpec): SpecElement[] {
   const p = preset.palette
   const out: SpecElement[] = heading(page, preset)
   // 图位比例：默认 540×420；按页面的 imageRatio 调宽，占满可用列时按 cover 裁切
@@ -1027,7 +1032,7 @@ function leftTextRightImage(page: DesignPage, preset: StylePreset): SpecElement[
   return out
 }
 
-function fullImageTextOverlay(page: DesignPage, preset: StylePreset): SpecElement[] {
+function fullImageTextOverlay(page: DesignPage, preset: StyleSpec): SpecElement[] {
   const p = preset.palette
   if (!page.image) return leftTextRightImage(page, preset)
   const out: SpecElement[] = [...picture(0, 0, CANVAS_W, CANVAS_H, page.image, page.imageCaption)]
@@ -1060,7 +1065,7 @@ function fullImageTextOverlay(page: DesignPage, preset: StylePreset): SpecElemen
 
 // ─── 结尾 ────────────────────────────────────────────────────────────
 
-function closingThankYou(page: DesignPage, preset: StylePreset): SpecElement[] {
+function closingThankYou(page: DesignPage, preset: StyleSpec): SpecElement[] {
   const p = preset.palette
   const out: SpecElement[] = [
     text(0, 260, CANVAS_W, 160, [
@@ -1082,7 +1087,7 @@ function closingThankYou(page: DesignPage, preset: StylePreset): SpecElement[] {
   return out
 }
 
-function closingCta(page: DesignPage, preset: StylePreset): SpecElement[] {
+function closingCta(page: DesignPage, preset: StyleSpec): SpecElement[] {
   const p = preset.palette
   const out: SpecElement[] = []
   if (page.title)
@@ -1118,7 +1123,7 @@ function closingCta(page: DesignPage, preset: StylePreset): SpecElement[] {
 
 // ─── 注册表 ──────────────────────────────────────────────────────────
 
-type Builder = (page: DesignPage, preset: StylePreset) => SpecElement[]
+type Builder = (page: DesignPage, preset: StyleSpec) => SpecElement[]
 
 export const LAYOUTS: Readonly<Record<string, Builder>> = {
   cover_typography_hero: coverTypographyHero,
@@ -1168,7 +1173,7 @@ const FALLBACK: Readonly<Record<string, string>> = {
 /** 按版式把内容摆成元素；未知版式 → null（交给调用方报错）。 */
 export function buildLayoutElements(
   page: DesignPage,
-  preset: StylePreset,
+  preset: StyleSpec,
 ): { elements: SpecElement[]; layout: string; fallback?: string } | null {
   const requested = page.layout ?? ''
   let name = requested
