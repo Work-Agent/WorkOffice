@@ -8,7 +8,7 @@
 
 | 项 | 值 |
 | --- | --- |
-| 包 | `@workstudio/plugin-xlsx` `0.3.18` |
+| 包 | `@workstudio/plugin-xlsx` `0.3.19` |
 | 宿主契约 | `@work-studio/sdk` `^0.2.0` |
 | 实现方案 | [`docs/xlsx/xlsx-design.md`](../../docs/xlsx/xlsx-design.md)（范围 / 契约映射 / fork 策略 / 通讯 / 引擎改造 / 验收） |
 
