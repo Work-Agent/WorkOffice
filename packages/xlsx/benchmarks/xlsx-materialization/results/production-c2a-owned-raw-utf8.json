@@ -1,0 +1,536 @@
+{
+  "protocol": "xlsx-c2a-owned-raw-utf8-v1",
+  "generatedAt": "2026-12-28T07:02:55.479Z",
+  "environment": {
+    "node": "v22.23.2",
+    "platform": "win32",
+    "arch": "x64",
+    "cpuCount": 8,
+    "totalMemMb": 16167.3,
+    "arrowVersion": "17.0.0",
+    "duckdbVersion": "1.32.0",
+    "wasm": {
+      "status": "not-used",
+      "reason": "T1/T2/T3 downstream experiments use deterministic benchmark-generated XRB1 frames; C2b wasm path is frozen and not part of these measurements"
+    },
+    "gc": "exposed"
+  },
+  "warmup": 1,
+  "runs": 2,
+  "scope": "C2-A independent Owned Raw Utf8 Column PoC; no Relation/LRU/DuckDB integration",
+  "results": [
+    {
+      "rows": 100000,
+      "cols": 20,
+      "batchRows": 2048,
+      "frameCount": 49,
+      "frameBytes": 53305496,
+      "fixtureBuildMs": 2214.822,
+      "correctness": {
+        "batchesChecked": 3,
+        "rowsChecked": 5792,
+        "schemaEqual": true,
+        "rowCountEqual": true,
+        "nullParity": true,
+        "stringUtf8BytesParity": true,
+        "emptyStringVsNull": true,
+        "rowOrderPreserved": true,
+        "ipcRoundtripParity": true,
+        "allPassed": true,
+        "firstMismatch": null
+      },
+      "baseline": {
+        "decodeMs": {
+          "runs": 2,
+          "min": 916.433,
+          "max": 1092.136,
+          "mean": 1004.284,
+          "p50": 1092.136,
+          "p95": 1092.136,
+          "samples": [
+            916.433,
+            1092.136
+          ]
+        },
+        "materializeMs": {
+          "runs": 2,
+          "min": 916.433,
+          "max": 1092.136,
+          "mean": 1004.284,
+          "p50": 1092.136,
+          "p95": 1092.136,
+          "samples": [
+            916.433,
+            1092.136
+          ]
+        },
+        "arrowBuildMs": {
+          "runs": 2,
+          "min": 1760.224,
+          "max": 1798.617,
+          "mean": 1779.42,
+          "p50": 1798.617,
+          "p95": 1798.617,
+          "samples": [
+            1760.224,
+            1798.617
+          ]
+        },
+        "ipcEncodeMs": {
+          "runs": 2,
+          "min": 34.64,
+          "max": 39.442,
+          "mean": 37.041,
+          "p50": 39.442,
+          "p95": 39.442,
+          "samples": [
+            34.64,
+            39.442
+          ]
+        },
+        "pipelineMs": {
+          "runs": 2,
+          "min": 2749.69,
+          "max": 2891.802,
+          "mean": 2820.746,
+          "p50": 2891.802,
+          "p95": 2891.802,
+          "samples": [
+            2749.69,
+            2891.802
+          ]
+        },
+        "ipcBytes": {
+          "runs": 2,
+          "min": 53323936,
+          "max": 53323936,
+          "mean": 53323936,
+          "p50": 53323936,
+          "p95": 53323936,
+          "samples": [
+            53323936,
+            53323936
+          ]
+        },
+        "stableMemoryMean": {
+          "rssBytes": 256790528,
+          "rssBytesMb": 244.89,
+          "heapUsedBytes": 99892860,
+          "heapUsedBytesMb": 95.27,
+          "heapTotalBytes": 137596928,
+          "heapTotalBytesMb": 131.22,
+          "externalBytes": 56034408,
+          "externalBytesMb": 53.44,
+          "arrayBuffersBytes": 53677260,
+          "arrayBuffersBytesMb": 51.19
+        },
+        "peaks": {
+          "rssBytes": 337719296,
+          "rssBytesMb": 322.07,
+          "heapUsedBytes": 112633008,
+          "heapUsedBytesMb": 107.42,
+          "heapTotalBytes": 139038720,
+          "heapTotalBytesMb": 132.6,
+          "externalBytes": 137176605,
+          "externalBytesMb": 130.82,
+          "arrayBuffersBytes": 133778526,
+          "arrayBuffersBytesMb": 127.58
+        }
+      },
+      "owned": {
+        "decodeMs": {
+          "runs": 2,
+          "min": 143.933,
+          "max": 146.026,
+          "mean": 144.98,
+          "p50": 146.026,
+          "p95": 146.026,
+          "samples": [
+            143.933,
+            146.026
+          ]
+        },
+        "materializeMs": {
+          "runs": 2,
+          "min": 333.261,
+          "max": 352.934,
+          "mean": 343.098,
+          "p50": 352.934,
+          "p95": 352.934,
+          "samples": [
+            333.261,
+            352.934
+          ]
+        },
+        "ownedCopyMs": {
+          "runs": 2,
+          "min": 189.328,
+          "max": 206.908,
+          "mean": 198.118,
+          "p50": 206.908,
+          "p95": 206.908,
+          "samples": [
+            189.328,
+            206.908
+          ]
+        },
+        "arrowBuildMs": {
+          "runs": 2,
+          "min": 28.065,
+          "max": 35.972,
+          "mean": 32.019,
+          "p50": 35.972,
+          "p95": 35.972,
+          "samples": [
+            28.065,
+            35.972
+          ]
+        },
+        "ipcEncodeMs": {
+          "runs": 2,
+          "min": 48.253,
+          "max": 54.133,
+          "mean": 51.193,
+          "p50": 54.133,
+          "p95": 54.133,
+          "samples": [
+            48.253,
+            54.133
+          ]
+        },
+        "pipelineMs": {
+          "runs": 2,
+          "min": 423.366,
+          "max": 429.252,
+          "mean": 426.309,
+          "p50": 429.252,
+          "p95": 429.252,
+          "samples": [
+            423.366,
+            429.252
+          ]
+        },
+        "ipcBytes": {
+          "runs": 2,
+          "min": 53323136,
+          "max": 53323136,
+          "mean": 53323136,
+          "p50": 53323136,
+          "p95": 53323136,
+          "samples": [
+            53323136,
+            53323136
+          ]
+        },
+        "ownedRawBytes": {
+          "runs": 2,
+          "min": 53201397,
+          "max": 53201397,
+          "mean": 53201397,
+          "p50": 53201397,
+          "p95": 53201397,
+          "samples": [
+            53201397,
+            53201397
+          ]
+        },
+        "stableMemoryMean": {
+          "rssBytes": 307480576,
+          "rssBytesMb": 293.24,
+          "heapUsedBytes": 10040988,
+          "heapUsedBytesMb": 9.58,
+          "heapTotalBytes": 46501888,
+          "heapTotalBytesMb": 44.35,
+          "externalBytes": 109335017,
+          "externalBytesMb": 104.27,
+          "arrayBuffersBytes": 106705123,
+          "arrayBuffersBytesMb": 101.76
+        },
+        "peaks": {
+          "rssBytes": 339156992,
+          "rssBytesMb": 323.45,
+          "heapUsedBytes": 15297512,
+          "heapUsedBytesMb": 14.59,
+          "heapTotalBytes": 47026176,
+          "heapTotalBytesMb": 44.85,
+          "externalBytes": 137176605,
+          "externalBytesMb": 130.82,
+          "arrayBuffersBytes": 134874921,
+          "arrayBuffersBytesMb": 128.63
+        }
+      },
+      "comparison": {
+        "baselineDecodePlusArrowMs": 2783.704,
+        "ownedDecodeCopyPlusArrowMs": 375.117,
+        "baselineMaterializePlusArrowMs": 2783.704,
+        "ownedCopyPlusArrowMs": 230.137,
+        "ownedCopyArrowReductionPct": 91.733,
+        "pipelineReductionPct": 84.887,
+        "pipelineDeltaMs": -2394.437,
+        "stableArrayBuffersDeltaMb": 50.571,
+        "stableHeapDeltaMb": -85.689,
+        "note": "C2-A independent column PoC; no Relation/LRU/DuckDB. Baseline decode materializes strings; owned decodes raw skip + builds canonical owned column. Frames are resident in fixture for both variants; memory deltas include fixture frames equally."
+      }
+    },
+    {
+      "rows": 500000,
+      "cols": 20,
+      "batchRows": 2048,
+      "frameCount": 245,
+      "frameBytes": 266527856,
+      "fixtureBuildMs": 13945.212,
+      "correctness": {
+        "batchesChecked": 11,
+        "rowsChecked": 20768,
+        "schemaEqual": true,
+        "rowCountEqual": true,
+        "nullParity": true,
+        "stringUtf8BytesParity": true,
+        "emptyStringVsNull": true,
+        "rowOrderPreserved": true,
+        "ipcRoundtripParity": true,
+        "allPassed": true,
+        "firstMismatch": null
+      },
+      "baseline": {
+        "decodeMs": {
+          "runs": 2,
+          "min": 4842.044,
+          "max": 5466.419,
+          "mean": 5154.231,
+          "p50": 5466.419,
+          "p95": 5466.419,
+          "samples": [
+            4842.044,
+            5466.419
+          ]
+        },
+        "materializeMs": {
+          "runs": 2,
+          "min": 4842.044,
+          "max": 5466.419,
+          "mean": 5154.231,
+          "p50": 5466.419,
+          "p95": 5466.419,
+          "samples": [
+            4842.044,
+            5466.419
+          ]
+        },
+        "arrowBuildMs": {
+          "runs": 2,
+          "min": 8559.146,
+          "max": 10711.954,
+          "mean": 9635.55,
+          "p50": 10711.954,
+          "p95": 10711.954,
+          "samples": [
+            8559.146,
+            10711.954
+          ]
+        },
+        "ipcEncodeMs": {
+          "runs": 2,
+          "min": 151.222,
+          "max": 183.918,
+          "mean": 167.57,
+          "p50": 183.918,
+          "p95": 183.918,
+          "samples": [
+            151.222,
+            183.918
+          ]
+        },
+        "pipelineMs": {
+          "runs": 2,
+          "min": 13552.412,
+          "max": 16362.29,
+          "mean": 14957.351,
+          "p50": 16362.29,
+          "p95": 16362.29,
+          "samples": [
+            13552.412,
+            16362.29
+          ]
+        },
+        "ipcBytes": {
+          "runs": 2,
+          "min": 266616536,
+          "max": 266616536,
+          "mean": 266616536,
+          "p50": 266616536,
+          "p95": 266616536,
+          "samples": [
+            266616536,
+            266616536
+          ]
+        },
+        "stableMemoryMean": {
+          "rssBytes": 846518272,
+          "rssBytesMb": 807.3,
+          "heapUsedBytes": 462814848,
+          "heapUsedBytesMb": 441.37,
+          "heapTotalBytes": 506564608,
+          "heapTotalBytesMb": 483.1,
+          "externalBytes": 270317152,
+          "externalBytesMb": 257.79,
+          "arrayBuffersBytes": 267818396,
+          "arrayBuffersBytesMb": 255.41
+        },
+        "peaks": {
+          "rssBytes": 1106862080,
+          "rssBytesMb": 1055.59,
+          "heapUsedBytes": 480719704,
+          "heapUsedBytesMb": 458.45,
+          "heapTotalBytes": 510758912,
+          "heapTotalBytesMb": 487.1,
+          "externalBytes": 559160680,
+          "externalBytesMb": 533.26,
+          "arrayBuffersBytes": 552474426,
+          "arrayBuffersBytesMb": 526.88
+        }
+      },
+      "owned": {
+        "decodeMs": {
+          "runs": 2,
+          "min": 612.008,
+          "max": 629.85,
+          "mean": 620.929,
+          "p50": 629.85,
+          "p95": 629.85,
+          "samples": [
+            612.008,
+            629.85
+          ]
+        },
+        "materializeMs": {
+          "runs": 2,
+          "min": 1477.235,
+          "max": 1486.195,
+          "mean": 1481.715,
+          "p50": 1486.195,
+          "p95": 1486.195,
+          "samples": [
+            1477.235,
+            1486.195
+          ]
+        },
+        "ownedCopyMs": {
+          "runs": 2,
+          "min": 856.345,
+          "max": 865.227,
+          "mean": 860.786,
+          "p50": 865.227,
+          "p95": 865.227,
+          "samples": [
+            856.345,
+            865.227
+          ]
+        },
+        "arrowBuildMs": {
+          "runs": 2,
+          "min": 84.189,
+          "max": 88.169,
+          "mean": 86.179,
+          "p50": 88.169,
+          "p95": 88.169,
+          "samples": [
+            84.189,
+            88.169
+          ]
+        },
+        "ipcEncodeMs": {
+          "runs": 2,
+          "min": 206.724,
+          "max": 248.262,
+          "mean": 227.493,
+          "p50": 248.262,
+          "p95": 248.262,
+          "samples": [
+            206.724,
+            248.262
+          ]
+        },
+        "pipelineMs": {
+          "runs": 2,
+          "min": 1777.108,
+          "max": 1813.667,
+          "mean": 1795.387,
+          "p50": 1813.667,
+          "p95": 1813.667,
+          "samples": [
+            1777.108,
+            1813.667
+          ]
+        },
+        "ipcBytes": {
+          "runs": 2,
+          "min": 266616056,
+          "max": 266616056,
+          "mean": 266616056,
+          "p50": 266616056,
+          "p95": 266616056,
+          "samples": [
+            266616056,
+            266616056
+          ]
+        },
+        "ownedRawBytes": {
+          "runs": 2,
+          "min": 266007718,
+          "max": 266007718,
+          "mean": 266007718,
+          "p50": 266007718,
+          "p95": 266007718,
+          "samples": [
+            266007718,
+            266007718
+          ]
+        },
+        "stableMemoryMean": {
+          "rssBytes": 1080829952,
+          "rssBytesMb": 1030.76,
+          "heapUsedBytes": 13331096,
+          "heapUsedBytesMb": 12.71,
+          "heapTotalBytes": 49254400,
+          "heapTotalBytesMb": 46.97,
+          "externalBytes": 535290814,
+          "externalBytesMb": 510.49,
+          "arrayBuffersBytes": 532576114,
+          "arrayBuffersBytesMb": 507.9
+        },
+        "peaks": {
+          "rssBytes": 1116196864,
+          "rssBytesMb": 1064.49,
+          "heapUsedBytes": 19025952,
+          "heapUsedBytesMb": 18.14,
+          "heapTotalBytes": 50171904,
+          "heapTotalBytesMb": 47.85,
+          "externalBytes": 565738819,
+          "externalBytesMb": 539.53,
+          "arrayBuffersBytes": 563435959,
+          "arrayBuffersBytesMb": 537.33
+        }
+      },
+      "comparison": {
+        "baselineDecodePlusArrowMs": 14789.781,
+        "ownedDecodeCopyPlusArrowMs": 1567.894,
+        "baselineMaterializePlusArrowMs": 14789.781,
+        "ownedCopyPlusArrowMs": 946.965,
+        "ownedCopyArrowReductionPct": 93.597,
+        "pipelineReductionPct": 87.997,
+        "pipelineDeltaMs": -13161.964,
+        "stableArrayBuffersDeltaMb": 252.493,
+        "stableHeapDeltaMb": -428.661,
+        "note": "C2-A independent column PoC; no Relation/LRU/DuckDB. Baseline decode materializes strings; owned decodes raw skip + builds canonical owned column. Frames are resident in fixture for both variants; memory deltas include fixture frames equally."
+      }
+    }
+  ],
+  "memory": {
+    "rssBytes": 817938432,
+    "heapUsedBytes": 10161600,
+    "heapTotalBytes": 52531200,
+    "externalBytes": 308983740,
+    "arrayBuffersBytes": 266569116
+  }
+}

@@ -31,6 +31,7 @@
 | [`xlsx-direct-column-reader-production-integration.md`](./xlsx-direct-column-reader-production-integration.md) | Direct Column Reader C2a 生产集成设计与风险评审 |
 | [`xlsx-utf8-raw-buffer-design.md`](./xlsx-utf8-raw-buffer-design.md) | Utf8 Raw Buffer 生产接入设计（Task B） |
 | [`xlsx-bool-raw-bitmap-assessment.md`](./xlsx-bool-raw-bitmap-assessment.md) | Bool 原始 Bitmap Arrow 直构路径评估（A3，不进入生产） |
+| [`xlsx-task-c1-owned-raw-utf8-design.md`](./xlsx-task-c1-owned-raw-utf8-design.md) | Task C1：Owned Raw Utf8 Column 设计（C1.1 修订版） |
 
 ## 验收与审计报告
 
@@ -39,3 +40,4 @@
 | [`xlsx-task-a-production-optimization-report.md`](./xlsx-task-a-production-optimization-report.md) | Task A 生产优化验收报告（A1 / A2 / A3 / A4） |
 | [`xlsx-task-ab-final-acceptance-report.md`](./xlsx-task-ab-final-acceptance-report.md) | Task A + Task B 最终验收报告（P0 交付闭环） |
 | [`xlsx-task-c0-relation-string-materialization-audit.md`](./xlsx-task-c0-relation-string-materialization-audit.md) | Task C0：Relation-backed 分析链路 JS String 物化路径审计 |
+| [`xlsx-task-c2a-owned-raw-utf8-poc-report.md`](./xlsx-task-c2a-owned-raw-utf8-poc-report.md) | Task C2-A：Owned Raw Utf8 Column 独立 PoC 报告 |
