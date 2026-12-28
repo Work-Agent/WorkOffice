@@ -647,4 +647,5 @@ Direct 阶段耗时 P50（ms，来自 release profile；`scanMs` 为流式解析
   - mixed (5 runs): Direct P50 **705.777ms**（此前 1176.997ms），C0 P50 2283.743ms，wasm 节省 69.10%
   - strings (10 runs): Direct P50 **1275.217ms**（此前 2337.824ms，-45.5%），C0 P50 4065.779ms，wasm 节省 68.64%
   - strings `convertMs` 从 480.433ms → **0**；linear memory run high-water 11,468,800 → **7,143,424 B**；
-- **wasm 锚定**：`wasm.lock.json` 更新为 C2b 产物（7,573,354 B / sha256 `5827f8f6f851437e…`）；rollback 仍走 `build-wasm.mjs --legacy-reader`。
+- **C2b 内存二次优化**：`encode_direct_frame` 改为先规划布局、一次性分配骨架帧后直接从 DirectFrame 写入（offsets/values/strings/mixed buffers 不再创建列级临时 Vec）；同一字符串 500K×20 对比：Direct P50 970.078ms → **918.538ms（-5.3%）**，`encodeMs` P50 32.507ms，WASM linear high-water 7,143,424 → **6,750,208 B**；逐帧字节 parity 保持 allEqual=true。
+- **wasm 锚定**：`wasm.lock.json` 更新为最终 C2b 产物（7,574,509 B / sha256 `e1ea298249c73e52…`）；rollback 仍走 `build-wasm.mjs --legacy-reader`。

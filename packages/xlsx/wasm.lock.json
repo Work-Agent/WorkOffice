@@ -8,13 +8,13 @@
   ],
   "vendor": "f444c55a",
   "builtWith": "rustc 1.99.1 (x86_64-pc-windows-gnu) + mingw-w64 gcc 16.2.0",
-  "builtAt": "2026-12-25T10:00:31.277Z",
-  "sha256": "5827f8f6f851437e4b9a5338ebb7bbe04097c64d9b587084db1d8aca571bc7f8",
-  "size": 7573354,
+  "builtAt": "2026-12-28T01:17:44.410Z",
+  "sha256": "e1ea298249c73e52338d08c6e1043b4de9dc0c36e0d8f1acd7b9aaf9033c72af",
+  "size": 7574509,
   "compile": {
     "rustc": "1.99.1",
     "host": "x86_64-pc-windows-gnu",
     "reason": "1.100.0 起 wasm32-wasip1 会链接 crt1-reactor.o（自带 _initialize），与 rust/xlsx-engine/wasm.rs 显式导出的 _initialize 撞 duplicate symbol；另外 mise 默认装的是 msvc host，本机没有 MSVC 链接器，用 gnu host + mingw-w64 才能编（build script 要在 host 上链接）。"
   },
-  "note": "2026-12-25 C2b 重锚：Direct Column Buffers 直接编码 XRB1（不构造 Vec<Option<String>>，C2b）；有序快路径字节与 C0 逐帧 parity，maxBytes 缩行回退 FrameInput；500K×20 strings Direct P50 2337.8→1275.2ms（-45.5%，相对 C0 -68.6%）。内部回滚构建：node scripts/build-wasm.mjs --legacy-reader --out <path>。"
+  "note": "2026-12-28 C2b 重锚：Direct Column Buffers 直接编码 XRB1 并直接写入骨架帧（不构造 Vec<Option<String>>/列临时 buffer）；500K×20 strings Direct P50 918.5ms（上一版 C2b 970.1ms，-5.3%）；XRB1 逐帧 parity 通过；maxBytes 缩行回退 FrameInput。内部回滚构建：node scripts/build-wasm.mjs --legacy-reader --out <path>。"
 }
