@@ -108,7 +108,7 @@ async function loadVariantBundle(tempDir, name, sourceMap) {
 async function loadVariants(baselineRev) {
   const tempDir = await mkdtemp(join(root, '.tmp', 'prod-registration-'))
   const files = ['xrb1.ts', 'xrb1-arrow.ts', 'duckdb.ts']
-  const currentFiles = [...files, 'raw-frame.ts', 'utf8-validation.ts']
+  const currentFiles = [...files, 'raw-frame.ts', 'utf8-validation.ts', 'registration-payload.ts']
   const currentSources = Object.fromEntries(
     await Promise.all(
       currentFiles.map(async (file) => [

@@ -65,8 +65,19 @@ import {
   type Xrb1ColumnarBatch,
   type Xrb1SchemaColumn,
 } from './xrb1'
+import {
+  RegistrationPayloadBuilder,
+  releaseRegistrationPayloads,
+  type MaterializedRelationHandle,
+  type RelationRegistrationPayload,
+} from './registration-payload'
 import { formatAddress } from '@genoffice/xlsx-gateway/domain/cell-address'
 import { cellLocator } from '../../shared/search-location'
+
+export type {
+  MaterializedRelationHandle,
+  RelationRegistrationPayload,
+} from './registration-payload'
 
 export interface AnalysisSource {
   ref: string
@@ -315,6 +326,10 @@ export interface MaterializeRelationOptions {
   selectSourceColumns?: readonly number[]
   batchRows?: number
   maxBytes?: number
+  /** B3：fresh export 时同时捕获临时 Registration Payload（不进入 Relation/LRU） */
+  rawRegistrationPayload?: boolean
+  /** 与 service schemaFingerprint 对齐的指纹（用于 payload 归属校验） */
+  registrationFingerprint?: string
 }
 
 const RELATION_CACHE_MAGIC = [0x58, 0x52, 0x4c, 0x32] // XRL2
@@ -510,9 +525,22 @@ function decodeCachedRelationBatches(
 
 /** 按 schema 严格类型导出完整范围 → Relation（含 excludedRows/provenance/lineage）。 */
 export async function materializeRelation(
+  options: MaterializeRelationOptions & { rawRegistrationPayload: true },
+): Promise<MaterializedRelationHandle>
+export async function materializeRelation(
   options: MaterializeRelationOptions,
-): Promise<Relation> {
+): Promise<Relation>
+export async function materializeRelation(
+  options: MaterializeRelationOptions,
+): Promise<Relation | MaterializedRelationHandle> {
   const { engine, source, schema } = options
+  const rawRegistrationPayload = options.rawRegistrationPayload === true
+  const registrationFingerprint =
+    options.registrationFingerprint ??
+    `${options.relationName}|${source.contentHash ?? source.ref}|${source.sheetId}|${rangeKey(schema.range)}`
+  const payloadBuilder = rawRegistrationPayload
+    ? new RegistrationPayloadBuilder(options.relationName, registrationFingerprint)
+    : null
   const includeSummaryRows = options.includeSummaryRows === true
   const requestedColumns = options.selectSourceColumns
     ? new Set(options.selectSourceColumns)
@@ -603,7 +631,7 @@ export async function materializeRelation(
         ) {
           const batches = decodeCachedRelationBatches(payload)
           if (batches) {
-            return build(
+            const cachedRelation = build(
               {
                 sheetId: payload.descriptor.sheetId,
                 sheetName: payload.descriptor.sheetName,
@@ -614,6 +642,8 @@ export async function materializeRelation(
               },
               batches,
             )
+            // B0/B3 决策：L2 缓存命中第一版不使用 raw payload（回退 JS String/Arrow Builder）。
+            return rawRegistrationPayload ? { relation: cachedRelation } : cachedRelation
           }
         }
         await cache.delete(cacheKey).catch(() => undefined)
@@ -663,8 +693,13 @@ export async function materializeRelation(
         cacheAborted = true
       }
     }
-    for await (const item of iterateExportRelationFrames(engine, descriptor)) {
-      batches.push(item.batch)
+    for await (const item of iterateExportRelationFrames(engine, descriptor, {
+      ...(rawRegistrationPayload
+        ? { decodeOptions: { rawUtf8: true, utf8Materialization: 'materialize' as const } }
+        : {}),
+    })) {
+      const relationBatch = payloadBuilder ? payloadBuilder.captureBatch(item.batch) : item.batch
+      batches.push(relationBatch)
       if (writer && cache && !cacheAborted) {
         const needed = 4 + item.frame.byteLength
         if (cacheBytes + needed > cache.maxBytes) {
@@ -687,6 +722,7 @@ export async function materializeRelation(
       }
     }
   } catch (error) {
+    payloadBuilder?.release()
     if (writer) await writer.abort().catch(() => undefined)
     if (!released) {
       await releaseExportRelation(engine, descriptor.exportId).catch(() => ({}))
@@ -698,21 +734,32 @@ export async function materializeRelation(
     await releaseExportRelation(engine, descriptor.exportId).catch(() => ({}))
     released = true
   }
-  const relation = build(
-    {
-      sheetId: descriptor.sheetId,
-      sheetName: descriptor.sheetName,
-      range: descriptor.range,
-      date1904: descriptor.date1904,
-      columns: descriptor.columns,
-      totalRows: descriptor.totalRows,
-    },
-    batches,
-  )
+  let relation: Relation
+  try {
+    relation = build(
+      {
+        sheetId: descriptor.sheetId,
+        sheetName: descriptor.sheetName,
+        range: descriptor.range,
+        date1904: descriptor.date1904,
+        columns: descriptor.columns,
+        totalRows: descriptor.totalRows,
+      },
+      batches,
+    )
+  } catch (error) {
+    payloadBuilder?.release()
+    if (writer) await writer.abort().catch(() => undefined)
+    throw error
+  }
   if (writer) {
     if (relation.coverage.complete && batches.length > 0)
       await writer.commit().catch(() => undefined)
     else await writer.abort().catch(() => undefined)
+  }
+  if (rawRegistrationPayload) {
+    const registrationPayload = payloadBuilder?.build()
+    return registrationPayload ? { relation, registrationPayload } : { relation }
   }
   return relation
 }
@@ -720,6 +767,7 @@ export async function materializeRelation(
 export async function registerRelations(
   duck: DuckDbEngine,
   relations: Relation | RelationSet | readonly Relation[],
+  payloads?: readonly (RelationRegistrationPayload | undefined)[],
 ): Promise<Array<Awaited<ReturnType<DuckDbEngine['registerRelation']>>>> {
   const list =
     relations instanceof RelationSet
@@ -728,7 +776,15 @@ export async function registerRelations(
         ? [...relations]
         : [relations as Relation]
   const results = []
-  for (const relation of list) results.push(await duck.registerRelation(relation))
+  try {
+    for (let index = 0; index < list.length; index += 1) {
+      const payload = payloads?.[index]
+      results.push(await duck.registerRelation(list[index]!, payload))
+      payload?.release()
+    }
+  } finally {
+    releaseRegistrationPayloads(payloads)
+  }
   return results
 }
 

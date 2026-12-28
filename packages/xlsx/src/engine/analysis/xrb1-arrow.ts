@@ -11,6 +11,7 @@ import type {
   Xrb1RawUtf8Column,
   Xrb1SchemaColumn,
   Xrb1TypedColumn,
+  Xrb1Utf8RawView,
 } from './xrb1'
 import { Xrb1MixedKind } from './xrb1'
 
@@ -56,6 +57,11 @@ export interface ArrowAdapterOptions {
    * - large：强制 LargeUtf8（仅诊断/显式需求）。
    */
   utf8Type?: Utf8ArrowType
+  /**
+   * B3：当 Relation 批次仍是默认 materialized 字符串列时，用 Registration Payload
+   * 的 raw views 覆盖对应 Utf8 列的 Arrow 构建路径（按 ordinal 匹配）。
+   */
+  rawUtf8?: ReadonlyMap<number, Xrb1Utf8RawView>
 }
 
 export interface ArrowColumnInfo {
@@ -395,6 +401,25 @@ interface BuiltVector {
   utf8?: ArrowUtf8BuildInfo
 }
 
+function applyRawUtf8Override(
+  column: Xrb1ColumnBuffer,
+  rawUtf8: ReadonlyMap<number, Xrb1Utf8RawView> | undefined,
+): Xrb1ColumnBuffer {
+  if (!rawUtf8 || column.type !== 'utf8' || column.utf8Materialized === false) return column
+  const raw = rawUtf8.get(column.ordinal)
+  if (!raw) return column
+  return {
+    ordinal: column.ordinal,
+    type: 'utf8',
+    rowCount: column.rowCount,
+    hasNulls: column.hasNulls,
+    values: null,
+    validity: column.validity,
+    utf8Materialized: false,
+    raw,
+  }
+}
+
 function makeRawUtf8Vector(
   column: Xrb1RawUtf8Column,
   keptRows: number[] | null,
@@ -683,7 +708,8 @@ export function columnarBatchToArrowTable(
       name = `${name}_${column.ordinal}`
     }
     usedNames.add(name)
-    const built = buildVector(column, mode, keptRows, options.utf8Type ?? 'auto')
+    const effectiveColumn = applyRawUtf8Override(column, options.rawUtf8)
+    const built = buildVector(effectiveColumn, mode, keptRows, options.utf8Type ?? 'auto')
     vectors[name] = built.vector
     columns.push({
       ordinal: column.ordinal,

@@ -14,6 +14,10 @@ import * as duckdb from '@duckdb/duckdb-wasm'
 import * as arrow from 'apache-arrow'
 
 import type { Relation } from './relation'
+import {
+  validateRegistrationPayloadForRelation,
+  type RelationRegistrationPayload,
+} from './registration-payload'
 import { columnarBatchToArrowTable } from './xrb1-arrow'
 
 export class DuckDbError extends Error {
@@ -665,6 +669,7 @@ export class DuckDbEngine {
     relation: Relation,
     table: string,
     start: number,
+    payload?: RelationRegistrationPayload,
   ): Promise<{
     table: string
     insertedRows: number
@@ -766,7 +771,9 @@ export class DuckDbEngine {
         currentChunkBytes = 0
       }
 
-      for (const batch of relation.batches) {
+      for (let batchIndex = 0; batchIndex < relation.batches.length; batchIndex += 1) {
+        const batch = relation.batches[batchIndex]!
+        const rawUtf8 = payload?.rawUtf8ByBatch[batchIndex]
         const batchAbsoluteStart = relation.source.range.startRow + rawRowBase
         const hasExcluded = relation.excludedRows.some(
           (row) => row >= batchAbsoluteStart && row < batchAbsoluteStart + batch.rowCount,
@@ -780,6 +787,7 @@ export class DuckDbEngine {
               }
             : {}),
           select,
+          ...(rawUtf8 && rawUtf8.size > 0 ? { rawUtf8 } : {}),
         })
         stageMs.arrowBuildMs += performance.now() - tBuild
         sourceBatches += 1
@@ -870,6 +878,7 @@ export class DuckDbEngine {
    */
   async registerRelation(
     relation: Relation,
+    payload?: RelationRegistrationPayload,
   ): Promise<{
     table: string
     insertedRows: number
@@ -884,7 +893,10 @@ export class DuckDbEngine {
     const start = performance.now()
     const table = relation.name
     if (!table) fail('relation.invalid-name', 'Relation 名称为空')
-    return this.withRegistrationLock(() => this.registerRelationLocked(relation, table, start))
+    validateRegistrationPayloadForRelation(relation, payload)
+    return this.withRegistrationLock(() =>
+      this.registerRelationLocked(relation, table, start, payload),
+    )
   }
 
   async close(): Promise<void> {

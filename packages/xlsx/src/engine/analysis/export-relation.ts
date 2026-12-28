@@ -8,6 +8,7 @@
 import type { EngineTransport } from '../transport'
 import {
   decodeXrb1Frame,
+  type DecodeXrb1Options,
   type Xrb1ColumnarBatch,
   type Xrb1SchemaColumn,
 } from './xrb1'
@@ -62,6 +63,11 @@ export interface ExportNextOptions {
   timeoutMs?: number
   /** 覆盖单帧 maxBytes（最终取 min(descriptor.maxBytes, maxBytes)） */
   maxBytes?: number
+  /** B3：同一次 decode 同时返回 raw views（Relation 仍需 materialize 字符串批次） */
+  decodeOptions?: Pick<
+    DecodeXrb1Options,
+    'rawUtf8' | 'rawFrameCopy' | 'utf8Materialization'
+  >
 }
 
 let requestSeq = 0
@@ -161,6 +167,11 @@ export async function* iterateExportRelationFrames(
       descriptor: { columns: descriptor.columns },
       rangeStartRow: descriptor.range.startRow,
       maxBytes: effectiveMaxBytes,
+      ...(options.decodeOptions?.rawUtf8 === true ? { rawUtf8: true } : {}),
+      ...(options.decodeOptions?.rawFrameCopy === true ? { rawFrameCopy: true } : {}),
+      ...(options.decodeOptions?.utf8Materialization
+        ? { utf8Materialization: options.decodeOptions.utf8Materialization }
+        : {}),
     })
     if (batch.sequence !== expectedSequence)
       throw exportError(

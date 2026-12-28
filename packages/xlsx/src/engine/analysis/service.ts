@@ -44,6 +44,10 @@ import {
 import { DuckDbEngine } from './duckdb'
 import { QueryService } from './query-service'
 import {
+  releaseRegistrationPayloads,
+  type RelationRegistrationPayload,
+} from './registration-payload'
+import {
   buildUnifiedFailureResult,
   buildUnifiedResult,
   refreshUnifiedResultPaging,
@@ -786,17 +790,23 @@ async function relationFor(
   includeSummaryRows: boolean,
   cache?: AnalysisCache,
   selectSourceColumns?: readonly number[],
-): Promise<{ relation: Relation; fingerprint: string }> {
+  rawRegistrationPayload = false,
+): Promise<{
+  relation: Relation
+  fingerprint: string
+  registrationPayload?: RelationRegistrationPayload
+}> {
   const fingerprint = schemaFingerprint(context.source, schema, includeSummaryRows)
   const selectedKey = selectSourceColumns
     ? [...selectSourceColumns].sort((a, b) => a - b).join(',')
     : '*'
   const cacheKey = `${fingerprint}|name=${relationName}|cols=${selectedKey}`
   const memoryHit = getCachedRelation(cacheKey)
+  // B3/B0：内存 LRU 命中第一版明确回退 JS String/Arrow Builder 路径，不恢复 frame。
   if (memoryHit) {
     return { relation: memoryHit, fingerprint }
   }
-  const relation = await materializeRelation({
+  const baseOptions = {
     engine: context.engine,
     source: context.source,
     schema,
@@ -804,7 +814,23 @@ async function relationFor(
     includeSummaryRows,
     ...(selectSourceColumns ? { selectSourceColumns } : {}),
     ...(cache ? { cache } : {}),
-  })
+  }
+  if (rawRegistrationPayload) {
+    const handle = await materializeRelation({
+      ...baseOptions,
+      rawRegistrationPayload: true,
+      registrationFingerprint: fingerprint,
+    })
+    setCachedRelation(cacheKey, handle.relation)
+    return {
+      relation: handle.relation,
+      fingerprint,
+      ...(handle.registrationPayload
+        ? { registrationPayload: handle.registrationPayload }
+        : {}),
+    }
+  }
+  const relation = await materializeRelation(baseOptions)
   setCachedRelation(cacheKey, relation)
   return { relation, fingerprint }
 }
@@ -1347,7 +1373,14 @@ async function profileRelationEnvelope(
   cache: AnalysisCache | undefined,
   extraWarnings: string[],
   options: AnalysisCommandOptions,
+  registrationPayload?: RelationRegistrationPayload,
 ): Promise<{ envelope: AnalysisEnvelope<ProfileData> }> {
+  let payloadReleased = false
+  const releasePayload = (): void => {
+    if (payloadReleased) return
+    payloadReleased = true
+    registrationPayload?.release()
+  }
   const body = async (): Promise<AnalysisEnvelope<ProfileData>> => {
       const rawCols = spec['cols'] ?? input['cols']
       const selection = expandColumnSelection(rawCols)
@@ -1393,7 +1426,11 @@ async function profileRelationEnvelope(
         }
       }
       const envelope = await withDuckDb(async (duck) => {
-        await duck.registerRelation(relation)
+        try {
+          await duck.registerRelation(relation, registrationPayload)
+        } finally {
+          releasePayload()
+        }
         const limitsNow = limits()
         return runProfile(duck, relation, identifiers, {
           timeoutMs: timeoutMs(),
@@ -1413,7 +1450,11 @@ async function profileRelationEnvelope(
       if (cache && options.cache !== false) await cache.putJson(queryKey, envelope)
       return finalEnvelope
   }
-  return { envelope: await body() }
+  try {
+    return { envelope: await body() }
+  } finally {
+    releasePayload()
+  }
 }
 
 async function profileCsvFile(
@@ -1505,12 +1546,14 @@ export async function analyzeProfile(
       typeof spec['from'] === 'string' && spec['from']
         ? spec['from']
         : context.sheet.name
-    const { relation, fingerprint } = await relationFor(
+    const { relation, fingerprint, registrationPayload } = await relationFor(
       context,
       focused,
       relationName,
       spec['includeSummaryRows'] === true,
       cache,
+      undefined,
+      true,
     )
     return await profileRelationEnvelope(
       relation,
@@ -1525,6 +1568,7 @@ export async function analyzeProfile(
       cache,
       extraWarnings,
       options,
+      registrationPayload,
     )
 
   } catch (error) {
@@ -1900,6 +1944,7 @@ async function executeAggregateWithDuck(
   relationInput: Relation | readonly Relation[],
   normalizedSpec: AnalysisSpec,
   appliedOverrides: readonly string[] = [],
+  registrationPayloads?: readonly (RelationRegistrationPayload | undefined)[],
 ): Promise<AnalysisEnvelope<AggregateData>> {
   const relationList = Array.isArray(relationInput)
     ? [...(relationInput as readonly Relation[])]
@@ -1907,7 +1952,11 @@ async function executeAggregateWithDuck(
   const relations = new RelationSet()
   for (const relation of relationList) relations.add(relation)
   const queryService = new QueryService(duck)
-  await queryService.registerRelations(relationList)
+  try {
+    await queryService.registerRelations(relationList, registrationPayloads)
+  } finally {
+    releaseRegistrationPayloads(registrationPayloads)
+  }
   let finalSpec: AnalysisSpec = normalizedSpec
       let pivotMeta: PivotMeta | undefined
       const pivotWarnings: string[] = []
@@ -2232,6 +2281,7 @@ export async function analyzeAggregate(
   input: AnyRecord,
   options: AnalysisCommandOptions = {},
 ): Promise<AnalysisCommandResult> {
+  const pendingRegistrationPayloads: RelationRegistrationPayload[] = []
   try {
     const spec = applySessionOverrides(file.ref, hash, parseSpec(input))
     const extraWarnings: string[] = []
@@ -2319,24 +2369,38 @@ export async function analyzeAggregate(
       normalizedSpec.from,
       referencedTokens,
     )
-    const { relation, fingerprint } = baseCsv
-      ? csvRelationFor(
-          baseIdentity.file,
-          baseIdentity.hash,
-          baseCsv,
-          focused,
-          normalizedSpec.from,
-          includeSummaryRows,
-          baseSelectColumns,
-        )
-      : await relationFor(
-          context!,
-          focused,
-          normalizedSpec.from,
-          includeSummaryRows,
-          cache,
-          baseSelectColumns,
-        )
+    let relation: Relation
+    let fingerprint: string
+    const registrationPayloads: Array<RelationRegistrationPayload | undefined> = []
+    if (baseCsv) {
+      const builtCsv = csvRelationFor(
+        baseIdentity.file,
+        baseIdentity.hash,
+        baseCsv,
+        focused,
+        normalizedSpec.from,
+        includeSummaryRows,
+        baseSelectColumns,
+      )
+      relation = builtCsv.relation
+      fingerprint = builtCsv.fingerprint
+      registrationPayloads.push(undefined)
+    } else {
+      const builtRelation = await relationFor(
+        context!,
+        focused,
+        normalizedSpec.from,
+        includeSummaryRows,
+        cache,
+        baseSelectColumns,
+        true,
+      )
+      relation = builtRelation.relation
+      fingerprint = builtRelation.fingerprint
+      registrationPayloads.push(builtRelation.registrationPayload)
+      if (builtRelation.registrationPayload)
+        pendingRegistrationPayloads.push(builtRelation.registrationPayload)
+    }
     const schemas = new Map<string, DetectedSchema>([[normalizedSpec.from, focused]])
     const appliedOverrides = new Set<string>(focused.appliedOverrides)
     const joinedRelations: Relation[] = []
@@ -2363,7 +2427,11 @@ export async function analyzeAggregate(
         joinSpec['range'] === undefined &&
         joinSpec['region'] === undefined &&
         (joinSpec['view'] === undefined || joinSpec['view'] === 'flat')
-      let joined: { relation: Relation; fingerprint: string }
+      let joined: {
+        relation: Relation
+        fingerprint: string
+        registrationPayload?: RelationRegistrationPayload
+      }
       let joinFocused: DetectedSchema
       if (joinCsvFast) {
         const joinCsv = await csvTextSource(joinIdentity.file, joinIdentity.hash, 100)
@@ -2424,7 +2492,12 @@ export async function analyzeAggregate(
           join.relation,
           referencedTokens,
         )
-        const joinRelation = await materializeRelation({
+        const joinFingerprint = schemaFingerprint(
+          joinContext.source,
+          joinFocused,
+          joinIncludeSummary,
+        )
+        const joinHandle = await materializeRelation({
           engine: joinContext.engine,
           source: joinContext.source,
           schema: joinFocused,
@@ -2432,14 +2505,22 @@ export async function analyzeAggregate(
           includeSummaryRows: joinIncludeSummary,
           ...(joinSelectColumns ? { selectSourceColumns: joinSelectColumns } : {}),
           ...(cache ? { cache } : {}),
+          rawRegistrationPayload: true,
+          registrationFingerprint: joinFingerprint,
         })
         joined = {
-          relation: joinRelation,
-          fingerprint: schemaFingerprint(joinContext.source, joinFocused, joinIncludeSummary),
+          relation: joinHandle.relation,
+          fingerprint: joinFingerprint,
+          ...(joinHandle.registrationPayload
+            ? { registrationPayload: joinHandle.registrationPayload }
+            : {}),
         }
       }
       const joinRelation = joined.relation
       joinedRelations.push(joinRelation)
+      registrationPayloads.push(joined.registrationPayload)
+      if (joined.registrationPayload)
+        pendingRegistrationPayloads.push(joined.registrationPayload)
       schemas.set(join.relation, joinFocused)
       for (const item of joinFocused.appliedOverrides) appliedOverrides.add(item)
       joinFingerprints.push(`${join.relation}:${joined.fingerprint}`)
@@ -2470,6 +2551,7 @@ export async function analyzeAggregate(
         [relation, ...joinedRelations],
         paging.fetchSpec,
         [...appliedOverrides],
+        registrationPayloads,
       ),
     )
     finalizeAggregateEnvelope(
@@ -2491,6 +2573,8 @@ export async function analyzeAggregate(
     return { envelope: finalEnvelope }
   } catch (error) {
     wrapError(error)
+  } finally {
+    releaseRegistrationPayloads(pendingRegistrationPayloads)
   }
 }
 
@@ -3414,6 +3498,7 @@ interface BuiltQueryRelation {
   relation: Relation
   fingerprint: string
   appliedOverrides: string[]
+  registrationPayload?: RelationRegistrationPayload
 }
 
 async function buildQueryRelations(
@@ -3428,6 +3513,7 @@ async function buildQueryRelations(
 ): Promise<BuiltQueryRelation[]> {
   const sourceDefs = parseSourcesSpec(spec)
   const built: BuiltQueryRelation[] = []
+  try {
   const names = new Set<string>()
   const addRelation = async (
     context: SourceContext,
@@ -3438,15 +3524,21 @@ async function buildQueryRelations(
     if (names.has(relationName)) invalid(`查询关系名重复：${relationName}`)
     names.add(relationName)
     const selection = selectSourceColumnsForSql(schema, tokens, hasStar)
-    const { relation, fingerprint } = await relationFor(
+    const { relation, fingerprint, registrationPayload } = await relationFor(
       context,
       schema,
       relationName,
       includeSummaryRows,
       cache,
       selection,
+      true,
     )
-    built.push({ relation, fingerprint, appliedOverrides: schema.appliedOverrides })
+    built.push({
+      relation,
+      fingerprint,
+      appliedOverrides: schema.appliedOverrides,
+      ...(registrationPayload ? { registrationPayload } : {}),
+    })
   }
   if (sourceDefs.size > 0) {
     const tokenSet = new Set(tokens.map((token) => token.toLowerCase()))
@@ -3634,6 +3726,10 @@ async function buildQueryRelations(
     }
   }
   return built
+  } catch (error) {
+    releaseRegistrationPayloads(built.map((item) => item.registrationPayload))
+    throw error
+  }
 }
 
 interface QueryItem {
@@ -3700,9 +3796,14 @@ async function executeReadOnlyQueries(
   options: AnalysisCommandOptions,
 ): Promise<{ results: ExecutedQuery[] }> {
   const relations = built.map((item) => item.relation)
+  const registrationPayloads = built.map((item) => item.registrationPayload)
   const limitsNow = limits()
   const queryService = new QueryService(duck)
-  await queryService.registerRelations(relations)
+  try {
+    await queryService.registerRelations(relations, registrationPayloads)
+  } finally {
+    releaseRegistrationPayloads(registrationPayloads)
+  }
   const outputs: ExecutedQuery[] = []
   for (const item of items) {
     try {
@@ -4176,6 +4277,7 @@ export async function analyzeQuery(
   input: AnyRecord,
   options: AnalysisCommandOptions = {},
 ): Promise<{ envelope: AnalysisEnvelope<Record<string, unknown>> }> {
+  const pendingRegistrationPayloads: RelationRegistrationPayload[] = []
   try {
     const spec = applySessionOverrides(file.ref, hash, parseSpec(input))
     const extraWarnings: string[] = []
@@ -4194,6 +4296,9 @@ export async function analyzeQuery(
       extraWarnings,
       cache,
     )
+    for (const item of built) {
+      if (item.registrationPayload) pendingRegistrationPayloads.push(item.registrationPayload)
+    }
     const relationHash = built
       .map((entry) => `${entry.relation.name}:${entry.fingerprint}`)
       .sort()
@@ -4316,6 +4421,8 @@ export async function analyzeQuery(
     return { envelope: assembleBatchEnvelope(outputs, items, limitsNow, cachedCount) }
   } catch (error) {
     wrapError(error)
+  } finally {
+    releaseRegistrationPayloads(pendingRegistrationPayloads)
   }
 }
 

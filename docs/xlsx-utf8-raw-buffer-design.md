@@ -9,7 +9,8 @@
 > - `fbff7ad` `feat(xlsx): add opt-in raw Utf8 frame view with owner lease`：B1 Raw Frame Owner/Lease + Decoder `rawUtf8`/`rawFrameCopy` opt-in view 已实现并通过单元测试；**默认 decode 输出/Arrow Utf8/Relation/DuckDB/缓存均未改变**。
 > - B1.1（Raw 模式真正跳过 String 物化 + 无 String UTF-8 校验 + View 校验补强）：已实现并通过测试；新增 opt-in `utf8Materialization:'skip'`（必须配合 `rawUtf8:true`），输出显式 `Xrb1RawUtf8Column`（`values:null`、`utf8Materialized:false`、`raw` view），默认 materialize 契约不变。非 raw-aware 消费者（Relation/Schema/当前 Arrow Adapter）对未物化列显式 fail closed。
 > - B2（Arrow Utf8/LargeUtf8 直构 + BOM/rowFilter/selected/对齐复制回退 + parity/IPC/生命周期测试）：已实现并通过测试；新增 `xrb1-arrow.ts` 生产路径与 `benchmark:production:utf8` 分阶段基线（`results/production-arrow-b2-*.json`）。B2 不改 Relation/LRU、注册调用链或 DuckDB。
-> - B3（Registration Payload/Relation/Register 集成）、B4（性能/内存验收 + DuckDB-Wasm LargeUtf8 语义验证）**尚未启动**，等待 B2 评审后另行确认。
+> - B3（Registration Payload + Relation/register 集成 + 生命周期 finally 释放）：已实现并通过测试；`materializeRelation` fresh export 返回 `MaterializedRelationHandle`，Relation/LRU 不携带 raw；`DuckDbEngine.registerRelation`/`QueryService`/`analyzer.registerRelations`/service profile/aggregate/query 接入临时 payload；缓存命中 fallback。B3 未改 Relation/LRU 策略、A4 事务/锁/恢复逻辑或 Decoder 默认输出。
+> - B4（性能/内存/E2E 验收 + DuckDB-Wasm LargeUtf8 语义验证）**尚未启动**，等待 B3 评审后另行确认。
 
 ## 0. B0：生命周期与调用链修订（评审前置）
 
@@ -59,6 +60,31 @@
   - 阶段降幅（100K / 500K）：decodeMs -83.80% / -86.95%；arrowBuildMs -98.43% / -98.62%；ipcEncodeMs -5.04% / -24.74%。raw 模式全部列 direct，无 BOM/过滤复制列。结果文件：`results/production-arrow-b2-rows100000.json`、`results/production-arrow-b2-rows500000.json`、`results/production-arrow-b2-manifest.json`。
   - 说明：raw `decodeMs` 包含无 String 逐 cell UTF-8 校验与 raw view 构建；默认 `decodeMs` 包含 JS String 物化；`arrowBuildMs` 不再包含 String 解码成本。B1.1 validity-copy 对 Decode 的影响留待 B4 单独统计。
 - **B4 待办边界**：DuckDB-Wasm 对 LargeUtf8 的导入语义/列类型/查询仍需单独验证；B2 只验证 Arrow/IPC 侧。
+
+### 0.6 B3 实施与验收（Registration Payload / Relation / Register）
+
+- **独立临时 payload**：新增 `src/engine/analysis/registration-payload.ts`：
+  - `RelationRegistrationPayload`（`relationName/fingerprint/rawUtf8ByBatch/owners/leases/released/release()`）与 `MaterializedRelationHandle`；
+  - `RegistrationPayloadBuilder.captureBatch()` 在 fresh export 同一次 decode 后为每个 frame `owner.retain()` 创建注册任务自己的 lease/view，并释放 Decoder 初始 lease；每个 owner 仅保留任务 lease（`activeLeaseCount===1`）；
+  - 返回给 Relation 的 batch 通过浅拷贝剥离 `rawUtf8`/`rawFrameOwner`，**Relation、L2/内存 LRU 均不持有 raw view/owner**；payload 不进入 LRU；
+  - `release()` 幂等：释放任务 lease、清空内部 maps/owners/leases 引用；不强制 detach 已有 Arrow Vector 的 buffer；`released` 后拒绝注册；
+  - `validateRegistrationPayloadForRelation()` 校验 `released`、`relationName`、batch 数量、每 batch Utf8 列 ordinal/rowCount 与 raw view 完整性，不匹配抛 `relation.registration-payload-mismatch` / `relation.registration-payload-released`。
+- **materializeRelation 句柄**：保留既有 `materializeRelation(options): Promise<Relation>` 调用契约；新增重载 `materializeRelation({... rawRegistrationPayload:true}): Promise<MaterializedRelationHandle>`：
+  - fresh export：使用同一次 decode（`rawUtf8:true` + 默认 `utf8Materialization:'materialize'`），既保留 Relation 语义/缓存所需的 JS String 批次，也捕获 raw views payload；
+  - **说明**：当前 B3 的 Relation-backed 生产路径仍需要 decoded JS String 批次（schema/profile/anomaly/Relation 语义与缓存），因此 fresh export 尚未启用 B1.1 的 `skip`；B1.1 skip 仍用于 raw-only/B2 benchmark；B4 再评估是否/如何让语义 Relation 脱离字符串物化。
+  - L2 缓存命中与内存 LRU 命中第一版明确 fallback：返回 `{ relation }` 且无 `registrationPayload`，不重新 export、不恢复 frame；调用方走既有 JS String/Arrow Builder 路径。
+  - 错误/取消路径会释放已捕获的 task leases（payloadBuilder catch/release），不泄漏 owner/lease。
+- **Arrow / Register 集成**：
+  - `ArrowAdapterOptions.rawUtf8?: ReadonlyMap<number, Xrb1Utf8RawView>`：按列 ordinal 将 materialized Utf8 列覆盖为 raw-aware 直构（仍复用 B2 `makeRawUtf8Vector` 的 BOM/rowFilter/LargeUtf8/lease 检查），非 Utf8/无 raw 列保持原路径；
+  - `DuckDbEngine.registerRelation(relation, payload?)` 在进入 A4 锁/事务前校验 payload；按 batch index 将 `payload.rawUtf8ByBatch[i]` 传给 Arrow Adapter，excludedRows 的 rowFilter 与 raw override 共存；A4 chunk/事务/rollback/recover/fail-closed 逻辑保持不变；
+  - `QueryService.registerRelations(relations, payloads?)`、`analyzer.registerRelations(duck, relations, payloads?)` 支持对齐的 payload 数组；
+  - `service.ts`：`relationFor(..., rawRegistrationPayload)` 仅内存 miss 时请求 handle；profile/aggregate/query 未命中路径传递 payload，`query cache` 命中与异常路径均由 `try/finally` 释放；aggregate 的 base+join payload 按 relation 顺序对齐；join 直接 `materializeRelation` 走 handle；CSV/live/diagnose 无 payload 走原路径。
+- **测试**：`tests/analysis-registration-payload.test.mjs`（3 项）覆盖：
+  - fresh handle 任务 lease / owner activeLeaseCount=1 / Relation 剥离 raw 字段 / L2 命中无 payload / release 幂等与内部引用清空；
+  - `registerRelation(relation,payload)` raw Arrow 注册 parity（BOM、null、空串、表头 excludedRows rowFilter）、release 后无 payload fallback、已释放 payload/mismatch 拒绝且已有表保持不变；
+  - `QueryService.registerRelations` 与 `analyzer.registerRelations` payloads 传递与释放。
+- **回归**：全量测试 **280 tests / 279 pass / 1 skipped / 0 fail**；`tsc --noEmit` 通过；既有 profile/aggregate/query/duckdb 服务测试均覆盖新 payload 路径。
+- **B4 待办**：B3 E2E 性能（含 decode materialize 现状与 raw Arrow/register 收益）、内存/生命周期（WeakRef/GC、失败 finally、缓存命中 fallback）、B0 validity-copy 开销统计、DuckDB-Wasm LargeUtf8 语义验证；B3 未宣称已消除 Relation 路径的 JS String 物化。
 
 ### 0.2 Registration Payload：实际调用链与第三种机制
 
@@ -439,7 +465,7 @@ export interface Xrb1ColumnarBatch {
 | B1（已完成 `fbff7ad`） | Raw frame owner/lease + Decoder `rawUtf8`/`rawFrameCopy` opt-in raw Utf8 view 接口 + 边界单元测试 | 不改默认 decode 输出；不接入 Relation 缓存；已验证 offset/validity/null/empty/对齐回退、多 lease/幂等/release 后拒绝新 view/跨 owner 拒绝 |
 | B1.1（已完成） | `utf8Materialization:'skip'` 独立输出 + 无 String 逐 cell UTF-8 校验 + View 校验补强 + 独立任务 Lease 测试 | 默认模式 parity 不变；Raw skip 0 次 TextDecoder；非 raw-aware 消费者 fail closed |
 | B2（已完成） | `xrb1-arrow.ts` Utf8/LargeUtf8 直构 + BOM/rowFilter/selected/对齐 copy fallback + parity/IPC/生命周期测试 + 分阶段基准 | 与 A1/A2 共存；Mixed 语义不变；默认 materialize 路径不变；未改 Relation 缓存/注册/DuckDB |
-| B3（待评审/启动） | Registration Payload 调用链与 Relation/register 集成（同次请求返回 Relation+临时 payload；缓存命中 fallback；不把 raw view/owner 放入 Relation/LRU） | 需修改 service/QueryService/registerRelation 接口并覆盖 A4 事务/锁/恢复；单独评审缓存策略 |
+| B3（已完成） | Registration Payload + materializeRelation handle + Relation/register/QueryService/service 集成（缓存命中 fallback、不把 raw view/owner 放入 Relation/LRU、finally 释放） | A4 事务/锁/恢复逻辑未改；已覆盖 mismatch/released、L2 fallback、rowFilter+BOM raw 注册 parity |
 | B4 | 100K/500K E2E + 内存/生命周期基准 + DuckDB LargeUtf8 验证 | 达到性能收益且无回归；Task A 与 Task B 独立提交/独立回滚 |
 
-**Task B 当前状态：B0 修订与 validity-copy 前置提交、B1（Owner/Lease + opt-in raw view）、B1.1（skip string materialization + no-String UTF-8 validation）、B2（Arrow Utf8/LargeUtf8 直构 + BOM/rowFilter/selected/对齐回退 + parity/IPC/生命周期测试 + 分阶段基准）均已完成；B3（Registration Payload/register 集成）与 B4（E2E/内存/DuckDB LargeUtf8 验证）尚未启动。B2 未改 Relation 缓存、注册调用链、DuckDB 或 Decoder 默认输出。**
+**Task B 当前状态：B0/B1/B1.1/B2/B3 均已完成；B4（E2E/内存/生命周期验收、B0 validity-copy 开销统计、DuckDB LargeUtf8 语义验证）尚未启动。B3 已接入 Registration Payload 与 Relation/register 链路，未改 Relation/LRU 缓存策略、A4 事务/锁/恢复逻辑或 Decoder 默认输出；Relation-backed fresh export 当前仍 materialize JS String，skip 仅用于 raw-only/B2。**

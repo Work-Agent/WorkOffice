@@ -8,6 +8,7 @@
 
 import type { DuckDbEngine, DuckDbQueryResult } from './duckdb'
 import type { Relation } from './relation'
+import type { RelationRegistrationPayload } from './registration-payload'
 
 export interface QueryServiceExecuteOptions {
   timeoutMs?: number
@@ -51,10 +52,14 @@ export class QueryService {
   }
 
   /** 注册本次查询的关系；重复注册同名表时保持与原有 registerRelation 一致（覆盖）。 */
-  async registerRelations(relations: readonly Relation[]): Promise<RegisteredRelationInfo[]> {
+  async registerRelations(
+    relations: readonly Relation[],
+    payloads?: readonly (RelationRegistrationPayload | undefined)[],
+  ): Promise<RegisteredRelationInfo[]> {
     const registered: RegisteredRelationInfo[] = []
-    for (const relation of relations) {
-      const info = await this.duck.registerRelation(relation)
+    for (let index = 0; index < relations.length; index += 1) {
+      const relation = relations[index]!
+      const info = await this.duck.registerRelation(relation, payloads?.[index])
       this.registrations.set(relation.name, info)
       registered.push(info)
     }
