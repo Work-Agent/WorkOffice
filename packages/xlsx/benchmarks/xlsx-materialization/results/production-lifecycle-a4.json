@@ -1,0 +1,189 @@
+{
+  "protocol": "xlsx-lifecycle-verification-v1",
+  "generatedAt": "2026-12-28T02:52:55.750Z",
+  "gc": "exposed",
+  "checks": {
+    "arrowBufferShared": {
+      "passed": true,
+      "detail": {
+        "valuesShared": true,
+        "ipcBytes": 320
+      }
+    },
+    "arrowVectorReleasedAfterBatchDrop": {
+      "passed": true,
+      "detail": {
+        "collected": true
+      }
+    },
+    "ipcCopiedAndParseableAfterBatchDrop": {
+      "passed": true,
+      "detail": {
+        "rows": [
+          {
+            "c0": 0.5
+          },
+          {
+            "c0": 1.5
+          },
+          {
+            "c0": 2.5
+          },
+          {
+            "c0": 3.5
+          }
+        ]
+      }
+    },
+    "relationDoesNotRetainXrb1Frame": {
+      "passed": true,
+      "detail": {
+        "frameReleased": true
+      }
+    },
+    "relationKeepsDecodedPayloadAlive": {
+      "passed": true,
+      "detail": {
+        "payloadAlive": true
+      }
+    },
+    "relationDropReleasesDecodedPayload": {
+      "passed": true,
+      "detail": {
+        "payloadReleased": true
+      }
+    },
+    "registrationCompletesWhilePayloadAlive": {
+      "passed": true,
+      "detail": {
+        "rows": 2000,
+        "chunks": 1
+      }
+    },
+    "engineDoesNotRetainRelationPayloadAfterRegister": {
+      "passed": true,
+      "detail": {
+        "payloadReleased": true
+      }
+    },
+    "registeredTableIndependentOfRelationPayload": {
+      "passed": true,
+      "detail": true
+    },
+    "lruEvictionReleasesEvictedRelationPayload": {
+      "passed": true,
+      "detail": {
+        "evictedReleased": true,
+        "retainedAlive": true
+      }
+    },
+    "clearedRelationCacheReleasesAllPayload": {
+      "passed": true,
+      "detail": {
+        "allReleased": true
+      }
+    },
+    "repeatedRegisterAndRecoveryReleasesPayload": {
+      "passed": true,
+      "detail": {
+        "leaks": []
+      }
+    },
+    "repeatedRegisterMemoryGrowthBounded": {
+      "passed": true,
+      "detail": {
+        "heapUsedGrowthMb": 0.39,
+        "arrayBuffersGrowthMb": 0.02
+      }
+    },
+    "engineHealthyAfterRecoveryCycles": {
+      "passed": true,
+      "detail": true
+    }
+  },
+  "memory": {
+    "samples": [
+      {
+        "phase": "register-0",
+        "rssMb": 271.14,
+        "heapUsedMb": 14.18,
+        "heapTotalMb": 18.66,
+        "externalMb": 2.26,
+        "arrayBuffersMb": 0.07,
+        "rssBytes": 284307456,
+        "heapUsedBytes": 14866152,
+        "externalBytes": 2367056,
+        "arrayBuffersBytes": 68311
+      },
+      {
+        "phase": "register-1",
+        "rssMb": 271.2,
+        "heapUsedMb": 14.27,
+        "heapTotalMb": 18.91,
+        "externalMb": 2.26,
+        "arrayBuffersMb": 0.07,
+        "rssBytes": 284372992,
+        "heapUsedBytes": 14961608,
+        "externalBytes": 2367562,
+        "arrayBuffersBytes": 78343
+      },
+      {
+        "phase": "register-2",
+        "rssMb": 271.26,
+        "heapUsedMb": 14.34,
+        "heapTotalMb": 18.66,
+        "externalMb": 2.26,
+        "arrayBuffersMb": 0.08,
+        "rssBytes": 284434432,
+        "heapUsedBytes": 15032272,
+        "externalBytes": 2368028,
+        "arrayBuffersBytes": 88375
+      },
+      {
+        "phase": "fail-0",
+        "rssMb": 272.26,
+        "heapUsedMb": 14.47,
+        "heapTotalMb": 19.16,
+        "externalMb": 2.26,
+        "arrayBuffersMb": 0.09,
+        "rssBytes": 285483008,
+        "heapUsedBytes": 15176040,
+        "externalBytes": 2369850,
+        "arrayBuffersBytes": 89423
+      },
+      {
+        "phase": "fail-1",
+        "rssMb": 272.93,
+        "heapUsedMb": 14.57,
+        "heapTotalMb": 19.16,
+        "externalMb": 2.26,
+        "arrayBuffersMb": 0.09,
+        "rssBytes": 286183424,
+        "heapUsedBytes": 15275456,
+        "externalBytes": 2371248,
+        "arrayBuffersBytes": 90047
+      },
+      {
+        "phase": "final",
+        "rssMb": 272.93,
+        "heapUsedMb": 14.57,
+        "heapTotalMb": 18.16,
+        "externalMb": 2.26,
+        "arrayBuffersMb": 0.09,
+        "rssBytes": 286183424,
+        "heapUsedBytes": 15274424,
+        "externalBytes": 2370824,
+        "arrayBuffersBytes": 89623
+      }
+    ],
+    "summary": {
+      "cycles": 6,
+      "heapUsedGrowthBytes": 408272,
+      "heapUsedGrowthMb": 0.39,
+      "arrayBuffersGrowthBytes": 21312,
+      "arrayBuffersGrowthMb": 0.02
+    }
+  },
+  "allPassed": true,
+  "elapsedMs": 4035.006
+}

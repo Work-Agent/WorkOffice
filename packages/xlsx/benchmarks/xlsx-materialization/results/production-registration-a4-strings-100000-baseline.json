@@ -1,0 +1,889 @@
+{
+  "protocol": "xlsx-downstream-performance-v1",
+  "generatedAt": "2026-12-28T02:43:42.986Z",
+  "experiment": "production-registration",
+  "variant": "baseline",
+  "dataset": {
+    "dataset": "strings",
+    "rows": 100000,
+    "cols": 20,
+    "batchRows": 2048,
+    "frames": 49,
+    "frameBytes": 53305496,
+    "columnTypes": {
+      "utf8": 20
+    },
+    "seed": 20261225,
+    "source": "benchmark-generated XRB1 frames (tests/helpers/xrb1-encoder.mjs + production decoder)",
+    "generationMs": 1871.819,
+    "decodeMs": 1113.724,
+    "xrb1Fixtures": 49,
+    "baselineRevision": "1dd7a32",
+    "label": "a4",
+    "variantConfig": {
+      "name": "baseline",
+      "baseline": true,
+      "chunkRows": null,
+      "chunkBytes": null
+    }
+  },
+  "environment": {
+    "node": "v22.23.2",
+    "platform": "win32",
+    "arch": "x64",
+    "cpuCount": 8,
+    "totalMemMb": 16167.3,
+    "arrowVersion": "17.0.0",
+    "duckdbVersion": "1.32.0",
+    "wasm": {
+      "status": "not-used",
+      "reason": "T1/T2/T3 downstream experiments use deterministic benchmark-generated XRB1 frames; C2b wasm path is frozen and not part of these measurements"
+    },
+    "gc": "exposed",
+    "benchmarkLabel": "production-registration-a4"
+  },
+  "run": {
+    "warmupRuns": 3,
+    "formalRuns": 10,
+    "order": "fixed variant order: baseline, 50k-16mb; warmup then formal per variant",
+    "gc": "exposed",
+    "coldState": "fresh DuckDB worker per variant; decoded Relation reused in memory; registration includes precheck+BEGIN+DROP+Arrow build+group+IPC+INSERT+COMMIT; query verification outside timing"
+  },
+  "timings": {
+    "wallMs": {
+      "runs": 10,
+      "min": 2994.922,
+      "max": 5020.336,
+      "mean": 4105.196,
+      "p50": 4094.261,
+      "p95": 5020.336,
+      "samples": [
+        2994.922,
+        3694.782,
+        3763.167,
+        3934.246,
+        3976.684,
+        4094.261,
+        4431.247,
+        4530.402,
+        4611.915,
+        5020.336
+      ]
+    },
+    "infoElapsedMs": {
+      "runs": 10,
+      "min": 2994.9,
+      "max": 5020.3,
+      "mean": 4105.19,
+      "p50": 4094.3,
+      "p95": 5020.3,
+      "samples": [
+        2994.9,
+        3694.8,
+        3763.2,
+        3934.2,
+        3976.7,
+        4094.3,
+        4431.2,
+        4530.4,
+        4611.9,
+        5020.3
+      ]
+    },
+    "insertedRows": {
+      "runs": 10,
+      "min": 100000,
+      "max": 100000,
+      "mean": 100000,
+      "p50": 100000,
+      "p95": 100000,
+      "samples": [
+        100000,
+        100000,
+        100000,
+        100000,
+        100000,
+        100000,
+        100000,
+        100000,
+        100000,
+        100000
+      ]
+    },
+    "batches": {
+      "runs": 10,
+      "min": 49,
+      "max": 49,
+      "mean": 49,
+      "p50": 49,
+      "p95": 49,
+      "samples": [
+        49,
+        49,
+        49,
+        49,
+        49,
+        49,
+        49,
+        49,
+        49,
+        49
+      ]
+    },
+    "chunks": {
+      "runs": 10,
+      "min": 49,
+      "max": 49,
+      "mean": 49,
+      "p50": 49,
+      "p95": 49,
+      "samples": [
+        49,
+        49,
+        49,
+        49,
+        49,
+        49,
+        49,
+        49,
+        49,
+        49
+      ]
+    },
+    "arrowBytes": {
+      "runs": 10,
+      "min": 0,
+      "max": 0,
+      "mean": 0,
+      "p50": 0,
+      "p95": 0,
+      "samples": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "stageMs": {
+      "status": "unavailable",
+      "reason": "baseline 1dd7a32 registerRelation does not expose per-stage timings"
+    },
+    "chunkIpcBytes": {
+      "status": "unavailable",
+      "reason": "baseline 1dd7a32 registerRelation does not expose per-IPC byte arrays; arrowBytes total recorded"
+    }
+  },
+  "memory": {
+    "baseline": {
+      "rssBytes": 546398208,
+      "heapUsedBytes": 111944832,
+      "heapTotalBytes": 159768576,
+      "externalBytes": 91958885,
+      "arrayBuffersBytes": 82342546
+    },
+    "peaks": {
+      "rssBytes": 666161152,
+      "heapUsedBytes": 137894624,
+      "heapTotalBytes": 162914304,
+      "externalBytes": 77965147,
+      "arrayBuffersBytes": 122163988
+    },
+    "peaksMb": {
+      "rssMb": 635.3,
+      "heapUsedMb": 131.51,
+      "externalMb": 74.35,
+      "arrayBuffersMb": 116.5
+    },
+    "perRun": [
+      {
+        "peaks": {
+          "rssBytes": 640733184,
+          "heapUsedBytes": 136352816,
+          "heapTotalBytes": 159768576,
+          "externalBytes": 70440905,
+          "arrayBuffersBytes": 117072491
+        },
+        "duckdbWorkerHeapPeakBytes": 65729456
+      },
+      {
+        "peaks": {
+          "rssBytes": 624959488,
+          "heapUsedBytes": 136044720,
+          "heapTotalBytes": 159244288,
+          "externalBytes": 72930592,
+          "arrayBuffersBytes": 101189235
+        },
+        "duckdbWorkerHeapPeakBytes": 65426200
+      },
+      {
+        "peaks": {
+          "rssBytes": 633565184,
+          "heapUsedBytes": 136933688,
+          "heapTotalBytes": 161079296,
+          "externalBytes": 71846115,
+          "arrayBuffersBytes": 103379821
+        },
+        "duckdbWorkerHeapPeakBytes": 65457288
+      },
+      {
+        "peaks": {
+          "rssBytes": 631128064,
+          "heapUsedBytes": 135670432,
+          "heapTotalBytes": 158457856,
+          "externalBytes": 71190642,
+          "arrayBuffersBytes": 97192560
+        },
+        "duckdbWorkerHeapPeakBytes": 65566056
+      },
+      {
+        "peaks": {
+          "rssBytes": 666161152,
+          "heapUsedBytes": 137626048,
+          "heapTotalBytes": 161341440,
+          "externalBytes": 74415873,
+          "arrayBuffersBytes": 122163988
+        },
+        "duckdbWorkerHeapPeakBytes": 65596624
+      },
+      {
+        "peaks": {
+          "rssBytes": 646553600,
+          "heapUsedBytes": 137046592,
+          "heapTotalBytes": 161079296,
+          "externalBytes": 76706027,
+          "arrayBuffersBytes": 99408030
+        },
+        "duckdbWorkerHeapPeakBytes": 65369152
+      },
+      {
+        "peaks": {
+          "rssBytes": 660484096,
+          "heapUsedBytes": 137894624,
+          "heapTotalBytes": 161341440,
+          "externalBytes": 77965147,
+          "arrayBuffersBytes": 112775918
+        },
+        "duckdbWorkerHeapPeakBytes": 65433608
+      },
+      {
+        "peaks": {
+          "rssBytes": 659922944,
+          "heapUsedBytes": 137575560,
+          "heapTotalBytes": 161079296,
+          "externalBytes": 74399878,
+          "arrayBuffersBytes": 104842409
+        },
+        "duckdbWorkerHeapPeakBytes": 65508576
+      },
+      {
+        "peaks": {
+          "rssBytes": 659935232,
+          "heapUsedBytes": 137680048,
+          "heapTotalBytes": 161079296,
+          "externalBytes": 71141347,
+          "arrayBuffersBytes": 110894199
+        },
+        "duckdbWorkerHeapPeakBytes": 65689976
+      },
+      {
+        "peaks": {
+          "rssBytes": 658264064,
+          "heapUsedBytes": 137851952,
+          "heapTotalBytes": 162914304,
+          "externalBytes": 73139767,
+          "arrayBuffersBytes": 110846737
+        },
+        "duckdbWorkerHeapPeakBytes": 65474368
+      }
+    ],
+    "duckdbWorkerHeapPeakBytes": 65729456,
+    "duckdbWorkerHeapPeakMb": 62.68,
+    "retainedRelationBytes": {
+      "status": "estimate",
+      "bytes": 45197477,
+      "mb": 43.1,
+      "method": "sum of decoded column payload bytes retained by Relation.batches; excludes JS object/heap overhead and sideRecords"
+    }
+  },
+  "correctness": {
+    "expectedRows": 100000,
+    "insertedRows": 100000,
+    "rowCount": 100000,
+    "rowCountEqual": true,
+    "schemaColumns": 20,
+    "schemaColumnsEqual": true,
+    "stats": {
+      "__rows": 100000,
+      "c0_n": 98969,
+      "c0_len": {
+        "0": 2124103,
+        "1": 0,
+        "2": 0,
+        "3": 0
+      },
+      "c0_min": "",
+      "c0_max": "跨区调拨记录：入库批次、质检状态与库位编码",
+      "c0_d": 9,
+      "c1_n": 98969,
+      "c1_len": {
+        "0": 971030,
+        "1": 0,
+        "2": 0,
+        "3": 0
+      },
+      "c1_min": "",
+      "c1_max": "SKU-049999",
+      "c1_d": 49981,
+      "c2_n": 98969,
+      "c2_len": {
+        "0": 1251536,
+        "1": 0,
+        "2": 0,
+        "3": 0
+      },
+      "c2_min": "",
+      "c2_max": "描述-996-客户订单备注",
+      "c2_d": 998,
+      "c3_n": 98969,
+      "c3_len": {
+        "0": 194202,
+        "1": 0,
+        "2": 0,
+        "3": 0
+      },
+      "c3_min": "",
+      "c3_max": "西南",
+      "c3_d": 8,
+      "c4_n": 98969,
+      "c4_len": {
+        "0": 204993,
+        "1": 0,
+        "2": 0,
+        "3": 0
+      },
+      "c4_min": "",
+      "c4_max": "门店",
+      "c4_d": 10,
+      "c5_n": 98969,
+      "c5_len": {
+        "0": 2124087,
+        "1": 0,
+        "2": 0,
+        "3": 0
+      },
+      "c5_min": "",
+      "c5_max": "跨区调拨记录：入库批次、质检状态与库位编码",
+      "c5_d": 9,
+      "c6_n": 98969,
+      "c6_len": {
+        "0": 971010,
+        "1": 0,
+        "2": 0,
+        "3": 0
+      },
+      "c6_min": "",
+      "c6_max": "SKU-049999",
+      "c6_d": 49982,
+      "c7_n": 98969,
+      "c7_len": {
+        "0": 1251571,
+        "1": 0,
+        "2": 0,
+        "3": 0
+      },
+      "c7_min": "",
+      "c7_max": "描述-996-客户订单备注",
+      "c7_d": 998,
+      "c8_n": 98970,
+      "c8_len": {
+        "0": 194206,
+        "1": 0,
+        "2": 0,
+        "3": 0
+      },
+      "c8_min": "",
+      "c8_max": "西南",
+      "c8_d": 8,
+      "c9_n": 98969,
+      "c9_len": {
+        "0": 204993,
+        "1": 0,
+        "2": 0,
+        "3": 0
+      },
+      "c9_min": "",
+      "c9_max": "门店",
+      "c9_d": 10,
+      "c10_n": 98969,
+      "c10_len": {
+        "0": 2124113,
+        "1": 0,
+        "2": 0,
+        "3": 0
+      },
+      "c10_min": "",
+      "c10_max": "跨区调拨记录：入库批次、质检状态与库位编码",
+      "c10_d": 9,
+      "c11_n": 98969,
+      "c11_len": {
+        "0": 971010,
+        "1": 0,
+        "2": 0,
+        "3": 0
+      },
+      "c11_min": "",
+      "c11_max": "SKU-049999",
+      "c11_d": 49982,
+      "c12_n": 98969,
+      "c12_len": {
+        "0": 1251569,
+        "1": 0,
+        "2": 0,
+        "3": 0
+      },
+      "c12_min": "",
+      "c12_max": "描述-996-客户订单备注",
+      "c12_d": 998,
+      "c13_n": 98969,
+      "c13_len": {
+        "0": 194204,
+        "1": 0,
+        "2": 0,
+        "3": 0
+      },
+      "c13_min": "",
+      "c13_max": "西南",
+      "c13_d": 8,
+      "c14_n": 98969,
+      "c14_len": {
+        "0": 204991,
+        "1": 0,
+        "2": 0,
+        "3": 0
+      },
+      "c14_min": "",
+      "c14_max": "门店",
+      "c14_d": 10,
+      "c15_n": 98970,
+      "c15_len": {
+        "0": 2124107,
+        "1": 0,
+        "2": 0,
+        "3": 0
+      },
+      "c15_min": "",
+      "c15_max": "跨区调拨记录：入库批次、质检状态与库位编码",
+      "c15_d": 9,
+      "c16_n": 98969,
+      "c16_len": {
+        "0": 971030,
+        "1": 0,
+        "2": 0,
+        "3": 0
+      },
+      "c16_min": "",
+      "c16_max": "SKU-049999",
+      "c16_d": 49982,
+      "c17_n": 98969,
+      "c17_len": {
+        "0": 1251598,
+        "1": 0,
+        "2": 0,
+        "3": 0
+      },
+      "c17_min": "",
+      "c17_max": "描述-996-客户订单备注",
+      "c17_d": 998,
+      "c18_n": 98969,
+      "c18_len": {
+        "0": 194202,
+        "1": 0,
+        "2": 0,
+        "3": 0
+      },
+      "c18_min": "",
+      "c18_max": "西南",
+      "c18_d": 8,
+      "c19_n": 98969,
+      "c19_len": {
+        "0": 204994,
+        "1": 0,
+        "2": 0,
+        "3": 0
+      },
+      "c19_min": "",
+      "c19_max": "门店",
+      "c19_d": 10
+    },
+    "referenceStats": {
+      "__rows": 100000,
+      "c0_n": 98969,
+      "c0_len": {
+        "0": 2124103,
+        "1": 0,
+        "2": 0,
+        "3": 0
+      },
+      "c0_min": "",
+      "c0_max": "跨区调拨记录：入库批次、质检状态与库位编码",
+      "c0_d": 9,
+      "c1_n": 98969,
+      "c1_len": {
+        "0": 971030,
+        "1": 0,
+        "2": 0,
+        "3": 0
+      },
+      "c1_min": "",
+      "c1_max": "SKU-049999",
+      "c1_d": 49981,
+      "c2_n": 98969,
+      "c2_len": {
+        "0": 1251536,
+        "1": 0,
+        "2": 0,
+        "3": 0
+      },
+      "c2_min": "",
+      "c2_max": "描述-996-客户订单备注",
+      "c2_d": 998,
+      "c3_n": 98969,
+      "c3_len": {
+        "0": 194202,
+        "1": 0,
+        "2": 0,
+        "3": 0
+      },
+      "c3_min": "",
+      "c3_max": "西南",
+      "c3_d": 8,
+      "c4_n": 98969,
+      "c4_len": {
+        "0": 204993,
+        "1": 0,
+        "2": 0,
+        "3": 0
+      },
+      "c4_min": "",
+      "c4_max": "门店",
+      "c4_d": 10,
+      "c5_n": 98969,
+      "c5_len": {
+        "0": 2124087,
+        "1": 0,
+        "2": 0,
+        "3": 0
+      },
+      "c5_min": "",
+      "c5_max": "跨区调拨记录：入库批次、质检状态与库位编码",
+      "c5_d": 9,
+      "c6_n": 98969,
+      "c6_len": {
+        "0": 971010,
+        "1": 0,
+        "2": 0,
+        "3": 0
+      },
+      "c6_min": "",
+      "c6_max": "SKU-049999",
+      "c6_d": 49982,
+      "c7_n": 98969,
+      "c7_len": {
+        "0": 1251571,
+        "1": 0,
+        "2": 0,
+        "3": 0
+      },
+      "c7_min": "",
+      "c7_max": "描述-996-客户订单备注",
+      "c7_d": 998,
+      "c8_n": 98970,
+      "c8_len": {
+        "0": 194206,
+        "1": 0,
+        "2": 0,
+        "3": 0
+      },
+      "c8_min": "",
+      "c8_max": "西南",
+      "c8_d": 8,
+      "c9_n": 98969,
+      "c9_len": {
+        "0": 204993,
+        "1": 0,
+        "2": 0,
+        "3": 0
+      },
+      "c9_min": "",
+      "c9_max": "门店",
+      "c9_d": 10,
+      "c10_n": 98969,
+      "c10_len": {
+        "0": 2124113,
+        "1": 0,
+        "2": 0,
+        "3": 0
+      },
+      "c10_min": "",
+      "c10_max": "跨区调拨记录：入库批次、质检状态与库位编码",
+      "c10_d": 9,
+      "c11_n": 98969,
+      "c11_len": {
+        "0": 971010,
+        "1": 0,
+        "2": 0,
+        "3": 0
+      },
+      "c11_min": "",
+      "c11_max": "SKU-049999",
+      "c11_d": 49982,
+      "c12_n": 98969,
+      "c12_len": {
+        "0": 1251569,
+        "1": 0,
+        "2": 0,
+        "3": 0
+      },
+      "c12_min": "",
+      "c12_max": "描述-996-客户订单备注",
+      "c12_d": 998,
+      "c13_n": 98969,
+      "c13_len": {
+        "0": 194204,
+        "1": 0,
+        "2": 0,
+        "3": 0
+      },
+      "c13_min": "",
+      "c13_max": "西南",
+      "c13_d": 8,
+      "c14_n": 98969,
+      "c14_len": {
+        "0": 204991,
+        "1": 0,
+        "2": 0,
+        "3": 0
+      },
+      "c14_min": "",
+      "c14_max": "门店",
+      "c14_d": 10,
+      "c15_n": 98970,
+      "c15_len": {
+        "0": 2124107,
+        "1": 0,
+        "2": 0,
+        "3": 0
+      },
+      "c15_min": "",
+      "c15_max": "跨区调拨记录：入库批次、质检状态与库位编码",
+      "c15_d": 9,
+      "c16_n": 98969,
+      "c16_len": {
+        "0": 971030,
+        "1": 0,
+        "2": 0,
+        "3": 0
+      },
+      "c16_min": "",
+      "c16_max": "SKU-049999",
+      "c16_d": 49982,
+      "c17_n": 98969,
+      "c17_len": {
+        "0": 1251598,
+        "1": 0,
+        "2": 0,
+        "3": 0
+      },
+      "c17_min": "",
+      "c17_max": "描述-996-客户订单备注",
+      "c17_d": 998,
+      "c18_n": 98969,
+      "c18_len": {
+        "0": 194202,
+        "1": 0,
+        "2": 0,
+        "3": 0
+      },
+      "c18_min": "",
+      "c18_max": "西南",
+      "c18_d": 8,
+      "c19_n": 98969,
+      "c19_len": {
+        "0": 204994,
+        "1": 0,
+        "2": 0,
+        "3": 0
+      },
+      "c19_min": "",
+      "c19_max": "门店",
+      "c19_d": 10
+    },
+    "allPassed": true
+  },
+  "rawSamples": [
+    {
+      "wallMs": 4431.247,
+      "infoElapsedMs": 4431.2,
+      "insertedRows": 100000,
+      "batches": 49,
+      "chunks": 49,
+      "arrowBytes": 0,
+      "chunkRows": null,
+      "chunkIpcBytes": null,
+      "stageMs": null
+    },
+    {
+      "wallMs": 4530.402,
+      "infoElapsedMs": 4530.4,
+      "insertedRows": 100000,
+      "batches": 49,
+      "chunks": 49,
+      "arrowBytes": 0,
+      "chunkRows": null,
+      "chunkIpcBytes": null,
+      "stageMs": null
+    },
+    {
+      "wallMs": 4611.915,
+      "infoElapsedMs": 4611.9,
+      "insertedRows": 100000,
+      "batches": 49,
+      "chunks": 49,
+      "arrowBytes": 0,
+      "chunkRows": null,
+      "chunkIpcBytes": null,
+      "stageMs": null
+    },
+    {
+      "wallMs": 5020.336,
+      "infoElapsedMs": 5020.3,
+      "insertedRows": 100000,
+      "batches": 49,
+      "chunks": 49,
+      "arrowBytes": 0,
+      "chunkRows": null,
+      "chunkIpcBytes": null,
+      "stageMs": null
+    },
+    {
+      "wallMs": 3976.684,
+      "infoElapsedMs": 3976.7,
+      "insertedRows": 100000,
+      "batches": 49,
+      "chunks": 49,
+      "arrowBytes": 0,
+      "chunkRows": null,
+      "chunkIpcBytes": null,
+      "stageMs": null
+    },
+    {
+      "wallMs": 2994.922,
+      "infoElapsedMs": 2994.9,
+      "insertedRows": 100000,
+      "batches": 49,
+      "chunks": 49,
+      "arrowBytes": 0,
+      "chunkRows": null,
+      "chunkIpcBytes": null,
+      "stageMs": null
+    },
+    {
+      "wallMs": 3694.782,
+      "infoElapsedMs": 3694.8,
+      "insertedRows": 100000,
+      "batches": 49,
+      "chunks": 49,
+      "arrowBytes": 0,
+      "chunkRows": null,
+      "chunkIpcBytes": null,
+      "stageMs": null
+    },
+    {
+      "wallMs": 3763.167,
+      "infoElapsedMs": 3763.2,
+      "insertedRows": 100000,
+      "batches": 49,
+      "chunks": 49,
+      "arrowBytes": 0,
+      "chunkRows": null,
+      "chunkIpcBytes": null,
+      "stageMs": null
+    },
+    {
+      "wallMs": 3934.246,
+      "infoElapsedMs": 3934.2,
+      "insertedRows": 100000,
+      "batches": 49,
+      "chunks": 49,
+      "arrowBytes": 0,
+      "chunkRows": null,
+      "chunkIpcBytes": null,
+      "stageMs": null
+    },
+    {
+      "wallMs": 4094.261,
+      "infoElapsedMs": 4094.3,
+      "insertedRows": 100000,
+      "batches": 49,
+      "chunks": 49,
+      "arrowBytes": 0,
+      "chunkRows": null,
+      "chunkIpcBytes": null,
+      "stageMs": null
+    }
+  ],
+  "warmupSamples": [
+    {
+      "wallMs": 3309.531,
+      "infoElapsedMs": 3309.5,
+      "insertedRows": 100000,
+      "batches": 49,
+      "chunks": 49,
+      "arrowBytes": 0,
+      "chunkRows": null,
+      "chunkIpcBytes": null,
+      "stageMs": null
+    },
+    {
+      "wallMs": 3764.496,
+      "infoElapsedMs": 3764.5,
+      "insertedRows": 100000,
+      "batches": 49,
+      "chunks": 49,
+      "arrowBytes": 0,
+      "chunkRows": null,
+      "chunkIpcBytes": null,
+      "stageMs": null
+    },
+    {
+      "wallMs": 4053.357,
+      "infoElapsedMs": 4053.3,
+      "insertedRows": 100000,
+      "batches": 49,
+      "chunks": 49,
+      "arrowBytes": 0,
+      "chunkRows": null,
+      "chunkIpcBytes": null,
+      "stageMs": null
+    }
+  ],
+  "chunks": {
+    "count": 49,
+    "rows": null,
+    "ipcBytes": null
+  },
+  "engine": {
+    "duckdbVersion": "v1.4.3",
+    "assets": {
+      "nodeScript": "D:\\TS\\Work Agent\\WorkOffice\\node_modules\\@duckdb\\duckdb-wasm\\dist\\duckdb-node.cjs",
+      "workerScript": "D:\\TS\\Work Agent\\WorkOffice\\node_modules\\@duckdb\\duckdb-wasm\\dist\\duckdb-node-mvp.worker.cjs",
+      "wasmPath": "D:\\TS\\Work Agent\\WorkOffice\\node_modules\\@duckdb\\duckdb-wasm\\dist\\duckdb-mvp.wasm"
+    }
+  }
+}

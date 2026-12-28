@@ -76,6 +76,9 @@
     "benchmark:materialization:wasm": "node benchmarks/xlsx-materialization/scripts/run-wasm-column-reader-poc.mjs",
     "benchmark:downstream": "node benchmarks/xlsx-materialization/scripts/run-downstream-benchmark.mjs",
     "benchmark:production:arrow": "node benchmarks/xlsx-materialization/scripts/benchmark-production-arrow.mjs",
+    "benchmark:production:registration": "node benchmarks/xlsx-materialization/scripts/benchmark-production-registration.mjs",
+    "benchmark:production:e2e": "node benchmarks/xlsx-materialization/scripts/benchmark-production-e2e.mjs",
+    "verify:production:lifecycle": "node --expose-gc benchmarks/xlsx-materialization/scripts/verify-production-lifecycle.mjs",
     "benchmark:downstream:test": "node --test tests/downstream-arrow-prototypes.test.mjs tests/downstream-duckdb-semantics.test.mjs"
   },
   "dependencies": {

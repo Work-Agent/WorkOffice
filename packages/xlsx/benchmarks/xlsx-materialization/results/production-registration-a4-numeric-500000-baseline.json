@@ -1,0 +1,689 @@
+{
+  "protocol": "xlsx-downstream-performance-v1",
+  "generatedAt": "2026-12-28T02:39:10.478Z",
+  "experiment": "production-registration",
+  "variant": "baseline",
+  "dataset": {
+    "dataset": "numeric",
+    "rows": 500000,
+    "cols": 20,
+    "batchRows": 2048,
+    "frames": 245,
+    "frameBytes": 81736160,
+    "columnTypes": {
+      "float64": 20
+    },
+    "seed": 20261225,
+    "source": "benchmark-generated XRB1 frames (tests/helpers/xrb1-encoder.mjs + production decoder)",
+    "generationMs": 825.911,
+    "decodeMs": 235.346,
+    "xrb1Fixtures": 245,
+    "baselineRevision": "1dd7a32",
+    "label": "a4",
+    "variantConfig": {
+      "name": "baseline",
+      "baseline": true,
+      "chunkRows": null,
+      "chunkBytes": null
+    }
+  },
+  "environment": {
+    "node": "v22.23.2",
+    "platform": "win32",
+    "arch": "x64",
+    "cpuCount": 8,
+    "totalMemMb": 16167.3,
+    "arrowVersion": "17.0.0",
+    "duckdbVersion": "1.32.0",
+    "wasm": {
+      "status": "not-used",
+      "reason": "T1/T2/T3 downstream experiments use deterministic benchmark-generated XRB1 frames; C2b wasm path is frozen and not part of these measurements"
+    },
+    "gc": "exposed",
+    "benchmarkLabel": "production-registration-a4"
+  },
+  "run": {
+    "warmupRuns": 3,
+    "formalRuns": 10,
+    "order": "fixed variant order: baseline, 25k-8mb, 25k-16mb, 50k-8mb, 50k-16mb; warmup then formal per variant",
+    "gc": "exposed",
+    "coldState": "fresh DuckDB worker per variant; decoded Relation reused in memory; registration includes precheck+BEGIN+DROP+Arrow build+group+IPC+INSERT+COMMIT; query verification outside timing"
+  },
+  "timings": {
+    "wallMs": {
+      "runs": 10,
+      "min": 3098.859,
+      "max": 4522.889,
+      "mean": 3680.468,
+      "p50": 3613.614,
+      "p95": 4522.889,
+      "samples": [
+        3098.859,
+        3187.309,
+        3242.592,
+        3323.462,
+        3521.557,
+        3613.614,
+        3623.567,
+        4228.891,
+        4441.941,
+        4522.889
+      ]
+    },
+    "infoElapsedMs": {
+      "runs": 10,
+      "min": 3098.9,
+      "max": 4522.9,
+      "mean": 3680.48,
+      "p50": 3613.6,
+      "p95": 4522.9,
+      "samples": [
+        3098.9,
+        3187.3,
+        3242.6,
+        3323.5,
+        3521.6,
+        3613.6,
+        3623.6,
+        4228.9,
+        4441.9,
+        4522.9
+      ]
+    },
+    "insertedRows": {
+      "runs": 10,
+      "min": 500000,
+      "max": 500000,
+      "mean": 500000,
+      "p50": 500000,
+      "p95": 500000,
+      "samples": [
+        500000,
+        500000,
+        500000,
+        500000,
+        500000,
+        500000,
+        500000,
+        500000,
+        500000,
+        500000
+      ]
+    },
+    "batches": {
+      "runs": 10,
+      "min": 245,
+      "max": 245,
+      "mean": 245,
+      "p50": 245,
+      "p95": 245,
+      "samples": [
+        245,
+        245,
+        245,
+        245,
+        245,
+        245,
+        245,
+        245,
+        245,
+        245
+      ]
+    },
+    "chunks": {
+      "runs": 10,
+      "min": 245,
+      "max": 245,
+      "mean": 245,
+      "p50": 245,
+      "p95": 245,
+      "samples": [
+        245,
+        245,
+        245,
+        245,
+        245,
+        245,
+        245,
+        245,
+        245,
+        245
+      ]
+    },
+    "arrowBytes": {
+      "runs": 10,
+      "min": 0,
+      "max": 0,
+      "mean": 0,
+      "p50": 0,
+      "p95": 0,
+      "samples": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "stageMs": {
+      "status": "unavailable",
+      "reason": "baseline 1dd7a32 registerRelation does not expose per-stage timings"
+    },
+    "chunkIpcBytes": {
+      "status": "unavailable",
+      "reason": "baseline 1dd7a32 registerRelation does not expose per-IPC byte arrays; arrowBytes total recorded"
+    }
+  },
+  "memory": {
+    "baseline": {
+      "rssBytes": 534380544,
+      "heapUsedBytes": 22763200,
+      "heapTotalBytes": 60153856,
+      "externalBytes": 196446064,
+      "arrayBuffersBytes": 190442095
+    },
+    "peaks": {
+      "rssBytes": 674746368,
+      "heapUsedBytes": 43756928,
+      "heapTotalBytes": 63299584,
+      "externalBytes": 172596866,
+      "arrayBuffersBytes": 230463075
+    },
+    "peaksMb": {
+      "rssMb": 643.49,
+      "heapUsedMb": 41.73,
+      "externalMb": 164.6,
+      "arrayBuffersMb": 219.79
+    },
+    "perRun": [
+      {
+        "peaks": {
+          "rssBytes": 669933568,
+          "heapUsedBytes": 41965904,
+          "heapTotalBytes": 61464576,
+          "externalBytes": 172550118,
+          "arrayBuffersBytes": 226989575
+        },
+        "duckdbWorkerHeapPeakBytes": 78185920
+      },
+      {
+        "peaks": {
+          "rssBytes": 670306304,
+          "heapUsedBytes": 42147448,
+          "heapTotalBytes": 62251008,
+          "externalBytes": 172062018,
+          "arrayBuffersBytes": 228149956
+        },
+        "duckdbWorkerHeapPeakBytes": 79243600
+      },
+      {
+        "peaks": {
+          "rssBytes": 672538624,
+          "heapUsedBytes": 42366080,
+          "heapTotalBytes": 61726720,
+          "externalBytes": 172550118,
+          "arrayBuffersBytes": 230442979
+        },
+        "duckdbWorkerHeapPeakBytes": 78407504
+      },
+      {
+        "peaks": {
+          "rssBytes": 674643968,
+          "heapUsedBytes": 42505768,
+          "heapTotalBytes": 62513152,
+          "externalBytes": 172550118,
+          "arrayBuffersBytes": 230463075
+        },
+        "duckdbWorkerHeapPeakBytes": 78224592
+      },
+      {
+        "peaks": {
+          "rssBytes": 667602944,
+          "heapUsedBytes": 42930248,
+          "heapTotalBytes": 63037440,
+          "externalBytes": 172596866,
+          "arrayBuffersBytes": 225755043
+        },
+        "duckdbWorkerHeapPeakBytes": 77913808
+      },
+      {
+        "peaks": {
+          "rssBytes": 674689024,
+          "heapUsedBytes": 42821112,
+          "heapTotalBytes": 63037440,
+          "externalBytes": 172550118,
+          "arrayBuffersBytes": 228380996
+        },
+        "duckdbWorkerHeapPeakBytes": 78654352
+      },
+      {
+        "peaks": {
+          "rssBytes": 672333824,
+          "heapUsedBytes": 43276960,
+          "heapTotalBytes": 63299584,
+          "externalBytes": 172550118,
+          "arrayBuffersBytes": 228067811
+        },
+        "duckdbWorkerHeapPeakBytes": 78171008
+      },
+      {
+        "peaks": {
+          "rssBytes": 672333824,
+          "heapUsedBytes": 43283216,
+          "heapTotalBytes": 63037440,
+          "externalBytes": 172596866,
+          "arrayBuffersBytes": 225523847
+        },
+        "duckdbWorkerHeapPeakBytes": 78430040
+      },
+      {
+        "peaks": {
+          "rssBytes": 674746368,
+          "heapUsedBytes": 43668000,
+          "heapTotalBytes": 63037440,
+          "externalBytes": 172550118,
+          "arrayBuffersBytes": 227666325
+        },
+        "duckdbWorkerHeapPeakBytes": 81354392
+      },
+      {
+        "peaks": {
+          "rssBytes": 674238464,
+          "heapUsedBytes": 43756928,
+          "heapTotalBytes": 63299584,
+          "externalBytes": 172550118,
+          "arrayBuffersBytes": 227784291
+        },
+        "duckdbWorkerHeapPeakBytes": 78188144
+      }
+    ],
+    "duckdbWorkerHeapPeakBytes": 81354392,
+    "duckdbWorkerHeapPeakMb": 77.59,
+    "retainedRelationBytes": {
+      "status": "estimate",
+      "bytes": 81250000,
+      "mb": 77.49,
+      "method": "sum of decoded column payload bytes retained by Relation.batches; excludes JS object/heap overhead and sideRecords"
+    }
+  },
+  "correctness": {
+    "expectedRows": 500000,
+    "insertedRows": 500000,
+    "rowCount": 500000,
+    "rowCountEqual": true,
+    "schemaColumns": 20,
+    "schemaColumnsEqual": true,
+    "stats": {
+      "__rows": 500000,
+      "c0_n": 473684,
+      "c0_sum": 3383424067.142856,
+      "c0_min": 0,
+      "c0_max": 14285.57142857143,
+      "c0_d": 100000,
+      "c1_n": 473684,
+      "c1_sum": -165934,
+      "c1_min": -50000,
+      "c1_max": 49999,
+      "c1_d": 100000,
+      "c2_n": 473684,
+      "c2_sum": 592048551.5,
+      "c2_min": 0,
+      "c2_max": 2499.75,
+      "c2_d": 10000,
+      "c3_n": 473684,
+      "c3_sum": 3383421807.1428576,
+      "c3_min": 0,
+      "c3_max": 14285.57142857143,
+      "c3_d": 100000,
+      "c4_n": 473685,
+      "c4_sum": -279970,
+      "c4_min": -50000,
+      "c4_max": 49999,
+      "c4_d": 100000,
+      "c5_n": 473684,
+      "c5_sum": 592044206.5,
+      "c5_min": 0,
+      "c5_max": 2499.75,
+      "c5_d": 10000,
+      "c6_n": 473684,
+      "c6_sum": 3383419547.142857,
+      "c6_min": 0,
+      "c6_max": 14285.57142857143,
+      "c6_d": 100000,
+      "c7_n": 473684,
+      "c7_sum": -398082,
+      "c7_min": -50000,
+      "c7_max": 49999,
+      "c7_d": 100000,
+      "c8_n": 473685,
+      "c8_sum": 592049870,
+      "c8_min": 0,
+      "c8_max": 2499.75,
+      "c8_d": 10000,
+      "c9_n": 473684,
+      "c9_sum": 3383417287.142857,
+      "c9_min": 0,
+      "c9_max": 14285.57142857143,
+      "c9_d": 100000,
+      "c10_n": 473684,
+      "c10_sum": -168210,
+      "c10_min": -50000,
+      "c10_max": 49999,
+      "c10_d": 100000,
+      "c11_n": 473684,
+      "c11_sum": 592045529.5,
+      "c11_min": 0,
+      "c11_max": 2499.75,
+      "c11_d": 10000,
+      "c12_n": 473685,
+      "c12_sum": 3383429329.2857146,
+      "c12_min": 0,
+      "c12_max": 14285.57142857143,
+      "c12_d": 100000,
+      "c13_n": 473684,
+      "c13_sum": -238338,
+      "c13_min": -50000,
+      "c13_max": 49999,
+      "c13_d": 100000,
+      "c14_n": 473684,
+      "c14_sum": 592043684.5,
+      "c14_min": 0,
+      "c14_max": 2499.75,
+      "c14_d": 10000,
+      "c15_n": 473684,
+      "c15_sum": 3383427070.5714273,
+      "c15_min": 0,
+      "c15_max": 14285.57142857143,
+      "c15_d": 100000,
+      "c16_n": 473685,
+      "c16_sum": -258455,
+      "c16_min": -50000,
+      "c16_max": 49999,
+      "c16_d": 100000,
+      "c17_n": 473684,
+      "c17_sum": 592046839.5,
+      "c17_min": 0,
+      "c17_max": 2499.75,
+      "c17_d": 10000,
+      "c18_n": 473684,
+      "c18_sum": 3383424810.5714283,
+      "c18_min": 0,
+      "c18_max": 14285.57142857143,
+      "c18_d": 100000,
+      "c19_n": 473684,
+      "c19_sum": -370486,
+      "c19_min": -50000,
+      "c19_max": 49999,
+      "c19_d": 100000
+    },
+    "referenceStats": {
+      "__rows": 500000,
+      "c0_n": 473684,
+      "c0_sum": 3383424067.142856,
+      "c0_min": 0,
+      "c0_max": 14285.57142857143,
+      "c0_d": 100000,
+      "c1_n": 473684,
+      "c1_sum": -165934,
+      "c1_min": -50000,
+      "c1_max": 49999,
+      "c1_d": 100000,
+      "c2_n": 473684,
+      "c2_sum": 592048551.5,
+      "c2_min": 0,
+      "c2_max": 2499.75,
+      "c2_d": 10000,
+      "c3_n": 473684,
+      "c3_sum": 3383421807.1428576,
+      "c3_min": 0,
+      "c3_max": 14285.57142857143,
+      "c3_d": 100000,
+      "c4_n": 473685,
+      "c4_sum": -279970,
+      "c4_min": -50000,
+      "c4_max": 49999,
+      "c4_d": 100000,
+      "c5_n": 473684,
+      "c5_sum": 592044206.5,
+      "c5_min": 0,
+      "c5_max": 2499.75,
+      "c5_d": 10000,
+      "c6_n": 473684,
+      "c6_sum": 3383419547.142857,
+      "c6_min": 0,
+      "c6_max": 14285.57142857143,
+      "c6_d": 100000,
+      "c7_n": 473684,
+      "c7_sum": -398082,
+      "c7_min": -50000,
+      "c7_max": 49999,
+      "c7_d": 100000,
+      "c8_n": 473685,
+      "c8_sum": 592049870,
+      "c8_min": 0,
+      "c8_max": 2499.75,
+      "c8_d": 10000,
+      "c9_n": 473684,
+      "c9_sum": 3383417287.142857,
+      "c9_min": 0,
+      "c9_max": 14285.57142857143,
+      "c9_d": 100000,
+      "c10_n": 473684,
+      "c10_sum": -168210,
+      "c10_min": -50000,
+      "c10_max": 49999,
+      "c10_d": 100000,
+      "c11_n": 473684,
+      "c11_sum": 592045529.5,
+      "c11_min": 0,
+      "c11_max": 2499.75,
+      "c11_d": 10000,
+      "c12_n": 473685,
+      "c12_sum": 3383429329.2857146,
+      "c12_min": 0,
+      "c12_max": 14285.57142857143,
+      "c12_d": 100000,
+      "c13_n": 473684,
+      "c13_sum": -238338,
+      "c13_min": -50000,
+      "c13_max": 49999,
+      "c13_d": 100000,
+      "c14_n": 473684,
+      "c14_sum": 592043684.5,
+      "c14_min": 0,
+      "c14_max": 2499.75,
+      "c14_d": 10000,
+      "c15_n": 473684,
+      "c15_sum": 3383427070.5714273,
+      "c15_min": 0,
+      "c15_max": 14285.57142857143,
+      "c15_d": 100000,
+      "c16_n": 473685,
+      "c16_sum": -258455,
+      "c16_min": -50000,
+      "c16_max": 49999,
+      "c16_d": 100000,
+      "c17_n": 473684,
+      "c17_sum": 592046839.5,
+      "c17_min": 0,
+      "c17_max": 2499.75,
+      "c17_d": 10000,
+      "c18_n": 473684,
+      "c18_sum": 3383424810.5714283,
+      "c18_min": 0,
+      "c18_max": 14285.57142857143,
+      "c18_d": 100000,
+      "c19_n": 473684,
+      "c19_sum": -370486,
+      "c19_min": -50000,
+      "c19_max": 49999,
+      "c19_d": 100000
+    },
+    "allPassed": true
+  },
+  "rawSamples": [
+    {
+      "wallMs": 3323.462,
+      "infoElapsedMs": 3323.5,
+      "insertedRows": 500000,
+      "batches": 245,
+      "chunks": 245,
+      "arrowBytes": 0,
+      "chunkRows": null,
+      "chunkIpcBytes": null,
+      "stageMs": null
+    },
+    {
+      "wallMs": 4228.891,
+      "infoElapsedMs": 4228.9,
+      "insertedRows": 500000,
+      "batches": 245,
+      "chunks": 245,
+      "arrowBytes": 0,
+      "chunkRows": null,
+      "chunkIpcBytes": null,
+      "stageMs": null
+    },
+    {
+      "wallMs": 3187.309,
+      "infoElapsedMs": 3187.3,
+      "insertedRows": 500000,
+      "batches": 245,
+      "chunks": 245,
+      "arrowBytes": 0,
+      "chunkRows": null,
+      "chunkIpcBytes": null,
+      "stageMs": null
+    },
+    {
+      "wallMs": 3242.592,
+      "infoElapsedMs": 3242.6,
+      "insertedRows": 500000,
+      "batches": 245,
+      "chunks": 245,
+      "arrowBytes": 0,
+      "chunkRows": null,
+      "chunkIpcBytes": null,
+      "stageMs": null
+    },
+    {
+      "wallMs": 3623.567,
+      "infoElapsedMs": 3623.6,
+      "insertedRows": 500000,
+      "batches": 245,
+      "chunks": 245,
+      "arrowBytes": 0,
+      "chunkRows": null,
+      "chunkIpcBytes": null,
+      "stageMs": null
+    },
+    {
+      "wallMs": 4441.941,
+      "infoElapsedMs": 4441.9,
+      "insertedRows": 500000,
+      "batches": 245,
+      "chunks": 245,
+      "arrowBytes": 0,
+      "chunkRows": null,
+      "chunkIpcBytes": null,
+      "stageMs": null
+    },
+    {
+      "wallMs": 3098.859,
+      "infoElapsedMs": 3098.9,
+      "insertedRows": 500000,
+      "batches": 245,
+      "chunks": 245,
+      "arrowBytes": 0,
+      "chunkRows": null,
+      "chunkIpcBytes": null,
+      "stageMs": null
+    },
+    {
+      "wallMs": 3613.614,
+      "infoElapsedMs": 3613.6,
+      "insertedRows": 500000,
+      "batches": 245,
+      "chunks": 245,
+      "arrowBytes": 0,
+      "chunkRows": null,
+      "chunkIpcBytes": null,
+      "stageMs": null
+    },
+    {
+      "wallMs": 4522.889,
+      "infoElapsedMs": 4522.9,
+      "insertedRows": 500000,
+      "batches": 245,
+      "chunks": 245,
+      "arrowBytes": 0,
+      "chunkRows": null,
+      "chunkIpcBytes": null,
+      "stageMs": null
+    },
+    {
+      "wallMs": 3521.557,
+      "infoElapsedMs": 3521.6,
+      "insertedRows": 500000,
+      "batches": 245,
+      "chunks": 245,
+      "arrowBytes": 0,
+      "chunkRows": null,
+      "chunkIpcBytes": null,
+      "stageMs": null
+    }
+  ],
+  "warmupSamples": [
+    {
+      "wallMs": 3711.441,
+      "infoElapsedMs": 3711.4,
+      "insertedRows": 500000,
+      "batches": 245,
+      "chunks": 245,
+      "arrowBytes": 0,
+      "chunkRows": null,
+      "chunkIpcBytes": null,
+      "stageMs": null
+    },
+    {
+      "wallMs": 4328.52,
+      "infoElapsedMs": 4328.5,
+      "insertedRows": 500000,
+      "batches": 245,
+      "chunks": 245,
+      "arrowBytes": 0,
+      "chunkRows": null,
+      "chunkIpcBytes": null,
+      "stageMs": null
+    },
+    {
+      "wallMs": 3425.043,
+      "infoElapsedMs": 3425,
+      "insertedRows": 500000,
+      "batches": 245,
+      "chunks": 245,
+      "arrowBytes": 0,
+      "chunkRows": null,
+      "chunkIpcBytes": null,
+      "stageMs": null
+    }
+  ],
+  "chunks": {
+    "count": 245,
+    "rows": null,
+    "ipcBytes": null
+  },
+  "engine": {
+    "duckdbVersion": "v1.4.3",
+    "assets": {
+      "nodeScript": "D:\\TS\\Work Agent\\WorkOffice\\node_modules\\@duckdb\\duckdb-wasm\\dist\\duckdb-node.cjs",
+      "workerScript": "D:\\TS\\Work Agent\\WorkOffice\\node_modules\\@duckdb\\duckdb-wasm\\dist\\duckdb-node-mvp.worker.cjs",
+      "wasmPath": "D:\\TS\\Work Agent\\WorkOffice\\node_modules\\@duckdb\\duckdb-wasm\\dist\\duckdb-mvp.wasm"
+    }
+  }
+}

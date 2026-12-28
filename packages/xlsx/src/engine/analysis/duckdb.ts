@@ -11,9 +11,10 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Worker } from 'node:worker_threads'
 import * as duckdb from '@duckdb/duckdb-wasm'
+import * as arrow from 'apache-arrow'
 
 import type { Relation } from './relation'
-import { columnarBatchToArrowIPC } from './xrb1-arrow'
+import { columnarBatchToArrowTable } from './xrb1-arrow'
 
 export class DuckDbError extends Error {
   readonly code: string
@@ -166,6 +167,23 @@ class DuckDbWorkerAdapter {
   }
 }
 
+/** Relation 注册 IPC chunk 默认上限（50K 行 / 16MB，来自 100K+500K 注册与 E2E 复测）。 */
+export const DEFAULT_REGISTRATION_CHUNK_ROWS = 50_000
+export const DEFAULT_REGISTRATION_CHUNK_BYTES = 16 * 1024 * 1024
+
+export interface RegistrationStageMs {
+  prepareMs: number
+  arrowBuildMs: number
+  groupMs: number
+  ipcEncodeMs: number
+  dropMs: number
+  beginMs: number
+  insertMs: number
+  commitMs: number
+  rollbackMs: number
+  recoveryMs: number
+}
+
 export interface DuckDbEngineOptions {
   assetsDir?: string
   /** 单次查询/插入默认超时（毫秒） */
@@ -173,6 +191,10 @@ export interface DuckDbEngineOptions {
   maxResultRows?: number
   maxResultBytes?: number
   memoryLimitMb?: number
+  /** Relation 注册时每个 IPC chunk 的最大行数（双上限之一） */
+  registrationChunkRows?: number
+  /** Relation 注册时每个 IPC chunk 的估算字节上限（双上限之一） */
+  registrationChunkBytes?: number
 }
 
 export interface DuckDbQueryOptions {
@@ -236,15 +258,70 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T | null> {
   })
 }
 
+
+function withTimeoutReject<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
+  return new Promise((resolve, reject) => {
+    let settled = false
+    const timer = setTimeout(() => {
+      if (settled) return
+      settled = true
+      reject(new Error(message))
+    }, Math.max(1, ms))
+    timer.unref?.()
+    promise.then(
+      (value) => {
+        if (settled) return
+        settled = true
+        clearTimeout(timer)
+        resolve(value)
+      },
+      (error) => {
+        if (settled) return
+        settled = true
+        clearTimeout(timer)
+        reject(error)
+      },
+    )
+  })
+}
+
+function positiveIntegerOption(value: number | undefined, fallback: number): number {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0
+    ? Math.max(1, Math.floor(value))
+    : fallback
+}
+
+function escapeSqlLiteral(value: string): string {
+  return value.replace(/'/g, "''")
+}
+
+function schemaKey(schema: arrow.Schema): string {
+  return schema.fields
+    .map(
+      (field) =>
+        `${field.name}:${field.type.toString()}:${field.nullable ? '1' : '0'}`,
+    )
+    .join('|')
+}
+
+function estimateRecordBatchIpcBytes(batch: arrow.RecordBatch): number {
+  // payload + 保守的 IPC metadata/对齐开销；仅用于分组阈值，实际 IPC bytes
+  // 会在编码后逐 chunk 记录，且单个 RecordBatch 超限时允许独立成 chunk。
+  return batch.data.byteLength + 512 + batch.numCols * 64
+}
+
 export class DuckDbEngine {
   readonly version: string
   readonly assets: DuckDbAssets
   private readonly adapter: DuckDbWorkerAdapter
   private readonly db: duckdb.AsyncDuckDB
-  private readonly conn: duckdb.AsyncDuckDBConnection
+  private conn: duckdb.AsyncDuckDBConnection
   private readonly timeoutMs: number
   private readonly maxResultRows: number
   private readonly maxResultBytes: number
+  private readonly registrationChunkRows: number
+  private readonly registrationChunkBytes: number
+  private registrationTail: Promise<void> = Promise.resolve()
   private closed = false
   private cleanupStarted = false
   private deathReason: string | null = null
@@ -267,6 +344,14 @@ export class DuckDbEngine {
     this.timeoutMs = options.timeoutMs ?? 30_000
     this.maxResultRows = options.maxResultRows ?? 10_000
     this.maxResultBytes = options.maxResultBytes ?? 4 * 1024 * 1024
+    this.registrationChunkRows = positiveIntegerOption(
+      options.registrationChunkRows,
+      DEFAULT_REGISTRATION_CHUNK_ROWS,
+    )
+    this.registrationChunkBytes = positiveIntegerOption(
+      options.registrationChunkBytes,
+      DEFAULT_REGISTRATION_CHUNK_BYTES,
+    )
     this.adapter.onDeath((reason) => {
       this.closed = true
       this.deathReason = reason.message
@@ -451,17 +536,167 @@ export class DuckDbEngine {
     }
   }
 
-  /**
-   * 把 Relation 注册为 DuckDB 表（表名=relation.name，列名=稳定内部列 ID）。
-   * 自动剔除 excludedRows（表头/汇总行）与项目外系统列（styleIndex）。
-   */
-  async registerRelation(
+  private async withRegistrationLock<T>(fn: () => Promise<T>): Promise<T> {
+    const previous = this.registrationTail
+    const current = previous.then(fn, fn)
+    this.registrationTail = current.then(
+      () => undefined,
+      () => undefined,
+    )
+    return current
+  }
+
+  private failClosed(code: string, message: string): DuckDbError {
+    const wasClosed = this.closed
+    this.closed = true
+    if (!this.deathReason) this.deathReason = message
+    if (!wasClosed) {
+      this.warnings.push(`${code}:${message}`)
+    }
+    void this.adapter.terminate().catch(() => 0)
+    return new DuckDbError(code, message)
+  }
+
+  private async executeRegisterSql(sql: string, label: string): Promise<void> {
+    try {
+      await this.guard(this.conn.query(sql), this.timeoutMs, label)
+    } catch (error) {
+      if (error instanceof DuckDbError) throw error
+      throw mapDuckError('engine.duckdb-query-failed', 'DuckDB 注册 SQL', error)
+    }
+  }
+
+  private async queryTableExistsOn(
+    conn: duckdb.AsyncDuckDBConnection,
+    table: string,
+  ): Promise<boolean> {
+    const escaped = escapeSqlLiteral(table)
+    let result: Awaited<ReturnType<duckdb.AsyncDuckDBConnection['query']>>
+    try {
+      result = await this.guard(
+        conn.query(
+          `SELECT COUNT(*) AS n FROM duckdb_tables() WHERE table_name = '${escaped}'`,
+        ),
+        this.timeoutMs,
+        'duckdb.table-exists',
+      )
+    } catch (error) {
+      if (error instanceof DuckDbError) throw error
+      throw mapDuckError('engine.duckdb-query-failed', 'DuckDB 表存在检查', error)
+    }
+    const first = result.toArray()[0] as
+      | { toJSON?: () => Record<string, unknown> }
+      | undefined
+    const row = first?.toJSON?.() ?? {}
+    return Number(row.n ?? 0) > 0
+  }
+
+  private async recoverConnection(
+    table: string,
+    tableExistedBefore: boolean | null,
+  ): Promise<void> {
+    if (this.closed || this.cleanupStarted) {
+      fail(
+        'engine.duckdb-closed',
+        this.deathReason ? `DuckDB 引擎已关闭：${this.deathReason}` : 'DuckDB 引擎已关闭',
+      )
+    }
+    const previous = this.conn
+    await withTimeout(previous.close().catch(() => undefined), 500)
+    let next: duckdb.AsyncDuckDBConnection
+    try {
+      next = await withTimeoutReject(
+        this.db.connect(),
+        this.timeoutMs,
+        `DuckDB connection 重建超时（${this.timeoutMs}ms）`,
+      )
+    } catch (error) {
+      throw this.failClosed(
+        'engine.duckdb-recovery-failed',
+        `DuckDB connection 重建失败：${error instanceof Error ? error.message : String(error)}`,
+      )
+    }
+    try {
+      // 读写能力 verify：SELECT + 临时表 CREATE/DROP；不会留下持久对象。
+      await this.guard(next.query('SELECT 1 AS n'), this.timeoutMs, 'duckdb.recovery-read')
+      const probe = `__xlsx_recovery_probe_${Date.now().toString(36)}_${Math.floor(
+        Math.random() * 1_000_000,
+      ).toString(36)}`
+      await this.guard(
+        next.query(`CREATE TEMP TABLE "${probe}" (v INTEGER)`),
+        this.timeoutMs,
+        'duckdb.recovery-write',
+      )
+      await this.guard(
+        next.query(`DROP TABLE IF EXISTS "${probe}"`),
+        this.timeoutMs,
+        'duckdb.recovery-write',
+      )
+      if (tableExistedBefore === true) {
+        // 旧表必须仍然可查询；空表也能成功执行 LIMIT 1。
+        await this.guard(
+          next.query(`SELECT 1 AS ok FROM ${quoteIdentifier(table)} LIMIT 1`),
+          this.timeoutMs,
+          'duckdb.recovery-old-table',
+        )
+      } else if (tableExistedBefore === false) {
+        const exists = await this.queryTableExistsOn(next, table)
+        if (exists) {
+          await withTimeout(
+            next.query(`DROP TABLE IF EXISTS ${quoteIdentifier(table)}`).catch(() => undefined),
+            500,
+          )
+          throw new Error(`注册失败回滚后仍存在残留表：${table}`)
+        }
+      }
+    } catch (error) {
+      await withTimeout(next.close().catch(() => undefined), 500)
+      if (this.closed) throw error
+      throw this.failClosed(
+        'engine.duckdb-recovery-failed',
+        `DuckDB connection 恢复校验失败：${error instanceof Error ? error.message : String(error)}`,
+      )
+    }
+    this.conn = next
+    this.warnings.push('engine.duckdb-connection-recovered')
+  }
+
+  private async registerRelationLocked(
     relation: Relation,
-  ): Promise<{ table: string; insertedRows: number; batches: number; arrowBytes: number; elapsedMs: number }> {
-    const start = performance.now()
-    const table = relation.name
-    if (!table) fail('relation.invalid-name', 'Relation 名称为空')
-    await this.dropTable(table)
+    table: string,
+    start: number,
+  ): Promise<{
+    table: string
+    insertedRows: number
+    batches: number
+    chunks: number
+    chunkRows: number[]
+    chunkIpcBytes: number[]
+    arrowBytes: number
+    elapsedMs: number
+    stageMs: RegistrationStageMs
+  }> {
+    if (this.closed) {
+      fail(
+        'engine.duckdb-closed',
+        this.deathReason ? `DuckDB 引擎已关闭：${this.deathReason}` : 'DuckDB 引擎已关闭',
+      )
+    }
+    if (relation.batches.length === 0) {
+      fail('relation.empty', 'Relation 没有可注册的批次')
+    }
+    const stageMs: RegistrationStageMs = {
+      prepareMs: 0,
+      arrowBuildMs: 0,
+      groupMs: 0,
+      ipcEncodeMs: 0,
+      dropMs: 0,
+      beginMs: 0,
+      insertMs: 0,
+      commitMs: 0,
+      rollbackMs: 0,
+      recoveryMs: 0,
+    }
     const excluded = new Set(relation.excludedRows)
     const select = relation.columns.map((column) => ({
       ordinal: column.ordinal,
@@ -471,42 +706,185 @@ export class DuckDbEngine {
     let created = false
     let insertedRows = 0
     let arrowBytes = 0
-    let batchIndex = 0
-    for (const batch of relation.batches) {
-      const batchAbsoluteStart = relation.source.range.startRow + rawRowBase
-      const hasExcluded = relation.excludedRows.some(
-        (row) => row >= batchAbsoluteStart && row < batchAbsoluteStart + batch.rowCount,
+    let sourceBatches = 0
+    let chunks = 0
+    const chunkRowsList: number[] = []
+    const chunkIpcBytesList: number[] = []
+    let transactionStarted = false
+    let workerTouched = false
+    let tableExistedBefore: boolean | null = null
+    try {
+      workerTouched = true
+      const tPrepare = performance.now()
+      tableExistedBefore = await this.queryTableExistsOn(this.conn, table)
+      stageMs.prepareMs += performance.now() - tPrepare
+
+      const tBegin = performance.now()
+      await this.executeRegisterSql('BEGIN TRANSACTION', 'duckdb.register-begin')
+      transactionStarted = true
+      stageMs.beginMs += performance.now() - tBegin
+
+      const tDrop = performance.now()
+      await this.executeRegisterSql(
+        `DROP TABLE IF EXISTS ${quoteIdentifier(table)}`,
+        'duckdb.register-drop',
       )
-      const built = columnarBatchToArrowIPC(batch, {
-        ...(hasExcluded
-          ? {
-              rowFilter: (rowOffset: number) =>
-                !excluded.has(batchAbsoluteStart + rowOffset),
-            }
-          : {}),
-        select,
-      })
-      await this.insertArrowIPC(table, built.ipc, {
-        create: !created,
-        timeoutMs: this.timeoutMs,
-      })
-      created = true
-      insertedRows += built.rowCount
-      arrowBytes += built.ipc.byteLength
-      rawRowBase += batch.rowCount
-      batchIndex += 1
+      stageMs.dropMs += performance.now() - tDrop
+
+      let chunkBatches: arrow.RecordBatch[] = []
+      let chunkSchema: arrow.Schema | null = null
+      let chunkSchemaKey = ''
+      let currentChunkRows = 0
+      let currentChunkBytes = 0
+
+      const flushChunk = async (): Promise<void> => {
+        if (chunkBatches.length === 0 || !chunkSchema) return
+        const tGroup = performance.now()
+        // 合并已有 RecordBatch（共享 payload buffer），不从 ColumnarBatch 重建大表。
+        const grouped = new arrow.Table(chunkSchema, chunkBatches)
+        stageMs.groupMs += performance.now() - tGroup
+        const tIpc = performance.now()
+        const ipc = arrow.tableToIPC(grouped, 'stream')
+        stageMs.ipcEncodeMs += performance.now() - tIpc
+        // insertArrowFromIPCStream 会 transfer/detach ipc.buffer；长度必须在 insert 前记录。
+        const ipcBytes = ipc.byteLength
+        const tInsert = performance.now()
+        await this.insertArrowIPC(table, ipc, {
+          create: !created,
+          timeoutMs: this.timeoutMs,
+        })
+        stageMs.insertMs += performance.now() - tInsert
+        created = true
+        chunks += 1
+        arrowBytes += ipcBytes
+        chunkRowsList.push(currentChunkRows)
+        chunkIpcBytesList.push(ipcBytes)
+        chunkBatches = []
+        chunkSchema = null
+        chunkSchemaKey = ''
+        currentChunkRows = 0
+        currentChunkBytes = 0
+      }
+
+      for (const batch of relation.batches) {
+        const batchAbsoluteStart = relation.source.range.startRow + rawRowBase
+        const hasExcluded = relation.excludedRows.some(
+          (row) => row >= batchAbsoluteStart && row < batchAbsoluteStart + batch.rowCount,
+        )
+        const tBuild = performance.now()
+        const built = columnarBatchToArrowTable(batch, {
+          ...(hasExcluded
+            ? {
+                rowFilter: (rowOffset: number) =>
+                  !excluded.has(batchAbsoluteStart + rowOffset),
+              }
+            : {}),
+          select,
+        })
+        stageMs.arrowBuildMs += performance.now() - tBuild
+        sourceBatches += 1
+        for (const recordBatch of built.table.batches) {
+          const recordSchemaKey = schemaKey(recordBatch.schema)
+          const estimate = estimateRecordBatchIpcBytes(recordBatch)
+          if (chunkBatches.length > 0) {
+            const schemaChanged = recordSchemaKey !== chunkSchemaKey
+            const exceedsRows = currentChunkRows + recordBatch.numRows > this.registrationChunkRows
+            const exceedsBytes = currentChunkBytes + estimate > this.registrationChunkBytes
+            if (schemaChanged || exceedsRows || exceedsBytes) await flushChunk()
+          }
+          if (chunkBatches.length === 0) {
+            chunkSchema = recordBatch.schema
+            chunkSchemaKey = recordSchemaKey
+            currentChunkRows = 0
+            currentChunkBytes = 0
+          }
+          chunkBatches.push(recordBatch)
+          currentChunkRows += recordBatch.numRows
+          currentChunkBytes += estimate
+          insertedRows += recordBatch.numRows
+          // 到达任一上限立即结束当前 chunk；单个超限 RecordBatch 也允许独立成 chunk。
+          if (
+            currentChunkRows >= this.registrationChunkRows ||
+            currentChunkBytes >= this.registrationChunkBytes
+          ) {
+            await flushChunk()
+          }
+        }
+        rawRowBase += batch.rowCount
+      }
+      await flushChunk()
+      if (!created) {
+        fail('relation.empty', 'Relation 没有可注册的批次')
+      }
+      const tCommit = performance.now()
+      await this.executeRegisterSql('COMMIT', 'duckdb.register-commit')
+      transactionStarted = false
+      stageMs.commitMs += performance.now() - tCommit
+      return {
+        table,
+        insertedRows,
+        batches: sourceBatches,
+        chunks,
+        chunkRows: chunkRowsList,
+        chunkIpcBytes: chunkIpcBytesList,
+        arrowBytes,
+        elapsedMs: Math.round((performance.now() - start) * 10) / 10,
+        stageMs,
+      }
+    } catch (error) {
+      // 保留既有错误契约：DB/worker 错误已是 DuckDbError；Arrow 构建等本地
+      // 错误保持原始 code（如 xrb1-arrow.invalid-batch），不伪装成 DB 错误。
+      const original = error
+      if (this.closed || !workerTouched) throw original
+      if (transactionStarted) {
+        const tRollback = performance.now()
+        try {
+          await this.guard(
+            this.conn.query('ROLLBACK'),
+            Math.min(this.timeoutMs, 5000),
+            'duckdb.rollback',
+          )
+        } catch {
+          /* rollback 失败也继续尝试 connection 恢复 */
+        }
+        stageMs.rollbackMs += performance.now() - tRollback
+        transactionStarted = false
+      }
+      if (this.closed) throw original
+      const tRecovery = performance.now()
+      try {
+        await this.recoverConnection(table, tableExistedBefore)
+        stageMs.recoveryMs += performance.now() - tRecovery
+      } catch (recoveryError) {
+        throw recoveryError
+      }
+      throw original
     }
-    if (!created) {
-      // 空 Relation：创建一个 0 行同 schema 表
-      fail('relation.empty', 'Relation 没有可注册的批次')
-    }
-    return {
-      table,
-      insertedRows,
-      batches: batchIndex,
-      arrowBytes,
-      elapsedMs: Math.round((performance.now() - start) * 10) / 10,
-    }
+  }
+
+  /**
+   * 把 Relation 注册为 DuckDB 表（表名=relation.name，列名=稳定内部列 ID）。
+   * 按行数+字节双上限合并已有 RecordBatch 为 IPC chunk；事务原子替换；
+   * per-engine 注册串行化；失败时回滚并重建 connection，无法恢复则 fail closed。
+   * 自动剔除 excludedRows（表头/汇总行）与项目外系统列（styleIndex）。
+   */
+  async registerRelation(
+    relation: Relation,
+  ): Promise<{
+    table: string
+    insertedRows: number
+    batches: number
+    chunks: number
+    chunkRows: number[]
+    chunkIpcBytes: number[]
+    arrowBytes: number
+    elapsedMs: number
+    stageMs: RegistrationStageMs
+  }> {
+    const start = performance.now()
+    const table = relation.name
+    if (!table) fail('relation.invalid-name', 'Relation 名称为空')
+    return this.withRegistrationLock(() => this.registerRelationLocked(relation, table, start))
   }
 
   async close(): Promise<void> {

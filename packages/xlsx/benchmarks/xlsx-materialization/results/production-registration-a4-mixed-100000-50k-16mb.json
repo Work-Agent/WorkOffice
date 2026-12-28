@@ -1,0 +1,1283 @@
+{
+  "protocol": "xlsx-downstream-performance-v1",
+  "generatedAt": "2026-12-28T02:42:44.752Z",
+  "experiment": "production-registration",
+  "variant": "50k-16mb",
+  "dataset": {
+    "dataset": "mixed",
+    "rows": 100000,
+    "cols": 20,
+    "batchRows": 2048,
+    "frames": 49,
+    "frameBytes": 25790781,
+    "columnTypes": {
+      "int64": 7,
+      "float64": 6,
+      "utf8": 5,
+      "bool": 1,
+      "mixed": 1
+    },
+    "seed": 20261225,
+    "source": "benchmark-generated XRB1 frames (tests/helpers/xrb1-encoder.mjs + production decoder)",
+    "generationMs": 618.559,
+    "decodeMs": 556.761,
+    "xrb1Fixtures": 49,
+    "baselineRevision": "1dd7a32",
+    "label": "a4",
+    "variantConfig": {
+      "name": "50k-16mb",
+      "baseline": false,
+      "chunkRows": 50000,
+      "chunkBytes": 16777216
+    }
+  },
+  "environment": {
+    "node": "v22.23.2",
+    "platform": "win32",
+    "arch": "x64",
+    "cpuCount": 8,
+    "totalMemMb": 16167.3,
+    "arrowVersion": "17.0.0",
+    "duckdbVersion": "1.32.0",
+    "wasm": {
+      "status": "not-used",
+      "reason": "T1/T2/T3 downstream experiments use deterministic benchmark-generated XRB1 frames; C2b wasm path is frozen and not part of these measurements"
+    },
+    "gc": "exposed",
+    "benchmarkLabel": "production-registration-a4"
+  },
+  "run": {
+    "warmupRuns": 3,
+    "formalRuns": 10,
+    "order": "fixed variant order: baseline, 50k-16mb; warmup then formal per variant",
+    "gc": "exposed",
+    "coldState": "fresh DuckDB worker per variant; decoded Relation reused in memory; registration includes precheck+BEGIN+DROP+Arrow build+group+IPC+INSERT+COMMIT; query verification outside timing"
+  },
+  "timings": {
+    "wallMs": {
+      "runs": 10,
+      "min": 865.844,
+      "max": 1266.001,
+      "mean": 977.153,
+      "p50": 925.13,
+      "p95": 1266.001,
+      "samples": [
+        865.844,
+        882.342,
+        899.909,
+        903.822,
+        916.976,
+        925.13,
+        942.948,
+        962.927,
+        1205.629,
+        1266.001
+      ]
+    },
+    "infoElapsedMs": {
+      "runs": 10,
+      "min": 865.8,
+      "max": 1266,
+      "mean": 977.13,
+      "p50": 925.1,
+      "p95": 1266,
+      "samples": [
+        865.8,
+        882.3,
+        899.9,
+        903.8,
+        917,
+        925.1,
+        942.9,
+        962.9,
+        1205.6,
+        1266
+      ]
+    },
+    "insertedRows": {
+      "runs": 10,
+      "min": 100000,
+      "max": 100000,
+      "mean": 100000,
+      "p50": 100000,
+      "p95": 100000,
+      "samples": [
+        100000,
+        100000,
+        100000,
+        100000,
+        100000,
+        100000,
+        100000,
+        100000,
+        100000,
+        100000
+      ]
+    },
+    "batches": {
+      "runs": 10,
+      "min": 49,
+      "max": 49,
+      "mean": 49,
+      "p50": 49,
+      "p95": 49,
+      "samples": [
+        49,
+        49,
+        49,
+        49,
+        49,
+        49,
+        49,
+        49,
+        49,
+        49
+      ]
+    },
+    "chunks": {
+      "runs": 10,
+      "min": 3,
+      "max": 3,
+      "mean": 3,
+      "p50": 3,
+      "p95": 3,
+      "samples": [
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3
+      ]
+    },
+    "arrowBytes": {
+      "runs": 10,
+      "min": 24993168,
+      "max": 24993168,
+      "mean": 24993168,
+      "p50": 24993168,
+      "p95": 24993168,
+      "samples": [
+        24993168,
+        24993168,
+        24993168,
+        24993168,
+        24993168,
+        24993168,
+        24993168,
+        24993168,
+        24993168,
+        24993168
+      ]
+    },
+    "stageMs": {
+      "prepareMs": {
+        "runs": 10,
+        "min": 6.057,
+        "max": 15.191,
+        "mean": 8.418,
+        "p50": 7.106,
+        "p95": 15.191,
+        "samples": [
+          6.057,
+          6.124,
+          6.285,
+          6.552,
+          7.085,
+          7.106,
+          7.267,
+          10.92,
+          11.591,
+          15.191
+        ]
+      },
+      "arrowBuildMs": {
+        "runs": 10,
+        "min": 668.934,
+        "max": 1049.707,
+        "mean": 761.826,
+        "p50": 717.095,
+        "p95": 1049.707,
+        "samples": [
+          668.934,
+          674.389,
+          684.103,
+          689.04,
+          694.534,
+          717.095,
+          720.037,
+          749.835,
+          970.586,
+          1049.707
+        ]
+      },
+      "groupMs": {
+        "runs": 10,
+        "min": 0.651,
+        "max": 1.347,
+        "mean": 0.989,
+        "p50": 1.058,
+        "p95": 1.347,
+        "samples": [
+          0.651,
+          0.676,
+          0.8,
+          0.815,
+          1.035,
+          1.058,
+          1.153,
+          1.17,
+          1.183,
+          1.347
+        ]
+      },
+      "ipcEncodeMs": {
+        "runs": 10,
+        "min": 22.112,
+        "max": 33.009,
+        "mean": 27.977,
+        "p50": 28.87,
+        "p95": 33.009,
+        "samples": [
+          22.112,
+          24.369,
+          26.349,
+          26.685,
+          28.015,
+          28.87,
+          29.042,
+          29.9,
+          31.418,
+          33.009
+        ]
+      },
+      "dropMs": {
+        "runs": 10,
+        "min": 1.019,
+        "max": 3.167,
+        "mean": 1.819,
+        "p50": 1.461,
+        "p95": 3.167,
+        "samples": [
+          1.019,
+          1.107,
+          1.202,
+          1.297,
+          1.376,
+          1.461,
+          2.018,
+          2.47,
+          3.075,
+          3.167
+        ]
+      },
+      "beginMs": {
+        "runs": 10,
+        "min": 1.015,
+        "max": 4.935,
+        "mean": 2.012,
+        "p50": 1.896,
+        "p95": 4.935,
+        "samples": [
+          1.015,
+          1.22,
+          1.467,
+          1.47,
+          1.844,
+          1.896,
+          1.986,
+          2.09,
+          2.196,
+          4.935
+        ]
+      },
+      "insertMs": {
+        "runs": 10,
+        "min": 141.241,
+        "max": 193.485,
+        "mean": 169.259,
+        "p50": 170.781,
+        "p95": 193.485,
+        "samples": [
+          141.241,
+          155.682,
+          160.807,
+          164.834,
+          170.143,
+          170.781,
+          175.138,
+          176.774,
+          183.701,
+          193.485
+        ]
+      },
+      "commitMs": {
+        "runs": 10,
+        "min": 1.89,
+        "max": 6.372,
+        "mean": 3.19,
+        "p50": 2.965,
+        "p95": 6.372,
+        "samples": [
+          1.89,
+          1.895,
+          1.996,
+          2.048,
+          2.549,
+          2.965,
+          2.968,
+          3.185,
+          6.027,
+          6.372
+        ]
+      },
+      "rollbackMs": {
+        "runs": 10,
+        "min": 0,
+        "max": 0,
+        "mean": 0,
+        "p50": 0,
+        "p95": 0,
+        "samples": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "recoveryMs": {
+        "runs": 10,
+        "min": 0,
+        "max": 0,
+        "mean": 0,
+        "p50": 0,
+        "p95": 0,
+        "samples": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    "chunkRows": {
+      "constant": [
+        49152,
+        49152,
+        1696
+      ],
+      "note": "each formal run should have identical chunkRows for fixed input/config"
+    },
+    "chunkIpcBytes": {
+      "constant": [
+        12283824,
+        12283840,
+        425504
+      ],
+      "notes": "actual IPC byte length per insert chunk; recorded before buffer transfer"
+    }
+  },
+  "memory": {
+    "baseline": {
+      "rssBytes": 405319680,
+      "heapUsedBytes": 48843800,
+      "heapTotalBytes": 86630400,
+      "externalBytes": 42488348,
+      "arrayBuffersBytes": 39729140
+    },
+    "peaks": {
+      "rssBytes": 542507008,
+      "heapUsedBytes": 67395456,
+      "heapTotalBytes": 88989696,
+      "externalBytes": 56536749,
+      "arrayBuffersBytes": 116461825
+    },
+    "peaksMb": {
+      "rssMb": 517.38,
+      "heapUsedMb": 64.27,
+      "externalMb": 53.92,
+      "arrayBuffersMb": 111.07
+    },
+    "perRun": [
+      {
+        "peaks": {
+          "rssBytes": 542507008,
+          "heapUsedBytes": 66626336,
+          "heapTotalBytes": 88465408,
+          "externalBytes": 56512470,
+          "arrayBuffersBytes": 116461825
+        },
+        "duckdbWorkerHeapPeakBytes": 68518792
+      },
+      {
+        "peaks": {
+          "rssBytes": 517390336,
+          "heapUsedBytes": 66469096,
+          "heapTotalBytes": 88727552,
+          "externalBytes": 56512969,
+          "arrayBuffersBytes": 91043186
+        },
+        "duckdbWorkerHeapPeakBytes": 67619488
+      },
+      {
+        "peaks": {
+          "rssBytes": 542113792,
+          "heapUsedBytes": 66188224,
+          "heapTotalBytes": 88727552,
+          "externalBytes": 56513435,
+          "arrayBuffersBytes": 116036354
+        },
+        "duckdbWorkerHeapPeakBytes": 68049992
+      },
+      {
+        "peaks": {
+          "rssBytes": 505643008,
+          "heapUsedBytes": 67372496,
+          "heapTotalBytes": 88203264,
+          "externalBytes": 56534885,
+          "arrayBuffersBytes": 78780330
+        },
+        "duckdbWorkerHeapPeakBytes": 65101896
+      },
+      {
+        "peaks": {
+          "rssBytes": 505942016,
+          "heapUsedBytes": 67163752,
+          "heapTotalBytes": 88465408,
+          "externalBytes": 56535351,
+          "arrayBuffersBytes": 78779273
+        },
+        "duckdbWorkerHeapPeakBytes": 64945984
+      },
+      {
+        "peaks": {
+          "rssBytes": 518766592,
+          "heapUsedBytes": 66484536,
+          "heapTotalBytes": 88465408,
+          "externalBytes": 56513776,
+          "arrayBuffersBytes": 91467633
+        },
+        "duckdbWorkerHeapPeakBytes": 65222040
+      },
+      {
+        "peaks": {
+          "rssBytes": 504590336,
+          "heapUsedBytes": 66442800,
+          "heapTotalBytes": 88727552,
+          "externalBytes": 56514242,
+          "arrayBuffersBytes": 78758289
+        },
+        "duckdbWorkerHeapPeakBytes": 65105168
+      },
+      {
+        "peaks": {
+          "rssBytes": 505171968,
+          "heapUsedBytes": 67395456,
+          "heapTotalBytes": 88727552,
+          "externalBytes": 56536749,
+          "arrayBuffersBytes": 78780330
+        },
+        "duckdbWorkerHeapPeakBytes": 65189928
+      },
+      {
+        "peaks": {
+          "rssBytes": 529899520,
+          "heapUsedBytes": 66631208,
+          "heapTotalBytes": 88727552,
+          "externalBytes": 56516231,
+          "arrayBuffersBytes": 103751457
+        },
+        "duckdbWorkerHeapPeakBytes": 65492104
+      },
+      {
+        "peaks": {
+          "rssBytes": 504696832,
+          "heapUsedBytes": 66591064,
+          "heapTotalBytes": 88989696,
+          "externalBytes": 56515640,
+          "arrayBuffersBytes": 78758289
+        },
+        "duckdbWorkerHeapPeakBytes": 64970408
+      }
+    ],
+    "duckdbWorkerHeapPeakBytes": 68518792,
+    "duckdbWorkerHeapPeakMb": 65.34,
+    "retainedRelationBytes": {
+      "status": "estimate",
+      "bytes": 22582534,
+      "mb": 21.54,
+      "method": "sum of decoded column payload bytes retained by Relation.batches; excludes JS object/heap overhead and sideRecords"
+    }
+  },
+  "correctness": {
+    "expectedRows": 100000,
+    "insertedRows": 100000,
+    "rowCount": 100000,
+    "rowCountEqual": true,
+    "schemaColumns": 20,
+    "schemaColumnsEqual": true,
+    "stats": {
+      "__rows": 100000,
+      "c0_n": 96551,
+      "c0_sum": {
+        "0": 4793325,
+        "1": 203423744,
+        "2": 0,
+        "3": 0
+      },
+      "c0_min": -49999,
+      "c0_max": "9007199254828093",
+      "c0_d": 96551,
+      "c1_n": 94737,
+      "c1_sum": -112196,
+      "c1_min": -50000,
+      "c1_max": 49999,
+      "c1_d": 94737,
+      "c2_n": 96552,
+      "c2_sum": {
+        "0": 4294874156,
+        "1": 4294967295,
+        "2": 4294967295,
+        "3": 4294967295
+      },
+      "c2_min": -50000,
+      "c2_max": 49999,
+      "c2_d": 96552,
+      "c3_n": 94737,
+      "c3_sum": 676675935.4285717,
+      "c3_min": 0,
+      "c3_max": 14285.42857142857,
+      "c3_d": 94737,
+      "c4_n": 96551,
+      "c4_sum": {
+        "0": 4294838053,
+        "1": 4294967295,
+        "2": 4294967295,
+        "3": 4294967295
+      },
+      "c4_min": -50000,
+      "c4_max": 49999,
+      "c4_d": 96551,
+      "c5_n": 94737,
+      "c5_sum": 118406711.75,
+      "c5_min": 0,
+      "c5_max": 2499.75,
+      "c5_d": 10000,
+      "c6_n": 96552,
+      "c6_sum": {
+        "0": 34468,
+        "1": 0,
+        "2": 0,
+        "3": 0
+      },
+      "c6_min": -50000,
+      "c6_max": 49999,
+      "c6_d": 96552,
+      "c7_n": 94737,
+      "c7_sum": -163085,
+      "c7_min": -50000,
+      "c7_max": 49999,
+      "c7_d": 94737,
+      "c8_n": 96551,
+      "c8_sum": {
+        "0": 2498286,
+        "1": 0,
+        "2": 4294967271,
+        "3": 4294967295
+      },
+      "c8_min": "-9223372036854775736",
+      "c8_max": 49999,
+      "c8_d": 96551,
+      "c9_n": 94737,
+      "c9_sum": 676686468.2857144,
+      "c9_min": 0,
+      "c9_max": 14285.57142857143,
+      "c9_d": 94737,
+      "c10_n": 98969,
+      "c10_len": {
+        "0": 2124113,
+        "1": 0,
+        "2": 0,
+        "3": 0
+      },
+      "c10_min": "",
+      "c10_max": "跨区调拨记录：入库批次、质检状态与库位编码",
+      "c10_d": 9,
+      "c11_n": 98969,
+      "c11_len": {
+        "0": 971010,
+        "1": 0,
+        "2": 0,
+        "3": 0
+      },
+      "c11_min": "",
+      "c11_max": "SKU-049999",
+      "c11_d": 49982,
+      "c12_n": 98969,
+      "c12_len": {
+        "0": 1251569,
+        "1": 0,
+        "2": 0,
+        "3": 0
+      },
+      "c12_min": "",
+      "c12_max": "描述-996-客户订单备注",
+      "c12_d": 998,
+      "c13_n": 98969,
+      "c13_len": {
+        "0": 194204,
+        "1": 0,
+        "2": 0,
+        "3": 0
+      },
+      "c13_min": "",
+      "c13_max": "西南",
+      "c13_d": 8,
+      "c14_n": 96774,
+      "c14_true": 64517,
+      "c15_n": 96552,
+      "c15_sum": {
+        "0": 2346500,
+        "1": 2147483648,
+        "2": 4294967271,
+        "3": 4294967295
+      },
+      "c15_min": "-9223372036854775673",
+      "c15_max": 49999,
+      "c15_d": 96552,
+      "c16_n": 72727,
+      "c16_len": {
+        "0": 494139,
+        "1": 0,
+        "2": 0,
+        "3": 0
+      },
+      "c16_min": "",
+      "c16_max": "西南",
+      "c16_d": 19016,
+      "c17_n": 96552,
+      "c17_sum": {
+        "0": 4294877772,
+        "1": 4294967295,
+        "2": 4294967295,
+        "3": 4294967295
+      },
+      "c17_min": -50000,
+      "c17_max": 49999,
+      "c17_d": 96552,
+      "c18_n": 94737,
+      "c18_sum": 676687968.5714287,
+      "c18_min": 0,
+      "c18_max": 14285.57142857143,
+      "c18_d": 94737,
+      "c19_n": 98969,
+      "c19_len": {
+        "0": 204994,
+        "1": 0,
+        "2": 0,
+        "3": 0
+      },
+      "c19_min": "",
+      "c19_max": "门店",
+      "c19_d": 10
+    },
+    "referenceStats": {
+      "__rows": 100000,
+      "c0_n": 96551,
+      "c0_sum": {
+        "0": 4793325,
+        "1": 203423744,
+        "2": 0,
+        "3": 0
+      },
+      "c0_min": -49999,
+      "c0_max": "9007199254828093",
+      "c0_d": 96551,
+      "c1_n": 94737,
+      "c1_sum": -112196,
+      "c1_min": -50000,
+      "c1_max": 49999,
+      "c1_d": 94737,
+      "c2_n": 96552,
+      "c2_sum": {
+        "0": 4294874156,
+        "1": 4294967295,
+        "2": 4294967295,
+        "3": 4294967295
+      },
+      "c2_min": -50000,
+      "c2_max": 49999,
+      "c2_d": 96552,
+      "c3_n": 94737,
+      "c3_sum": 676675935.4285717,
+      "c3_min": 0,
+      "c3_max": 14285.42857142857,
+      "c3_d": 94737,
+      "c4_n": 96551,
+      "c4_sum": {
+        "0": 4294838053,
+        "1": 4294967295,
+        "2": 4294967295,
+        "3": 4294967295
+      },
+      "c4_min": -50000,
+      "c4_max": 49999,
+      "c4_d": 96551,
+      "c5_n": 94737,
+      "c5_sum": 118406711.75,
+      "c5_min": 0,
+      "c5_max": 2499.75,
+      "c5_d": 10000,
+      "c6_n": 96552,
+      "c6_sum": {
+        "0": 34468,
+        "1": 0,
+        "2": 0,
+        "3": 0
+      },
+      "c6_min": -50000,
+      "c6_max": 49999,
+      "c6_d": 96552,
+      "c7_n": 94737,
+      "c7_sum": -163085,
+      "c7_min": -50000,
+      "c7_max": 49999,
+      "c7_d": 94737,
+      "c8_n": 96551,
+      "c8_sum": {
+        "0": 2498286,
+        "1": 0,
+        "2": 4294967271,
+        "3": 4294967295
+      },
+      "c8_min": "-9223372036854775736",
+      "c8_max": 49999,
+      "c8_d": 96551,
+      "c9_n": 94737,
+      "c9_sum": 676686468.2857144,
+      "c9_min": 0,
+      "c9_max": 14285.57142857143,
+      "c9_d": 94737,
+      "c10_n": 98969,
+      "c10_len": {
+        "0": 2124113,
+        "1": 0,
+        "2": 0,
+        "3": 0
+      },
+      "c10_min": "",
+      "c10_max": "跨区调拨记录：入库批次、质检状态与库位编码",
+      "c10_d": 9,
+      "c11_n": 98969,
+      "c11_len": {
+        "0": 971010,
+        "1": 0,
+        "2": 0,
+        "3": 0
+      },
+      "c11_min": "",
+      "c11_max": "SKU-049999",
+      "c11_d": 49982,
+      "c12_n": 98969,
+      "c12_len": {
+        "0": 1251569,
+        "1": 0,
+        "2": 0,
+        "3": 0
+      },
+      "c12_min": "",
+      "c12_max": "描述-996-客户订单备注",
+      "c12_d": 998,
+      "c13_n": 98969,
+      "c13_len": {
+        "0": 194204,
+        "1": 0,
+        "2": 0,
+        "3": 0
+      },
+      "c13_min": "",
+      "c13_max": "西南",
+      "c13_d": 8,
+      "c14_n": 96774,
+      "c14_true": 64517,
+      "c15_n": 96552,
+      "c15_sum": {
+        "0": 2346500,
+        "1": 2147483648,
+        "2": 4294967271,
+        "3": 4294967295
+      },
+      "c15_min": "-9223372036854775673",
+      "c15_max": 49999,
+      "c15_d": 96552,
+      "c16_n": 72727,
+      "c16_len": {
+        "0": 494139,
+        "1": 0,
+        "2": 0,
+        "3": 0
+      },
+      "c16_min": "",
+      "c16_max": "西南",
+      "c16_d": 19016,
+      "c17_n": 96552,
+      "c17_sum": {
+        "0": 4294877772,
+        "1": 4294967295,
+        "2": 4294967295,
+        "3": 4294967295
+      },
+      "c17_min": -50000,
+      "c17_max": 49999,
+      "c17_d": 96552,
+      "c18_n": 94737,
+      "c18_sum": 676687968.5714287,
+      "c18_min": 0,
+      "c18_max": 14285.57142857143,
+      "c18_d": 94737,
+      "c19_n": 98969,
+      "c19_len": {
+        "0": 204994,
+        "1": 0,
+        "2": 0,
+        "3": 0
+      },
+      "c19_min": "",
+      "c19_max": "门店",
+      "c19_d": 10
+    },
+    "allPassed": true,
+    "statsParity": true
+  },
+  "rawSamples": [
+    {
+      "wallMs": 1205.629,
+      "infoElapsedMs": 1205.6,
+      "insertedRows": 100000,
+      "batches": 49,
+      "chunks": 3,
+      "arrowBytes": 24993168,
+      "chunkRows": [
+        49152,
+        49152,
+        1696
+      ],
+      "chunkIpcBytes": [
+        12283824,
+        12283840,
+        425504
+      ],
+      "stageMs": {
+        "prepareMs": 6.284599999999045,
+        "arrowBuildMs": 970.5862999999881,
+        "groupMs": 0.8153000000020256,
+        "ipcEncodeMs": 33.00879999999961,
+        "dropMs": 1.3761999999987893,
+        "beginMs": 2.1960999999973865,
+        "insertMs": 183.70060000000012,
+        "commitMs": 6.027099999999336,
+        "rollbackMs": 0,
+        "recoveryMs": 0
+      }
+    },
+    {
+      "wallMs": 1266.001,
+      "infoElapsedMs": 1266,
+      "insertedRows": 100000,
+      "batches": 49,
+      "chunks": 3,
+      "arrowBytes": 24993168,
+      "chunkRows": [
+        49152,
+        49152,
+        1696
+      ],
+      "chunkIpcBytes": [
+        12283824,
+        12283840,
+        425504
+      ],
+      "stageMs": {
+        "prepareMs": 7.266600000002654,
+        "arrowBuildMs": 1049.7068000000181,
+        "groupMs": 1.347299999997631,
+        "ipcEncodeMs": 28.8695000000007,
+        "dropMs": 2.4704000000019732,
+        "beginMs": 2.0895999999993364,
+        "insertMs": 170.14310000000114,
+        "commitMs": 1.995999999999185,
+        "rollbackMs": 0,
+        "recoveryMs": 0
+      }
+    },
+    {
+      "wallMs": 962.927,
+      "infoElapsedMs": 962.9,
+      "insertedRows": 100000,
+      "batches": 49,
+      "chunks": 3,
+      "arrowBytes": 24993168,
+      "chunkRows": [
+        49152,
+        49152,
+        1696
+      ],
+      "chunkIpcBytes": [
+        12283824,
+        12283840,
+        425504
+      ],
+      "stageMs": {
+        "prepareMs": 7.105600000002596,
+        "arrowBuildMs": 749.8346999999994,
+        "groupMs": 1.035199999991164,
+        "ipcEncodeMs": 28.015400000003865,
+        "dropMs": 3.074899999999616,
+        "beginMs": 4.934799999995448,
+        "insertMs": 160.80680000000575,
+        "commitMs": 6.372499999997672,
+        "rollbackMs": 0,
+        "recoveryMs": 0
+      }
+    },
+    {
+      "wallMs": 899.909,
+      "infoElapsedMs": 899.9,
+      "insertedRows": 100000,
+      "batches": 49,
+      "chunks": 3,
+      "arrowBytes": 24993168,
+      "chunkRows": [
+        49152,
+        49152,
+        1696
+      ],
+      "chunkIpcBytes": [
+        12283824,
+        12283840,
+        425504
+      ],
+      "stageMs": {
+        "prepareMs": 15.19050000000425,
+        "arrowBuildMs": 674.3888000000225,
+        "groupMs": 0.8002000000124099,
+        "ipcEncodeMs": 26.68470000000525,
+        "dropMs": 2.017999999996391,
+        "beginMs": 1.8963000000003376,
+        "insertMs": 175.1383999999889,
+        "commitMs": 2.0482000000047265,
+        "rollbackMs": 0,
+        "recoveryMs": 0
+      }
+    },
+    {
+      "wallMs": 942.948,
+      "infoElapsedMs": 942.9,
+      "insertedRows": 100000,
+      "batches": 49,
+      "chunks": 3,
+      "arrowBytes": 24993168,
+      "chunkRows": [
+        49152,
+        49152,
+        1696
+      ],
+      "chunkIpcBytes": [
+        12283824,
+        12283840,
+        425504
+      ],
+      "stageMs": {
+        "prepareMs": 6.551800000001094,
+        "arrowBuildMs": 720.0372999999963,
+        "groupMs": 0.6514999999999418,
+        "ipcEncodeMs": 31.41799999999057,
+        "dropMs": 1.2974000000031083,
+        "beginMs": 1.4702000000033877,
+        "insertMs": 176.7739999999976,
+        "commitMs": 3.1854999999995925,
+        "rollbackMs": 0,
+        "recoveryMs": 0
+      }
+    },
+    {
+      "wallMs": 882.342,
+      "infoElapsedMs": 882.3,
+      "insertedRows": 100000,
+      "batches": 49,
+      "chunks": 3,
+      "arrowBytes": 24993168,
+      "chunkRows": [
+        49152,
+        49152,
+        1696
+      ],
+      "chunkIpcBytes": [
+        12283824,
+        12283840,
+        425504
+      ],
+      "stageMs": {
+        "prepareMs": 10.919600000001083,
+        "arrowBuildMs": 668.9337999999916,
+        "groupMs": 1.1834999999919091,
+        "ipcEncodeMs": 24.368999999998778,
+        "dropMs": 1.0190000000002328,
+        "beginMs": 1.0149000000019441,
+        "insertMs": 170.78100000000995,
+        "commitMs": 2.548800000004121,
+        "rollbackMs": 0,
+        "recoveryMs": 0
+      }
+    },
+    {
+      "wallMs": 916.976,
+      "infoElapsedMs": 917,
+      "insertedRows": 100000,
+      "batches": 49,
+      "chunks": 3,
+      "arrowBytes": 24993168,
+      "chunkRows": [
+        49152,
+        49152,
+        1696
+      ],
+      "chunkIpcBytes": [
+        12283824,
+        12283840,
+        425504
+      ],
+      "stageMs": {
+        "prepareMs": 7.085299999998824,
+        "arrowBuildMs": 717.0946999999942,
+        "groupMs": 1.0581999999994878,
+        "ipcEncodeMs": 29.042000000008557,
+        "dropMs": 1.4605000000010477,
+        "beginMs": 1.9861000000018976,
+        "insertMs": 155.6820000000007,
+        "commitMs": 1.8954000000012456,
+        "rollbackMs": 0,
+        "recoveryMs": 0
+      }
+    },
+    {
+      "wallMs": 903.822,
+      "infoElapsedMs": 903.8,
+      "insertedRows": 100000,
+      "batches": 49,
+      "chunks": 3,
+      "arrowBytes": 24993168,
+      "chunkRows": [
+        49152,
+        49152,
+        1696
+      ],
+      "chunkIpcBytes": [
+        12283824,
+        12283840,
+        425504
+      ],
+      "stageMs": {
+        "prepareMs": 6.124400000000605,
+        "arrowBuildMs": 694.5344999999943,
+        "groupMs": 1.1700000000055297,
+        "ipcEncodeMs": 29.900000000001455,
+        "dropMs": 1.2024000000019441,
+        "beginMs": 1.4668000000019674,
+        "insertMs": 164.83439999999246,
+        "commitMs": 2.968300000000454,
+        "rollbackMs": 0,
+        "recoveryMs": 0
+      }
+    },
+    {
+      "wallMs": 865.844,
+      "infoElapsedMs": 865.8,
+      "insertedRows": 100000,
+      "batches": 49,
+      "chunks": 3,
+      "arrowBytes": 24993168,
+      "chunkRows": [
+        49152,
+        49152,
+        1696
+      ],
+      "chunkIpcBytes": [
+        12283824,
+        12283840,
+        425504
+      ],
+      "stageMs": {
+        "prepareMs": 6.05739999999787,
+        "arrowBuildMs": 689.0396999999648,
+        "groupMs": 0.6760000000067521,
+        "ipcEncodeMs": 22.112400000005437,
+        "dropMs": 1.1071000000010827,
+        "beginMs": 1.2200000000011642,
+        "insertMs": 141.24090000000433,
+        "commitMs": 2.965300000003481,
+        "rollbackMs": 0,
+        "recoveryMs": 0
+      }
+    },
+    {
+      "wallMs": 925.13,
+      "infoElapsedMs": 925.1,
+      "insertedRows": 100000,
+      "batches": 49,
+      "chunks": 3,
+      "arrowBytes": 24993168,
+      "chunkRows": [
+        49152,
+        49152,
+        1696
+      ],
+      "chunkIpcBytes": [
+        12283824,
+        12283840,
+        425504
+      ],
+      "stageMs": {
+        "prepareMs": 11.591400000004796,
+        "arrowBuildMs": 684.1034000000436,
+        "groupMs": 1.1529999999984284,
+        "ipcEncodeMs": 26.348500000000058,
+        "dropMs": 3.1666999999943073,
+        "beginMs": 1.8444999999992433,
+        "insertMs": 193.48500000000786,
+        "commitMs": 1.8902999999991152,
+        "rollbackMs": 0,
+        "recoveryMs": 0
+      }
+    }
+  ],
+  "warmupSamples": [
+    {
+      "wallMs": 1176.697,
+      "infoElapsedMs": 1176.5,
+      "insertedRows": 100000,
+      "batches": 49,
+      "chunks": 3,
+      "arrowBytes": 24993168,
+      "chunkRows": [
+        49152,
+        49152,
+        1696
+      ],
+      "chunkIpcBytes": [
+        12283824,
+        12283840,
+        425504
+      ],
+      "stageMs": {
+        "prepareMs": 192.40299999999843,
+        "arrowBuildMs": 693.7322999999997,
+        "groupMs": 1.7536000000036438,
+        "ipcEncodeMs": 39.0483000000022,
+        "dropMs": 3.3487000000022817,
+        "beginMs": 1.8306000000011409,
+        "insertMs": 234.87680000000546,
+        "commitMs": 6.344499999999243,
+        "rollbackMs": 0,
+        "recoveryMs": 0
+      }
+    },
+    {
+      "wallMs": 927.281,
+      "infoElapsedMs": 927.3,
+      "insertedRows": 100000,
+      "batches": 49,
+      "chunks": 3,
+      "arrowBytes": 24993168,
+      "chunkRows": [
+        49152,
+        49152,
+        1696
+      ],
+      "chunkIpcBytes": [
+        12283824,
+        12283840,
+        425504
+      ],
+      "stageMs": {
+        "prepareMs": 9.438500000000204,
+        "arrowBuildMs": 699.4608999999946,
+        "groupMs": 0.844199999995908,
+        "ipcEncodeMs": 27.184300000000803,
+        "dropMs": 3.9865000000027067,
+        "beginMs": 2.1118999999998778,
+        "insertMs": 177.53509999999733,
+        "commitMs": 5.001199999998789,
+        "rollbackMs": 0,
+        "recoveryMs": 0
+      }
+    },
+    {
+      "wallMs": 872.172,
+      "infoElapsedMs": 872.2,
+      "insertedRows": 100000,
+      "batches": 49,
+      "chunks": 3,
+      "arrowBytes": 24993168,
+      "chunkRows": [
+        49152,
+        49152,
+        1696
+      ],
+      "chunkIpcBytes": [
+        12283824,
+        12283840,
+        425504
+      ],
+      "stageMs": {
+        "prepareMs": 10.108299999999872,
+        "arrowBuildMs": 682.709500000019,
+        "groupMs": 0.8243000000038592,
+        "ipcEncodeMs": 21.396100000001752,
+        "dropMs": 1.5771000000022468,
+        "beginMs": 2.891700000000128,
+        "insertMs": 149.2139000000061,
+        "commitMs": 1.7618000000002212,
+        "rollbackMs": 0,
+        "recoveryMs": 0
+      }
+    }
+  ],
+  "chunks": {
+    "count": 3,
+    "rows": [
+      49152,
+      49152,
+      1696
+    ],
+    "ipcBytes": [
+      12283824,
+      12283840,
+      425504
+    ]
+  },
+  "engine": {
+    "duckdbVersion": "v1.4.3",
+    "assets": {
+      "nodeScript": "D:\\TS\\Work Agent\\WorkOffice\\node_modules\\@duckdb\\duckdb-wasm\\dist\\duckdb-node.cjs",
+      "workerScript": "D:\\TS\\Work Agent\\WorkOffice\\node_modules\\@duckdb\\duckdb-wasm\\dist\\duckdb-node-mvp.worker.cjs",
+      "wasmPath": "D:\\TS\\Work Agent\\WorkOffice\\node_modules\\@duckdb\\duckdb-wasm\\dist\\duckdb-mvp.wasm"
+    }
+  }
+}
