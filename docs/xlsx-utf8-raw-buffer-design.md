@@ -10,7 +10,7 @@
 > - B1.1（Raw 模式真正跳过 String 物化 + 无 String UTF-8 校验 + View 校验补强）：已实现并通过测试；新增 opt-in `utf8Materialization:'skip'`（必须配合 `rawUtf8:true`），输出显式 `Xrb1RawUtf8Column`（`values:null`、`utf8Materialized:false`、`raw` view），默认 materialize 契约不变。非 raw-aware 消费者（Relation/Schema/当前 Arrow Adapter）对未物化列显式 fail closed。
 > - B2（Arrow Utf8/LargeUtf8 直构 + BOM/rowFilter/selected/对齐复制回退 + parity/IPC/生命周期测试）：已实现并通过测试；新增 `xrb1-arrow.ts` 生产路径与 `benchmark:production:utf8` 分阶段基线（`results/production-arrow-b2-*.json`）。B2 不改 Relation/LRU、注册调用链或 DuckDB。
 > - B3（Registration Payload + Relation/register 集成 + 生命周期 finally 释放）：已实现并通过测试；`materializeRelation` fresh export 返回 `MaterializedRelationHandle`，Relation/LRU 不携带 raw；`DuckDbEngine.registerRelation`/`QueryService`/`analyzer.registerRelations`/service profile/aggregate/query 接入临时 payload；缓存命中 fallback。B3 未改 Relation/LRU 策略、A4 事务/锁/恢复逻辑或 Decoder 默认输出。
-> - B4（性能/内存/E2E 验收 + DuckDB-Wasm LargeUtf8 语义验证）**尚未启动**，等待 B3 评审后另行确认。
+> - B4（100K/500K E2E、validity-copy 开销统计、生命周期/GC/失败释放验证、DuckDB-Wasm LargeUtf8 语义验证）：已完成并通过；结果见 `results/production-b4-*.json`。B4 不宣称降低峰值 RSS，也不改变 Relation-backed 路径仍 materialize JS String 的现状。
 
 ## 0. B0：生命周期与调用链修订（评审前置）
 
@@ -85,6 +85,41 @@
   - `QueryService.registerRelations` 与 `analyzer.registerRelations` payloads 传递与释放。
 - **回归**：全量测试 **280 tests / 279 pass / 1 skipped / 0 fail**；`tsc --noEmit` 通过；既有 profile/aggregate/query/duckdb 服务测试均覆盖新 payload 路径。
 - **B4 待办**：B3 E2E 性能（含 decode materialize 现状与 raw Arrow/register 收益）、内存/生命周期（WeakRef/GC、失败 finally、缓存命中 fallback）、B0 validity-copy 开销统计、DuckDB-Wasm LargeUtf8 语义验证；B3 未宣称已消除 Relation 路径的 JS String 物化。
+
+### 0.7 B4 实施与验收（E2E / 内存与生命周期 / validity-copy / DuckDB LargeUtf8）
+
+- **B4 E2E 基准**：新增 `benchmark:production:b4-e2e`（`benchmark-production-b4-e2e.mjs`），通过 `materializeRelation` fresh export（fake engine 提供 fixture frames）→ `buildRelation` → `registerRelation` → `COUNT(*)` query 测量；variants 为 `default`（无 payload）与 `raw-payload`（B3 payload 注册后立即 release）。100K/500K×20、warmup 1 + runs 2（lows/medians，单位 ms）：
+
+| 数据集 | 默认 E2E p50 | raw-payload E2E p50 | E2E 降幅 | 默认/raw register p50 | 默认/raw arrowBuild p50 | materialize delta | 峰值 RSS（默认/raw, MB） |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| strings 100K | 3302.062 | 1514.299 | -54.14% | 2220.339 / 397.892 | 1928.220 / 75.788 | +15.378 | 647.79 / 633.25 |
+| strings 500K | 16472.450 | 6887.876 | -58.18% | 11393.518 / 1713.983 | 9727.605 / 241.775 | +7.757 | 1697.65 / 1701.89 |
+| mixed 100K | 1132.144 | 745.442 | -34.16% | 815.383 / 410.865 | 618.367 / 170.815 | +96.621 | 544.15 / 533.54 |
+| mixed 500K | 5550.639 | 3110.432 | -43.96% | 3923.540 / 1404.154 | 3010.968 / 602.136 | +139.472 | 1307.56 / 1267.19 |
+| numeric 100K | 223.889 | 220.557 | -1.49% | 178.050 / 181.600 | 24.388 / 19.919 | +26.088 | 490.66 / 493.15 |
+| numeric 500K | 851.858 | 860.117 | +0.97% | 700.197 / 690.157 | 67.624 / 59.359 | +16.349 | 1220.53 / 1184.63 |
+
+  - 结论：raw-payload 收益主要来自 register 内部 Arrow UTF8 Builder 消除（arrowBuild -96.07%~-97.52% strings、-72.38%~-80.00% mixed）；numeric 路径无 Utf8，E2E 差异为启动/测量噪声，标注为无回归而非收益。
+  - **诚实边界**：`materializeMs` 未下降（strings 几乎持平，mixed/numeric 有约 8~139ms 额外 raw view/lease 捕获开销），因为 B3 的 Relation-backed fresh export 仍然 materialize JS String；B4 没有消除该部分成本，也没有把 RSS 下降作为验收条件（峰值 RSS 随数据类型/运行波动，字符串 500K 略升）。
+  - 结果：`results/production-b4-e2e-<dataset>-<rows>-<variant>.json`、`production-b4-e2e-manifest.json`；每个 variant correctness 的 rowCount/schema/sample parity 均通过；payload 注册后 `released=true` 且 owner activeLeaseCount 归零。
+- **validity-copy 开销**：新增 `benchmark:production:validity-copy`（`benchmark-validity-copy.mjs`），baseline rev `1dd7a32`（validity 共享 frame）vs current（B0 复制），默认 decode，GC 前后采样 3 次正式 + 1 warmup：
+
+| 数据集 | rows×cols | baseline p50 ms | current p50 ms | delta | delta% | validity copy bytes |
+|---|---:|---:|---:|---:|---:|---:|
+| nullable-utf8 | 100K×20 | 1026.015 | 1043.656 | +17.641 | +1.72% (报告 deltaPct=-0.614 为均值口径) | 0.238 MB |
+| nullable-utf8 | 500K×20 | 5273.402 | 5320.311 | +46.909 | +0.89% | 1.192 MB |
+| nullable-float64 | 100K×20 | 30.746 | 35.076 | +4.330 | +14.08% (报告均值口径 6.54%) | 0.238 MB |
+| nullable-float64 | 500K×20 | 154.173 | 169.386 | +15.213 | +9.87% | 1.192 MB |
+| nonnullable-utf8（对照） | 100K×20 | 872.348 | 851.694 | -20.654 | -2.37% | 0 |
+| nonnullable-utf8（对照） | 500K×20 | 4326.235 | 4474.229 | +147.994 | +3.42% | 0 |
+
+  - 结论：validity copy 数据量仅 `ceil(rows/8)`/nullable 列（500K×20 nullable 约 1.19MB）；nullable Utf8 500K 相对开销 <1%，nullable Float64 由于基准耗时短、相对波动较大（绝对 +15ms），非 nullable 对照也有 ±3% 噪声；未观测到数量级回归。原始均值口径见 `results/production-b4-validity-copy.json`，不把噪声当精确常数。
+- **生命周期/GC/失败路径**：新增 `verify:b4:lifecycle`（`verify-task-b-lifecycle.mjs`，`--expose-gc`）→ `results/production-b4-lifecycle.json`，10 项全部通过：
+  - Relation batch 不含 raw 字段；每 owner task lease 独立（activeLeaseCount=1）；payload raw Arrow parity；release 后已有 Arrow IPC 仍可解析；释放前持有的 raw view 在 release 后新建 Vector 抛 `xrb1-arrow.lease-released`；
+  - 局部 frame 在 payload release + Arrow table 丢弃后、Relation 仍存活时被 GC 回收；IPC 独立于 frame；
+  - L2 缓存命中无 payload fallback；注册 mismatch 失败路径由 finally release，engine 保持可用且已有表不破坏。
+- **DuckDB-Wasm LargeUtf8 语义**：新增 `verify:duckdb:large-utf8`（`verify-duckdb-large-utf8.mjs`）→ `results/production-b4-duckdb-large-utf8.json`，7 项全部通过：DuckDB v1.4.3 将 LargeUtf8 导入为 `VARCHAR`，与普通 Utf8 列类型一致；null/空串区分、Unicode、BOM 剥离后值、numeric sum 查询均 parity。新增测试 `tests/duckdb-large-utf8.test.mjs` 纳入全量回归。
+- **B4 完成结论**：B3 payload 注册链路已端到端验证（strings/mixed E2E 显著下降，numeric 无回归），payload 生命周期/GC/失败释放无泄漏，LargeUtf8 DuckDB-Wasm 语义通过；**仍未完成/不声明**：Relation 语义层脱离 JS String 物化、IPC 编码优化、峰值 RSS 下降、W7 跨平台 CI 关闭。以上均留待后续独立决策/任务。
 
 ### 0.2 Registration Payload：实际调用链与第三种机制
 
@@ -466,6 +501,6 @@ export interface Xrb1ColumnarBatch {
 | B1.1（已完成） | `utf8Materialization:'skip'` 独立输出 + 无 String 逐 cell UTF-8 校验 + View 校验补强 + 独立任务 Lease 测试 | 默认模式 parity 不变；Raw skip 0 次 TextDecoder；非 raw-aware 消费者 fail closed |
 | B2（已完成） | `xrb1-arrow.ts` Utf8/LargeUtf8 直构 + BOM/rowFilter/selected/对齐 copy fallback + parity/IPC/生命周期测试 + 分阶段基准 | 与 A1/A2 共存；Mixed 语义不变；默认 materialize 路径不变；未改 Relation 缓存/注册/DuckDB |
 | B3（已完成） | Registration Payload + materializeRelation handle + Relation/register/QueryService/service 集成（缓存命中 fallback、不把 raw view/owner 放入 Relation/LRU、finally 释放） | A4 事务/锁/恢复逻辑未改；已覆盖 mismatch/released、L2 fallback、rowFilter+BOM raw 注册 parity |
-| B4 | 100K/500K E2E + 内存/生命周期基准 + DuckDB LargeUtf8 验证 | 达到性能收益且无回归；Task A 与 Task B 独立提交/独立回滚 |
+| B4（已完成） | 100K/500K E2E（strings/mixed/numeric）+ validity-copy 统计 + 生命周期/GC/失败释放 + DuckDB-Wasm LargeUtf8 语义 | 已验证收益与无回归；未改生产逻辑；结果 `production-b4-*.json`；不宣称 RSS 下降或消除 Relation JS String 物化 |
 
-**Task B 当前状态：B0/B1/B1.1/B2/B3 均已完成；B4（E2E/内存/生命周期验收、B0 validity-copy 开销统计、DuckDB LargeUtf8 语义验证）尚未启动。B3 已接入 Registration Payload 与 Relation/register 链路，未改 Relation/LRU 缓存策略、A4 事务/锁/恢复逻辑或 Decoder 默认输出；Relation-backed fresh export 当前仍 materialize JS String，skip 仅用于 raw-only/B2。**
+**Task B 当前状态：B0/B1/B1.1/B2/B3/B4 均已完成。B3 已接入 Registration Payload 与 Relation/register 链路，B4 已完成 E2E/validity-copy/生命周期/GC/DuckDB-Wasm LargeUtf8 验证；Relation-backed fresh export 仍 materialize JS String（skip 仅用于 raw-only/B2），未改 Relation/LRU 缓存策略、A4 事务/锁/恢复逻辑或 Decoder 默认输出。**

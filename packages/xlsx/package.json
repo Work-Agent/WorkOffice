@@ -81,7 +81,11 @@
     "verify:production:lifecycle": "node --expose-gc benchmarks/xlsx-materialization/scripts/verify-production-lifecycle.mjs",
     "verify:utf8:validity": "node --expose-gc benchmarks/xlsx-materialization/scripts/verify-utf8-validity-retention.mjs",
     "benchmark:downstream:test": "node --test tests/downstream-arrow-prototypes.test.mjs tests/downstream-duckdb-semantics.test.mjs",
-    "benchmark:production:utf8": "node --expose-gc benchmarks/xlsx-materialization/scripts/benchmark-production-utf8.mjs"
+    "benchmark:production:utf8": "node --expose-gc benchmarks/xlsx-materialization/scripts/benchmark-production-utf8.mjs",
+    "benchmark:production:b4-e2e": "node --expose-gc benchmarks/xlsx-materialization/scripts/benchmark-production-b4-e2e.mjs",
+    "benchmark:production:validity-copy": "node --expose-gc benchmarks/xlsx-materialization/scripts/benchmark-validity-copy.mjs",
+    "verify:b4:lifecycle": "node --expose-gc benchmarks/xlsx-materialization/scripts/verify-task-b-lifecycle.mjs",
+    "verify:duckdb:large-utf8": "node benchmarks/xlsx-materialization/scripts/verify-duckdb-large-utf8.mjs"
   },
   "dependencies": {
     "@eslint-community/regexpp": "^4.12.4",

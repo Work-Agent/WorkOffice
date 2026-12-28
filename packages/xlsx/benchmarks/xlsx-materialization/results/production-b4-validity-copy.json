@@ -1,0 +1,271 @@
+{
+  "protocol": "xlsx-b4-validity-copy-v1",
+  "generatedAt": "2026-12-28T04:16:11.972Z",
+  "environment": {
+    "node": "v22.23.2",
+    "platform": "win32",
+    "arch": "x64",
+    "cpuCount": 8,
+    "totalMemMb": 16167.3,
+    "arrowVersion": "17.0.0",
+    "duckdbVersion": "1.32.0",
+    "wasm": {
+      "status": "not-used",
+      "reason": "T1/T2/T3 downstream experiments use deterministic benchmark-generated XRB1 frames; C2b wasm path is frozen and not part of these measurements"
+    },
+    "gc": "exposed"
+  },
+  "baselineRevision": "1dd7a32",
+  "warmup": 1,
+  "runs": 3,
+  "method": "baseline rev xrb1.ts (validity subarray sharing frame) vs current xrb1.ts (validity copied to independent Uint8Array); default decode options; frames pre-generated outside timer; GC before each sample",
+  "results": [
+    {
+      "dataset": "nullable-utf8",
+      "rows": 100000,
+      "cols": 20,
+      "batchRows": 2048,
+      "frameCount": 49,
+      "nullable": true,
+      "validityCopyBytes": 250000,
+      "validityCopyMb": 0.238,
+      "baselineValiditySharesFrame": true,
+      "currentValiditySharesFrame": false,
+      "baselineDecodeMs": {
+        "runs": 3,
+        "min": 1018.239,
+        "max": 1130.533,
+        "mean": 1058.262,
+        "p50": 1026.015,
+        "p95": 1130.533,
+        "samples": [
+          1018.239,
+          1026.015,
+          1130.533
+        ]
+      },
+      "currentDecodeMs": {
+        "runs": 3,
+        "min": 1020.351,
+        "max": 1091.272,
+        "mean": 1051.76,
+        "p50": 1043.656,
+        "p95": 1091.272,
+        "samples": [
+          1020.351,
+          1043.656,
+          1091.272
+        ]
+      },
+      "deltaMs": -6.502,
+      "deltaPct": -0.614
+    },
+    {
+      "dataset": "nullable-float64",
+      "rows": 100000,
+      "cols": 20,
+      "batchRows": 2048,
+      "frameCount": 49,
+      "nullable": true,
+      "validityCopyBytes": 250000,
+      "validityCopyMb": 0.238,
+      "baselineValiditySharesFrame": true,
+      "currentValiditySharesFrame": false,
+      "baselineDecodeMs": {
+        "runs": 3,
+        "min": 29.99,
+        "max": 32.572,
+        "mean": 31.103,
+        "p50": 30.746,
+        "p95": 32.572,
+        "samples": [
+          29.99,
+          30.746,
+          32.572
+        ]
+      },
+      "currentDecodeMs": {
+        "runs": 3,
+        "min": 29,
+        "max": 35.335,
+        "mean": 33.137,
+        "p50": 35.076,
+        "p95": 35.335,
+        "samples": [
+          29,
+          35.076,
+          35.335
+        ]
+      },
+      "deltaMs": 2.034,
+      "deltaPct": 6.54
+    },
+    {
+      "dataset": "nonnullable-utf8",
+      "rows": 100000,
+      "cols": 20,
+      "batchRows": 2048,
+      "frameCount": 49,
+      "nullable": false,
+      "validityCopyBytes": 0,
+      "validityCopyMb": 0,
+      "baselineValiditySharesFrame": null,
+      "currentValiditySharesFrame": null,
+      "baselineDecodeMs": {
+        "runs": 3,
+        "min": 856.146,
+        "max": 892.746,
+        "mean": 873.747,
+        "p50": 872.348,
+        "p95": 892.746,
+        "samples": [
+          856.146,
+          872.348,
+          892.746
+        ]
+      },
+      "currentDecodeMs": {
+        "runs": 3,
+        "min": 808.075,
+        "max": 878.22,
+        "mean": 845.996,
+        "p50": 851.694,
+        "p95": 878.22,
+        "samples": [
+          808.075,
+          851.694,
+          878.22
+        ]
+      },
+      "deltaMs": -27.751,
+      "deltaPct": -3.176
+    },
+    {
+      "dataset": "nullable-utf8",
+      "rows": 500000,
+      "cols": 20,
+      "batchRows": 2048,
+      "frameCount": 245,
+      "nullable": true,
+      "validityCopyBytes": 1250000,
+      "validityCopyMb": 1.192,
+      "baselineValiditySharesFrame": true,
+      "currentValiditySharesFrame": false,
+      "baselineDecodeMs": {
+        "runs": 3,
+        "min": 5231.671,
+        "max": 5312.568,
+        "mean": 5272.547,
+        "p50": 5273.402,
+        "p95": 5312.568,
+        "samples": [
+          5231.671,
+          5273.402,
+          5312.568
+        ]
+      },
+      "currentDecodeMs": {
+        "runs": 3,
+        "min": 5314.383,
+        "max": 5323.099,
+        "mean": 5319.264,
+        "p50": 5320.311,
+        "p95": 5323.099,
+        "samples": [
+          5314.383,
+          5320.311,
+          5323.099
+        ]
+      },
+      "deltaMs": 46.717,
+      "deltaPct": 0.886
+    },
+    {
+      "dataset": "nullable-float64",
+      "rows": 500000,
+      "cols": 20,
+      "batchRows": 2048,
+      "frameCount": 245,
+      "nullable": true,
+      "validityCopyBytes": 1250000,
+      "validityCopyMb": 1.192,
+      "baselineValiditySharesFrame": true,
+      "currentValiditySharesFrame": false,
+      "baselineDecodeMs": {
+        "runs": 3,
+        "min": 145.808,
+        "max": 160.45,
+        "mean": 153.477,
+        "p50": 154.173,
+        "p95": 160.45,
+        "samples": [
+          145.808,
+          154.173,
+          160.45
+        ]
+      },
+      "currentDecodeMs": {
+        "runs": 3,
+        "min": 154.478,
+        "max": 183.576,
+        "mean": 169.147,
+        "p50": 169.386,
+        "p95": 183.576,
+        "samples": [
+          154.478,
+          169.386,
+          183.576
+        ]
+      },
+      "deltaMs": 15.67,
+      "deltaPct": 10.21
+    },
+    {
+      "dataset": "nonnullable-utf8",
+      "rows": 500000,
+      "cols": 20,
+      "batchRows": 2048,
+      "frameCount": 245,
+      "nullable": false,
+      "validityCopyBytes": 0,
+      "validityCopyMb": 0,
+      "baselineValiditySharesFrame": null,
+      "currentValiditySharesFrame": null,
+      "baselineDecodeMs": {
+        "runs": 3,
+        "min": 4304.446,
+        "max": 4348.811,
+        "mean": 4326.497,
+        "p50": 4326.235,
+        "p95": 4348.811,
+        "samples": [
+          4304.446,
+          4326.235,
+          4348.811
+        ]
+      },
+      "currentDecodeMs": {
+        "runs": 3,
+        "min": 4352.376,
+        "max": 4535.254,
+        "mean": 4453.953,
+        "p50": 4474.229,
+        "p95": 4535.254,
+        "samples": [
+          4352.376,
+          4474.229,
+          4535.254
+        ]
+      },
+      "deltaMs": 127.456,
+      "deltaPct": 2.946
+    }
+  ],
+  "memory": {
+    "rssBytes": 838365184,
+    "heapUsedBytes": 8515248,
+    "heapTotalBytes": 44929024,
+    "externalBytes": 185678700,
+    "arrayBuffersBytes": 183344460
+  }
+}

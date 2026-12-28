@@ -1,0 +1,113 @@
+{
+  "protocol": "xlsx-b4-lifecycle-v1",
+  "generatedAt": "2026-12-28T04:10:42.498Z",
+  "gc": "exposed",
+  "checks": {
+    "relationDoesNotCarryRawFields": {
+      "passed": true,
+      "detail": {
+        "rawInRelation": false
+      }
+    },
+    "taskLeaseIndependentPerOwner": {
+      "passed": true,
+      "detail": {
+        "owners": 2,
+        "leases": 2,
+        "active": [
+          1,
+          1
+        ]
+      }
+    },
+    "payloadRawArrowParity": {
+      "passed": true,
+      "detail": {
+        "builtRows": [
+          "Alpha",
+          null
+        ],
+        "expected": [
+          "Alpha",
+          null
+        ],
+        "info": {
+          "encoding": "utf8",
+          "direct": true,
+          "copied": false,
+          "offsetsShared": true,
+          "dataShared": true,
+          "validityShared": true,
+          "nullBitmapOmitted": false,
+          "bomCompacted": false,
+          "rowFiltered": false,
+          "sourceMaxOffset": 5,
+          "outputMaxOffset": 5,
+          "leaseActive": true,
+          "largeUtf8Fallback": false
+        }
+      }
+    },
+    "existingArrowVectorIpcsAfterRelease": {
+      "passed": true,
+      "detail": {
+        "roundtrip": [
+          "Alpha",
+          null
+        ],
+        "expected": [
+          "Alpha",
+          null
+        ]
+      }
+    },
+    "releasedLeaseRejectsNewVector": {
+      "passed": true,
+      "detail": {
+        "code": "xrb1-arrow.lease-released"
+      }
+    },
+    "frameReclaimedAfterPayloadReleaseWhileRelationAlive": {
+      "passed": true,
+      "detail": {
+        "frameReleased": true,
+        "relationAlive": true,
+        "activeAfterRelease": 0,
+        "relationRowCount": 5
+      }
+    },
+    "ipcIndependentAfterFrameRelease": {
+      "passed": true,
+      "detail": {
+        "ipcAlive": true
+      }
+    },
+    "l2CacheHitFallsBackWithoutPayload": {
+      "passed": true,
+      "detail": {
+        "hasPayload": false
+      }
+    },
+    "failureMismatchRejectedAndFinallyReleased": {
+      "passed": true,
+      "detail": {
+        "code": "relation.registration-payload-mismatch",
+        "released": true
+      }
+    },
+    "engineUsableAfterFailedPayloadRegistration": {
+      "passed": true,
+      "detail": {
+        "rows": 5
+      }
+    }
+  },
+  "allPassed": true,
+  "memory": {
+    "rssBytes": 68218880,
+    "heapUsedBytes": 16231840,
+    "heapTotalBytes": 34385920,
+    "externalBytes": 2377753,
+    "arrayBuffersBytes": 50004
+  }
+}

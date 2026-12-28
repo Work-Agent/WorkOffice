@@ -1,0 +1,291 @@
+{
+  "protocol": "xlsx-b4-duckdb-large-utf8-v1",
+  "generatedAt": "2026-12-28T04:09:57.172Z",
+  "environment": {
+    "node": "v22.23.2",
+    "platform": "win32"
+  },
+  "arrowLargeFieldTypeId": 20,
+  "arrowLargeTypeName": "LargeUtf8",
+  "arrowLargeUtf8Info": {
+    "encoding": "large_utf8",
+    "direct": false,
+    "copied": true,
+    "offsetsShared": false,
+    "dataShared": false,
+    "validityShared": false,
+    "nullBitmapOmitted": false,
+    "bomCompacted": true,
+    "rowFiltered": false,
+    "sourceMaxOffset": 523,
+    "outputMaxOffset": 520,
+    "leaseActive": true,
+    "largeUtf8Fallback": true
+  },
+  "ipcBytes": {
+    "normal": 1080,
+    "large": 1056
+  },
+  "checks": {
+    "schemaTypesSupported": {
+      "passed": true,
+      "detail": {
+        "largeDesc": [
+          {
+            "name": "s",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "n",
+            "type": "DOUBLE"
+          }
+        ]
+      }
+    },
+    "sameColumnTypesAsUtf8": {
+      "passed": true,
+      "detail": {
+        "normalDesc": [
+          {
+            "name": "s",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "n",
+            "type": "DOUBLE"
+          }
+        ],
+        "largeDesc": [
+          {
+            "name": "s",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "n",
+            "type": "DOUBLE"
+          }
+        ]
+      }
+    },
+    "rowValuesParity": {
+      "passed": true,
+      "detail": {
+        "normalRows": [
+          [
+            "alpha",
+            1
+          ],
+          [
+            "",
+            3
+          ],
+          [
+            "中文😀",
+            4
+          ],
+          [
+            "bom",
+            5
+          ],
+          [
+            "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            6
+          ],
+          [
+            "é",
+            7
+          ],
+          [
+            null,
+            null
+          ]
+        ],
+        "largeRows": [
+          [
+            "alpha",
+            1
+          ],
+          [
+            "",
+            3
+          ],
+          [
+            "中文😀",
+            4
+          ],
+          [
+            "bom",
+            5
+          ],
+          [
+            "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            6
+          ],
+          [
+            "é",
+            7
+          ],
+          [
+            null,
+            null
+          ]
+        ]
+      }
+    },
+    "expectedDefaultDecodeParity": {
+      "passed": true,
+      "detail": {
+        "expectedSorted": [
+          [
+            "alpha",
+            0
+          ],
+          [
+            "",
+            2
+          ],
+          [
+            "中文😀",
+            3
+          ],
+          [
+            "bom",
+            4
+          ],
+          [
+            "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            5
+          ],
+          [
+            "é",
+            6
+          ],
+          [
+            null,
+            null
+          ]
+        ]
+      }
+    },
+    "nullAndEmptyDistinct": {
+      "passed": true,
+      "detail": {
+        "nullCount": 1,
+        "emptyCount": 1
+      }
+    },
+    "unicodeQueryParity": {
+      "passed": true,
+      "detail": {
+        "unicodeCount": 1
+      }
+    },
+    "numericSumParity": {
+      "passed": true,
+      "detail": {
+        "sum": 26,
+        "expected": 26
+      }
+    }
+  },
+  "allPassed": true,
+  "insertMs": {
+    "normalUtf8": 47.626,
+    "largeUtf8": 3.314
+  },
+  "describe": {
+    "normal": [
+      {
+        "name": "s",
+        "type": "VARCHAR"
+      },
+      {
+        "name": "n",
+        "type": "DOUBLE"
+      }
+    ],
+    "large": [
+      {
+        "name": "s",
+        "type": "VARCHAR"
+      },
+      {
+        "name": "n",
+        "type": "DOUBLE"
+      }
+    ]
+  },
+  "rows": {
+    "normal": [
+      [
+        "alpha",
+        1
+      ],
+      [
+        "",
+        3
+      ],
+      [
+        "中文😀",
+        4
+      ],
+      [
+        "bom",
+        5
+      ],
+      [
+        "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        6
+      ],
+      [
+        "é",
+        7
+      ],
+      [
+        null,
+        null
+      ]
+    ],
+    "large": [
+      [
+        "alpha",
+        1
+      ],
+      [
+        "",
+        3
+      ],
+      [
+        "中文😀",
+        4
+      ],
+      [
+        "bom",
+        5
+      ],
+      [
+        "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        6
+      ],
+      [
+        "é",
+        7
+      ],
+      [
+        null,
+        null
+      ]
+    ],
+    "expected": [
+      "alpha",
+      null,
+      "",
+      "中文😀",
+      "bom",
+      "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "é"
+    ]
+  },
+  "duckdbEngineVersion": "v1.4.3",
+  "warnings": []
+}

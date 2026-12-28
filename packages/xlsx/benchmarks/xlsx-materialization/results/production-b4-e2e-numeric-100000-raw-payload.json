@@ -1,0 +1,557 @@
+{
+  "protocol": "xlsx-b4-e2e-v1",
+  "generatedAt": "2026-12-28T04:12:00.664Z",
+  "experiment": "production-b4-e2e",
+  "variant": "raw-payload",
+  "dataset": {
+    "dataset": "numeric",
+    "rows": 100000,
+    "cols": 20,
+    "batchRows": 2048,
+    "frameCount": 49,
+    "frameBytes": 16347296,
+    "columnTypes": {
+      "float64": 20
+    },
+    "fixtureBuildMs": 313.122
+  },
+  "environment": {
+    "node": "v22.23.2",
+    "platform": "win32",
+    "arch": "x64",
+    "cpuCount": 8,
+    "totalMemMb": 16167.3,
+    "arrowVersion": "17.0.0",
+    "duckdbVersion": "1.32.0",
+    "wasm": {
+      "status": "not-used",
+      "reason": "T1/T2/T3 downstream experiments use deterministic benchmark-generated XRB1 frames; C2b wasm path is frozen and not part of these measurements"
+    },
+    "gc": "exposed"
+  },
+  "warmupRuns": 1,
+  "formalRuns": 2,
+  "timings": {
+    "materializeMs": {
+      "runs": 2,
+      "min": 29.037,
+      "max": 69.037,
+      "mean": 49.037,
+      "p50": 69.037,
+      "p95": 69.037,
+      "samples": [
+        29.037,
+        69.037
+      ]
+    },
+    "registerWallMs": {
+      "runs": 2,
+      "min": 149.313,
+      "max": 181.6,
+      "mean": 165.457,
+      "p50": 181.6,
+      "p95": 181.6,
+      "samples": [
+        149.313,
+        181.6
+      ]
+    },
+    "infoElapsedMs": {
+      "runs": 2,
+      "min": 149.3,
+      "max": 181.5,
+      "mean": 165.4,
+      "p50": 181.5,
+      "p95": 181.5,
+      "samples": [
+        149.3,
+        181.5
+      ]
+    },
+    "queryMs": {
+      "runs": 2,
+      "min": 2.208,
+      "max": 2.36,
+      "mean": 2.284,
+      "p50": 2.36,
+      "p95": 2.36,
+      "samples": [
+        2.208,
+        2.36
+      ]
+    },
+    "e2eMs": {
+      "runs": 2,
+      "min": 212.997,
+      "max": 220.557,
+      "mean": 216.777,
+      "p50": 220.557,
+      "p95": 220.557,
+      "samples": [
+        212.997,
+        220.557
+      ]
+    },
+    "arrowBytes": {
+      "runs": 2,
+      "min": 16304992,
+      "max": 16304992,
+      "mean": 16304992,
+      "p50": 16304992,
+      "p95": 16304992,
+      "samples": [
+        16304992,
+        16304992
+      ]
+    },
+    "stageMs": {
+      "prepareMs": {
+        "runs": 2,
+        "min": 3.442,
+        "max": 12.819,
+        "mean": 8.131,
+        "p50": 12.819,
+        "p95": 12.819,
+        "samples": [
+          3.442,
+          12.819
+        ]
+      },
+      "arrowBuildMs": {
+        "runs": 2,
+        "min": 19.512,
+        "max": 19.919,
+        "mean": 19.715,
+        "p50": 19.919,
+        "p95": 19.919,
+        "samples": [
+          19.512,
+          19.919
+        ]
+      },
+      "groupMs": {
+        "runs": 2,
+        "min": 0.999,
+        "max": 1.199,
+        "mean": 1.099,
+        "p50": 1.199,
+        "p95": 1.199,
+        "samples": [
+          0.999,
+          1.199
+        ]
+      },
+      "ipcEncodeMs": {
+        "runs": 2,
+        "min": 19.226,
+        "max": 19.92,
+        "mean": 19.573,
+        "p50": 19.92,
+        "p95": 19.92,
+        "samples": [
+          19.226,
+          19.92
+        ]
+      },
+      "dropMs": {
+        "runs": 2,
+        "min": 3.951,
+        "max": 3.999,
+        "mean": 3.975,
+        "p50": 3.999,
+        "p95": 3.999,
+        "samples": [
+          3.951,
+          3.999
+        ]
+      },
+      "beginMs": {
+        "runs": 2,
+        "min": 1.1,
+        "max": 10.559,
+        "mean": 5.829,
+        "p50": 10.559,
+        "p95": 10.559,
+        "samples": [
+          1.1,
+          10.559
+        ]
+      },
+      "insertMs": {
+        "runs": 2,
+        "min": 88.909,
+        "max": 117.063,
+        "mean": 102.986,
+        "p50": 117.063,
+        "p95": 117.063,
+        "samples": [
+          88.909,
+          117.063
+        ]
+      },
+      "commitMs": {
+        "runs": 2,
+        "min": 1.38,
+        "max": 4.503,
+        "mean": 2.942,
+        "p50": 4.503,
+        "p95": 4.503,
+        "samples": [
+          1.38,
+          4.503
+        ]
+      },
+      "rollbackMs": {
+        "runs": 2,
+        "min": 0,
+        "max": 0,
+        "mean": 0,
+        "p50": 0,
+        "p95": 0,
+        "samples": [
+          0,
+          0
+        ]
+      },
+      "recoveryMs": {
+        "runs": 2,
+        "min": 0,
+        "max": 0,
+        "mean": 0,
+        "p50": 0,
+        "p95": 0,
+        "samples": [
+          0,
+          0
+        ]
+      }
+    }
+  },
+  "memory": {
+    "baseline": {
+      "rssBytes": 493031424,
+      "heapUsedBytes": 16773568,
+      "heapTotalBytes": 54571008,
+      "externalBytes": 18716654,
+      "arrayBuffersBytes": 48998519
+    },
+    "peaks": {
+      "rssBytes": 517107712,
+      "heapUsedBytes": 27451528,
+      "externalBytes": 35125976,
+      "arrayBuffersBytes": 65413385
+    },
+    "peaksMb": {
+      "rssMb": 493.15,
+      "heapUsedMb": 26.18,
+      "externalMb": 33.5,
+      "arrayBuffersMb": 62.38
+    },
+    "duckdbWorkerHeapPeakBytes": 69559552,
+    "duckdbWorkerHeapPeakMb": 66.34,
+    "note": "B4 records memory; does not claim RSS reduction as acceptance"
+  },
+  "correctness": {
+    "expectedRows": 100000,
+    "rowCount": 100000,
+    "rowCountEqual": true,
+    "description": [
+      {
+        "name": "c0",
+        "type": "DOUBLE"
+      },
+      {
+        "name": "c1",
+        "type": "DOUBLE"
+      },
+      {
+        "name": "c2",
+        "type": "DOUBLE"
+      },
+      {
+        "name": "c3",
+        "type": "DOUBLE"
+      },
+      {
+        "name": "c4",
+        "type": "DOUBLE"
+      },
+      {
+        "name": "c5",
+        "type": "DOUBLE"
+      },
+      {
+        "name": "c6",
+        "type": "DOUBLE"
+      },
+      {
+        "name": "c7",
+        "type": "DOUBLE"
+      },
+      {
+        "name": "c8",
+        "type": "DOUBLE"
+      },
+      {
+        "name": "c9",
+        "type": "DOUBLE"
+      },
+      {
+        "name": "c10",
+        "type": "DOUBLE"
+      },
+      {
+        "name": "c11",
+        "type": "DOUBLE"
+      },
+      {
+        "name": "c12",
+        "type": "DOUBLE"
+      },
+      {
+        "name": "c13",
+        "type": "DOUBLE"
+      },
+      {
+        "name": "c14",
+        "type": "DOUBLE"
+      },
+      {
+        "name": "c15",
+        "type": "DOUBLE"
+      },
+      {
+        "name": "c16",
+        "type": "DOUBLE"
+      },
+      {
+        "name": "c17",
+        "type": "DOUBLE"
+      },
+      {
+        "name": "c18",
+        "type": "DOUBLE"
+      },
+      {
+        "name": "c19",
+        "type": "DOUBLE"
+      }
+    ],
+    "sampleRows": [
+      {
+        "c0": null,
+        "c1": -49989,
+        "c2": 0.5,
+        "c3": 3,
+        "c4": -49989,
+        "c5": 1.25,
+        "c6": 6,
+        "c7": -49989,
+        "c8": 2,
+        "c9": 9,
+        "c10": -49989,
+        "c11": 2.75,
+        "c12": 12,
+        "c13": -49989,
+        "c14": 3.5,
+        "c15": 15,
+        "c16": -49989,
+        "c17": 4.25,
+        "c18": 18,
+        "c19": null
+      },
+      {
+        "c0": 4.428571428571429,
+        "c1": -47962,
+        "c2": 3.75,
+        "c3": 7.428571428571429,
+        "c4": -47962,
+        "c5": 4.5,
+        "c6": 10.428571428571429,
+        "c7": -47962,
+        "c8": 5.25,
+        "c9": 13.428571428571429,
+        "c10": -47962,
+        "c11": 6,
+        "c12": 16.428571428571427,
+        "c13": -47962,
+        "c14": 6.75,
+        "c15": null,
+        "c16": -47962,
+        "c17": 7.5,
+        "c18": 22.428571428571427,
+        "c19": -47962
+      },
+      {
+        "c0": 8.857142857142858,
+        "c1": -45935,
+        "c2": 7,
+        "c3": 11.857142857142858,
+        "c4": -45935,
+        "c5": 7.75,
+        "c6": 14.857142857142858,
+        "c7": -45935,
+        "c8": 8.5,
+        "c9": 17.857142857142858,
+        "c10": -45935,
+        "c11": null,
+        "c12": 20.857142857142858,
+        "c13": -45935,
+        "c14": 10,
+        "c15": 23.857142857142858,
+        "c16": -45935,
+        "c17": 10.75,
+        "c18": 26.857142857142858,
+        "c19": -45935
+      },
+      {
+        "c0": 13.285714285714286,
+        "c1": -43908,
+        "c2": 10.25,
+        "c3": 16.285714285714285,
+        "c4": -43908,
+        "c5": 11,
+        "c6": 19.285714285714285,
+        "c7": null,
+        "c8": 11.75,
+        "c9": 22.285714285714285,
+        "c10": -43908,
+        "c11": 12.5,
+        "c12": 25.285714285714285,
+        "c13": -43908,
+        "c14": 13.25,
+        "c15": 28.285714285714285,
+        "c16": -43908,
+        "c17": 14,
+        "c18": 31.285714285714285,
+        "c19": -43908
+      },
+      {
+        "c0": 17.714285714285715,
+        "c1": -41881,
+        "c2": 13.5,
+        "c3": null,
+        "c4": -41881,
+        "c5": 14.25,
+        "c6": 23.714285714285715,
+        "c7": -41881,
+        "c8": 15,
+        "c9": 26.714285714285715,
+        "c10": -41881,
+        "c11": 15.75,
+        "c12": 29.714285714285715,
+        "c13": -41881,
+        "c14": 16.5,
+        "c15": 32.714285714285715,
+        "c16": -41881,
+        "c17": 17.25,
+        "c18": 35.714285714285715,
+        "c19": -41881
+      }
+    ],
+    "schemaEqual": true,
+    "sampleParity": true,
+    "allPassed": true
+  },
+  "extra": {
+    "rawSamples": [
+      {
+        "materializeMs": 29.037,
+        "decodeMs": null,
+        "relationBuildMs": 0,
+        "registerWallMs": 181.6,
+        "infoElapsedMs": 181.5,
+        "queryMs": 2.36,
+        "e2eMs": 212.997,
+        "rowCount": 100000,
+        "chunks": 3,
+        "batchCount": 49,
+        "insertedRows": 100000,
+        "arrowBytes": 16304992,
+        "stageMs": {
+          "prepareMs": 12.819,
+          "arrowBuildMs": 19.919,
+          "groupMs": 0.999,
+          "ipcEncodeMs": 19.92,
+          "dropMs": 3.999,
+          "beginMs": 1.1,
+          "insertMs": 117.063,
+          "commitMs": 4.503,
+          "rollbackMs": 0,
+          "recoveryMs": 0
+        },
+        "payloadReleased": true,
+        "activeLeaseAfterRelease": [],
+        "materializeMsWithOverhead": 29.037
+      },
+      {
+        "materializeMs": 69.037,
+        "decodeMs": null,
+        "relationBuildMs": 0,
+        "registerWallMs": 149.313,
+        "infoElapsedMs": 149.3,
+        "queryMs": 2.208,
+        "e2eMs": 220.557,
+        "rowCount": 100000,
+        "chunks": 3,
+        "batchCount": 49,
+        "insertedRows": 100000,
+        "arrowBytes": 16304992,
+        "stageMs": {
+          "prepareMs": 3.442,
+          "arrowBuildMs": 19.512,
+          "groupMs": 1.199,
+          "ipcEncodeMs": 19.226,
+          "dropMs": 3.951,
+          "beginMs": 10.559,
+          "insertMs": 88.909,
+          "commitMs": 1.38,
+          "rollbackMs": 0,
+          "recoveryMs": 0
+        },
+        "payloadReleased": true,
+        "activeLeaseAfterRelease": [],
+        "materializeMsWithOverhead": 69.037
+      }
+    ],
+    "warmupSamples": [
+      {
+        "materializeMs": 88.71,
+        "decodeMs": null,
+        "relationBuildMs": 0,
+        "registerWallMs": 413.965,
+        "infoElapsedMs": 413.9,
+        "queryMs": 4.637,
+        "e2eMs": 507.311,
+        "rowCount": 100000,
+        "chunks": 3,
+        "batchCount": 49,
+        "insertedRows": 100000,
+        "arrowBytes": 16304992,
+        "stageMs": {
+          "prepareMs": 173.974,
+          "arrowBuildMs": 20.186,
+          "groupMs": 0.908,
+          "ipcEncodeMs": 21.184,
+          "dropMs": 3.388,
+          "beginMs": 1.18,
+          "insertMs": 189.145,
+          "commitMs": 2.842,
+          "rollbackMs": 0,
+          "recoveryMs": 0
+        },
+        "payloadReleased": true,
+        "activeLeaseAfterRelease": [],
+        "materializeMsWithOverhead": 88.71
+      }
+    ],
+    "measuredPassCount": 2,
+    "notes": {
+      "variant": "raw-payload",
+      "relationPath": "materializeRelation (fresh export via fake engine) -> registerRelation -> COUNT query",
+      "rawPayloadVariant": true,
+      "payloadReleasedAfterRegister": true,
+      "activeLeaseAfterRelease": true
+    }
+  }
+}
