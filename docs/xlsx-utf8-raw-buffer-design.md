@@ -7,7 +7,8 @@
 > **后续已批准并实施的前置/B1 提交（独立于 Task A）**：
 > - `268abd1` `fix(xlsx): detach decoded validity bitmap from XRB1 frame`：B0 推荐的 validity bitmap 复制到独立 buffer 已独立实现；`results/production-b0-validity-retention.json` 已更新为 detached 验证结果。
 > - `fbff7ad` `feat(xlsx): add opt-in raw Utf8 frame view with owner lease`：B1 Raw Frame Owner/Lease + Decoder `rawUtf8`/`rawFrameCopy` opt-in view 已实现并通过单元测试；**默认 decode 输出/Arrow Utf8/Relation/DuckDB/缓存均未改变**。
-> - B2（Arrow Utf8 直构）、B3（Registration Payload/Relation/Register 集成）、B4（性能/内存验收）**尚未启动**，等待 B1 评审后另行确认。
+> - B1.1（Raw 模式真正跳过 String 物化 + 无 String UTF-8 校验 + View 校验补强）：已实现并通过测试；新增 opt-in `utf8Materialization:'skip'`（必须配合 `rawUtf8:true`），输出显式 `Xrb1RawUtf8Column`（`values:null`、`utf8Materialized:false`、`raw` view），默认 materialize 契约不变。非 raw-aware 消费者（Relation/Schema/当前 Arrow Adapter）对未物化列显式 fail closed。
+> - B2（Arrow Utf8 直构）、B3（Registration Payload/Relation/Register 集成）、B4（性能/内存验收）**尚未启动**，等待 B1/B1.1 评审后另行确认。
 
 ## 0. B0：生命周期与调用链修订（评审前置）
 
@@ -23,6 +24,17 @@
   - non-nullable Utf8 / non-nullable Float64：无 validity 视图，frame buffer 在 decoded batch 存活期间即可回收。
   - 注意：validity-copy 改变 Decoder 内部 buffer 归属（新增 `ceil(rowCount/8)` 字节复制/列），不改变输出契约/协议；raw view 路径的 `Xrb1Utf8RawView.validity` 若 opt-in 仍由 raw owner/lease 显式引用 frame 视图，decoded column 的 validity 已是独立副本。
 - **B1 已实施边界**：`src/engine/analysis/raw-frame.ts` + `xrb1.ts` 的 `rawUtf8`/`rawFrameCopy` opt-in；`Xrb1Utf8RawView` 共享 frame offsets/data/validity（对齐/端序不满足时 offsets 回退复制），`Xrb1RawFrameOwnerImpl`/Lease 支持多租约/幂等释放/跨 owner 拒绝/release 后拒绝新 view/已有 view 仍可读；默认 `decodeXrb1Frame` 输出无 `rawUtf8`/`rawFrameOwner` 字段。Arrow Utf8 直构（B2）、Registration Payload 调用链（B3）尚未实现，生产 Arrow Utf8 仍走原 JS String Builder，Relation 缓存未改。
+
+### 0.4 B1.1 补强（Raw 模式真正绕过 JS String 物化）
+
+- **模式契约**：
+  - 默认 / `utf8Materialization:'materialize'`：保持 `Xrb1Utf8Column.values: Array<string|null>`，逐 cell `TextDecoder.decode(fatal:true)`，默认行为/输出 parity 不变。
+  - `rawUtf8:true` + `utf8Materialization:'skip'`：Utf8 列不创建 `Array<string|null>`、不调用 `TextDecoder.decode()`；输出 `Xrb1RawUtf8Column`（`type:'utf8'`、`values:null`、`utf8Materialized:false`、`raw: Xrb1Utf8RawView`），`batch.rawUtf8`/`batch.rawFrameOwner` 仍提供；`utf8Materialization:'skip'` 未配 `rawUtf8:true` 或枚举非法抛 `xrb1.invalid-option`。Mixed 列暂不改变（仍物化全部 mixed 值）。
+- **无 String UTF-8 校验**：`utf8-validation.ts` `isValidUtf8Span()` 仅按字节扫描严格 UTF-8（拒绝 continuation/overlong/surrogate/>U+10FFFF/截断），**逐 cell** 校验而非整列拼接校验，因此跨 cell 拆分的多字节字符仍按 `xrb1.invalid-utf8` 拒绝；测试覆盖 1/2 字节穷举 + 3/4 字节随机对比 TextDecoder fatal，以及跨 cell 边界用例。Raw skip 路径 TextDecoder 调用次数为 0。
+- **已知 B2 parity 注意（BOM）**：现有默认解码使用 `TextDecoder` 默认 ignoreBOM=false，每个 cell 起始的 U+FEFF 字节序列会被剥离；raw view 保留协议原始字节。B2 做 Arrow 直构 parity 时必须显式处理此边界（例如检测 cell 起始 BOM 时走 materialize/复制回退，或建立等价语义），不能直接用 raw bytes 假设与默认字符串逐字一致。B1.1 只保证校验接受/拒绝集合与逐 cell 语义一致，默认模式 parity 不变。
+- **Owner/Lease 使用边界（B3）**：Decode 初始 Lease 只属于 Decode 批次；独立注册任务必须通过 `owner.retain()` 创建自己的 Lease/View，任务结束只释放自己的 Lease；不同任务不共享可释放 Lease。`release()` 后已有 View 仍可读，新 View 被拒，幂等释放；跨 owner Lease 拒绝。
+- **Raw View 校验补强**：`maxOffset === offsets[rowCount]`；`data`/`validity` 运行时类型校验；`offsetsByteOffset`/`dataByteOffset` 范围校验；非 frame offsets 必须显式 `offsetsCopyFallback:true`（仅 Decoder 内部在未对齐/非小端回退时设置），否则拒绝。
+- **消费者 fail-closed**：未物化 Utf8 列进入 Relation / Schema / 当前 Arrow Adapter 分别抛 `relation.raw-utf8-unsupported` / `schema.raw-utf8-unsupported` / `xrb1-arrow.unmaterialized-utf8`；B2 只新增 raw-aware Arrow 直构路径，不改变默认路径。
 
 ### 0.2 Registration Payload：实际调用链与第三种机制
 
@@ -401,6 +413,7 @@ export interface Xrb1ColumnarBatch {
 | --- | --- | --- |
 | **B0** | 本修订评审：validity 基线核实、Registration Payload 调用链/缓存 fallback、Owner/Lease 多租约/幂等/异常语义；独立 validity-copy 前置变更已提交 `268abd1` | 验证结果 `production-b0-validity-retention.json` |
 | B1（已完成 `fbff7ad`） | Raw frame owner/lease + Decoder `rawUtf8`/`rawFrameCopy` opt-in raw Utf8 view 接口 + 边界单元测试 | 不改默认 decode 输出；不接入 Relation 缓存；已验证 offset/validity/null/empty/对齐回退、多 lease/幂等/release 后拒绝新 view/跨 owner 拒绝 |
+| B1.1（已完成） | `utf8Materialization:'skip'` 独立输出 + 无 String 逐 cell UTF-8 校验 + View 校验补强 + 独立任务 Lease 测试 | 默认模式 parity 不变；Raw skip 0 次 TextDecoder；非 raw-aware 消费者 fail closed |
 | B2（待启动） | `xrb1-arrow.ts` Utf8/LargeUtf8 直构 + rowFilter/selected/copy fallback + parity/IPC 测试 | 与 A1/A2 共存；不改变 Mixed 异质字符串化语义；可 feature flag 关闭回退旧路径；不得改 Relation 缓存/Decoder 默认输出 |
 | B3（待评审/启动） | Registration Payload 调用链与 Relation/register 集成（同次请求返回 Relation+临时 payload；缓存命中 fallback；不把 raw view/owner 放入 Relation/LRU） | 需修改 service/QueryService/registerRelation 接口并覆盖 A4 事务/锁/恢复；单独评审缓存策略 |
 | B4 | 100K/500K E2E + 内存/生命周期基准 + DuckDB LargeUtf8 验证 | 达到性能收益且无回归；Task A 与 Task B 独立提交/独立回滚 |

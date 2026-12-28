@@ -13,6 +13,7 @@ import {
   type Xrb1RawFrameOwner,
   type Xrb1Utf8RawView,
 } from './raw-frame'
+import { isValidUtf8Span } from './utf8-validation'
 
 export type {
   Xrb1RawFrameLease,
@@ -136,6 +137,23 @@ export interface Xrb1Utf8Column {
   hasNulls: boolean
   values: Array<string | null>
   validity: Uint8Array | null
+  utf8Materialized?: true
+}
+
+/**
+ * B1.1 raw 模式：Utf8 列不物化 JS String[]。
+ * 调用方必须显式选择 `rawUtf8:true` + `utf8Materialization:'skip'`，
+ * 并且只能把该列交给 raw-aware 消费者（B2 Arrow 直构等）。
+ */
+export interface Xrb1RawUtf8Column {
+  ordinal: number
+  type: 'utf8'
+  rowCount: number
+  hasNulls: boolean
+  values: null
+  validity: Uint8Array | null
+  utf8Materialized: false
+  raw: Xrb1Utf8RawView
 }
 
 export interface Xrb1MixedColumn {
@@ -154,7 +172,12 @@ export type Xrb1ColumnBuffer =
   | Xrb1TypedColumn<BigInt64Array>
   | Xrb1TypedColumn<Uint8Array>
   | Xrb1Utf8Column
+  | Xrb1RawUtf8Column
   | Xrb1MixedColumn
+
+export function isRawUtf8Column(column: Xrb1ColumnBuffer): column is Xrb1RawUtf8Column {
+  return column.type === 'utf8' && column.values === null
+}
 
 export interface Xrb1ColumnarBatch {
   sequence: number
@@ -182,6 +205,11 @@ export interface DecodeXrb1Options {
   rawUtf8?: boolean
   /** B1 opt-in：rawUtf8 时复制输入 frame bytes，隔离调用方后续写入；默认 false */
   rawFrameCopy?: boolean
+  /**
+   * B1.1 opt-in：'skip' 时 Utf8 列不创建 JS String[]，直接输出 Xrb1RawUtf8Column；
+   * 必须同时设置 rawUtf8:true。默认 'materialize'，保持既有 Xrb1Utf8Column 契约。
+   */
+  utf8Materialization?: 'materialize' | 'skip'
 }
 
 export class Xrb1Error extends Error {
@@ -285,6 +313,17 @@ export function decodeXrb1Frame(
   options: DecodeXrb1Options = {},
 ): Xrb1ColumnarBatch {
   try {
+    const materialization = options.utf8Materialization ?? 'materialize'
+    if (materialization !== 'materialize' && materialization !== 'skip')
+      throw new Xrb1Error(
+        'xrb1.invalid-option',
+        `utf8Materialization 非法：${String(materialization)}`,
+      )
+    if (materialization === 'skip' && options.rawUtf8 !== true)
+      throw new Xrb1Error(
+        'xrb1.invalid-option',
+        'utf8Materialization=skip 必须同时设置 rawUtf8:true',
+      )
     const normalized = normalizeBytes(input)
     const bytes = options.rawUtf8 && options.rawFrameCopy ? normalized.slice() : normalized
     return decodeFrameInner(bytes, options)
@@ -621,26 +660,42 @@ function decodeFrameInner(bytes: Uint8Array, options: DecodeXrb1Options): Xrb1Co
       unusedEmpty(2)
       const offsets = readOffsets(buffers[0]!, rowCount, bufLengths[1]!, `Utf8 列 ${index}`)
       const stringsBytes = buffers[1]!
-      const values: Array<string | null> = new Array(rowCount)
-      for (let row = 0; row < rowCount; row += 1) {
-        if (!validityIsSet(row)) {
-          values[row] = null
-          continue
+      const skipStrings = options.utf8Materialization === 'skip'
+      let values: Array<string | null> | null = null
+      if (skipStrings) {
+        // no-String 路径：逐 cell 严格校验 UTF-8，不创建 JS String，也不调用 TextDecoder。
+        for (let row = 0; row < rowCount; row += 1) {
+          if (!validityIsSet(row)) continue
+          if (!isValidUtf8Span(stringsBytes, offsets[row]!, offsets[row + 1]!))
+            throw new Xrb1Error(
+              'xrb1.invalid-utf8',
+              `Utf8 列 ${index} 第 ${row} 行不是合法 UTF-8`,
+            )
         }
-        values[row] = decodeUtf8(
-          stringsBytes,
-          offsets[row]!,
-          offsets[row + 1]! - offsets[row]!,
-          `Utf8 列 ${index} 第 ${row} 行`,
-        )
+      } else {
+        values = new Array(rowCount)
+        for (let row = 0; row < rowCount; row += 1) {
+          if (!validityIsSet(row)) {
+            values[row] = null
+            continue
+          }
+          values[row] = decodeUtf8(
+            stringsBytes,
+            offsets[row]!,
+            offsets[row + 1]! - offsets[row]!,
+            `Utf8 列 ${index} 第 ${row} 行`,
+          )
+        }
       }
+      let rawView: Xrb1Utf8RawView | undefined
       if (options.rawUtf8 && rawUtf8Views) {
         if (!rawFrameOwner) {
           rawFrameOwner = new Xrb1RawFrameOwnerImpl(bytes)
           rawFrameLease = rawFrameOwner.retain()
         }
-        const sharedOffsets = rawOffsetsView(bytes, bufOffsets[0]!, rowCount + 1) ?? offsets
-        const view = createRawUtf8View(rawFrameOwner, rawFrameLease!, {
+        const frameOffsets = rawOffsetsView(bytes, bufOffsets[0]!, rowCount + 1)
+        const sharedOffsets = frameOffsets ?? offsets
+        rawView = createRawUtf8View(rawFrameOwner, rawFrameLease!, {
           ordinal: index,
           rowCount,
           offsets: sharedOffsets,
@@ -649,17 +704,37 @@ function decodeFrameInner(bytes: Uint8Array, options: DecodeXrb1Options): Xrb1Co
           offsetsByteOffset: bufOffsets[0]!,
           dataByteOffset: bufOffsets[1]!,
           maxOffset: offsets[rowCount]!,
+          offsetsCopyFallback: frameOffsets === null,
         })
-        rawUtf8Views.set(index, view)
+        rawUtf8Views.set(index, rawView)
       }
-      columns.push({
-        ordinal: index,
-        type: 'utf8',
-        rowCount,
-        hasNulls: countNulls(validity, rowCount) > 0,
-        values,
-        validity,
-      })
+      const hasNulls = countNulls(validity, rowCount) > 0
+      if (skipStrings) {
+        if (!rawView)
+          throw new Xrb1Error(
+            'xrb1.invalid-option',
+            'utf8Materialization=skip 必须同时设置 rawUtf8:true',
+          )
+        columns.push({
+          ordinal: index,
+          type: 'utf8',
+          rowCount,
+          hasNulls,
+          values: null,
+          validity,
+          utf8Materialized: false,
+          raw: rawView,
+        })
+      } else {
+        columns.push({
+          ordinal: index,
+          type: 'utf8',
+          rowCount,
+          hasNulls,
+          values: values!,
+          validity,
+        })
+      }
       continue
     }
 
@@ -865,7 +940,13 @@ export function isXrb1CellNull(column: Xrb1ColumnBuffer, row: number): boolean {
   if (row < 0 || row >= column.rowCount)
     throw new Xrb1Error('xrb1.out-of-bounds', `行号 ${row} 越界（rowCount=${column.rowCount}）`)
   if (column.type === 'null') return true
-  if (column.type === 'utf8') return column.values[row] === null
+  if (column.type === 'utf8') {
+    if (column.values === null) {
+      if (!column.validity) return false
+      return ((column.validity[row >> 3]! >> (row & 7)) & 1) === 0
+    }
+    return column.values[row] === null
+  }
   if (column.type === 'mixed') {
     const kind = column.kinds[row]!
     return kind === Xrb1MixedKind.Null || kind === Xrb1MixedKind.Error

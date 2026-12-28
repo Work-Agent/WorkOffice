@@ -194,9 +194,20 @@ interface Grid {
   cells: GridCell[][]
 }
 
+function schemaUnsupportedRawUtf8(): Error & { code: string } {
+  const error = new Error(
+    'Schema 预览不支持未物化 Utf8 列；请使用默认 materialize 模式或 raw-aware 消费路径',
+  ) as Error & { code: string }
+  error.code = 'schema.raw-utf8-unsupported'
+  return error
+}
+
 function gridCellNull(column: Xrb1ColumnBuffer, row: number): boolean {
   if (column.type === 'null') return true
-  if (column.type === 'utf8') return column.values[row] === null
+  if (column.type === 'utf8') {
+    if (column.values === null) throw schemaUnsupportedRawUtf8()
+    return column.values[row] === null
+  }
   if (column.type === 'mixed') {
     const kind = column.kinds[row]
     return kind === Xrb1MixedKind.Null || kind === Xrb1MixedKind.Error
@@ -210,7 +221,10 @@ function gridCellValue(column: Xrb1ColumnBuffer, row: number): unknown {
   if (column.type === 'float64') return column.values[row]
   if (column.type === 'int64') return column.values[row]
   if (column.type === 'bool') return column.values[row] === 1
-  if (column.type === 'utf8') return column.values[row] ?? null
+  if (column.type === 'utf8') {
+    if (column.values === null) throw schemaUnsupportedRawUtf8()
+    return column.values[row] ?? null
+  }
   if (column.type === 'mixed') return column.values[row] ?? null
   return null
 }

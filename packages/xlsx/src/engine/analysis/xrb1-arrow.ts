@@ -36,9 +36,20 @@ export interface ArrowColumnInfo {
   type: ArrowFieldType
 }
 
+function unsupportedRawUtf8(): Error & { code: string } {
+  const error = new Error(
+    'Arrow Utf8 直构（B2）尚未实现：当前 Adapter 不接受未物化 Utf8 列；请使用默认 materialize 模式',
+  ) as Error & { code: string }
+  error.code = 'xrb1-arrow.unmaterialized-utf8'
+  return error
+}
+
 function isCellNull(column: Xrb1ColumnBuffer, row: number): boolean {
   if (column.type === 'null') return true
-  if (column.type === 'utf8') return column.values[row] === null
+  if (column.type === 'utf8') {
+    if (column.values === null) throw unsupportedRawUtf8()
+    return column.values[row] === null
+  }
   if (column.type === 'mixed') {
     const kind = column.kinds[row]
     return kind === Xrb1MixedKind.Null || kind === Xrb1MixedKind.Error
@@ -73,7 +84,10 @@ function inferMixedType(column: Xrb1MixedColumn): ArrowFieldType {
 function columnValues(column: Xrb1ColumnBuffer, row: number): unknown {
   if (isCellNull(column, row)) return null
   if (column.type === 'null') return null
-  if (column.type === 'utf8') return column.values[row]
+  if (column.type === 'utf8') {
+    if (column.values === null) throw unsupportedRawUtf8()
+    return column.values[row]
+  }
   if (column.type === 'mixed') return column.values[row]
   if (column.type === 'bool') return column.values[row] === 1
   return column.values[row]
@@ -262,6 +276,7 @@ function buildVector(
   if (column.type === 'null') {
     return { vector: makeNullVector(n), type: 'null' }
   }
+  if (column.type === 'utf8' && column.values === null) throw unsupportedRawUtf8()
   if (column.type === 'float64') {
     return {
       vector: makeFloat64Vector(column as Xrb1TypedColumn<Float64Array>, keptRows),

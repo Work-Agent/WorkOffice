@@ -227,3 +227,18 @@ test('A1 selected columns / duplicate column names / 多批次 / 空 Relation', 
   assert.equal(emptyRoundtrip.numRows, 0)
   assert.equal(emptyRoundtrip.numCols, 3)
 })
+
+test('B1.1 未物化 Utf8 列在 Arrow Adapter 中显式 fail closed（等待 B2 raw-aware 路径）', () => {
+  const frame = enc.encodeXrb1Frame({
+    last: true,
+    columns: [{ name: 'u', type: 'utf8', values: ['a', null, '中文😀'] }],
+  })
+  const batch = mod.decodeXrb1Frame(frame, {
+    rawUtf8: true,
+    utf8Materialization: 'skip',
+  })
+  assert.throws(
+    () => mod.columnarBatchToArrowTable(batch),
+    (error) => error.code === 'xrb1-arrow.unmaterialized-utf8',
+  )
+})

@@ -43,6 +43,11 @@ export interface RawUtf8ViewSpec {
   readonly offsetsByteOffset: number
   readonly dataByteOffset: number
   readonly maxOffset: number
+  /**
+   * offsets 不是 frame 视图时（未对齐/非小端），Decoder 必须显式声明复制回退。
+   * 仅 Decoder 内部使用；外部传入非 frame offsets 且未声明会被拒绝。
+   */
+  readonly offsetsCopyFallback?: boolean
 }
 
 function rawFrameError(code: string, message: string): Error & { code: string } {
@@ -144,8 +149,32 @@ export function createRawUtf8View(
   ) {
     throw rawFrameError('raw-frame.invalid-view', 'ordinal/rowCount 非法')
   }
+  if (!(spec.data instanceof Uint8Array)) {
+    throw rawFrameError('raw-frame.invalid-view', 'data 必须是 Uint8Array')
+  }
+  if (!(spec.validity === null || spec.validity instanceof Uint8Array)) {
+    throw rawFrameError('raw-frame.invalid-view', 'validity 必须是 Uint8Array 或 null')
+  }
+  if (
+    !Number.isInteger(spec.offsetsByteOffset) ||
+    spec.offsetsByteOffset < 0 ||
+    spec.offsetsByteOffset > owner.frameLength ||
+    !Number.isInteger(spec.dataByteOffset) ||
+    spec.dataByteOffset < 0 ||
+    spec.dataByteOffset > owner.frameLength
+  ) {
+    throw rawFrameError('raw-frame.invalid-view', 'offsetsByteOffset/dataByteOffset 非法')
+  }
   if (!(spec.offsets instanceof Uint32Array) || spec.offsets.length !== spec.rowCount + 1) {
     throw rawFrameError('raw-frame.invalid-view', 'offsets 长度必须为 rowCount+1')
+  }
+  if (
+    typeof spec.maxOffset !== 'number' ||
+    !Number.isInteger(spec.maxOffset) ||
+    spec.maxOffset < 0 ||
+    spec.maxOffset !== spec.offsets[spec.rowCount]
+  ) {
+    throw rawFrameError('raw-frame.invalid-view', 'maxOffset 必须等于 offsets 末端')
   }
   if (spec.offsets[spec.rowCount] !== spec.data.byteLength) {
     throw rawFrameError('raw-frame.invalid-view', 'offsets 末端必须等于 data 字节长度')
@@ -168,9 +197,14 @@ export function createRawUtf8View(
     throw rawFrameError('raw-frame.invalid-view', 'validity 必须是 frameBytes 的子视图')
   }
   // offsets 对齐/端序不满足时允许 Decoder 传入复制后的 Uint32Array（offset 仍记录原始位置）；
-  // 对齐时必须是 frameBytes 的视图。
+  // 对齐时必须是 frameBytes 的视图。复制回退必须显式声明，避免任意外部 TypedArray 混入。
   if (spec.offsets.buffer !== owner.frameBytes.buffer) {
-    // copy fallback：仍保留 owner/lease，但不声称 offsets 是零拷贝视图。
+    if (spec.offsetsCopyFallback !== true) {
+      throw rawFrameError(
+        'raw-frame.invalid-view',
+        'offsets 非 frame 视图必须显式声明 offsetsCopyFallback=true',
+      )
+    }
   } else if (spec.offsets.byteLength > 0 && !viewIsWithinFrame(owner.frameBytes, spec.offsets)) {
     throw rawFrameError('raw-frame.invalid-view', 'offsets 必须是 frameBytes 的子视图')
   }

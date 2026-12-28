@@ -196,7 +196,14 @@ function codedError(code: string, message: string): Error & { code: string } {
 
 function columnIsNull(column: Xrb1ColumnBuffer, row: number): boolean {
   if (column.type === 'null') return true
-  if (column.type === 'utf8') return column.values[row] === null
+  if (column.type === 'utf8') {
+    if (column.values === null)
+      throw codedError(
+        'relation.raw-utf8-unsupported',
+        'Relation 不支持未物化 Utf8 列；请使用默认 materialize 模式或 raw-aware 消费路径',
+      )
+    return column.values[row] === null
+  }
   if (column.type === 'mixed') {
     const kind = column.kinds[row]
     return kind === Xrb1MixedKind.Null || kind === Xrb1MixedKind.Error
@@ -260,6 +267,11 @@ function columnNullable(
     if (!column) continue
     if (column.type === 'null') return true
     if (column.type === 'utf8') {
+      if (column.values === null)
+        throw codedError(
+          'relation.raw-utf8-unsupported',
+          'Relation 不支持未物化 Utf8 列；请使用默认 materialize 模式或 raw-aware 消费路径',
+        )
       if (column.values.some((value) => value === null)) return true
       continue
     }
@@ -728,7 +740,14 @@ export function relationColumnValues(
       else if (decoded.type === 'float64') values.push(decoded.values[row]!)
       else if (decoded.type === 'int64') values.push(decoded.values[row]!)
       else if (decoded.type === 'bool') values.push(decoded.values[row] === 1)
-      else if (decoded.type === 'utf8') values.push(decoded.values[row] ?? null)
+      else if (decoded.type === 'utf8') {
+        if (decoded.values === null)
+          throw codedError(
+            'relation.raw-utf8-unsupported',
+            'Relation 不支持未物化 Utf8 列；请使用默认 materialize 模式或 raw-aware 消费路径',
+          )
+        values.push(decoded.values[row] ?? null)
+      }
       else if (decoded.type === 'mixed') {
         const value = decoded.values[row]
         values.push(
