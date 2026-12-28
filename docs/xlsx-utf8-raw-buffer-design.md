@@ -2,7 +2,12 @@
 
 状态：**设计文档，未修改任何生产代码**。本设计基于实验提交 `1dd7a32`、Task A1/A2（Numeric/Null/纯型 Mixed 直构）与 A4（分块事务注册）现状，C2b Direct Reader / XRB1 协议冻结；插件版本保持 `0.3.18`，`wasm.lock.json` 不变。
 
-> **B0 修订（当前评审前置，2026-12-28）**：本版在初稿基础上补齐三项必须澄清的设计问题：① Registration Payload 如何穿过 Decode→Relation→LRU→Register；② 现有 Decoder `validity` 子视图隐式持有 frame 的核实；③ Owner/Lease 多引用、幂等释放与异常退出语义。**本修订仍不包含任何生产代码变更，B1 尚未启动。** 新增验证脚本/结果：`scripts/verify-utf8-validity-retention.mjs`、`results/production-b0-validity-retention.json`。
+> **B0 修订与实施状态（2026-12-28）**：本版在初稿基础上补齐三项必须澄清的设计问题：① Registration Payload 如何穿过 Decode→Relation→LRU→Register；② 现有 Decoder `validity` 子视图隐式持有 frame 的核实；③ Owner/Lease 多引用、幂等释放与异常退出语义。
+>
+> **后续已批准并实施的前置/B1 提交（独立于 Task A）**：
+> - `268abd1` `fix(xlsx): detach decoded validity bitmap from XRB1 frame`：B0 推荐的 validity bitmap 复制到独立 buffer 已独立实现；`results/production-b0-validity-retention.json` 已更新为 detached 验证结果。
+> - `fbff7ad` `feat(xlsx): add opt-in raw Utf8 frame view with owner lease`：B1 Raw Frame Owner/Lease + Decoder `rawUtf8`/`rawFrameCopy` opt-in view 已实现并通过单元测试；**默认 decode 输出/Arrow Utf8/Relation/DuckDB/缓存均未改变**。
+> - B2（Arrow Utf8 直构）、B3（Registration Payload/Relation/Register 集成）、B4（性能/内存验收）**尚未启动**，等待 B1 评审后另行确认。
 
 ## 0. B0：生命周期与调用链修订（评审前置）
 
@@ -13,12 +18,11 @@
 - 已解码列中：Float64/Int64/Bool 的 `values` 是复制/展开后的 TypedArray；Utf8 的 `values` 是逐 cell 解码后的 JS String[]、offsets 是复制的 Uint32Array、raw data 不保留；Mixed 没有 `validity`；但**任意带 null（validity 非空）的列都会通过 `validity` 子视图引用整个 frame ArrayBuffer**。
 - `buildRelation` 把 decoded batches 存入 `Relation.batches`，因此带 null 的 Relation 会通过 `validity.buffer` 保留整个 XRB1 frame（包括未选中列/非 Utf8 区段）。
 - L2 缓存路径（`analyzer.ts` `decodeCachedRelation` / `decodeCachedRelationBatches`）：从缓存读取的整块 `bytes` 被切成 frame `subarray` 后 decode，validity 子视图还会把整块 L2 缓存 buffer 作为底层 ArrayBuffer 保留到 Relation 释放。这是现有基线的真实行为，不是 Task B 新引入的问题。
-- **Task A 生命周期报告修正**：Task A 的 `production-lifecycle-a4.json` 使用无 null 的 numeric fixture，且 WeakRef 指向 frame 的 `Uint8Array` 视图对象而非底层 ArrayBuffer；该结果只能证明“无 validity 的 fixture 不保留 frame 视图”，**不能推广为 Relation 不保留 frame**。B0 新验证 `production-b0-validity-retention.json` 记录：
-  - nullable Utf8 / nullable Float64：`validitySharesFrameBuffer=true`；丢弃 frame view 后 frame 视图对象可回收，但底层 ArrayBuffer 在 decoded batch/Relation 存活期间仍存活（`frameBufferAliveWhileRelationAlive=true`）；Relation 释放并 GC 后 frame buffer 可回收（`frameBufferReleasedAfterPayloadDrop=true`）。
+- **Task A 生命周期报告修正**：Task A 的 `production-lifecycle-a4.json` 使用无 null 的 numeric fixture，且 WeakRef 指向 frame 的 `Uint8Array` 视图对象而非底层 ArrayBuffer；该结果只能证明“无 validity 的 fixture 不保留 frame 视图”，**不能推广为 Relation 不保留 frame**。B0 修正前验证曾确认 nullable Utf8/Float64 的 validity 子视图保留 frame ArrayBuffer；**现已按 B0 决策实施独立前置提交 `268abd1`**：decoder 将 validity bitmap 复制到独立 `Uint8Array`。更新后的 `results/production-b0-validity-retention.json` 观测：
+  - nullable Utf8 / nullable Float64：`validitySharesFrameBuffer=false`、`frameBufferAliveWhileDecodedAlive=false`、`frameBufferAliveWhileRelationAlive=false`；Relation 释放/GC 后仍可回收；validity 内容与原来一致。
   - non-nullable Utf8 / non-nullable Float64：无 validity 视图，frame buffer 在 decoded batch 存活期间即可回收。
-- **设计结论**：B1 的 raw view 设计必须建立在修正后的基线认识上；不能假定 decoded Relation 天然不持有 frame。
-  - 推荐决策项（尚未实施，B0 仅设计）：若希望现有 decoded Relation/缓存不再隐式保留 frame，应单独批准一个小的 Decoder 行为变更：在 decode 时把 validity bitmap **复制到独立 `Uint8Array`**（`validity = sliceView.slice()`，成本仅 `ceil(rowCount/8)` 字节/列；协议/输出语义不变，但它会改变内存归属与少量分配），作为 B1 的独立前置提交并单独验收；不能把该变更悄悄混入 B1/B2。
-  - 若采用 raw Utf8 view：raw 路径的 frame 由 Registration Payload 的 owner/lease 显式持有；decoded Relation fallback 路径仍建议配合上述 validity 复制（或明确保留 frame 的代价）；不得把 raw view 写入 `Relation`/LRU 来“顺手”解决。
+  - 注意：validity-copy 改变 Decoder 内部 buffer 归属（新增 `ceil(rowCount/8)` 字节复制/列），不改变输出契约/协议；raw view 路径的 `Xrb1Utf8RawView.validity` 若 opt-in 仍由 raw owner/lease 显式引用 frame 视图，decoded column 的 validity 已是独立副本。
+- **B1 已实施边界**：`src/engine/analysis/raw-frame.ts` + `xrb1.ts` 的 `rawUtf8`/`rawFrameCopy` opt-in；`Xrb1Utf8RawView` 共享 frame offsets/data/validity（对齐/端序不满足时 offsets 回退复制），`Xrb1RawFrameOwnerImpl`/Lease 支持多租约/幂等释放/跨 owner 拒绝/release 后拒绝新 view/已有 view 仍可读；默认 `decodeXrb1Frame` 输出无 `rawUtf8`/`rawFrameOwner` 字段。Arrow Utf8 直构（B2）、Registration Payload 调用链（B3）尚未实现，生产 Arrow Utf8 仍走原 JS String Builder，Relation 缓存未改。
 
 ### 0.2 Registration Payload：实际调用链与第三种机制
 
@@ -395,10 +399,10 @@ export interface Xrb1ColumnarBatch {
 
 | 阶段 | 内容 | 边界/门禁 |
 | --- | --- | --- |
-| **B0** | 本修订评审：validity 基线核实、Registration Payload 调用链/缓存 fallback、Owner/Lease 多租约/幂等/异常语义；独立 validity-copy 前置变更决策（仅设计/验证，不改生产代码） | 评审通过前不启动 B1；验证结果 `production-b0-validity-retention.json` |
-| B1 | Raw frame owner/lease + Decoder opt-in raw Utf8 view 接口 + 边界单元测试（若批准，含独立 validity-copy 前置提交） | 不改默认 decode 输出；不接入 Relation 缓存；验证 offset/validity/null/empty/oom/overflow 拒绝、多 lease/幂等/异常 finally |
-| B2 | `xrb1-arrow.ts` Utf8/LargeUtf8 直构 + rowFilter/selected/copy fallback + parity/IPC 测试 | 与 A1/A2 共存；不改变 Mixed 异质字符串化语义；可 feature flag 关闭回退旧路径 |
-| B3 | Relation/register 集成与生命周期策略（第一版建议 ephemeral lease，不默认缓存 raw view；评估 owned raw column 方案） | A4 事务/锁/恢复路径集成；释放/LRU/失败无泄漏；单独评审缓存策略 |
+| **B0** | 本修订评审：validity 基线核实、Registration Payload 调用链/缓存 fallback、Owner/Lease 多租约/幂等/异常语义；独立 validity-copy 前置变更已提交 `268abd1` | 验证结果 `production-b0-validity-retention.json` |
+| B1（已完成 `fbff7ad`） | Raw frame owner/lease + Decoder `rawUtf8`/`rawFrameCopy` opt-in raw Utf8 view 接口 + 边界单元测试 | 不改默认 decode 输出；不接入 Relation 缓存；已验证 offset/validity/null/empty/对齐回退、多 lease/幂等/release 后拒绝新 view/跨 owner 拒绝 |
+| B2（待启动） | `xrb1-arrow.ts` Utf8/LargeUtf8 直构 + rowFilter/selected/copy fallback + parity/IPC 测试 | 与 A1/A2 共存；不改变 Mixed 异质字符串化语义；可 feature flag 关闭回退旧路径；不得改 Relation 缓存/Decoder 默认输出 |
+| B3（待评审/启动） | Registration Payload 调用链与 Relation/register 集成（同次请求返回 Relation+临时 payload；缓存命中 fallback；不把 raw view/owner 放入 Relation/LRU） | 需修改 service/QueryService/registerRelation 接口并覆盖 A4 事务/锁/恢复；单独评审缓存策略 |
 | B4 | 100K/500K E2E + 内存/生命周期基准 + DuckDB LargeUtf8 验证 | 达到性能收益且无回归；Task A 与 Task B 独立提交/独立回滚 |
 
-**Task B 当前完成标准（B0）：设计文档修订评审通过；B0 验证结果归档；生产 Decoder / Arrow Adapter / DuckDB 注册链路 / Relation 缓存不得修改。B1 尚未启动，等待 B0 评审结论。**
+**Task B 当前状态：B0 修订与 validity-copy 前置提交已完成；B1（Raw Frame Owner/Lease + opt-in raw Utf8 view）已完成并提交 `fbff7ad`；B2/B3/B4 尚未启动。B1 不改 Arrow Adapter / DuckDB 注册链路 / Relation 缓存；B2 起需按阶段单独评审。**

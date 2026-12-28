@@ -108,7 +108,7 @@
 `scripts/verify-production-lifecycle.mjs --expose-gc` → `results/production-lifecycle-a4.json`，**14 项检查全部通过**：
 - Arrow numeric 直构与 ColumnarBatch TypedArray 共享 ArrayBuffer；IPC 编码输出独立可解析；丢弃 batch 后 TypedArray 可被 GC；
 - 无 null 的 numeric fixture：frame 视图对象在 buildRelation 后可回收；Relation 存活期间 decoded payload 存活；Relation 释放后 payload 可回收；
-- **B0 修正（重要）**：上述生命周期检查使用的是无 null numeric fixture，WeakRef 指向 frame 的 Uint8Array 视图对象而非底层 ArrayBuffer；当前 `xrb1.ts` 的 `validity = bytes.subarray(...)` 使任何带 null 的列保留整个 XRB1 frame ArrayBuffer（L2 缓存 bytes 同理）。B0 验证 `results/production-b0-validity-retention.json` 已确认：nullable Utf8/Float64 的 `validitySharesFrameBuffer=true`，Relation 存活时 frame buffer 存活；Relation 释放/GC 后可回收。该基线问题留给 Task B0 决策（建议独立批准 validity bitmap 复制到独立 buffer 的小改动），Task A 不修改 Decoder 既有契约；不能把“Relation 不保留 frame”推广到 nullable strings/mixed；这也是 E2E/注册内存观察的重要背景。
+- **B0 修正（重要）**：上述生命周期检查使用的是无 null numeric fixture，WeakRef 指向 frame 的 Uint8Array 视图对象而非底层 ArrayBuffer；当前 `xrb1.ts` 的 `validity = bytes.subarray(...)` 使任何带 null 的列保留整个 XRB1 frame ArrayBuffer（L2 缓存 bytes 同理）。B0 验证 `results/production-b0-validity-retention.json` 已确认：nullable Utf8/Float64 的 `validitySharesFrameBuffer=true`，Relation 存活时 frame buffer 存活；Relation 释放/GC 后可回收。该基线问题随后由 Task B0 决策并作为独立前置提交 `268abd1` 修复（decoder validity bitmap 复制到独立 buffer，未混入 Task A 提交）；修复后 `results/production-b0-validity-retention.json` 已确认 nullable Utf8/Float64 的 validity 不再引用 frame buffer。Task A 提交 `88799c6` 本身仍保留该基线行为，不能把“Relation 不保留 frame”推广到 nullable strings/mixed；这也是 E2E/注册内存观察的重要背景。
 - `DuckDbEngine.registerRelation` 后不保留 JS Relation payload（WeakRef 释放），但 DuckDB 表仍可查询；
 - LRU 容量 2 模拟：淘汰 Relation payload 释放、保留项存活；清空 cache 后全部释放；
 - 3 次重复注册 + 2 次失败/恢复循环：无 WeakRef 泄漏；heapUsed 增长 0.39MB、arrayBuffers 增长 0.02MB（6 cycles，容忍噪声）；
@@ -135,7 +135,7 @@
 ## 5. W7 CI 状态（未关闭，合并门禁）
 
 - `.github/workflows/release.yml` 的 `xlsx-wasm-matrix` 已定义 Ubuntu Node 22/24、Windows Node 22、macOS Node 22；
-- 已按评审建议将分支推送到远端：`origin/feat/file-analysis` 指向 `a736671`；
+- 已按评审建议将分支推送到远端（Task A/报告基线为 `a736671`；后续 B0/validity/B1 提交也推送至同一分支）；
 - 但该 workflow 的触发条件仅有 `push main`、tag、`pull_request`、`workflow_dispatch`；推送特性分支本身不会触发，GitHub API 查询该分支 `actions/runs` 为 0；当前环境无 `gh` / `GITHUB_TOKEN`，无法创建 PR 或调用 `workflow_dispatch`；
 - 本地仅 Windows Node 22 可用，**无法在本地替代跨平台 CI**；因此 **W7 CI 首轮结果仍为待关闭事项**，Task A 不应在 W7 关闭前合并；需要创建 PR/手动触发 workflow 并补齐四组平台结果（本报告不伪造跨平台结果）。
 
