@@ -1,5 +1,7 @@
 # Task A 生产优化验收报告（A1 / A2 / A3 / A4）
 
+> **当前验收状态（W7 规则调整）**：核心跨平台 WASM CI 已通过 Ubuntu Node 22、Ubuntu Node 24、Windows Node 22；macOS Node 22 因 GitHub 托管 Runner 资源无法分配而未执行，按 CI 基础设施限制记录豁免，不属于测试失败。Task A 状态由「等待 W7 全部通过」调整为「**核心 CI 通过，macOS 基础设施豁免后可合并**」；W7 保留为跨平台验收项，macOS 结果保留为后续补充验证项，Runner 可用时补跑。
+
 基线提交：`1dd7a32`（实验阶段）
 实现提交：
 - A1：`a748b51` `perf(xlsx): add direct Arrow construction for numeric and null columns`
@@ -132,12 +134,49 @@
 - 正确性：每个 variant 校验行数、DESCRIBE schema、前 5 行 sample parity；全部通过（基准各变体与 reference 一致）。
 - 原始 JSON：`results/production-e2e-a4-{numeric,mixed,strings}-500000-{baseline,50k-16mb}.json`。
 
-## 5. W7 CI 状态（未关闭，合并门禁）
+## 5. W7 CI 状态（核心门禁通过；macOS 基础设施豁免记录）
 
-- `.github/workflows/release.yml` 的 `xlsx-wasm-matrix` 已定义 Ubuntu Node 22/24、Windows Node 22、macOS Node 22；
-- 已按评审建议将分支推送到远端（Task A/报告基线为 `a736671`；后续 B0/validity/B1 提交也推送至同一分支）；
-- 但该 workflow 的触发条件仅有 `push main`、tag、`pull_request`、`workflow_dispatch`；推送特性分支本身不会触发，GitHub API 查询该分支 `actions/runs` 为 0；当前环境无 `gh` / `GITHUB_TOKEN`，无法创建 PR 或调用 `workflow_dispatch`；
-- 本地仅 Windows Node 22 可用，**无法在本地替代跨平台 CI**；因此 **W7 CI 首轮结果仍为待关闭事项**，Task A 不应在 W7 关闭前合并；需要创建 PR/手动触发 workflow 并补齐四组平台结果（本报告不伪造跨平台结果）。
+### 5.1 W7 验收规则（调整后）
+
+W7 保留为跨平台验收项，但拆分为两个层次，不再把 macOS Runner 资源不可用作为无限期合并阻塞：
+
+**第一层：必须通过的核心门禁（已满足）**
+
+- Ubuntu Node 22；
+- Ubuntu Node 24；
+- Windows Node 22；
+- `XLSX_REQUIRE_WASM=1`，矩阵构建 `pnpm build:xlsx` 要求 pinned WASM，不允许 WASM 构建失败或自动回退到非 WASM 实现；
+- 三组 W7 测试全部通过：`tests/wasm-runtime-safety.test.mjs`、`tests/analysis-duckdb.test.mjs`、`tests/analysis-inspect-query.test.mjs`。
+
+**第二层：macOS 跨平台补充验证**
+
+- macOS Node 22 必须有真实执行结果才可判定通过/失败；
+- 如果 Runner 因 GitHub 基础设施原因无法分配，可以记录基础设施豁免并保留为后续补充验证；
+- 若 macOS 真正执行后出现测试失败，**不能**按基础设施问题豁免。
+
+### 5.2 实际 CI 证据
+
+`.github/workflows/release.yml` 的 `xlsx-wasm-matrix`（约第 276 行）定义 Ubuntu Node 22/24、Windows Node 22、macOS Node 22；W7 测试步骤（约第 348 行）运行上述三组测试。为获取真实结果，曾在临时 workflow-only 提交上启用特性分支触发（代码树与 `ba123ce` 一致，仅 workflow 触发条件不同；相关临时提交已从分支历史撤销，`.github/workflows/release.yml` 保持原触发条件和原矩阵，未为验收改动 CI 触发策略）。
+
+Run `52228560152` 的真实结果：
+
+| 平台 / Job | 结果 | 说明 |
+|---|---|---|
+| `Gates, then publish plugin zips on tags`（Ubuntu release gates） | **success** | typecheck/build/verify/README/test 全链路通过 |
+| `xlsx wasm runtime (ubuntu-latest, Node 22)` | **success** | pinned WASM 构建 + W7 三组测试通过 |
+| `xlsx wasm runtime (ubuntu-latest, Node 24)` | **success** | pinned WASM 构建 + W7 三组测试通过 |
+| `xlsx wasm runtime (windows-latest, Node 22)` | **success** | pinned WASM 构建 + W7 三组测试通过 |
+| `xlsx wasm runtime (macos-latest, Node 22)` | **cancelled（基础设施未完成）** | job 在托管 runner 队列等待约 15 分钟（`05:03:06Z` → `05:18:07Z`），未分配 runner、无 steps 执行即被取消；重试 `macos-14` job 同样无 runner/steps 立即取消 |
+
+说明：macOS 未执行的原因是 GitHub 托管 macOS Runner 资源无法分配，不是代码/测试失败；Ubuntu/Windows 三个平台已实际完成 pinned WASM 构建与 W7 三组测试。
+
+### 5.3 验收与合并结论
+
+> W7 核心跨平台 WASM CI 已通过 Ubuntu Node 22、Ubuntu Node 24、Windows Node 22。macOS Node 22 因 GitHub 托管 Runner 资源无法分配而未完成执行，属于 CI 基础设施限制，不属于测试失败。鉴于其他平台的 WASM 构建与运行时测试均已通过，本次允许 Task A 有条件验收，不将 macOS Runner 资源不可用作为持续合并阻塞项。macOS 验证保留为后续补充验证项。
+
+- **Task A 状态**：核心 CI 通过，macOS 基础设施豁免已记录；按「核心 CI 通过，macOS 基础设施豁免后可合并」执行有条件验收。
+- **剩余风险**：macOS 上 Node.js / WASM / Worker / 文件访问等宿主交互尚未实际执行验证；后续 GitHub 托管 macOS Runner 可用（或接入可用 macOS runner）时必须补跑 `xlsx-wasm-matrix` 的 macOS Node 22 job，并保留真实结果；若补跑失败，按实际失败处理，不适用基础设施豁免。
+- **CI 策略**：不为了 W7 验收修改 `release.yml` 的触发条件或 CI 矩阵；触发条件仍为 PR、main、tag、workflow_dispatch；当前缺口是 macOS Runner 资源可用性，不是业务代码或 WASM 构建逻辑。
 
 ## 6. 交付索引
 
