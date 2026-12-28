@@ -42,6 +42,7 @@ test('B0 Decoder validity bitmap 复制到独立 buffer，不引用 frame ArrayB
     { name: 'u', type: 'utf8', sourceColumn: 3, values: ['a', null, '', '中文😀'] },
   ]
   const { frame, batch } = decodeFrame(columns)
+  const frameView = new DataView(frame.buffer, frame.byteOffset, frame.byteLength)
   for (let index = 0; index < columns.length; index += 1) {
     const column = batch.columns[index]
     assert.ok(column.validity, `column ${index} 应有 validity`)
@@ -50,10 +51,16 @@ test('B0 Decoder validity bitmap 复制到独立 buffer，不引用 frame ArrayB
       frame.buffer,
       `column ${index} validity 必须脱离 frame ArrayBuffer`,
     )
-    assert.deepEqual(
-      [...column.validity],
-      [...column.validity.slice()],
-      'validity 内容应稳定',
+    // 与 frame 中原始 validity bitmap 逐字节比较（包含非 8 倍数行的尾部 padding 位）。
+    const entryBase = 64 + index * 96
+    const validityOffset = frameView.getUint32(entryBase + 16, true)
+    const validityBytes = frameView.getUint32(entryBase + 20, true)
+    const rawValidity = frame.subarray(validityOffset, validityOffset + validityBytes)
+    assert.equal(column.validity.byteLength, validityBytes, `column ${index} validity 长度`)
+    assert.equal(
+      Buffer.compare(Buffer.from(column.validity), Buffer.from(rawValidity)),
+      0,
+      `column ${index} validity 必须与原始 bitmap 逐字节一致`,
     )
   }
   // 解码后改写 frame 不应影响 decoded batch（值/validity 均已独立）。
