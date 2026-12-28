@@ -185,3 +185,4 @@ Run `52228560152` 的真实结果：
 - 基准脚本：`benchmark-production-arrow.mjs`、`benchmark-production-registration.mjs`、`benchmark-production-e2e.mjs`、`verify-production-lifecycle.mjs`；
 - 原始结果：`results/production-arrow-a1-*`、`production-arrow-a2-*`、`production-registration-a4-*`、`production-e2e-a4-*`、`production-lifecycle-a4.json`；
 - 设计/评估：`docs/xlsx-utf8-raw-buffer-design.md`（Task B）、`docs/xlsx-bool-raw-bitmap-assessment.md`（A3）。
+- 最终 Task A + Task B 合并验收报告：`docs/xlsx-task-ab-final-acceptance-report.md`（提交范围、B2/B3/B4 实现、性能归因、兼容性/失败路径审计、分支差异摘要）。
