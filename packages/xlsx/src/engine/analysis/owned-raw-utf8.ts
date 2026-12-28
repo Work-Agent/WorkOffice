@@ -1,12 +1,12 @@
-// ─── C2-A Owned Raw Utf8 Column（独立 PoC 候选实现）──────────────────────
+// ─── Owned Raw Utf8 Column（C2-A/C2-B PoC）──────────────────────────────
 //
 // 设计依据：docs/xlsx/xlsx-task-c1-owned-raw-utf8-design.md（C1.1）。
-// 本模块只提供 Relation 级 owned storage 的存储构造契约：
+// 本模块提供 Relation 级 owned storage 的存储构造契约：
 // - 从 active Xrb1Utf8RawView 复制 canonical offsets/data/validity；
 // - 每个有效 cell 仅剥离一个起始 BOM（与默认 TextDecoder 逐 cell 语义一致）；
 // - validity 固定 bit-packed LSB-first；
 // - 不保留 raw view / owner / lease / frame 引用；
-// - 本阶段不接入 Relation/LRU/DuckDB 注册链路（C2-B 再评估）。
+// - C2-B：已接入 opt-in owned-raw-utf8 Relation/Arrow/DuckDB PoC 路径，默认仍 materialized。
 
 import type { Xrb1Utf8RawView } from './raw-frame'
 
@@ -38,10 +38,46 @@ export interface OwnedRawUtf8Column {
   readonly memoryBytes: number
 }
 
+/** C2-B PoC 初始预算（非生产承诺；512 MiB 是 LRU retention budget，不是进程硬上限）。 */
+export const DEFAULT_OWNED_RAW_MAX_BYTES_PER_RELATION = 256 * 1024 * 1024
+export const DEFAULT_OWNED_RAW_CACHE_MAX_BYTES = 512 * 1024 * 1024
+
 const INT32_MAX = 0x7fffffff
 const BOM_0 = 0xef
 const BOM_1 = 0xbb
 const BOM_2 = 0xbf
+
+/** 判断列是否为 C2 Owned Raw Utf8 存储（与 Xrb1RawUtf8Column 区分：后者带 raw/lease）。 */
+export function isOwnedRawUtf8Column(column: unknown): column is OwnedRawUtf8Column {
+  return (
+    typeof column === 'object' &&
+    column !== null &&
+    (column as { readonly storage?: unknown }).storage === 'owned-raw-utf8'
+  )
+}
+
+// C2-B PoC 观测：尚未提交的 Owned buffers 字节累计；不引入全局生命周期/lease。
+let pendingOwnedRawBytes = 0
+let peakPendingOwnedRawBytes = 0
+
+export function adjustPendingOwnedRawBytes(delta: number): void {
+  if (!Number.isFinite(delta) || delta === 0) return
+  pendingOwnedRawBytes = Math.max(0, pendingOwnedRawBytes + delta)
+  if (pendingOwnedRawBytes > peakPendingOwnedRawBytes)
+    peakPendingOwnedRawBytes = pendingOwnedRawBytes
+}
+
+export function ownedRawPendingMetrics(): {
+  pendingOwnedRawBytes: number
+  peakPendingOwnedRawBytes: number
+} {
+  return { pendingOwnedRawBytes, peakPendingOwnedRawBytes }
+}
+
+export function resetOwnedRawPendingMetrics(): void {
+  pendingOwnedRawBytes = 0
+  peakPendingOwnedRawBytes = 0
+}
 
 function fail(code: string, message: string): never {
   throw new OwnedRawUtf8Error(code, message)

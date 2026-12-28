@@ -1,0 +1,60 @@
+{
+  "protocol": "xlsx-c2b-e2e-manifest-v1",
+  "generatedAt": "2026-12-28T07:41:01.442Z",
+  "dataset": {
+    "dataset": "strings",
+    "rows": 500000,
+    "cols": 20,
+    "batchRows": 2048,
+    "frameCount": 245,
+    "frameBytes": 266527856,
+    "columnTypes": {
+      "utf8": 20
+    },
+    "fixtureBuildMs": 26795.486
+  },
+  "phaseProbe": {
+    "baseline": {
+      "decodeMs": 8152.303,
+      "relationBuildMs": 4.043
+    },
+    "owned": {
+      "decodeMs": 1456.213,
+      "ownedCopyMs": 3333.441,
+      "relationBuildMs": 3.419,
+      "ownedRawBytes": 266007718
+    }
+  },
+  "variants": [
+    {
+      "variant": "baseline-default",
+      "file": "production-c2b-e2e-strings-500000-baseline-default.json",
+      "materializeMs": 8684.191,
+      "registerWallMs": 17192.589,
+      "queryMs": 263.933,
+      "e2eMs": 26140.713,
+      "ownedRawBytes": 0,
+      "storageMode": "materialized"
+    },
+    {
+      "variant": "baseline-raw-payload",
+      "file": "production-c2b-e2e-strings-500000-baseline-raw-payload.json",
+      "materializeMs": 8702.985,
+      "registerWallMs": 2864.704,
+      "queryMs": 275.168,
+      "e2eMs": 11842.858,
+      "ownedRawBytes": 0,
+      "storageMode": "materialized"
+    },
+    {
+      "variant": "owned-raw-utf8",
+      "file": "production-c2b-e2e-strings-500000-owned-raw-utf8.json",
+      "materializeMs": 2270.923,
+      "registerWallMs": 2719.497,
+      "queryMs": 361.952,
+      "e2eMs": 5352.37,
+      "ownedRawBytes": 266007718,
+      "storageMode": "owned-raw-utf8"
+    }
+  ]
+}

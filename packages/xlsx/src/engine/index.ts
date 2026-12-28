@@ -15,7 +15,7 @@ import { guide } from './commands/guide'
 import { page, PAGE_OPS } from './commands/page'
 import { analyze, read } from './commands/read'
 import { diagnose, inspect, query } from './commands/analysis-tools'
-import { resetHashes } from './hash'
+import { hashOfFile, resetHashes } from './hash'
 import { resetSessions, sessionKeys } from './sessions'
 import {
   activeEngineKind,
@@ -27,12 +27,17 @@ import {
 import { resetViews } from './read'
 import {
   analysisCacheStats,
+  analysisRelationCacheStats,
+  analyzeAggregate,
+  analyzeProfile,
+  analyzeQuery,
   clearAnalysisCache,
   invalidateAnalysisCache,
   killAnalysisDuckDbForTest,
   timeoutAnalysisDuckDbForTest,
   resetAnalysisService,
   resetOverrideSessions,
+  type AnalysisCommandOptions,
 } from './analysis/service'
 import { xlsxResource, xlsxResourcesWorker } from './resource'
 import { clearScope, setScope } from './scope'
@@ -279,6 +284,20 @@ export const __xlsxTest = {
   resetAnalysis: resetAnalysisService,
   resetOverrides: resetOverrideSessions,
   cacheStats: analysisCacheStats,
+  relationCacheStats: analysisRelationCacheStats,
+  /** C2-B PoC 测试入口：显式传 AnalysisCommandOptions（relationStorageMode 等），不改命令默认行为。 */
+  analysisWithOptions: async (
+    ref: string,
+    what: 'profile' | 'aggregate' | 'query',
+    input: Record<string, unknown>,
+    options: AnalysisCommandOptions = {},
+  ) => {
+    const file = await assertXlsxFile(ref)
+    const hash = await hashOfFile(file)
+    if (what === 'profile') return analyzeProfile(file, hash, input, options)
+    if (what === 'aggregate') return analyzeAggregate(file, hash, input, options)
+    return analyzeQuery(file, hash, input, options)
+  },
   clearAnalysisCache,
   invalidateAnalysisCache,
   killAnalysisDuckDb: killAnalysisDuckDbForTest,

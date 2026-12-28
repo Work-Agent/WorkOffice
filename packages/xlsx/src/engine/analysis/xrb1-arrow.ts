@@ -14,12 +14,23 @@ import type {
   Xrb1Utf8RawView,
 } from './xrb1'
 import { Xrb1MixedKind } from './xrb1'
+import {
+  isOwnedRawUtf8Column,
+  type OwnedRawUtf8Column,
+} from './owned-raw-utf8'
 
 export type ArrowFieldType = 'null' | 'float64' | 'int64' | 'bool' | 'utf8'
 
 export type MixedArrowMode = 'auto' | 'utf8'
 export type Utf8ArrowType = 'auto' | 'utf8' | 'large'
 export type Utf8ArrowEncoding = 'utf8' | 'large_utf8'
+
+/** Arrow 适配层接受的列：默认 XRB1 解码列，或 C2 Relation Owned Raw 列。 */
+export type ArrowColumnInput = Xrb1ColumnBuffer | OwnedRawUtf8Column
+
+export type ArrowBatchInput = Pick<Xrb1ColumnarBatch, 'status' | 'error' | 'rowCount'> & {
+  columns: readonly ArrowColumnInput[]
+}
 
 export interface ArrowUtf8BuildInfo {
   encoding: Utf8ArrowEncoding
@@ -35,8 +46,11 @@ export interface ArrowUtf8BuildInfo {
   rowFiltered: boolean
   sourceMaxOffset: number
   outputMaxOffset: number
-  leaseActive: boolean
+  /** raw view 路径表示 lease active；owned 路径无 lease（null） */
+  leaseActive: boolean | null
   largeUtf8Fallback: boolean
+  /** C2：Owned Raw Utf8 直构路径标识 */
+  storage?: 'owned-raw-utf8'
 }
 
 export interface ArrowAdapterOptions {
@@ -45,7 +59,7 @@ export interface ArrowAdapterOptions {
   /** Mixed 列转 Arrow 的策略：auto=按非空值推断同型，否则 utf8(字符串化)；默认 auto */
   mixedMode?: MixedArrowMode
   /** 自定义列名（优先于 columns/默认名） */
-  columnName?: (column: Xrb1ColumnBuffer, schema: Xrb1SchemaColumn | undefined) => string
+  columnName?: (column: ArrowColumnInput, schema: Xrb1SchemaColumn | undefined) => string
   /** 只导出这些列（按给定顺序）；name 作为 Arrow 字段名（Relation 用内部列 ID） */
   select?: ReadonlyArray<{ ordinal: number; name: string }>
   /** 行过滤：rowOffset 为本批次相对行号；返回 false 的行不进入 Arrow Table */
@@ -402,9 +416,10 @@ interface BuiltVector {
 }
 
 function applyRawUtf8Override(
-  column: Xrb1ColumnBuffer,
+  column: ArrowColumnInput,
   rawUtf8: ReadonlyMap<number, Xrb1Utf8RawView> | undefined,
-): Xrb1ColumnBuffer {
+): ArrowColumnInput {
+  if (isOwnedRawUtf8Column(column)) return column
   if (!rawUtf8 || column.type !== 'utf8' || column.utf8Materialized === false) return column
   const raw = rawUtf8.get(column.ordinal)
   if (!raw) return column
@@ -592,12 +607,195 @@ function makeRawUtf8Vector(
   }
 }
 
+function ownedRawValid(validity: Uint8Array | null, row: number): boolean {
+  if (!validity) return true
+  return ((validity[row >> 3]! >> (row & 7)) & 1) === 1
+}
+
+function ownedOffsetAt(column: OwnedRawUtf8Column, index: number): number {
+  return Number(column.offsets[index])
+}
+
+function validateOwnedRawUtf8Column(column: OwnedRawUtf8Column): void {
+  if (column.storage !== 'owned-raw-utf8' || column.type !== 'utf8')
+    throw arrowError('xrb1-arrow.owned-raw-invalid', 'Owned Raw 列类型非法')
+  const n = column.rowCount
+  if (!Number.isInteger(n) || n < 0)
+    throw arrowError('xrb1-arrow.owned-raw-invalid', `Owned Raw rowCount 非法：${String(n)}`)
+  if (!Number.isInteger(column.ordinal) || column.ordinal < 0)
+    throw arrowError('xrb1-arrow.owned-raw-invalid', 'Owned Raw ordinal 非法')
+  if (column.offsets.length !== n + 1)
+    throw arrowError('xrb1-arrow.owned-raw-invalid', 'Owned Raw offsets 长度必须为 rowCount+1')
+  if (
+    (column.encoding === 'utf8' && !(column.offsets instanceof Int32Array)) ||
+    (column.encoding === 'large_utf8' && !(column.offsets instanceof BigInt64Array))
+  )
+    throw arrowError('xrb1-arrow.owned-raw-invalid', 'Owned Raw offsets 类型与 encoding 不一致')
+  if (!(column.data instanceof Uint8Array))
+    throw arrowError('xrb1-arrow.owned-raw-invalid', 'Owned Raw data 必须是 Uint8Array')
+  if (!(column.validity === null || column.validity instanceof Uint8Array))
+    throw arrowError('xrb1-arrow.owned-raw-invalid', 'Owned Raw validity 类型非法')
+  if (column.validity && column.validity.byteLength < Math.ceil(n / 8))
+    throw arrowError('xrb1-arrow.owned-raw-invalid', 'Owned Raw validity 长度不足')
+  if (column.hasNulls !== (column.validity !== null))
+    throw arrowError('xrb1-arrow.owned-raw-invalid', 'Owned Raw hasNulls 与 validity 不一致')
+  if (column.validityFormat !== 'bit-packed-lsb')
+    throw arrowError('xrb1-arrow.owned-raw-invalid', 'Owned Raw validityFormat 非法')
+  if (
+    ownedOffsetAt(column, n) !== column.maxOffset ||
+    column.maxOffset !== column.data.byteLength
+  )
+    throw arrowError('xrb1-arrow.owned-raw-invalid', 'Owned Raw offsets/maxOffset/data 长度不一致')
+}
+
+function makeOwnedUtf8Vector(
+  column: OwnedRawUtf8Column,
+  keptRows: number[] | null,
+  utf8Type: Utf8ArrowType,
+): BuiltVector {
+  validateOwnedRawUtf8Column(column)
+  const n = keptRows ? keptRows.length : column.rowCount
+  const rowFiltered = keptRows !== null
+
+  if (!rowFiltered) {
+    const nullCount = column.validity ? countNulls(column.validity, column.rowCount) : 0
+    if (column.hasNulls && nullCount === 0)
+      throw arrowError('xrb1-arrow.owned-raw-invalid', 'Owned Raw hasNulls=true 但 validity 无 null')
+    if (!column.hasNulls && nullCount > 0)
+      throw arrowError('xrb1-arrow.owned-raw-invalid', 'Owned Raw hasNulls=false 但 validity 含 null')
+    const encoding = resolveUtf8ArrowEncoding(utf8Type, column.maxOffset)
+    let valueOffsets: Int32Array | BigInt64Array
+    let offsetsShareable = false
+    if (encoding === column.encoding) {
+      valueOffsets = column.offsets
+      offsetsShareable = true
+    } else if (encoding === 'large_utf8') {
+      const converted = new BigInt64Array(column.offsets.length)
+      for (let i = 0; i < column.offsets.length; i += 1)
+        converted[i] = BigInt(ownedOffsetAt(column, i))
+      valueOffsets = converted
+    } else {
+      const converted = new Int32Array(column.offsets.length)
+      for (let i = 0; i < column.offsets.length; i += 1)
+        converted[i] = ownedOffsetAt(column, i)
+      valueOffsets = converted
+    }
+    const nullBitmap = nullCount > 0 ? column.validity! : undefined
+    const data = makeUtf8Data(
+      encoding,
+      valueOffsets,
+      column.data,
+      nullBitmap,
+      n,
+      nullCount,
+    )
+    const arrowData = data as unknown as ArrowUtf8DataLike
+    const offsetsShared =
+      offsetsShareable && arrowData.valueOffsets?.buffer === valueOffsets.buffer
+    const dataShared = arrowData.values?.buffer === column.data.buffer
+    const validityShared =
+      nullCount > 0 && arrowData.nullBitmap?.buffer === column.validity?.buffer
+    const direct =
+      offsetsShared && dataShared && (nullCount === 0 || validityShared)
+    const copied =
+      !offsetsShared || !dataShared || (nullCount > 0 && !validityShared)
+    return {
+      vector: new arrow.Vector([data as never]),
+      type: 'utf8',
+      utf8: {
+        encoding,
+        direct,
+        copied,
+        offsetsShared,
+        dataShared,
+        validityShared,
+        nullBitmapOmitted: nullCount === 0,
+        bomCompacted: false,
+        rowFiltered: false,
+        sourceMaxOffset: column.maxOffset,
+        outputMaxOffset: column.maxOffset,
+        leaseActive: null,
+        largeUtf8Fallback: encoding === 'large_utf8',
+        storage: 'owned-raw-utf8',
+      },
+    }
+  }
+
+  // rowFilter：复制压缩 canonical offsets/data/validity（null 行不复制字节；不再做 BOM 扫描）。
+  let totalData = 0
+  let nullCount = 0
+  for (let i = 0; i < n; i += 1) {
+    const row = keptRows[i]!
+    if (row < 0 || row >= column.rowCount)
+      throw arrowError('xrb1-arrow.owned-raw-invalid', `Owned Raw rowFilter 越界：${row}`)
+    const start = ownedOffsetAt(column, row)
+    const end = ownedOffsetAt(column, row + 1)
+    if (start > end || end > column.data.byteLength)
+      throw arrowError('xrb1-arrow.owned-raw-invalid', `Owned Raw offsets 越界（row=${row}）`)
+    if (!ownedRawValid(column.validity, row)) nullCount += 1
+    else totalData += end - start
+  }
+  const encoding = resolveUtf8ArrowEncoding(utf8Type, totalData)
+  const valueOffsets =
+    encoding === 'large_utf8'
+      ? new BigInt64Array(n + 1)
+      : new Int32Array(n + 1)
+  const outputData = new Uint8Array(totalData)
+  const nullBitmap = nullCount > 0 ? new Uint8Array(Math.ceil(n / 8)) : undefined
+  let cursor = 0
+  for (let i = 0; i < n; i += 1) {
+    const row = keptRows[i]!
+    valueOffsets[i] = encoding === 'large_utf8' ? BigInt(cursor) : cursor
+    if (!ownedRawValid(column.validity, row)) continue
+    if (nullBitmap) nullBitmap[i >> 3]! |= 1 << (i & 7)
+    const start = ownedOffsetAt(column, row)
+    const end = ownedOffsetAt(column, row + 1)
+    const length = end - start
+    if (length > 0) {
+      outputData.set(column.data.subarray(start, end), cursor)
+      cursor += length
+    }
+  }
+  valueOffsets[n] = encoding === 'large_utf8' ? BigInt(cursor) : cursor
+  const data = makeUtf8Data(
+    encoding,
+    valueOffsets,
+    outputData,
+    nullBitmap,
+    n,
+    nullCount,
+  )
+  return {
+    vector: new arrow.Vector([data as never]),
+    type: 'utf8',
+    utf8: {
+      encoding,
+      direct: false,
+      copied: true,
+      offsetsShared: false,
+      dataShared: false,
+      validityShared: false,
+      nullBitmapOmitted: nullCount === 0,
+      bomCompacted: false,
+      rowFiltered: true,
+      sourceMaxOffset: column.maxOffset,
+      outputMaxOffset: cursor,
+      leaseActive: null,
+      largeUtf8Fallback: encoding === 'large_utf8',
+      storage: 'owned-raw-utf8',
+    },
+  }
+}
+
 function buildVector(
-  column: Xrb1ColumnBuffer,
+  column: ArrowColumnInput,
   mode: MixedArrowMode,
   keptRows: number[] | null,
   utf8Type: Utf8ArrowType,
 ): BuiltVector {
+  if (isOwnedRawUtf8Column(column)) {
+    return makeOwnedUtf8Vector(column, keptRows, utf8Type)
+  }
   const sourceRow = (row: number): number => (keptRows ? keptRows[row]! : row)
   const n = keptRows ? keptRows.length : column.rowCount
   if (column.type === 'null') {
@@ -661,7 +859,7 @@ export interface BuiltArrowBatch {
 
 /** 把一帧 ColumnarBatch 转成 Arrow Table（列顺序 = batch.columns）。 */
 export function columnarBatchToArrowTable(
-  batch: Xrb1ColumnarBatch,
+  batch: ArrowBatchInput,
   options: ArrowAdapterOptions = {},
 ): BuiltArrowBatch {
   if (batch.status !== 'ok')
@@ -681,7 +879,7 @@ export function columnarBatchToArrowTable(
     }
   }
   const selected = options.select ?? null
-  const entries: Array<{ column: Xrb1ColumnBuffer; schema: Xrb1SchemaColumn | undefined; forcedName?: string }> =
+  const entries: Array<{ column: ArrowColumnInput; schema: Xrb1SchemaColumn | undefined; forcedName?: string }> =
     selected
       ? selected.map((entry) => {
           const column = batch.columns.find((candidate) => candidate.ordinal === entry.ordinal)
@@ -728,7 +926,7 @@ export function columnarBatchToArrowTable(
 
 /** 方便 benchmark/DuckDB 的 IPC stream。 */
 export function columnarBatchToArrowIPC(
-  batch: Xrb1ColumnarBatch,
+  batch: ArrowBatchInput,
   options: ArrowAdapterOptions = {},
 ): { ipc: Uint8Array; columns: ArrowColumnInfo[]; rowCount: number } {
   const built = columnarBatchToArrowTable(batch, options)

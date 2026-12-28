@@ -1,0 +1,499 @@
+{
+  "protocol": "xlsx-c2b-e2e-v1",
+  "generatedAt": "2026-12-28T07:41:01.205Z",
+  "experiment": "production-c2b-e2e",
+  "variant": "owned-raw-utf8",
+  "dataset": {
+    "dataset": "strings",
+    "rows": 500000,
+    "cols": 20,
+    "batchRows": 2048,
+    "frameCount": 245,
+    "frameBytes": 266527856,
+    "columnTypes": {
+      "utf8": 20
+    },
+    "fixtureBuildMs": 26795.486
+  },
+  "environment": {
+    "node": "v22.23.2",
+    "platform": "win32",
+    "arch": "x64",
+    "cpuCount": 8,
+    "totalMemMb": 16167.3,
+    "arrowVersion": "17.0.0",
+    "duckdbVersion": "1.32.0",
+    "wasm": {
+      "status": "not-used",
+      "reason": "T1/T2/T3 downstream experiments use deterministic benchmark-generated XRB1 frames; C2b wasm path is frozen and not part of these measurements"
+    },
+    "gc": "exposed"
+  },
+  "warmupRuns": 1,
+  "formalRuns": 2,
+  "timings": {
+    "materializeMs": {
+      "runs": 2,
+      "min": 2191.271,
+      "max": 2350.574,
+      "mean": 2270.923,
+      "p50": 2350.574,
+      "p95": 2350.574,
+      "samples": [
+        2191.271,
+        2350.574
+      ]
+    },
+    "registerWallMs": {
+      "runs": 2,
+      "min": 2140.677,
+      "max": 3298.316,
+      "mean": 2719.497,
+      "p50": 3298.316,
+      "p95": 3298.316,
+      "samples": [
+        2140.677,
+        3298.316
+      ]
+    },
+    "infoElapsedMs": {
+      "runs": 2,
+      "min": 2140.6,
+      "max": 3298.3,
+      "mean": 2719.45,
+      "p50": 3298.3,
+      "p95": 3298.3,
+      "samples": [
+        2140.6,
+        3298.3
+      ]
+    },
+    "queryMs": {
+      "runs": 2,
+      "min": 284.9,
+      "max": 439.003,
+      "mean": 361.952,
+      "p50": 439.003,
+      "p95": 439.003,
+      "samples": [
+        284.9,
+        439.003
+      ]
+    },
+    "e2eMs": {
+      "runs": 2,
+      "min": 4616.848,
+      "max": 6087.893,
+      "mean": 5352.37,
+      "p50": 6087.893,
+      "p95": 6087.893,
+      "samples": [
+        4616.848,
+        6087.893
+      ]
+    },
+    "arrowBytes": {
+      "runs": 2,
+      "min": 266395352,
+      "max": 266395352,
+      "mean": 266395352,
+      "p50": 266395352,
+      "p95": 266395352,
+      "samples": [
+        266395352,
+        266395352
+      ]
+    },
+    "ownedRawBytes": {
+      "runs": 2,
+      "min": 266007718,
+      "max": 266007718,
+      "mean": 266007718,
+      "p50": 266007718,
+      "p95": 266007718,
+      "samples": [
+        266007718,
+        266007718
+      ]
+    },
+    "stageMs": {
+      "prepareMs": {
+        "runs": 2,
+        "min": 7.519,
+        "max": 12.125,
+        "mean": 9.822,
+        "p50": 12.125,
+        "p95": 12.125,
+        "samples": [
+          7.519,
+          12.125
+        ]
+      },
+      "arrowBuildMs": {
+        "runs": 2,
+        "min": 105.693,
+        "max": 109.685,
+        "mean": 107.689,
+        "p50": 109.685,
+        "p95": 109.685,
+        "samples": [
+          105.693,
+          109.685
+        ]
+      },
+      "groupMs": {
+        "runs": 2,
+        "min": 3.56,
+        "max": 48.78,
+        "mean": 26.17,
+        "p50": 48.78,
+        "p95": 48.78,
+        "samples": [
+          3.56,
+          48.78
+        ]
+      },
+      "ipcEncodeMs": {
+        "runs": 2,
+        "min": 220.922,
+        "max": 351.636,
+        "mean": 286.279,
+        "p50": 351.636,
+        "p95": 351.636,
+        "samples": [
+          220.922,
+          351.636
+        ]
+      },
+      "dropMs": {
+        "runs": 2,
+        "min": 1.722,
+        "max": 3.335,
+        "mean": 2.529,
+        "p50": 3.335,
+        "p95": 3.335,
+        "samples": [
+          1.722,
+          3.335
+        ]
+      },
+      "beginMs": {
+        "runs": 2,
+        "min": 1.889,
+        "max": 2.228,
+        "mean": 2.058,
+        "p50": 2.228,
+        "p95": 2.228,
+        "samples": [
+          1.889,
+          2.228
+        ]
+      },
+      "insertMs": {
+        "runs": 2,
+        "min": 1785.898,
+        "max": 2724.05,
+        "mean": 2254.974,
+        "p50": 2724.05,
+        "p95": 2724.05,
+        "samples": [
+          1785.898,
+          2724.05
+        ]
+      },
+      "commitMs": {
+        "runs": 2,
+        "min": 5.606,
+        "max": 45.604,
+        "mean": 25.605,
+        "p50": 45.604,
+        "p95": 45.604,
+        "samples": [
+          5.606,
+          45.604
+        ]
+      },
+      "rollbackMs": {
+        "runs": 2,
+        "min": 0,
+        "max": 0,
+        "mean": 0,
+        "p50": 0,
+        "p95": 0,
+        "samples": [
+          0,
+          0
+        ]
+      },
+      "recoveryMs": {
+        "runs": 2,
+        "min": 0,
+        "max": 0,
+        "mean": 0,
+        "p50": 0,
+        "p95": 0,
+        "samples": [
+          0,
+          0
+        ]
+      }
+    }
+  },
+  "ownedRawBytes": 266007718,
+  "storageMode": "owned-raw-utf8",
+  "fallbackReason": null,
+  "pendingOwnedRawBytes": 0,
+  "peakPendingOwnedRawBytes": 266007718,
+  "payloadUsed": false,
+  "activeLeaseAfterRelease": null,
+  "memory": {
+    "baseline": {
+      "rssBytes": 1800302592,
+      "heapUsedBytes": 17073720,
+      "heapTotalBytes": 56188928,
+      "externalBytes": 268902016,
+      "arrayBuffersBytes": 287456695
+    },
+    "stableMean": {
+      "rssBytes": 1780584448,
+      "rssBytesMb": 1698.1,
+      "heapUsedBytes": 19880552,
+      "heapUsedBytesMb": 18.96,
+      "externalBytes": 536828680,
+      "externalBytesMb": 511.96,
+      "arrayBuffersBytes": 546851298,
+      "arrayBuffersBytesMb": 521.52
+    },
+    "peaks": {
+      "rssBytes": 1974386688,
+      "heapUsedBytes": 35084496,
+      "externalBytes": 536829430,
+      "arrayBuffersBytes": 569881339,
+      "rssMb": 1882.92,
+      "heapUsedMb": 33.46,
+      "externalMb": 511.96,
+      "arrayBuffersMb": 543.48
+    }
+  },
+  "correctness": {
+    "expectedRows": 500000,
+    "rowCount": 500000,
+    "rowCountEqual": true,
+    "description": [
+      {
+        "name": "c0",
+        "type": "VARCHAR"
+      },
+      {
+        "name": "c1",
+        "type": "VARCHAR"
+      },
+      {
+        "name": "c2",
+        "type": "VARCHAR"
+      },
+      {
+        "name": "c3",
+        "type": "VARCHAR"
+      },
+      {
+        "name": "c4",
+        "type": "VARCHAR"
+      },
+      {
+        "name": "c5",
+        "type": "VARCHAR"
+      },
+      {
+        "name": "c6",
+        "type": "VARCHAR"
+      },
+      {
+        "name": "c7",
+        "type": "VARCHAR"
+      },
+      {
+        "name": "c8",
+        "type": "VARCHAR"
+      },
+      {
+        "name": "c9",
+        "type": "VARCHAR"
+      },
+      {
+        "name": "c10",
+        "type": "VARCHAR"
+      },
+      {
+        "name": "c11",
+        "type": "VARCHAR"
+      },
+      {
+        "name": "c12",
+        "type": "VARCHAR"
+      },
+      {
+        "name": "c13",
+        "type": "VARCHAR"
+      },
+      {
+        "name": "c14",
+        "type": "VARCHAR"
+      },
+      {
+        "name": "c15",
+        "type": "VARCHAR"
+      },
+      {
+        "name": "c16",
+        "type": "VARCHAR"
+      },
+      {
+        "name": "c17",
+        "type": "VARCHAR"
+      },
+      {
+        "name": "c18",
+        "type": "VARCHAR"
+      },
+      {
+        "name": "c19",
+        "type": "VARCHAR"
+      }
+    ],
+    "sampleRows": [
+      {
+        "c0": "仓储说明：恒温保存，避免阳光直射，先进先出",
+        "c1": "",
+        "c2": "描述-52-客户订单备注",
+        "c3": "华东",
+        "c4": "跨境",
+        "c5": "跨区调拨记录：入库批次、质检状态与库位编码",
+        "c6": "SKU-001768",
+        "c7": "描述-67-客户订单备注",
+        "c8": "东北",
+        "c9": "经销商",
+        "c10": "订单商品明细说明-华东仓-批次备货核对备注",
+        "c11": "SKU-001823",
+        "c12": "描述-82-客户订单备注",
+        "c13": "西南",
+        "c14": "代理",
+        "c15": "财务备注：月结客户，对账单编号与税率说明",
+        "c16": "SKU-001878",
+        "c17": "描述-97-客户订单备注",
+        "c18": "华南",
+        "c19": "电商"
+      },
+      {
+        "c0": "跨区调拨记录：入库批次、质检状态与库位编码",
+        "c1": "",
+        "c2": "描述-105-客户订单备注",
+        "c3": "华中",
+        "c4": "团购",
+        "c5": "订单商品明细说明-华东仓-批次备货核对备注",
+        "c6": "SKU-003729",
+        "c7": "描述-120-客户订单备注",
+        "c8": "华北",
+        "c9": "直营",
+        "c10": "财务备注：月结客户，对账单编号与税率说明",
+        "c11": "SKU-003784",
+        "c12": "描述-135-客户订单备注",
+        "c13": "华东",
+        "c14": "跨境",
+        "c15": "商品规格：标准装/礼盒装，含税单价与折扣说明",
+        "c16": "SKU-003839",
+        "c17": "描述-150-客户订单备注",
+        "c18": "东北",
+        "c19": "经销商"
+      },
+      {
+        "c0": "订单商品明细说明-华东仓-批次备货核对备注",
+        "c1": "",
+        "c2": "描述-158-客户订单备注",
+        "c3": "华南",
+        "c4": "商超",
+        "c5": "财务备注：月结客户，对账单编号与税率说明",
+        "c6": "SKU-005690",
+        "c7": "描述-173-客户订单备注",
+        "c8": "西北",
+        "c9": "其他",
+        "c10": "商品规格：标准装/礼盒装，含税单价与折扣说明",
+        "c11": "SKU-005745",
+        "c12": "描述-188-客户订单备注",
+        "c13": "华中",
+        "c14": "团购",
+        "c15": "售后备注：七天内支持换货，保留原始包装与吊牌",
+        "c16": "SKU-005800",
+        "c17": "描述-203-客户订单备注",
+        "c18": "华北",
+        "c19": "直营"
+      },
+      {
+        "c0": "财务备注：月结客户，对账单编号与税率说明",
+        "c1": "",
+        "c2": "描述-211-客户订单备注",
+        "c3": "东北",
+        "c4": "电商",
+        "c5": "商品规格：标准装/礼盒装，含税单价与折扣说明",
+        "c6": "SKU-007651",
+        "c7": "描述-226-客户订单备注",
+        "c8": "西南",
+        "c9": "门店",
+        "c10": "售后备注：七天内支持换货，保留原始包装与吊牌",
+        "c11": "SKU-007706",
+        "c12": "描述-241-客户订单备注",
+        "c13": "华南",
+        "c14": "商超",
+        "c15": "客户反馈：包装完好，配送及时，请勿拆分包裹",
+        "c16": "SKU-007761",
+        "c17": "描述-256-客户订单备注",
+        "c18": "西北",
+        "c19": "其他"
+      },
+      {
+        "c0": "商品规格：标准装/礼盒装，含税单价与折扣说明",
+        "c1": "",
+        "c2": "描述-264-客户订单备注",
+        "c3": "华北",
+        "c4": "经销商",
+        "c5": "售后备注：七天内支持换货，保留原始包装与吊牌",
+        "c6": "SKU-009612",
+        "c7": "描述-279-客户订单备注",
+        "c8": "华东",
+        "c9": "代理",
+        "c10": null,
+        "c11": "SKU-009667",
+        "c12": "描述-294-客户订单备注",
+        "c13": "东北",
+        "c14": "电商",
+        "c15": "备注：客户要求加急发货 🚚✨ 请核对收货地址与发票信息",
+        "c16": "SKU-009722",
+        "c17": "描述-309-客户订单备注",
+        "c18": "西南",
+        "c19": "门店"
+      }
+    ],
+    "aggregate": {
+      "n": 500000,
+      "distinct_c0": 9,
+      "min_c0": "",
+      "max_c0": "跨区调拨记录：入库批次、质检状态与库位编码"
+    },
+    "schemaEqual": true,
+    "sampleParity": true,
+    "aggregateParity": true,
+    "allPassed": true
+  },
+  "phaseProbe": {
+    "baseline": {
+      "decodeMs": 8152.303,
+      "relationBuildMs": 4.043
+    },
+    "owned": {
+      "decodeMs": 1456.213,
+      "ownedCopyMs": 3333.441,
+      "relationBuildMs": 3.419,
+      "ownedRawBytes": 266007718
+    }
+  }
+}

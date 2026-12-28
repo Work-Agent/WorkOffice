@@ -48,6 +48,11 @@ import {
   type RelationRegistrationPayload,
 } from './registration-payload'
 import {
+  DEFAULT_OWNED_RAW_CACHE_MAX_BYTES,
+  ownedRawPendingMetrics,
+  resetOwnedRawPendingMetrics,
+} from './owned-raw-utf8'
+import {
   buildUnifiedFailureResult,
   buildUnifiedResult,
   refreshUnifiedResultPaging,
@@ -73,6 +78,7 @@ import {
   RelationSet,
   type Relation,
   type RelationColumnOverride,
+  type RelationStorageMode,
 } from './relation'
 import {
   compileAnalysisSpec,
@@ -125,6 +131,7 @@ let duckPromise: Promise<DuckDbEngine> | null = null
 let queue: Promise<unknown> = Promise.resolve()
 const MAX_CACHED_RELATIONS = 2
 const cachedRelations = new Map<string, Relation>()
+let cachedOwnedRawCacheMaxBytes = DEFAULT_OWNED_RAW_CACHE_MAX_BYTES
 
 function getCachedRelation(key: string): Relation | null {
   const hit = cachedRelations.get(key)
@@ -134,13 +141,62 @@ function getCachedRelation(key: string): Relation | null {
   return hit
 }
 
-function setCachedRelation(key: string, relation: Relation): void {
+function cachedOwnedRawBytesNow(): number {
+  let total = 0
+  for (const relation of cachedRelations.values()) {
+    total += relation.ownedRawBytes ?? 0
+  }
+  return total
+}
+
+function setCachedRelation(key: string, relation: Relation, maxOwnedBytes?: number): void {
+  cachedOwnedRawCacheMaxBytes =
+    typeof maxOwnedBytes === 'number' &&
+    Number.isFinite(maxOwnedBytes) &&
+    maxOwnedBytes > 0
+      ? Math.floor(maxOwnedBytes)
+      : DEFAULT_OWNED_RAW_CACHE_MAX_BYTES
   cachedRelations.delete(key)
   cachedRelations.set(key, relation)
-  while (cachedRelations.size > MAX_CACHED_RELATIONS) {
+  while (
+    cachedRelations.size > MAX_CACHED_RELATIONS ||
+    cachedOwnedRawBytesNow() > cachedOwnedRawCacheMaxBytes
+  ) {
     const oldest = cachedRelations.keys().next().value
     if (oldest === undefined) break
+    // 单个 Owned Relation 本身超 cache budget 时保留最新项，避免缓存自淘汰。
+    if (oldest === key && cachedRelations.size === 1) break
     cachedRelations.delete(oldest)
+  }
+}
+
+export interface AnalysisRelationCacheStats {
+  entries: number
+  maxEntries: number
+  cachedOwnedRawBytes: number
+  cacheRetentionBudgetBytes: number
+  pendingOwnedRawBytes: number
+  peakPendingOwnedRawBytes: number
+  /** 精确 live 集合需要强引用生命周期跟踪，C1/C2 首版不引入；显式 unavailable。 */
+  liveOwnedRawBytes: null
+  peakOwnedRawBytes: null
+  liveOwnedRawBytesReason: string
+}
+
+/** C2-B 内部诊断：内存 LRU Owned 字节预算与 pending 峰值观测（不进入统一结果协议）。 */
+export function analysisRelationCacheStats(): AnalysisRelationCacheStats {
+  const pending = ownedRawPendingMetrics()
+  return {
+    entries: cachedRelations.size,
+    maxEntries: MAX_CACHED_RELATIONS,
+    cachedOwnedRawBytes: cachedOwnedRawBytesNow(),
+    cacheRetentionBudgetBytes: cachedOwnedRawCacheMaxBytes,
+    pendingOwnedRawBytes: pending.pendingOwnedRawBytes,
+    peakPendingOwnedRawBytes: pending.peakPendingOwnedRawBytes,
+    liveOwnedRawBytes: null,
+    peakOwnedRawBytes: null,
+    liveOwnedRawBytesReason:
+      'C2 首版不引入全局强引用计数；live/peak 由 RSS/external/arrayBuffers 采样观测，不伪造数值',
   }
 }
 
@@ -220,6 +276,8 @@ export async function killAnalysisDuckDbForTest(): Promise<boolean> {
 
 export async function resetAnalysisService(): Promise<void> {
   cachedRelations.clear()
+  cachedOwnedRawCacheMaxBytes = DEFAULT_OWNED_RAW_CACHE_MAX_BYTES
+  resetOwnedRawPendingMetrics()
   overrideSessions.clear()
   const run = queue.then(async () => {
     const promise = duckPromise
@@ -783,6 +841,33 @@ function selectSourceColumnsForRelation(
   return [...selected].sort((a, b) => a - b)
 }
 
+interface RelationCacheOptions {
+  relationStorageMode?: RelationStorageMode
+  ownedRawMaxBytesPerRelation?: number
+  ownedRawCacheMaxBytes?: number
+}
+
+function ownedRelationOptions(
+  options: AnalysisCommandOptions,
+): RelationCacheOptions | undefined {
+  const mode = options.relationStorageMode
+  if (mode === undefined || mode === 'materialized') return undefined
+  if (mode !== 'owned-raw-utf8')
+    throw new CommandError(
+      'relation.invalid-storage-mode',
+      `relationStorageMode 非法：${String(mode)}`,
+    )
+  return {
+    relationStorageMode: 'owned-raw-utf8',
+    ...(options.ownedRawMaxBytesPerRelation !== undefined
+      ? { ownedRawMaxBytesPerRelation: options.ownedRawMaxBytesPerRelation }
+      : {}),
+    ...(options.ownedRawCacheMaxBytes !== undefined
+      ? { ownedRawCacheMaxBytes: options.ownedRawCacheMaxBytes }
+      : {}),
+  }
+}
+
 async function relationFor(
   context: SourceContext,
   schema: DetectedSchema,
@@ -791,6 +876,7 @@ async function relationFor(
   cache?: AnalysisCache,
   selectSourceColumns?: readonly number[],
   rawRegistrationPayload = false,
+  relationOptions?: RelationCacheOptions,
 ): Promise<{
   relation: Relation
   fingerprint: string
@@ -800,9 +886,10 @@ async function relationFor(
   const selectedKey = selectSourceColumns
     ? [...selectSourceColumns].sort((a, b) => a - b).join(',')
     : '*'
-  const cacheKey = `${fingerprint}|name=${relationName}|cols=${selectedKey}`
+  const ownedRequested = relationOptions?.relationStorageMode === 'owned-raw-utf8'
+  const cacheKey = `${fingerprint}|name=${relationName}|cols=${selectedKey}${ownedRequested ? '|storage=owned-raw-utf8' : ''}`
   const memoryHit = getCachedRelation(cacheKey)
-  // B3/B0：内存 LRU 命中第一版明确回退 JS String/Arrow Builder 路径，不恢复 frame。
+  // B3/B0：内存 LRU 命中复用已缓存 Relation（owned key 下只能命中 owned/fallback 结果）。
   if (memoryHit) {
     return { relation: memoryHit, fingerprint }
   }
@@ -814,14 +901,22 @@ async function relationFor(
     includeSummaryRows,
     ...(selectSourceColumns ? { selectSourceColumns } : {}),
     ...(cache ? { cache } : {}),
+    ...(ownedRequested && relationOptions
+      ? {
+          relationStorageMode: 'owned-raw-utf8' as const,
+          ...(relationOptions.ownedRawMaxBytesPerRelation !== undefined
+            ? { ownedRawMaxBytesPerRelation: relationOptions.ownedRawMaxBytesPerRelation }
+            : {}),
+        }
+      : {}),
   }
-  if (rawRegistrationPayload) {
+  if (rawRegistrationPayload && !ownedRequested) {
     const handle = await materializeRelation({
       ...baseOptions,
       rawRegistrationPayload: true,
       registrationFingerprint: fingerprint,
     })
-    setCachedRelation(cacheKey, handle.relation)
+    setCachedRelation(cacheKey, handle.relation, relationOptions?.ownedRawCacheMaxBytes)
     return {
       relation: handle.relation,
       fingerprint,
@@ -831,7 +926,7 @@ async function relationFor(
     }
   }
   const relation = await materializeRelation(baseOptions)
-  setCachedRelation(cacheKey, relation)
+  setCachedRelation(cacheKey, relation, relationOptions?.ownedRawCacheMaxBytes)
   return { relation, fingerprint }
 }
 
@@ -876,6 +971,12 @@ export interface AnalysisCommandOptions {
   isolateFailures?: boolean
   /** 批量共享字节预算（由 analyzeQuery 创建并在执行期间扣减） */
   batchBudget?: { initialBytes: number; remainingBytes: number }
+  /** C2-B PoC opt-in：默认 materialized；显式 'owned-raw-utf8' 才走 Owned Relation 路径 */
+  relationStorageMode?: RelationStorageMode
+  /** C2-B PoC：单 Relation Owned 字节预算（默认 256 MiB） */
+  ownedRawMaxBytesPerRelation?: number
+  /** C2-B PoC：内存 LRU Owned retention budget（默认 512 MiB；非进程硬上限） */
+  ownedRawCacheMaxBytes?: number
 }
 
 export interface AnalysisCommandResult {
@@ -1521,6 +1622,7 @@ export async function analyzeProfile(
   options: AnalysisCommandOptions = {},
 ): Promise<AnalysisCommandResult> {
   try {
+    const storageOptions = ownedRelationOptions(options)
     const spec = applySessionOverrides(file.ref, hash, parseSpec(input))
     const sampling = parseProfileSampling(spec, input)
     const extraWarnings: string[] = []
@@ -1553,7 +1655,8 @@ export async function analyzeProfile(
       spec['includeSummaryRows'] === true,
       cache,
       undefined,
-      true,
+      storageOptions === undefined,
+      storageOptions,
     )
     return await profileRelationEnvelope(
       relation,
@@ -2283,6 +2386,7 @@ export async function analyzeAggregate(
 ): Promise<AnalysisCommandResult> {
   const pendingRegistrationPayloads: RelationRegistrationPayload[] = []
   try {
+    const storageOptions = ownedRelationOptions(options)
     const spec = applySessionOverrides(file.ref, hash, parseSpec(input))
     const extraWarnings: string[] = []
     const sourceDefs = parseSourcesSpec(spec)
@@ -2393,7 +2497,8 @@ export async function analyzeAggregate(
         includeSummaryRows,
         cache,
         baseSelectColumns,
-        true,
+        storageOptions === undefined,
+        storageOptions,
       )
       relation = builtRelation.relation
       fingerprint = builtRelation.fingerprint
@@ -2497,23 +2602,46 @@ export async function analyzeAggregate(
           joinFocused,
           joinIncludeSummary,
         )
-        const joinHandle = await materializeRelation({
-          engine: joinContext.engine,
-          source: joinContext.source,
-          schema: joinFocused,
-          relationName: join.relation,
-          includeSummaryRows: joinIncludeSummary,
-          ...(joinSelectColumns ? { selectSourceColumns: joinSelectColumns } : {}),
-          ...(cache ? { cache } : {}),
-          rawRegistrationPayload: true,
-          registrationFingerprint: joinFingerprint,
-        })
-        joined = {
-          relation: joinHandle.relation,
-          fingerprint: joinFingerprint,
-          ...(joinHandle.registrationPayload
-            ? { registrationPayload: joinHandle.registrationPayload }
-            : {}),
+        if (storageOptions) {
+          const joinOwned = await materializeRelation({
+            engine: joinContext.engine,
+            source: joinContext.source,
+            schema: joinFocused,
+            relationName: join.relation,
+            includeSummaryRows: joinIncludeSummary,
+            ...(joinSelectColumns ? { selectSourceColumns: joinSelectColumns } : {}),
+            ...(cache ? { cache } : {}),
+            relationStorageMode: 'owned-raw-utf8',
+            ...(storageOptions.ownedRawMaxBytesPerRelation !== undefined
+              ? {
+                  ownedRawMaxBytesPerRelation:
+                    storageOptions.ownedRawMaxBytesPerRelation,
+                }
+              : {}),
+          })
+          joined = {
+            relation: joinOwned,
+            fingerprint: joinFingerprint,
+          }
+        } else {
+          const joinHandle = await materializeRelation({
+            engine: joinContext.engine,
+            source: joinContext.source,
+            schema: joinFocused,
+            relationName: join.relation,
+            includeSummaryRows: joinIncludeSummary,
+            ...(joinSelectColumns ? { selectSourceColumns: joinSelectColumns } : {}),
+            ...(cache ? { cache } : {}),
+            rawRegistrationPayload: true,
+            registrationFingerprint: joinFingerprint,
+          })
+          joined = {
+            relation: joinHandle.relation,
+            fingerprint: joinFingerprint,
+            ...(joinHandle.registrationPayload
+              ? { registrationPayload: joinHandle.registrationPayload }
+              : {}),
+          }
         }
       }
       const joinRelation = joined.relation
@@ -3510,6 +3638,7 @@ async function buildQueryRelations(
   hasStar: boolean,
   extraWarnings: string[],
   cache: AnalysisCache | undefined,
+  relationOptions?: RelationCacheOptions,
 ): Promise<BuiltQueryRelation[]> {
   const sourceDefs = parseSourcesSpec(spec)
   const built: BuiltQueryRelation[] = []
@@ -3531,7 +3660,8 @@ async function buildQueryRelations(
       includeSummaryRows,
       cache,
       selection,
-      true,
+      relationOptions === undefined,
+      relationOptions,
     )
     built.push({
       relation,
@@ -4279,6 +4409,7 @@ export async function analyzeQuery(
 ): Promise<{ envelope: AnalysisEnvelope<Record<string, unknown>> }> {
   const pendingRegistrationPayloads: RelationRegistrationPayload[] = []
   try {
+    const storageOptions = ownedRelationOptions(options)
     const spec = applySessionOverrides(file.ref, hash, parseSpec(input))
     const extraWarnings: string[] = []
     const limitsNow = limits()
@@ -4295,6 +4426,7 @@ export async function analyzeQuery(
       hasStar,
       extraWarnings,
       cache,
+      storageOptions,
     )
     for (const item of built) {
       if (item.registrationPayload) pendingRegistrationPayloads.push(item.registrationPayload)

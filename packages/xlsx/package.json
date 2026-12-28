@@ -86,7 +86,8 @@
     "benchmark:production:validity-copy": "node --expose-gc benchmarks/xlsx-materialization/scripts/benchmark-validity-copy.mjs",
     "verify:b4:lifecycle": "node --expose-gc benchmarks/xlsx-materialization/scripts/verify-task-b-lifecycle.mjs",
     "verify:duckdb:large-utf8": "node benchmarks/xlsx-materialization/scripts/verify-duckdb-large-utf8.mjs",
-    "benchmark:owned-raw-utf8": "node --expose-gc benchmarks/xlsx-materialization/scripts/benchmark-owned-raw-utf8.mjs"
+    "benchmark:owned-raw-utf8": "node --expose-gc benchmarks/xlsx-materialization/scripts/benchmark-owned-raw-utf8.mjs",
+    "benchmark:production:c2b-e2e": "node --expose-gc benchmarks/xlsx-materialization/scripts/benchmark-production-c2b-e2e.mjs"
   },
   "dependencies": {
     "@eslint-community/regexpp": "^4.12.4",

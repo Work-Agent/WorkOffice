@@ -45,8 +45,18 @@ import {
   findRelationColumn,
   RelationSet,
   type Relation,
+  type RelationBatch,
+  type RelationColumnBuffer,
   type RelationColumnOverride,
+  type RelationInputBatch,
+  type RelationStorageMode,
 } from './relation'
+import {
+  adjustPendingOwnedRawBytes,
+  buildOwnedRawUtf8Column,
+  DEFAULT_OWNED_RAW_MAX_BYTES_PER_RELATION,
+} from './owned-raw-utf8'
+import type { Xrb1RawFrameLease } from './raw-frame'
 import {
   detectSchema,
   exportColumnTypeForSchema,
@@ -63,6 +73,7 @@ import {
   decodeXrb1Frame,
   Xrb1SideKind,
   type Xrb1ColumnarBatch,
+  type Xrb1ColumnBuffer,
   type Xrb1SchemaColumn,
 } from './xrb1'
 import {
@@ -330,6 +341,10 @@ export interface MaterializeRelationOptions {
   rawRegistrationPayload?: boolean
   /** 与 service schemaFingerprint 对齐的指纹（用于 payload 归属校验） */
   registrationFingerprint?: string
+  /** C2-B opt-in：'owned-raw-utf8' 将 Utf8 列替换为 batch-level OwnedRawUtf8Column；默认 materialized */
+  relationStorageMode?: RelationStorageMode
+  /** C2-B PoC：单 Relation Owned 字节预算（默认 256 MiB；超限回退 materialized + warning） */
+  ownedRawMaxBytesPerRelation?: number
 }
 
 const RELATION_CACHE_MAGIC = [0x58, 0x52, 0x4c, 0x32] // XRL2
@@ -523,6 +538,118 @@ function decodeCachedRelationBatches(
   return batches
 }
 
+function analyzerCodedError(code: string, message: string): Error & { code: string } {
+  const error = new Error(message) as Error & { code: string }
+  error.code = code
+  return error
+}
+
+const ownedFallbackUtf8Decoder = new TextDecoder('utf-8', { fatal: true })
+
+function attachOwnedDiagnostics(
+  relation: Relation,
+  storageMode: RelationStorageMode,
+  ownedRawBytes: number,
+  fallbackReason?: string,
+): Relation {
+  const warnings = fallbackReason
+    ? [...new Set([...relation.warnings, `relation.owned-raw-fallback:${fallbackReason}`])]
+    : relation.warnings
+  return {
+    ...relation,
+    storageMode,
+    ownedRawBytes,
+    ...(fallbackReason ? { ownedRawFallbackReason: fallbackReason } : {}),
+    warnings,
+  }
+}
+
+/** 把单帧 raw skip 解码结果转换为 Owned Relation 批次（Utf8 列 = OwnedRawUtf8Column；不保留 raw/owner/lease）。 */
+function convertRawBatchToOwned(batch: Xrb1ColumnarBatch): {
+  batch: RelationBatch
+  memoryBytes: number
+} {
+  if (batch.status !== 'ok') {
+    const { rawUtf8: _rawUtf8, rawFrameOwner: _rawFrameOwner, ...rest } = batch
+    return { batch: { ...rest, columns: [] }, memoryBytes: 0 }
+  }
+  const columns: RelationColumnBuffer[] = []
+  let memoryBytes = 0
+  for (const column of batch.columns) {
+    if (column.type === 'utf8') {
+      if (column.utf8Materialized !== false || !column.raw)
+        throw analyzerCodedError(
+          'relation.owned-raw-unsupported',
+          `Owned Raw 路径要求 Utf8 列以 raw skip 解码（列 ${column.ordinal} 不是 raw 列）`,
+        )
+      const owned = buildOwnedRawUtf8Column(column.raw)
+      memoryBytes += owned.memoryBytes
+      columns.push(owned)
+    } else {
+      columns.push(column)
+    }
+  }
+  const { rawUtf8: _rawUtf8, rawFrameOwner: _rawFrameOwner, ...rest } = batch
+  return { batch: { ...rest, columns }, memoryBytes }
+}
+
+/** 预算超限回退：从仍有效的 raw inputs 物化 JS String 批次（不持有 raw owner/lease/frame 引用）。 */
+function materializeRawBatchFromRawInput(batch: Xrb1ColumnarBatch): Xrb1ColumnarBatch {
+  if (batch.status !== 'ok') {
+    const { rawUtf8: _rawUtf8, rawFrameOwner: _rawFrameOwner, ...rest } = batch
+    return rest
+  }
+  const columns: Xrb1ColumnBuffer[] = []
+  for (const column of batch.columns) {
+    if (column.type === 'utf8' && column.utf8Materialized === false) {
+      const raw = column.raw
+      if (!raw || raw.lease.active !== true)
+        throw analyzerCodedError(
+          'owned-raw-utf8.lease-released',
+          `回退 materialized 时 raw view lease 已释放（列 ${column.ordinal}）`,
+        )
+      const values = new Array<string | null>(column.rowCount)
+      for (let row = 0; row < column.rowCount; row += 1) {
+        if (
+          column.validity &&
+          ((column.validity[row >> 3]! >> (row & 7)) & 1) === 0
+        ) {
+          values[row] = null
+          continue
+        }
+        const start = raw.offsets[row]!
+        const end = raw.offsets[row + 1]!
+        if (start > end || end > raw.data.byteLength)
+          throw analyzerCodedError(
+            'owned-raw-utf8.invalid-source',
+            `回退 materialized 时 raw offsets 越界（列 ${column.ordinal} 行 ${row}）`,
+          )
+        try {
+          values[row] = ownedFallbackUtf8Decoder.decode(raw.data.subarray(start, end))
+        } catch {
+          throw analyzerCodedError(
+            'xrb1.invalid-utf8',
+            `回退 materialized 时 Utf8 列 ${column.ordinal} 第 ${row} 行非法`,
+          )
+        }
+      }
+      columns.push({
+        ordinal: column.ordinal,
+        type: 'utf8',
+        rowCount: column.rowCount,
+        hasNulls: column.hasNulls,
+        values,
+        validity: column.validity ? column.validity.slice() : null,
+        utf8Materialized: true,
+      })
+    } else {
+      columns.push(column)
+    }
+  }
+  const { rawUtf8: _rawUtf8, rawFrameOwner: _rawFrameOwner, ...rest } = batch
+  return { ...rest, columns }
+}
+
 /** 按 schema 严格类型导出完整范围 → Relation（含 excludedRows/provenance/lineage）。 */
 export async function materializeRelation(
   options: MaterializeRelationOptions & { rawRegistrationPayload: true },
@@ -534,6 +661,26 @@ export async function materializeRelation(
   options: MaterializeRelationOptions,
 ): Promise<Relation | MaterializedRelationHandle> {
   const { engine, source, schema } = options
+  const requestedStorageMode: RelationStorageMode =
+    options.relationStorageMode ?? 'materialized'
+  if (requestedStorageMode !== 'materialized' && requestedStorageMode !== 'owned-raw-utf8')
+    throw analyzerCodedError(
+      'relation.invalid-storage-mode',
+      `relationStorageMode 非法：${String(requestedStorageMode)}`,
+    )
+  const ownedRequested = requestedStorageMode === 'owned-raw-utf8'
+  if (ownedRequested && options.rawRegistrationPayload === true)
+    throw analyzerCodedError(
+      'relation.owned-raw-payload-conflict',
+      'owned-raw-utf8 模式不创建 B3 Registration Payload，不能同时设置 rawRegistrationPayload:true',
+    )
+  const ownedMaxBytes =
+    options.ownedRawMaxBytesPerRelation ?? DEFAULT_OWNED_RAW_MAX_BYTES_PER_RELATION
+  if (!Number.isFinite(ownedMaxBytes) || ownedMaxBytes <= 0)
+    throw analyzerCodedError(
+      'relation.invalid-options',
+      `ownedRawMaxBytesPerRelation 必须是正数：${String(ownedMaxBytes)}`,
+    )
   const rawRegistrationPayload = options.rawRegistrationPayload === true
   const registrationFingerprint =
     options.registrationFingerprint ??
@@ -591,7 +738,7 @@ export async function materializeRelation(
       columns: readonly Xrb1SchemaColumn[]
       totalRows: number
     },
-    batches: Xrb1ColumnarBatch[],
+    batches: readonly RelationInputBatch[],
   ): Relation =>
     buildRelation({
       id: options.relationId ?? options.relationName,
@@ -642,6 +789,9 @@ export async function materializeRelation(
               },
               batches,
             )
+            // C2 第一阶段：L2 命中保持 materialized fallback（不做 owned reconstruction）。
+            if (ownedRequested)
+              return attachOwnedDiagnostics(cachedRelation, 'materialized', 0, 'l2-cache-hit')
             // B0/B3 决策：L2 缓存命中第一版不使用 raw payload（回退 JS String/Arrow Builder）。
             return rawRegistrationPayload ? { relation: cachedRelation } : cachedRelation
           }
@@ -680,6 +830,40 @@ export async function materializeRelation(
   let cacheBytes = 0
   let cacheAborted = false
   let released = false
+  let frameCount = 0
+
+  // C2-B Owned Relation 事务状态：全部 batch 构建成功前不提交；raw inputs 在
+  // 提交或 fallback 完成前保持 lease 活跃，提交/回退/失败后统一释放。
+  const ownedBatches: RelationBatch[] = []
+  const rawInputs: Xrb1ColumnarBatch[] = []
+  const rawLeases = new Set<Xrb1RawFrameLease>()
+  let ownedPendingBytes = 0
+  let pendingDelta = 0
+  let ownedFallbackReason: string | undefined
+  let rawInputsReleased = false
+  const captureRawInput = (batch: Xrb1ColumnarBatch): void => {
+    rawInputs.push(batch)
+    if (batch.rawUtf8) {
+      for (const view of batch.rawUtf8.values()) rawLeases.add(view.lease)
+    }
+    for (const column of batch.columns) {
+      if (column.type === 'utf8' && column.utf8Materialized === false && column.raw)
+        rawLeases.add(column.raw.lease)
+    }
+  }
+  const releaseRawInputs = (): void => {
+    if (rawInputsReleased) return
+    rawInputsReleased = true
+    for (const lease of rawLeases) lease.release()
+    rawLeases.clear()
+    rawInputs.length = 0
+  }
+  const finishPendingOwnedBytes = (): void => {
+    if (pendingDelta > 0) {
+      adjustPendingOwnedRawBytes(-pendingDelta)
+      pendingDelta = 0
+    }
+  }
   try {
     if (cache && cacheKey && canWriteCache) {
       try {
@@ -693,13 +877,38 @@ export async function materializeRelation(
         cacheAborted = true
       }
     }
-    for await (const item of iterateExportRelationFrames(engine, descriptor, {
-      ...(rawRegistrationPayload
-        ? { decodeOptions: { rawUtf8: true, utf8Materialization: 'materialize' as const } }
-        : {}),
-    })) {
-      const relationBatch = payloadBuilder ? payloadBuilder.captureBatch(item.batch) : item.batch
-      batches.push(relationBatch)
+    const decodeOptions = ownedRequested
+      ? { rawUtf8: true as const, utf8Materialization: 'skip' as const }
+      : rawRegistrationPayload
+        ? { rawUtf8: true as const, utf8Materialization: 'materialize' as const }
+        : undefined
+    for await (const item of iterateExportRelationFrames(
+      engine,
+      descriptor,
+      decodeOptions ? { decodeOptions } : {},
+    )) {
+      if (ownedRequested) {
+        captureRawInput(item.batch)
+        if (!ownedFallbackReason) {
+          const converted = convertRawBatchToOwned(item.batch)
+          if (converted.memoryBytes > 0) {
+            adjustPendingOwnedRawBytes(converted.memoryBytes)
+            pendingDelta += converted.memoryBytes
+            ownedPendingBytes += converted.memoryBytes
+          }
+          if (ownedPendingBytes > ownedMaxBytes) {
+            // 预算超限：整 Relation 回退 materialized；partial owned 引用丢弃，等待 GC。
+            ownedFallbackReason = 'budget'
+            ownedBatches.length = 0
+          } else {
+            ownedBatches.push(converted.batch)
+          }
+        }
+      } else {
+        const relationBatch = payloadBuilder ? payloadBuilder.captureBatch(item.batch) : item.batch
+        batches.push(relationBatch)
+      }
+      frameCount += 1
       if (writer && cache && !cacheAborted) {
         const needed = 4 + item.frame.byteLength
         if (cacheBytes + needed > cache.maxBytes) {
@@ -723,6 +932,8 @@ export async function materializeRelation(
     }
   } catch (error) {
     payloadBuilder?.release()
+    if (ownedRequested) releaseRawInputs()
+    finishPendingOwnedBytes()
     if (writer) await writer.abort().catch(() => undefined)
     if (!released) {
       await releaseExportRelation(engine, descriptor.exportId).catch(() => ({}))
@@ -736,27 +947,75 @@ export async function materializeRelation(
   }
   let relation: Relation
   try {
-    relation = build(
-      {
-        sheetId: descriptor.sheetId,
-        sheetName: descriptor.sheetName,
-        range: descriptor.range,
-        date1904: descriptor.date1904,
-        columns: descriptor.columns,
-        totalRows: descriptor.totalRows,
-      },
-      batches,
-    )
+    if (ownedRequested) {
+      if (ownedFallbackReason) {
+        const materializedBatches = rawInputs.map(materializeRawBatchFromRawInput)
+        ownedBatches.length = 0
+        const fallbackRelation = build(
+          {
+            sheetId: descriptor.sheetId,
+            sheetName: descriptor.sheetName,
+            range: descriptor.range,
+            date1904: descriptor.date1904,
+            columns: descriptor.columns,
+            totalRows: descriptor.totalRows,
+          },
+          materializedBatches,
+        )
+        relation = attachOwnedDiagnostics(
+          fallbackRelation,
+          'materialized',
+          0,
+          ownedFallbackReason,
+        )
+      } else {
+        const ownedRelation = build(
+          {
+            sheetId: descriptor.sheetId,
+            sheetName: descriptor.sheetName,
+            range: descriptor.range,
+            date1904: descriptor.date1904,
+            columns: descriptor.columns,
+            totalRows: descriptor.totalRows,
+          },
+          ownedBatches,
+        )
+        relation = attachOwnedDiagnostics(
+          ownedRelation,
+          'owned-raw-utf8',
+          ownedPendingBytes,
+        )
+      }
+    } else {
+      relation = build(
+        {
+          sheetId: descriptor.sheetId,
+          sheetName: descriptor.sheetName,
+          range: descriptor.range,
+          date1904: descriptor.date1904,
+          columns: descriptor.columns,
+          totalRows: descriptor.totalRows,
+        },
+        batches,
+      )
+    }
   } catch (error) {
     payloadBuilder?.release()
+    if (ownedRequested) releaseRawInputs()
+    finishPendingOwnedBytes()
     if (writer) await writer.abort().catch(() => undefined)
     throw error
   }
+  if (ownedRequested) {
+    releaseRawInputs()
+    finishPendingOwnedBytes()
+  }
   if (writer) {
-    if (relation.coverage.complete && batches.length > 0)
+    if (relation.coverage.complete && frameCount > 0)
       await writer.commit().catch(() => undefined)
     else await writer.abort().catch(() => undefined)
   }
+  if (ownedRequested) return relation
   if (rawRegistrationPayload) {
     const registrationPayload = payloadBuilder?.build()
     return registrationPayload ? { relation, registrationPayload } : { relation }

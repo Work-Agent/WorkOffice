@@ -6,6 +6,10 @@
 
 import type { Xrb1ColumnarBatch, Xrb1ColumnBuffer, Xrb1SchemaColumn } from './xrb1'
 import { Xrb1FormulaFlags, Xrb1MixedKind, Xrb1SideKind } from './xrb1'
+import {
+  isOwnedRawUtf8Column,
+  type OwnedRawUtf8Column,
+} from './owned-raw-utf8'
 import type { ExportRelationRange } from './export-relation'
 import { formatAddress } from '@genoffice/xlsx-gateway/domain/cell-address'
 import { cellLocator } from '../../shared/search-location'
@@ -19,6 +23,23 @@ export type RelationColumnType =
   | 'unknown'
 
 export type RelationRole = 'dimension' | 'measure' | 'id' | 'time' | 'text' | 'helper' | 'unknown'
+
+/** C2：Relation 存储策略；默认 materialized，仅显式 opt-in owned-raw-utf8。 */
+export type RelationStorageMode = 'materialized' | 'owned-raw-utf8'
+
+/** Relation 内部列：普通列保持 XRB1 解码形态；Owned 路径的 Utf8 列替换为独立 owned storage。 */
+export type RelationColumnBuffer = Xrb1ColumnBuffer | OwnedRawUtf8Column
+
+/** Relation 批次不携带 rawUtf8/rawFrameOwner/lease；Owned 列也不得携带 raw view。 */
+export type RelationInputBatch = Omit<
+  Xrb1ColumnarBatch,
+  'columns' | 'rawUtf8' | 'rawFrameOwner'
+> & { columns: readonly RelationColumnBuffer[] }
+
+export type RelationBatch = Omit<
+  Xrb1ColumnarBatch,
+  'columns' | 'rawUtf8' | 'rawFrameOwner'
+> & { columns: RelationColumnBuffer[] }
 
 export interface RelationColumnProvenance {
   formulaCount: number
@@ -136,14 +157,18 @@ export interface Relation {
   source: RelationSource
   columns: RelationColumn[]
   rowCount: number
-  /** 已解码的 XRB1 列式批次（保持列式，不构造逐 cell 对象） */
-  batches: Xrb1ColumnarBatch[]
+  /** 已解码的列式批次（保持列式，不构造逐 cell 对象）；owned 模式 Utf8 列为 OwnedRawUtf8Column */
+  batches: RelationBatch[]
   sideRecords: RelationSideRecord[]
   coverage: RelationCoverage
   excludedRows: number[]
   warnings: string[]
   anomalyIndex: RelationAnomalyIndex
   lineage: RelationLineage
+  /** C2 内部诊断：仅显式请求 storageMode 时出现，不进统一结果协议字段 */
+  storageMode?: RelationStorageMode
+  ownedRawBytes?: number
+  ownedRawFallbackReason?: string
 }
 
 export interface RelationDescriptorInput {
@@ -170,7 +195,7 @@ export interface BuildRelationOptions {
   ref: string
   contentHash?: string
   descriptor: RelationDescriptorInput
-  batches: readonly Xrb1ColumnarBatch[]
+  batches: readonly RelationInputBatch[]
   /** 用户可见名（key 可为内部 id c{source}、sourceColumn 或 ordinal 字符串） */
   columnNames?: Record<string, string>
   /** meta.styles 的 numberFormat 列表（用于日期列识别；可选） */
@@ -180,6 +205,9 @@ export interface BuildRelationOptions {
   warnings?: string[]
   coverage?: Partial<RelationCoverage>
   anomalyBudget?: Partial<RelationAnomalyBudget>
+  /** C2 内部诊断（仅 opt-in owned 路径由 analyzer 传入） */
+  storageMode?: RelationStorageMode
+  ownedRawFallbackReason?: string
 }
 
 export interface RelationSetCatalog {
@@ -194,10 +222,14 @@ function codedError(code: string, message: string): Error & { code: string } {
   return error
 }
 
-function columnIsNull(column: Xrb1ColumnBuffer, row: number): boolean {
+function columnIsNull(column: RelationColumnBuffer, row: number): boolean {
+  if (isOwnedRawUtf8Column(column)) {
+    if (!column.validity) return false
+    return ((column.validity[row >> 3]! >> (row & 7)) & 1) === 0
+  }
   if (column.type === 'null') return true
   if (column.type === 'utf8') {
-    if (column.values === null)
+    if (column.utf8Materialized === false)
       throw codedError(
         'relation.raw-utf8-unsupported',
         'Relation 不支持未物化 Utf8 列；请使用默认 materialize 模式或 raw-aware 消费路径',
@@ -213,7 +245,7 @@ function columnIsNull(column: Xrb1ColumnBuffer, row: number): boolean {
 }
 
 function detectMixedType(
-  batches: readonly Xrb1ColumnarBatch[],
+  batches: readonly RelationInputBatch[],
   ordinal: number,
 ): RelationColumnType {
   const seen = new Set<Xrb1MixedKind>()
@@ -238,7 +270,7 @@ function detectMixedType(
 
 function relationTypeOf(
   schemaColumn: Xrb1SchemaColumn,
-  batches: readonly Xrb1ColumnarBatch[],
+  batches: readonly RelationInputBatch[],
 ): RelationColumnType {
   switch (schemaColumn.type) {
     case 'float64':
@@ -257,7 +289,7 @@ function relationTypeOf(
 }
 
 function columnNullable(
-  batches: readonly Xrb1ColumnarBatch[],
+  batches: readonly RelationInputBatch[],
   ordinal: number,
   type: RelationColumnType,
 ): boolean {
@@ -267,7 +299,11 @@ function columnNullable(
     if (!column) continue
     if (column.type === 'null') return true
     if (column.type === 'utf8') {
-      if (column.values === null)
+      if (isOwnedRawUtf8Column(column)) {
+        if (column.hasNulls) return true
+        continue
+      }
+      if (column.utf8Materialized === false)
         throw codedError(
           'relation.raw-utf8-unsupported',
           'Relation 不支持未物化 Utf8 列；请使用默认 materialize 模式或 raw-aware 消费路径',
@@ -481,14 +517,34 @@ function buildAnomalyIndex(
 
 export function buildRelation(options: BuildRelationOptions): Relation {
   if (!options.name?.trim()) throw codedError(ERROR_CODE, 'Relation 名称不能为空')
-  const batches = [...options.batches]
-  if (batches.length === 0) throw codedError(ERROR_CODE, 'Relation 至少需要一个批次')
-  for (const batch of batches) {
-    if (batch.status !== 'ok')
+  if (options.batches.length === 0) throw codedError(ERROR_CODE, 'Relation 至少需要一个批次')
+  const batches: RelationBatch[] = []
+  let ownedRawBytes = 0
+  let hasOwnedRaw = false
+  for (const inputBatch of options.batches) {
+    if (inputBatch.status !== 'ok')
       throw codedError(
         ERROR_CODE,
-        `不能从状态帧 ${batch.status} 构建 Relation：${batch.error?.code ?? ''}`,
+        `不能从状态帧 ${inputBatch.status} 构建 Relation：${inputBatch.error?.code ?? ''}`,
       )
+    const columns: RelationColumnBuffer[] = []
+    for (const column of inputBatch.columns) {
+      if (column.type === 'utf8' && column.utf8Materialized === false) {
+        if (!isOwnedRawUtf8Column(column))
+          throw codedError(
+            'relation.raw-utf8-unsupported',
+            'Relation 不接受携带 raw view/lease 的未物化 Utf8 列；请先构建独立 OwnedRawUtf8Column',
+          )
+        hasOwnedRaw = true
+        ownedRawBytes += column.memoryBytes
+      }
+      columns.push(column)
+    }
+    const { rawUtf8: _rawUtf8, rawFrameOwner: _rawFrameOwner, ...rest } = inputBatch as RelationInputBatch & {
+      rawUtf8?: unknown
+      rawFrameOwner?: unknown
+    }
+    batches.push({ ...rest, columns })
   }
   const descriptorColumns = options.descriptor.columns
   const dataColumns = descriptorColumns.filter((column) => !column.system)
@@ -629,6 +685,8 @@ export function buildRelation(options: BuildRelationOptions): Relation {
       warnings.push(`relation.column-type-mismatch:${column.id}:${mismatchCount}`)
     if (column.type === 'unknown') warnings.push(`relation.column-unknown-type:${column.id}`)
   }
+  const storageMode: RelationStorageMode | undefined =
+    hasOwnedRaw ? 'owned-raw-utf8' : options.storageMode
   return {
     id: options.id ?? options.name,
     name: options.name,
@@ -664,6 +722,15 @@ export function buildRelation(options: BuildRelationOptions): Relation {
       engine: 'xrb1',
       batches: batches.length,
     },
+    ...(storageMode === undefined
+      ? {}
+      : {
+          storageMode,
+          ownedRawBytes: hasOwnedRaw ? ownedRawBytes : 0,
+        }),
+    ...(options.ownedRawFallbackReason
+      ? { ownedRawFallbackReason: options.ownedRawFallbackReason }
+      : {}),
   }
 }
 
@@ -735,16 +802,21 @@ export function relationColumnValues(
   for (const batch of relation.batches) {
     const decoded = batch.columns[column.ordinal]
     if (!decoded) continue
+    if (isOwnedRawUtf8Column(decoded))
+      throw codedError(
+        'relation.owned-raw-unsupported',
+        `Relation ${relation.name} 列 ${identifier} 是 Owned Raw Utf8 存储；禁止在 JS 侧按需物化/展开，请通过 DuckDB/Arrow 消费`,
+      )
     for (let row = 0; row < decoded.rowCount; row += 1) {
       if (columnIsNull(decoded, row)) values.push(null)
       else if (decoded.type === 'float64') values.push(decoded.values[row]!)
       else if (decoded.type === 'int64') values.push(decoded.values[row]!)
       else if (decoded.type === 'bool') values.push(decoded.values[row] === 1)
       else if (decoded.type === 'utf8') {
-        if (decoded.values === null)
+        if (decoded.utf8Materialized === false)
           throw codedError(
             'relation.raw-utf8-unsupported',
-            'Relation 不支持未物化 Utf8 列；请使用默认 materialize 模式或 raw-aware 消费路径',
+            'Relation 不支持未物化 Utf8 列；请使用默认 materialize 模式或 raw-aware 消耗路径',
           )
         values.push(decoded.values[row] ?? null)
       }
