@@ -1,0 +1,1622 @@
+{
+  "protocol": "xlsx-downstream-performance-v1",
+  "generatedAt": "2026-12-28T02:12:38.248Z",
+  "experiment": "T3",
+  "variant": "summary",
+  "dataset": {
+    "dataset": "numeric",
+    "rows": 100000,
+    "cols": 20,
+    "batchRows": 2048,
+    "frames": 49,
+    "frameBytes": 16347296,
+    "columnTypes": {
+      "float64": 20
+    },
+    "seed": 20261225,
+    "source": "benchmark-generated XRB1 frames (tests/helpers/xrb1-encoder.mjs + production decoder)",
+    "generationMs": 189.248,
+    "decodeMs": 146.555,
+    "xrb1FramesSha256": "e1b53d97f1dbbb9a7de0331d60a4bc4525357c991c3e726ca0b8f9843d29d3bc",
+    "querySql": "SELECT COUNT(*) AS n, SUM(c0) AS sum0, AVG(c0) AS avg0, MIN(c0) AS min0, MAX(c0) AS max0 FROM \"orders\""
+  },
+  "environment": {
+    "node": "v22.23.2",
+    "platform": "win32",
+    "arch": "x64",
+    "cpuCount": 8,
+    "totalMemMb": 16167.3,
+    "arrowVersion": "17.0.0",
+    "duckdbVersion": "1.32.0",
+    "wasm": {
+      "status": "not-used",
+      "reason": "T1/T2/T3 downstream experiments use deterministic benchmark-generated XRB1 frames; C2b wasm path is frozen and not part of these measurements"
+    },
+    "gc": "exposed",
+    "benchmarkLabel": "downstream",
+    "gcExposed": true
+  },
+  "run": {
+    "warmupRuns": 3,
+    "formalRuns": 10,
+    "order": "cold: fresh engine+materialization per run, 6 queries randomized order; hot: single materialized engine, per query fixed order warmup then formal",
+    "gc": "exposed",
+    "coldState": "cold = fresh DuckDB worker/open + fresh materialize of fixed prebuilt IPC batches + dim setup; query executed once per fresh engine in shuffled order"
+  },
+  "timings": {
+    "cold": {
+      "workerQueryIpcMs": {
+        "runs": 10,
+        "min": 19.955,
+        "max": 38.644,
+        "mean": 28.908,
+        "p50": 30.207,
+        "p95": 38.644,
+        "samples": [
+          19.955,
+          20.147,
+          21.934,
+          22.678,
+          29.891,
+          30.207,
+          33.442,
+          35.913,
+          36.265,
+          38.644
+        ]
+      },
+      "arrowResultParseMs": {
+        "runs": 10,
+        "min": 0.717,
+        "max": 2.591,
+        "mean": 1.003,
+        "p50": 0.801,
+        "p95": 2.591,
+        "samples": [
+          0.717,
+          0.765,
+          0.791,
+          0.798,
+          0.799,
+          0.801,
+          0.801,
+          0.819,
+          1.146,
+          2.591
+        ]
+      },
+      "toArrayMs": {
+        "runs": 10,
+        "min": 0.09,
+        "max": 0.167,
+        "mean": 0.111,
+        "p50": 0.097,
+        "p95": 0.167,
+        "samples": [
+          0.09,
+          0.091,
+          0.091,
+          0.091,
+          0.095,
+          0.097,
+          0.098,
+          0.133,
+          0.158,
+          0.167
+        ]
+      },
+      "toJsonMs": {
+        "runs": 10,
+        "min": 0.038,
+        "max": 0.087,
+        "mean": 0.051,
+        "p50": 0.045,
+        "p95": 0.087,
+        "samples": [
+          0.038,
+          0.04,
+          0.04,
+          0.041,
+          0.042,
+          0.045,
+          0.046,
+          0.065,
+          0.065,
+          0.087
+        ]
+      },
+      "normalizeValueMs": {
+        "runs": 10,
+        "min": 0.007,
+        "max": 0.017,
+        "mean": 0.009,
+        "p50": 0.008,
+        "p95": 0.017,
+        "samples": [
+          0.007,
+          0.007,
+          0.008,
+          0.008,
+          0.008,
+          0.008,
+          0.009,
+          0.011,
+          0.012,
+          0.017
+        ]
+      },
+      "jsonStringifyMs": {
+        "runs": 10,
+        "min": 0.012,
+        "max": 0.022,
+        "mean": 0.015,
+        "p50": 0.014,
+        "p95": 0.022,
+        "samples": [
+          0.012,
+          0.012,
+          0.012,
+          0.013,
+          0.013,
+          0.014,
+          0.014,
+          0.016,
+          0.019,
+          0.022
+        ]
+      },
+      "jsonByteLengthMs": {
+        "runs": 10,
+        "min": 0.002,
+        "max": 0.005,
+        "mean": 0.003,
+        "p50": 0.003,
+        "p95": 0.005,
+        "samples": [
+          0.002,
+          0.002,
+          0.002,
+          0.002,
+          0.002,
+          0.003,
+          0.003,
+          0.003,
+          0.004,
+          0.005
+        ]
+      },
+      "jsMaterializeMs": {
+        "runs": 10,
+        "min": 0.046,
+        "max": 0.098,
+        "mean": 0.06,
+        "p50": 0.053,
+        "p95": 0.098,
+        "samples": [
+          0.046,
+          0.047,
+          0.048,
+          0.05,
+          0.05,
+          0.053,
+          0.054,
+          0.077,
+          0.082,
+          0.098
+        ]
+      },
+      "jsonMs": {
+        "runs": 10,
+        "min": 0.014,
+        "max": 0.026,
+        "mean": 0.017,
+        "p50": 0.016,
+        "p95": 0.026,
+        "samples": [
+          0.014,
+          0.014,
+          0.014,
+          0.015,
+          0.016,
+          0.016,
+          0.016,
+          0.019,
+          0.023,
+          0.026
+        ]
+      },
+      "totalClientMs": {
+        "runs": 10,
+        "min": 0.917,
+        "max": 2.859,
+        "mean": 1.192,
+        "p50": 0.966,
+        "p95": 2.859,
+        "samples": [
+          0.917,
+          0.95,
+          0.952,
+          0.961,
+          0.964,
+          0.966,
+          0.97,
+          0.983,
+          1.396,
+          2.859
+        ]
+      },
+      "queryEndToEndMs": {
+        "runs": 10,
+        "min": 20.872,
+        "max": 39.605,
+        "mean": 30.1,
+        "p50": 31.287,
+        "p95": 39.605,
+        "samples": [
+          20.872,
+          21.099,
+          22.917,
+          23.649,
+          31.173,
+          31.287,
+          34.406,
+          36.864,
+          39.124,
+          39.605
+        ]
+      },
+      "ipcBytes": {
+        "runs": 10,
+        "min": 1090,
+        "max": 1090,
+        "mean": 1090,
+        "p50": 1090,
+        "p95": 1090,
+        "samples": [
+          1090,
+          1090,
+          1090,
+          1090,
+          1090,
+          1090,
+          1090,
+          1090,
+          1090,
+          1090
+        ]
+      },
+      "resultRows": {
+        "runs": 10,
+        "min": 1,
+        "max": 1,
+        "mean": 1,
+        "p50": 1,
+        "p95": 1,
+        "samples": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1
+        ]
+      },
+      "resultBytes": {
+        "runs": 10,
+        "min": 114,
+        "max": 114,
+        "mean": 114,
+        "p50": 114,
+        "p95": 114,
+        "samples": [
+          114,
+          114,
+          114,
+          114,
+          114,
+          114,
+          114,
+          114,
+          114,
+          114
+        ]
+      }
+    },
+    "hot": {
+      "workerQueryIpcMs": {
+        "runs": 10,
+        "min": 17.695,
+        "max": 34.444,
+        "mean": 23.181,
+        "p50": 20.909,
+        "p95": 34.444,
+        "samples": [
+          17.695,
+          19.008,
+          19.369,
+          19.382,
+          19.782,
+          20.909,
+          23.829,
+          25.505,
+          31.883,
+          34.444
+        ]
+      },
+      "arrowResultParseMs": {
+        "runs": 10,
+        "min": 0.736,
+        "max": 1.096,
+        "mean": 0.813,
+        "p50": 0.762,
+        "p95": 1.096,
+        "samples": [
+          0.736,
+          0.738,
+          0.74,
+          0.749,
+          0.752,
+          0.762,
+          0.788,
+          0.789,
+          0.979,
+          1.096
+        ]
+      },
+      "toArrayMs": {
+        "runs": 10,
+        "min": 0.084,
+        "max": 0.097,
+        "mean": 0.091,
+        "p50": 0.091,
+        "p95": 0.097,
+        "samples": [
+          0.084,
+          0.088,
+          0.089,
+          0.089,
+          0.09,
+          0.091,
+          0.092,
+          0.095,
+          0.096,
+          0.097
+        ]
+      },
+      "toJsonMs": {
+        "runs": 10,
+        "min": 0.037,
+        "max": 0.044,
+        "mean": 0.04,
+        "p50": 0.04,
+        "p95": 0.044,
+        "samples": [
+          0.037,
+          0.038,
+          0.038,
+          0.039,
+          0.04,
+          0.04,
+          0.04,
+          0.04,
+          0.042,
+          0.044
+        ]
+      },
+      "normalizeValueMs": {
+        "runs": 10,
+        "min": 0.007,
+        "max": 0.008,
+        "mean": 0.008,
+        "p50": 0.008,
+        "p95": 0.008,
+        "samples": [
+          0.007,
+          0.007,
+          0.007,
+          0.007,
+          0.007,
+          0.008,
+          0.008,
+          0.008,
+          0.008,
+          0.008
+        ]
+      },
+      "jsonStringifyMs": {
+        "runs": 10,
+        "min": 0.012,
+        "max": 0.013,
+        "mean": 0.012,
+        "p50": 0.013,
+        "p95": 0.013,
+        "samples": [
+          0.012,
+          0.012,
+          0.012,
+          0.012,
+          0.012,
+          0.013,
+          0.013,
+          0.013,
+          0.013,
+          0.013
+        ]
+      },
+      "jsonByteLengthMs": {
+        "runs": 10,
+        "min": 0.001,
+        "max": 0.002,
+        "mean": 0.001,
+        "p50": 0.001,
+        "p95": 0.002,
+        "samples": [
+          0.001,
+          0.001,
+          0.001,
+          0.001,
+          0.001,
+          0.001,
+          0.001,
+          0.002,
+          0.002,
+          0.002
+        ]
+      },
+      "jsMaterializeMs": {
+        "runs": 10,
+        "min": 0.045,
+        "max": 0.052,
+        "mean": 0.047,
+        "p50": 0.048,
+        "p95": 0.052,
+        "samples": [
+          0.045,
+          0.045,
+          0.046,
+          0.046,
+          0.047,
+          0.048,
+          0.048,
+          0.048,
+          0.05,
+          0.052
+        ]
+      },
+      "jsonMs": {
+        "runs": 10,
+        "min": 0.013,
+        "max": 0.015,
+        "mean": 0.014,
+        "p50": 0.014,
+        "p95": 0.015,
+        "samples": [
+          0.013,
+          0.013,
+          0.014,
+          0.014,
+          0.014,
+          0.014,
+          0.014,
+          0.014,
+          0.014,
+          0.015
+        ]
+      },
+      "totalClientMs": {
+        "runs": 10,
+        "min": 0.881,
+        "max": 1.258,
+        "mean": 0.965,
+        "p50": 0.913,
+        "p95": 1.258,
+        "samples": [
+          0.881,
+          0.886,
+          0.895,
+          0.901,
+          0.906,
+          0.913,
+          0.942,
+          0.943,
+          1.129,
+          1.258
+        ]
+      },
+      "queryEndToEndMs": {
+        "runs": 10,
+        "min": 18.576,
+        "max": 35.33,
+        "mean": 24.146,
+        "p50": 22.038,
+        "p95": 35.33,
+        "samples": [
+          18.576,
+          19.951,
+          20.311,
+          20.64,
+          20.682,
+          22.038,
+          24.724,
+          26.418,
+          32.79,
+          35.33
+        ]
+      },
+      "ipcBytes": {
+        "runs": 10,
+        "min": 1090,
+        "max": 1090,
+        "mean": 1090,
+        "p50": 1090,
+        "p95": 1090,
+        "samples": [
+          1090,
+          1090,
+          1090,
+          1090,
+          1090,
+          1090,
+          1090,
+          1090,
+          1090,
+          1090
+        ]
+      },
+      "resultRows": {
+        "runs": 10,
+        "min": 1,
+        "max": 1,
+        "mean": 1,
+        "p50": 1,
+        "p95": 1,
+        "samples": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1
+        ]
+      },
+      "resultBytes": {
+        "runs": 10,
+        "min": 114,
+        "max": 114,
+        "mean": 114,
+        "p50": 114,
+        "p95": 114,
+        "samples": [
+          114,
+          114,
+          114,
+          114,
+          114,
+          114,
+          114,
+          114,
+          114,
+          114
+        ]
+      }
+    },
+    "workerRoundtripBaselineMs": {
+      "runs": 10,
+      "min": 0.023,
+      "max": 0.194,
+      "mean": 0.093,
+      "p50": 0.086,
+      "p95": 0.194,
+      "samples": [
+        0.023,
+        0.026,
+        0.03,
+        0.063,
+        0.077,
+        0.086,
+        0.103,
+        0.16,
+        0.163,
+        0.194
+      ]
+    },
+    "coldState": {
+      "method": "fresh engine per run; materialize time and SQL setup excluded from query timings",
+      "coldOrders": [
+        [
+          "quantile",
+          "window",
+          "group100",
+          "joinDim",
+          "topN",
+          "summary"
+        ],
+        [
+          "group100",
+          "summary",
+          "joinDim",
+          "topN",
+          "quantile",
+          "window"
+        ],
+        [
+          "window",
+          "topN",
+          "group100",
+          "joinDim",
+          "quantile",
+          "summary"
+        ],
+        [
+          "group100",
+          "joinDim",
+          "summary",
+          "window",
+          "topN",
+          "quantile"
+        ],
+        [
+          "group100",
+          "topN",
+          "quantile",
+          "window",
+          "joinDim",
+          "summary"
+        ],
+        [
+          "summary",
+          "group100",
+          "joinDim",
+          "topN",
+          "window",
+          "quantile"
+        ],
+        [
+          "window",
+          "quantile",
+          "group100",
+          "joinDim",
+          "topN",
+          "summary"
+        ],
+        [
+          "topN",
+          "summary",
+          "quantile",
+          "window",
+          "group100",
+          "joinDim"
+        ],
+        [
+          "quantile",
+          "window",
+          "joinDim",
+          "group100",
+          "summary",
+          "topN"
+        ],
+        [
+          "topN",
+          "quantile",
+          "window",
+          "group100",
+          "joinDim",
+          "summary"
+        ],
+        [
+          "group100",
+          "summary",
+          "window",
+          "joinDim",
+          "topN",
+          "quantile"
+        ],
+        [
+          "joinDim",
+          "quantile",
+          "topN",
+          "group100",
+          "window",
+          "summary"
+        ],
+        [
+          "group100",
+          "topN",
+          "window",
+          "joinDim",
+          "summary",
+          "quantile"
+        ]
+      ],
+      "setup": {
+        "runs": 13,
+        "min": 2011.339,
+        "max": 2224.217,
+        "mean": 2071.349,
+        "p50": 2049.454,
+        "p95": 2134.782,
+        "samples": [
+          2011.339,
+          2025.253,
+          2027.962,
+          2032.014,
+          2033.669,
+          2040.829,
+          2049.454,
+          2057.686,
+          2068.449,
+          2100.654,
+          2121.231,
+          2134.782,
+          2224.217
+        ]
+      },
+      "materializeMs": {
+        "runs": 13,
+        "min": 486.844,
+        "max": 556.142,
+        "mean": 514.706,
+        "p50": 511.457,
+        "p95": 553.989,
+        "samples": [
+          486.844,
+          489.077,
+          495.487,
+          495.719,
+          501.698,
+          501.714,
+          511.457,
+          519.04,
+          521.863,
+          528.724,
+          529.418,
+          553.989,
+          556.142
+        ]
+      }
+    },
+    "hotState": {
+      "method": "one materialized relation; warmup then formal per query",
+      "setup": {
+        "instantiateMs": 1266.723,
+        "openMs": 271.859,
+        "cloneMs": 4.182,
+        "materializeMs": 572.606,
+        "dimSetupMs": 101.361,
+        "totalSetupMs": 2216.73
+      }
+    },
+    "duckdbSqlExecutionMs": {
+      "status": "measured-probe",
+      "scope": "DuckDB EXPLAIN ANALYZE reported Total Time (hot, after formal runs)",
+      "runs": 3,
+      "min": 18.9,
+      "max": 37,
+      "mean": 26.367,
+      "p50": 23.2,
+      "p95": 37,
+      "samples": [
+        18.9,
+        23.2,
+        37
+      ]
+    },
+    "arrowResultReturnMs": {
+      "status": "derived",
+      "method": "p50(hot workerQueryIpcMs) - p50(hot EXPLAIN ANALYZE Total Time); includes Arrow result IPC encode + worker->main transfer + scheduling residual; not a direct hook",
+      "p50Ms": 0,
+      "p95Ms": 0
+    },
+    "resultConversionStages": {
+      "workerQueryIpcMs": "DuckDB execution + worker Arrow IPC encode + buffer transfer + worker RPC (combined)",
+      "arrowResultParseMs": "JS apache-arrow RecordBatchReader + new Table parse",
+      "toArrayMs": "table.toArray()",
+      "toJsonMs": "row.toJSON()",
+      "normalizeValueMs": "production-equivalent normalizeValue per row",
+      "jsonStringifyMs": "JSON.stringify per row",
+      "jsonByteLengthMs": "Buffer.byteLength per row",
+      "note": "cold/hot each field summarized separately; queryEndToEndMs = workerQueryIpcMs + totalClientMs"
+    }
+  },
+  "memory": {
+    "cold": {
+      "processPeakBytes": {
+        "rssBytes": 484257792,
+        "heapUsedBytes": 15682288,
+        "heapTotalBytes": 22122496,
+        "externalBytes": 51054159,
+        "arrayBuffersBytes": 48742887
+      },
+      "processPeakMb": {
+        "rssMb": 461.82,
+        "heapUsedMb": 14.96,
+        "externalMb": 48.69,
+        "arrayBuffersMb": 46.48
+      },
+      "duckdbWorkerHeapPeakBytes": 98473232,
+      "duckdbWorkerHeapPeakMb": 93.91,
+      "perRunPeaks": [
+        {
+          "peaks": {
+            "rssBytes": 461574144,
+            "heapUsedBytes": 15404864,
+            "heapTotalBytes": 21073920,
+            "externalBytes": 51054127,
+            "arrayBuffersBytes": 48742887
+          },
+          "duckdbWorkerHeapPeakBytes": 98169928
+        },
+        {
+          "peaks": {
+            "rssBytes": 478752768,
+            "heapUsedBytes": 15429840,
+            "heapTotalBytes": 21073920,
+            "externalBytes": 51046837,
+            "arrayBuffersBytes": 48742887
+          },
+          "duckdbWorkerHeapPeakBytes": 98473232
+        },
+        {
+          "peaks": {
+            "rssBytes": 448737280,
+            "heapUsedBytes": 15425336,
+            "heapTotalBytes": 21073920,
+            "externalBytes": 51048343,
+            "arrayBuffersBytes": 48742887
+          },
+          "duckdbWorkerHeapPeakBytes": 98145760
+        },
+        {
+          "peaks": {
+            "rssBytes": 484257792,
+            "heapUsedBytes": 15539904,
+            "heapTotalBytes": 21598208,
+            "externalBytes": 51046837,
+            "arrayBuffersBytes": 48742887
+          },
+          "duckdbWorkerHeapPeakBytes": 98239160
+        },
+        {
+          "peaks": {
+            "rssBytes": 472772608,
+            "heapUsedBytes": 15532768,
+            "heapTotalBytes": 21860352,
+            "externalBytes": 51047143,
+            "arrayBuffersBytes": 48742887
+          },
+          "duckdbWorkerHeapPeakBytes": 66753672
+        },
+        {
+          "peaks": {
+            "rssBytes": 475086848,
+            "heapUsedBytes": 15606288,
+            "heapTotalBytes": 21860352,
+            "externalBytes": 51053069,
+            "arrayBuffersBytes": 48742887
+          },
+          "duckdbWorkerHeapPeakBytes": 98227400
+        },
+        {
+          "peaks": {
+            "rssBytes": 458858496,
+            "heapUsedBytes": 15633168,
+            "heapTotalBytes": 21860352,
+            "externalBytes": 51046837,
+            "arrayBuffersBytes": 48742887
+          },
+          "duckdbWorkerHeapPeakBytes": 67333304
+        },
+        {
+          "peaks": {
+            "rssBytes": 456298496,
+            "heapUsedBytes": 15660968,
+            "heapTotalBytes": 21860352,
+            "externalBytes": 51054159,
+            "arrayBuffersBytes": 48742887
+          },
+          "duckdbWorkerHeapPeakBytes": 98203776
+        },
+        {
+          "peaks": {
+            "rssBytes": 482545664,
+            "heapUsedBytes": 15682288,
+            "heapTotalBytes": 22122496,
+            "externalBytes": 51048893,
+            "arrayBuffersBytes": 48742887
+          },
+          "duckdbWorkerHeapPeakBytes": 98386784
+        },
+        {
+          "peaks": {
+            "rssBytes": 468463616,
+            "heapUsedBytes": 15680448,
+            "heapTotalBytes": 21598208,
+            "externalBytes": 51046837,
+            "arrayBuffersBytes": 48742887
+          },
+          "duckdbWorkerHeapPeakBytes": 67208360
+        }
+      ],
+      "note": "RSS is process-wide and includes DuckDB worker; main heap/arrayBuffers and worker heap are separate metrics (not additive)"
+    },
+    "hot": {
+      "processPeakBytes": {
+        "rssBytes": 451239936,
+        "heapUsedBytes": 15702520,
+        "heapTotalBytes": 22908928,
+        "externalBytes": 51047894,
+        "arrayBuffersBytes": 48743944
+      },
+      "processPeakMb": {
+        "rssMb": 430.34,
+        "heapUsedMb": 14.98,
+        "externalMb": 48.68,
+        "arrayBuffersMb": 46.49
+      },
+      "duckdbWorkerHeapPeakBytes": 98416120,
+      "duckdbWorkerHeapPeakMb": 93.86,
+      "perRunPeaks": [
+        {
+          "peaks": {
+            "rssBytes": 451112960,
+            "heapUsedBytes": 15691328,
+            "heapTotalBytes": 21860352,
+            "externalBytes": 51046837,
+            "arrayBuffersBytes": 48742887
+          },
+          "duckdbWorkerHeapPeakBytes": 98218944
+        },
+        {
+          "peaks": {
+            "rssBytes": 451112960,
+            "heapUsedBytes": 15693816,
+            "heapTotalBytes": 21860352,
+            "externalBytes": 51046837,
+            "arrayBuffersBytes": 48742887
+          },
+          "duckdbWorkerHeapPeakBytes": 98239872
+        },
+        {
+          "peaks": {
+            "rssBytes": 451112960,
+            "heapUsedBytes": 15694624,
+            "heapTotalBytes": 21598208,
+            "externalBytes": 51046837,
+            "arrayBuffersBytes": 48742887
+          },
+          "duckdbWorkerHeapPeakBytes": 98260904
+        },
+        {
+          "peaks": {
+            "rssBytes": 451158016,
+            "heapUsedBytes": 15702520,
+            "heapTotalBytes": 22908928,
+            "externalBytes": 51047894,
+            "arrayBuffersBytes": 48743944
+          },
+          "duckdbWorkerHeapPeakBytes": 98282128
+        },
+        {
+          "peaks": {
+            "rssBytes": 451162112,
+            "heapUsedBytes": 15696488,
+            "heapTotalBytes": 21860352,
+            "externalBytes": 51047894,
+            "arrayBuffersBytes": 48742887
+          },
+          "duckdbWorkerHeapPeakBytes": 98310000
+        },
+        {
+          "peaks": {
+            "rssBytes": 451162112,
+            "heapUsedBytes": 15697088,
+            "heapTotalBytes": 21598208,
+            "externalBytes": 51046837,
+            "arrayBuffersBytes": 48742887
+          },
+          "duckdbWorkerHeapPeakBytes": 98332112
+        },
+        {
+          "peaks": {
+            "rssBytes": 451166208,
+            "heapUsedBytes": 15697632,
+            "heapTotalBytes": 22908928,
+            "externalBytes": 51046837,
+            "arrayBuffersBytes": 48742887
+          },
+          "duckdbWorkerHeapPeakBytes": 98353104
+        },
+        {
+          "peaks": {
+            "rssBytes": 451166208,
+            "heapUsedBytes": 15698432,
+            "heapTotalBytes": 22908928,
+            "externalBytes": 51046837,
+            "arrayBuffersBytes": 48742887
+          },
+          "duckdbWorkerHeapPeakBytes": 98374096
+        },
+        {
+          "peaks": {
+            "rssBytes": 451239936,
+            "heapUsedBytes": 15699264,
+            "heapTotalBytes": 22646784,
+            "externalBytes": 51046837,
+            "arrayBuffersBytes": 48742887
+          },
+          "duckdbWorkerHeapPeakBytes": 98395088
+        },
+        {
+          "peaks": {
+            "rssBytes": 451239936,
+            "heapUsedBytes": 15699624,
+            "heapTotalBytes": 22908928,
+            "externalBytes": 51046837,
+            "arrayBuffersBytes": 48742887
+          },
+          "duckdbWorkerHeapPeakBytes": 98416120
+        }
+      ],
+      "note": "RSS is process-wide and includes DuckDB worker; main heap/arrayBuffers and worker heap are separate metrics (not additive)"
+    },
+    "processBaseline": {
+      "rssBytes": 168243200,
+      "heapUsedBytes": 16000728,
+      "heapTotalBytes": 23171072,
+      "externalBytes": 51064956,
+      "arrayBuffersBytes": 48742887
+    },
+    "retainedRelationBytes": {
+      "status": "unavailable",
+      "reason": "DuckDB-Wasm does not expose materialized table byte size; process RSS includes worker, and worker heap excludes WASM linear memory"
+    },
+    "materializationPeak": {
+      "status": "not-isolated",
+      "reason": "T3 materialization happens during setup; query memory peaks are recorded separately; see T2 for materializationPeakBytes"
+    }
+  },
+  "correctness": {
+    "cold": {
+      "resultParity": true,
+      "stableAcrossRuns": true,
+      "samplesChecked": 10,
+      "rowCount": true,
+      "sortingStability": {
+        "status": "not-applicable",
+        "reason": "query has no ORDER BY; result parity still verified"
+      },
+      "nullParity": true,
+      "numericParity": true,
+      "stringUtf8BytesParity": true,
+      "mixedSemantics": true,
+      "int64Precision": true,
+      "emptyStringVsNull": true,
+      "firstMismatch": null
+    },
+    "hot": {
+      "resultParity": true,
+      "stableAcrossRuns": true,
+      "samplesChecked": 10,
+      "rowCount": true,
+      "sortingStability": {
+        "status": "not-applicable",
+        "reason": "query has no ORDER BY; result parity still verified"
+      },
+      "nullParity": true,
+      "numericParity": true,
+      "stringUtf8BytesParity": true,
+      "mixedSemantics": true,
+      "int64Precision": true,
+      "emptyStringVsNull": true,
+      "firstMismatch": null
+    },
+    "allPassed": true
+  },
+  "rawSamples": {
+    "cold": [
+      {
+        "workerQueryIpcMs": 22.678,
+        "arrowResultParseMs": 0.819,
+        "toArrayMs": 0.091,
+        "toJsonMs": 0.038,
+        "normalizeValueMs": 0.007,
+        "jsonStringifyMs": 0.012,
+        "jsonByteLengthMs": 0.003,
+        "jsMaterializeMs": 0.046,
+        "jsonMs": 0.014,
+        "totalClientMs": 0.97,
+        "queryEndToEndMs": 23.649,
+        "ipcBytes": 1090,
+        "resultRows": 1,
+        "resultBytes": 114,
+        "runIndex": 3,
+        "position": 2,
+        "engineSetupMs": 2224.217,
+        "materializeMs": 519.04
+      },
+      {
+        "workerQueryIpcMs": 20.147,
+        "arrowResultParseMs": 0.791,
+        "toArrayMs": 0.095,
+        "toJsonMs": 0.041,
+        "normalizeValueMs": 0.008,
+        "jsonStringifyMs": 0.013,
+        "jsonByteLengthMs": 0.003,
+        "jsMaterializeMs": 0.05,
+        "jsonMs": 0.016,
+        "totalClientMs": 0.952,
+        "queryEndToEndMs": 21.099,
+        "ipcBytes": 1090,
+        "resultRows": 1,
+        "resultBytes": 114,
+        "runIndex": 4,
+        "position": 5,
+        "engineSetupMs": 2011.339,
+        "materializeMs": 489.077
+      },
+      {
+        "workerQueryIpcMs": 35.913,
+        "arrowResultParseMs": 0.798,
+        "toArrayMs": 0.09,
+        "toJsonMs": 0.04,
+        "normalizeValueMs": 0.008,
+        "jsonStringifyMs": 0.012,
+        "jsonByteLengthMs": 0.002,
+        "jsMaterializeMs": 0.048,
+        "jsonMs": 0.014,
+        "totalClientMs": 0.95,
+        "queryEndToEndMs": 36.864,
+        "ipcBytes": 1090,
+        "resultRows": 1,
+        "resultBytes": 114,
+        "runIndex": 5,
+        "position": 0,
+        "engineSetupMs": 2049.454,
+        "materializeMs": 528.724
+      },
+      {
+        "workerQueryIpcMs": 36.265,
+        "arrowResultParseMs": 2.591,
+        "toArrayMs": 0.167,
+        "toJsonMs": 0.065,
+        "normalizeValueMs": 0.012,
+        "jsonStringifyMs": 0.019,
+        "jsonByteLengthMs": 0.004,
+        "jsMaterializeMs": 0.077,
+        "jsonMs": 0.023,
+        "totalClientMs": 2.859,
+        "queryEndToEndMs": 39.124,
+        "ipcBytes": 1090,
+        "resultRows": 1,
+        "resultBytes": 114,
+        "runIndex": 6,
+        "position": 5,
+        "engineSetupMs": 2033.669,
+        "materializeMs": 553.989
+      },
+      {
+        "workerQueryIpcMs": 38.644,
+        "arrowResultParseMs": 0.801,
+        "toArrayMs": 0.091,
+        "toJsonMs": 0.045,
+        "normalizeValueMs": 0.008,
+        "jsonStringifyMs": 0.014,
+        "jsonByteLengthMs": 0.002,
+        "jsMaterializeMs": 0.053,
+        "jsonMs": 0.016,
+        "totalClientMs": 0.961,
+        "queryEndToEndMs": 39.605,
+        "ipcBytes": 1090,
+        "resultRows": 1,
+        "resultBytes": 114,
+        "runIndex": 7,
+        "position": 1,
+        "engineSetupMs": 2068.449,
+        "materializeMs": 486.844
+      },
+      {
+        "workerQueryIpcMs": 29.891,
+        "arrowResultParseMs": 1.146,
+        "toArrayMs": 0.133,
+        "toJsonMs": 0.087,
+        "normalizeValueMs": 0.011,
+        "jsonStringifyMs": 0.016,
+        "jsonByteLengthMs": 0.003,
+        "jsMaterializeMs": 0.098,
+        "jsonMs": 0.019,
+        "totalClientMs": 1.396,
+        "queryEndToEndMs": 31.287,
+        "ipcBytes": 1090,
+        "resultRows": 1,
+        "resultBytes": 114,
+        "runIndex": 8,
+        "position": 4,
+        "engineSetupMs": 2032.014,
+        "materializeMs": 511.457
+      },
+      {
+        "workerQueryIpcMs": 30.207,
+        "arrowResultParseMs": 0.799,
+        "toArrayMs": 0.097,
+        "toJsonMs": 0.046,
+        "normalizeValueMs": 0.009,
+        "jsonStringifyMs": 0.014,
+        "jsonByteLengthMs": 0.002,
+        "jsMaterializeMs": 0.054,
+        "jsonMs": 0.016,
+        "totalClientMs": 0.966,
+        "queryEndToEndMs": 31.173,
+        "ipcBytes": 1090,
+        "resultRows": 1,
+        "resultBytes": 114,
+        "runIndex": 9,
+        "position": 5,
+        "engineSetupMs": 2025.253,
+        "materializeMs": 529.418
+      },
+      {
+        "workerQueryIpcMs": 21.934,
+        "arrowResultParseMs": 0.717,
+        "toArrayMs": 0.158,
+        "toJsonMs": 0.065,
+        "normalizeValueMs": 0.017,
+        "jsonStringifyMs": 0.022,
+        "jsonByteLengthMs": 0.005,
+        "jsMaterializeMs": 0.082,
+        "jsonMs": 0.026,
+        "totalClientMs": 0.983,
+        "queryEndToEndMs": 22.917,
+        "ipcBytes": 1090,
+        "resultRows": 1,
+        "resultBytes": 114,
+        "runIndex": 10,
+        "position": 1,
+        "engineSetupMs": 2027.962,
+        "materializeMs": 501.698
+      },
+      {
+        "workerQueryIpcMs": 19.955,
+        "arrowResultParseMs": 0.765,
+        "toArrayMs": 0.091,
+        "toJsonMs": 0.04,
+        "normalizeValueMs": 0.007,
+        "jsonStringifyMs": 0.012,
+        "jsonByteLengthMs": 0.002,
+        "jsMaterializeMs": 0.047,
+        "jsonMs": 0.014,
+        "totalClientMs": 0.917,
+        "queryEndToEndMs": 20.872,
+        "ipcBytes": 1090,
+        "resultRows": 1,
+        "resultBytes": 114,
+        "runIndex": 11,
+        "position": 5,
+        "engineSetupMs": 2121.231,
+        "materializeMs": 495.719
+      },
+      {
+        "workerQueryIpcMs": 33.442,
+        "arrowResultParseMs": 0.801,
+        "toArrayMs": 0.098,
+        "toJsonMs": 0.042,
+        "normalizeValueMs": 0.008,
+        "jsonStringifyMs": 0.013,
+        "jsonByteLengthMs": 0.002,
+        "jsMaterializeMs": 0.05,
+        "jsonMs": 0.015,
+        "totalClientMs": 0.964,
+        "queryEndToEndMs": 34.406,
+        "ipcBytes": 1090,
+        "resultRows": 1,
+        "resultBytes": 114,
+        "runIndex": 12,
+        "position": 4,
+        "engineSetupMs": 2134.782,
+        "materializeMs": 556.142
+      }
+    ],
+    "hot": [
+      {
+        "workerQueryIpcMs": 20.909,
+        "arrowResultParseMs": 0.979,
+        "toArrayMs": 0.091,
+        "toJsonMs": 0.037,
+        "normalizeValueMs": 0.008,
+        "jsonStringifyMs": 0.013,
+        "jsonByteLengthMs": 0.001,
+        "jsMaterializeMs": 0.045,
+        "jsonMs": 0.014,
+        "totalClientMs": 1.129,
+        "queryEndToEndMs": 22.038,
+        "ipcBytes": 1090,
+        "resultRows": 1,
+        "resultBytes": 114
+      },
+      {
+        "workerQueryIpcMs": 19.369,
+        "arrowResultParseMs": 0.788,
+        "toArrayMs": 0.092,
+        "toJsonMs": 0.04,
+        "normalizeValueMs": 0.008,
+        "jsonStringifyMs": 0.013,
+        "jsonByteLengthMs": 0.001,
+        "jsMaterializeMs": 0.048,
+        "jsonMs": 0.015,
+        "totalClientMs": 0.942,
+        "queryEndToEndMs": 20.311,
+        "ipcBytes": 1090,
+        "resultRows": 1,
+        "resultBytes": 114
+      },
+      {
+        "workerQueryIpcMs": 19.782,
+        "arrowResultParseMs": 0.752,
+        "toArrayMs": 0.089,
+        "toJsonMs": 0.038,
+        "normalizeValueMs": 0.007,
+        "jsonStringifyMs": 0.013,
+        "jsonByteLengthMs": 0.001,
+        "jsMaterializeMs": 0.045,
+        "jsonMs": 0.014,
+        "totalClientMs": 0.901,
+        "queryEndToEndMs": 20.682,
+        "ipcBytes": 1090,
+        "resultRows": 1,
+        "resultBytes": 114
+      },
+      {
+        "workerQueryIpcMs": 23.829,
+        "arrowResultParseMs": 0.74,
+        "toArrayMs": 0.095,
+        "toJsonMs": 0.038,
+        "normalizeValueMs": 0.007,
+        "jsonStringifyMs": 0.012,
+        "jsonByteLengthMs": 0.002,
+        "jsMaterializeMs": 0.046,
+        "jsonMs": 0.014,
+        "totalClientMs": 0.895,
+        "queryEndToEndMs": 24.724,
+        "ipcBytes": 1090,
+        "resultRows": 1,
+        "resultBytes": 114
+      },
+      {
+        "workerQueryIpcMs": 19.382,
+        "arrowResultParseMs": 1.096,
+        "toArrayMs": 0.097,
+        "toJsonMs": 0.044,
+        "normalizeValueMs": 0.008,
+        "jsonStringifyMs": 0.012,
+        "jsonByteLengthMs": 0.002,
+        "jsMaterializeMs": 0.052,
+        "jsonMs": 0.013,
+        "totalClientMs": 1.258,
+        "queryEndToEndMs": 20.64,
+        "ipcBytes": 1090,
+        "resultRows": 1,
+        "resultBytes": 114
+      },
+      {
+        "workerQueryIpcMs": 31.883,
+        "arrowResultParseMs": 0.749,
+        "toArrayMs": 0.096,
+        "toJsonMs": 0.04,
+        "normalizeValueMs": 0.008,
+        "jsonStringifyMs": 0.013,
+        "jsonByteLengthMs": 0.001,
+        "jsMaterializeMs": 0.047,
+        "jsonMs": 0.014,
+        "totalClientMs": 0.906,
+        "queryEndToEndMs": 32.79,
+        "ipcBytes": 1090,
+        "resultRows": 1,
+        "resultBytes": 114
+      },
+      {
+        "workerQueryIpcMs": 19.008,
+        "arrowResultParseMs": 0.789,
+        "toArrayMs": 0.09,
+        "toJsonMs": 0.042,
+        "normalizeValueMs": 0.007,
+        "jsonStringifyMs": 0.012,
+        "jsonByteLengthMs": 0.002,
+        "jsMaterializeMs": 0.05,
+        "jsonMs": 0.014,
+        "totalClientMs": 0.943,
+        "queryEndToEndMs": 19.951,
+        "ipcBytes": 1090,
+        "resultRows": 1,
+        "resultBytes": 114
+      },
+      {
+        "workerQueryIpcMs": 25.505,
+        "arrowResultParseMs": 0.762,
+        "toArrayMs": 0.088,
+        "toJsonMs": 0.04,
+        "normalizeValueMs": 0.008,
+        "jsonStringifyMs": 0.013,
+        "jsonByteLengthMs": 0.001,
+        "jsMaterializeMs": 0.048,
+        "jsonMs": 0.014,
+        "totalClientMs": 0.913,
+        "queryEndToEndMs": 26.418,
+        "ipcBytes": 1090,
+        "resultRows": 1,
+        "resultBytes": 114
+      },
+      {
+        "workerQueryIpcMs": 34.444,
+        "arrowResultParseMs": 0.738,
+        "toArrayMs": 0.089,
+        "toJsonMs": 0.039,
+        "normalizeValueMs": 0.007,
+        "jsonStringifyMs": 0.012,
+        "jsonByteLengthMs": 0.001,
+        "jsMaterializeMs": 0.046,
+        "jsonMs": 0.013,
+        "totalClientMs": 0.886,
+        "queryEndToEndMs": 35.33,
+        "ipcBytes": 1090,
+        "resultRows": 1,
+        "resultBytes": 114
+      },
+      {
+        "workerQueryIpcMs": 17.695,
+        "arrowResultParseMs": 0.736,
+        "toArrayMs": 0.084,
+        "toJsonMs": 0.04,
+        "normalizeValueMs": 0.007,
+        "jsonStringifyMs": 0.012,
+        "jsonByteLengthMs": 0.001,
+        "jsMaterializeMs": 0.048,
+        "jsonMs": 0.014,
+        "totalClientMs": 0.881,
+        "queryEndToEndMs": 18.576,
+        "ipcBytes": 1090,
+        "resultRows": 1,
+        "resultBytes": 114
+      }
+    ]
+  },
+  "warmupSamples": {
+    "cold": [
+      {
+        "workerQueryIpcMs": 43.92,
+        "arrowResultParseMs": 0.924,
+        "toArrayMs": 0.102,
+        "toJsonMs": 0.044,
+        "normalizeValueMs": 0.008,
+        "jsonStringifyMs": 0.013,
+        "jsonByteLengthMs": 0.002,
+        "jsMaterializeMs": 0.052,
+        "jsonMs": 0.015,
+        "totalClientMs": 1.092,
+        "queryEndToEndMs": 45.012,
+        "ipcBytes": 1090,
+        "resultRows": 1,
+        "resultBytes": 114,
+        "runIndex": 0,
+        "position": 5,
+        "engineSetupMs": 2057.686,
+        "materializeMs": 495.487
+      },
+      {
+        "workerQueryIpcMs": 29.317,
+        "arrowResultParseMs": 0.777,
+        "toArrayMs": 0.052,
+        "toJsonMs": 0.025,
+        "normalizeValueMs": 0.007,
+        "jsonStringifyMs": 0.011,
+        "jsonByteLengthMs": 0.002,
+        "jsMaterializeMs": 0.032,
+        "jsonMs": 0.013,
+        "totalClientMs": 0.874,
+        "queryEndToEndMs": 30.192,
+        "ipcBytes": 1090,
+        "resultRows": 1,
+        "resultBytes": 114,
+        "runIndex": 1,
+        "position": 1,
+        "engineSetupMs": 2100.654,
+        "materializeMs": 501.714
+      },
+      {
+        "workerQueryIpcMs": 40.232,
+        "arrowResultParseMs": 0.724,
+        "toArrayMs": 0.093,
+        "toJsonMs": 0.038,
+        "normalizeValueMs": 0.007,
+        "jsonStringifyMs": 0.013,
+        "jsonByteLengthMs": 0.002,
+        "jsMaterializeMs": 0.045,
+        "jsonMs": 0.015,
+        "totalClientMs": 0.877,
+        "queryEndToEndMs": 41.109,
+        "ipcBytes": 1090,
+        "resultRows": 1,
+        "resultBytes": 114,
+        "runIndex": 2,
+        "position": 5,
+        "engineSetupMs": 2040.829,
+        "materializeMs": 521.863
+      }
+    ],
+    "hot": [
+      {
+        "workerQueryIpcMs": 36.799,
+        "arrowResultParseMs": 0.76,
+        "toArrayMs": 0.087,
+        "toJsonMs": 0.04,
+        "normalizeValueMs": 0.007,
+        "jsonStringifyMs": 0.013,
+        "jsonByteLengthMs": 0.001,
+        "jsMaterializeMs": 0.047,
+        "jsonMs": 0.014,
+        "totalClientMs": 0.908,
+        "queryEndToEndMs": 37.707,
+        "ipcBytes": 1090,
+        "resultRows": 1,
+        "resultBytes": 114
+      },
+      {
+        "workerQueryIpcMs": 31.103,
+        "arrowResultParseMs": 0.757,
+        "toArrayMs": 0.09,
+        "toJsonMs": 0.039,
+        "normalizeValueMs": 0.008,
+        "jsonStringifyMs": 0.012,
+        "jsonByteLengthMs": 0.001,
+        "jsMaterializeMs": 0.047,
+        "jsonMs": 0.013,
+        "totalClientMs": 0.908,
+        "queryEndToEndMs": 32.01,
+        "ipcBytes": 1090,
+        "resultRows": 1,
+        "resultBytes": 114
+      },
+      {
+        "workerQueryIpcMs": 19.043,
+        "arrowResultParseMs": 0.761,
+        "toArrayMs": 0.087,
+        "toJsonMs": 0.038,
+        "normalizeValueMs": 0.007,
+        "jsonStringifyMs": 0.011,
+        "jsonByteLengthMs": 0.001,
+        "jsMaterializeMs": 0.045,
+        "jsonMs": 0.013,
+        "totalClientMs": 0.905,
+        "queryEndToEndMs": 19.948,
+        "ipcBytes": 1090,
+        "resultRows": 1,
+        "resultBytes": 114
+      }
+    ]
+  },
+  "inputPreparation": {
+    "batches": 49,
+    "arrowBuildMs": 407.136,
+    "ipcEncodeMs": 35.372,
+    "ipcBytes": 16354368,
+    "note": "input prebuild happens outside all query timings"
+  },
+  "referenceSetup": {
+    "instantiateMs": 1226.36,
+    "openMs": 313.241,
+    "cloneMs": 3.909,
+    "materializeMs": 497.693,
+    "dimSetupMs": 81.319,
+    "totalSetupMs": 2122.522
+  },
+  "notes": {
+    "coldHot": "cold samples use fresh DuckDB engine+materialization each run; hot samples reuse one materialized relation",
+    "sortingStability": "ordered queries compare canonical result rows across all runs; non-ordered queries only result parity"
+  }
+}

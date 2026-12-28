@@ -1,0 +1,227 @@
+{
+  "protocol": "xlsx-downstream-performance-v1",
+  "generatedAt": "2026-12-28T02:11:53.726Z",
+  "experiment": "T2.transactionSemantics",
+  "variant": "transaction-semantics",
+  "dataset": {
+    "dataset": "numeric",
+    "rows": 100000,
+    "cols": 20,
+    "batchRows": 2048,
+    "frames": 49,
+    "frameBytes": 16347296,
+    "columnTypes": {
+      "float64": 20
+    },
+    "seed": 20261225,
+    "source": "benchmark-generated XRB1 frames (tests/helpers/xrb1-encoder.mjs + production decoder)",
+    "generationMs": 141.485,
+    "decodeMs": 64.688,
+    "xrb1FramesSha256": "e1b53d97f1dbbb9a7de0331d60a4bc4525357c991c3e726ca0b8f9843d29d3bc"
+  },
+  "environment": {
+    "node": "v22.23.2",
+    "platform": "win32",
+    "arch": "x64",
+    "cpuCount": 8,
+    "totalMemMb": 16167.3,
+    "arrowVersion": "17.0.0",
+    "duckdbVersion": "1.32.0",
+    "wasm": {
+      "status": "not-used",
+      "reason": "T1/T2/T3 downstream experiments use deterministic benchmark-generated XRB1 frames; C2b wasm path is frozen and not part of these measurements"
+    },
+    "gc": "exposed",
+    "benchmarkLabel": "downstream",
+    "gcExposed": true
+  },
+  "run": {
+    "warmupRuns": 0,
+    "formalRuns": 1,
+    "order": "fixed semantic checks",
+    "gc": "exposed",
+    "coldState": "small deterministic fixtures; isolated engines for failure cases"
+  },
+  "timings": {
+    "rollbackMs": 3.956,
+    "note": "transaction semantics result; timing experiment is in downstream-t2-*.json variants"
+  },
+  "memory": {
+    "status": "not-sampled-for-semantic-checks"
+  },
+  "correctness": {
+    "rollbackOnFailure": {
+      "passed": true,
+      "errorObserved": {
+        "name": "DuckDbWasmExceptionPath",
+        "message": "DuckDB-Wasm MVP _setThrew (wrapped error path)"
+      },
+      "oldRowsBefore": 1,
+      "oldRowsAfterRollback": 1,
+      "oldTableRestored": true,
+      "rollbackMs": 3.956,
+      "engineAliveAfterRollback": true,
+      "connectionWritableAfterRollback": false,
+      "probeError": {
+        "name": "DuckDbWasmExceptionPath",
+        "message": "DuckDB-Wasm MVP _setThrew (wrapped error path)"
+      },
+      "requiresWorkerRebuildAfterInsertFailure": true,
+      "recoveryNote": "rollback restores old table; if same connection cannot insert again, production must tear down/rebuild DuckDB worker (fail closed) rather than reuse transaction state"
+    },
+    "oldTableAvailability": {
+      "passed": true,
+      "duringTransaction": {
+        "querySucceeded": true,
+        "rows": 1
+      },
+      "afterRollbackRows": 1,
+      "note": "same in-memory DuckDB database; during uncommitted transaction second connection sees previous snapshot; rollback restores old table"
+    },
+    "successfulAtomicReplace": {
+      "passed": true,
+      "expectedRows": 100000,
+      "actualRows": 100000,
+      "error": null
+    },
+    "partialWithoutTransaction": {
+      "passed": true,
+      "atomicityRiskObserved": true,
+      "expectedPartialRows": 4096,
+      "actualPartialRows": 4096,
+      "errorObserved": {
+        "name": "DuckDbWasmExceptionPath",
+        "message": "DuckDB-Wasm MVP _setThrew (wrapped error path)"
+      },
+      "sameConnectionQueryError": {
+        "name": "DuckDbWasmExceptionPath",
+        "message": "DuckDB-Wasm MVP _setThrew (wrapped error path)"
+      },
+      "connectionWritableAfterInsertFailure": true,
+      "writeAfterFailureError": null,
+      "note": "current production path has no explicit transaction; failure leaves partial table visible and may poison the same connection; new connection can read partial table"
+    },
+    "duplicateTableName": {
+      "passed": true,
+      "firstRows": 100000,
+      "expectedFirstRows": 100000,
+      "secondRows": 50000,
+      "expectedSecondRows": 50000,
+      "note": "transactional drop+recreate replaces table; second registration does not append to first"
+    },
+    "concurrentRegistration": {
+      "passed": true,
+      "naiveConcurrentSameName": {
+        "serialize": false,
+        "settled": [
+          {
+            "status": "fulfilled",
+            "value": 100000
+          },
+          {
+            "status": "rejected",
+            "error": {
+              "name": "DuckDbWasmExceptionPath",
+              "message": "DuckDB-Wasm MVP _setThrew (wrapped error path)"
+            }
+          }
+        ],
+        "finalTableRows": 100000
+      },
+      "serializedConcurrentSameName": {
+        "serialize": true,
+        "settled": [
+          {
+            "status": "fulfilled",
+            "value": 100000
+          },
+          {
+            "status": "fulfilled",
+            "value": 50000
+          }
+        ],
+        "finalTableRows": 50000
+      },
+      "concurrentDifferentNames": {
+        "passed": true,
+        "settled": [
+          {
+            "status": "fulfilled",
+            "value": 100000
+          },
+          {
+            "status": "fulfilled",
+            "value": 50000
+          }
+        ],
+        "rowsA": 100000,
+        "rowsB": 50000
+      },
+      "note": "single DuckDB worker/connection; naive explicit transactions can interleave BEGIN; production needs serialization or staging/atomic swap"
+    },
+    "workerTimeoutRecovery": {
+      "passed": true,
+      "newEngineHealthy": true,
+      "uncommittedTablePresentAfterRestart": false,
+      "transactionStateRecovered": false,
+      "inMemoryDatabaseLost": true,
+      "requiresEngineRebuild": true
+    },
+    "directArrowSourceProbe": {
+      "insertArrowTableAvailable": true,
+      "insertArrowTableUsesIPC": true,
+      "insertArrowTableSourceNote": "@duckdb/duckdb-wasm 1.32.0 AsyncDuckDBConnection.insertArrowTable internally calls tableToIPC then insertArrowFromIPCStream; it is not a no-IPC path",
+      "registerFileBufferAvailable": true,
+      "registerFileTextAvailable": true,
+      "readArrowSQLProbe": {
+        "supported": false,
+        "error": {
+          "name": "DuckDbWasmExceptionPath",
+          "message": "DuckDB-Wasm MVP _setThrew (wrapped error path)"
+        },
+        "conclusion": "DuckDB-Wasm 1.32.0 MVP bundle does not support read_arrow(registered IPC buffer) as a direct table source"
+      },
+      "insertArrowTableError": {
+        "name": "DuckDbWasmExceptionPath",
+        "message": "DuckDB-Wasm MVP _setThrew (wrapped error path)"
+      },
+      "insertArrowTableWorks": false,
+      "conclusion": "insertArrowTable is not a usable no-IPC bypass in this harness (bundled Arrow table/IPC path can hit DuckDB-Wasm exception path); direct register probe also unsupported"
+    },
+    "sortingStability": {
+      "status": "not-applicable",
+      "reason": "T2 transaction semantics validates atomicity/visibility, not ORDER BY sorting"
+    },
+    "allPassed": true
+  },
+  "fixtureA": {
+    "dataset": "numeric",
+    "rows": 100000,
+    "cols": 20,
+    "batchRows": 2048,
+    "frames": 49,
+    "frameBytes": 16347296,
+    "columnTypes": {
+      "float64": 20
+    },
+    "seed": 20261225,
+    "source": "benchmark-generated XRB1 frames (tests/helpers/xrb1-encoder.mjs + production decoder)",
+    "generationMs": 141.485,
+    "decodeMs": 64.688
+  },
+  "fixtureB": {
+    "dataset": "numeric",
+    "rows": 50000,
+    "cols": 20,
+    "batchRows": 111,
+    "frames": 451,
+    "frameBytes": 9038944,
+    "columnTypes": {
+      "float64": 20
+    },
+    "seed": 20261225,
+    "source": "benchmark-generated XRB1 frames (tests/helpers/xrb1-encoder.mjs + production decoder)",
+    "generationMs": 269.981,
+    "decodeMs": 181.497
+  }
+}

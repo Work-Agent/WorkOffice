@@ -1,0 +1,310 @@
+{
+  "protocol": "xlsx-downstream-performance-v1",
+  "generatedAt": "2026-12-28T02:08:38.841Z",
+  "suite": "all",
+  "args": {
+    "suite": "all",
+    "rows": 100000,
+    "cols": 20,
+    "batchRows": 2048,
+    "warmup": 3,
+    "runs": 10,
+    "seed": 20261225,
+    "datasets": [
+      "numeric",
+      "mixed",
+      "strings",
+      "types"
+    ],
+    "t2Datasets": [
+      "numeric"
+    ],
+    "t3Datasets": [
+      "numeric"
+    ],
+    "chunkRows": [
+      10000,
+      25000,
+      50000,
+      100000
+    ],
+    "transactionChunkRows": [
+      25000,
+      50000
+    ],
+    "mergeDatasets": [
+      "numeric"
+    ],
+    "outDir": "D:\\TS\\Work Agent\\WorkOffice\\packages\\xlsx\\benchmarks\\xlsx-materialization\\results",
+    "label": "downstream",
+    "quiet": false
+  },
+  "environment": {
+    "node": "v22.23.2",
+    "platform": "win32",
+    "arch": "x64",
+    "cpuCount": 8,
+    "totalMemMb": 16167.3,
+    "arrowVersion": "17.0.0",
+    "duckdbVersion": "1.32.0",
+    "wasm": {
+      "status": "not-used",
+      "reason": "T1/T2/T3 downstream experiments use deterministic benchmark-generated XRB1 frames; C2b wasm path is frozen and not part of these measurements"
+    },
+    "gc": "exposed",
+    "benchmarkLabel": "downstream",
+    "gcExposed": true
+  },
+  "experiments": {
+    "t1": {
+      "results": 21,
+      "variants": [
+        {
+          "dataset": "numeric",
+          "variant": "baseline",
+          "correctnessPassed": true,
+          "p50Ms": 217.072
+        },
+        {
+          "dataset": "numeric",
+          "variant": "numericDirect",
+          "correctnessPassed": true,
+          "p50Ms": 51.989
+        },
+        {
+          "dataset": "numeric",
+          "variant": "merge-existing-10000",
+          "correctnessPassed": true,
+          "p50Ms": 16.263
+        },
+        {
+          "dataset": "numeric",
+          "variant": "merge-rebuild-10000",
+          "correctnessPassed": true,
+          "p50Ms": 190.071
+        },
+        {
+          "dataset": "numeric",
+          "variant": "merge-existing-25000",
+          "correctnessPassed": true,
+          "p50Ms": 32.194
+        },
+        {
+          "dataset": "numeric",
+          "variant": "merge-rebuild-25000",
+          "correctnessPassed": true,
+          "p50Ms": 161.852
+        },
+        {
+          "dataset": "numeric",
+          "variant": "merge-existing-50000",
+          "correctnessPassed": true,
+          "p50Ms": 17.699
+        },
+        {
+          "dataset": "numeric",
+          "variant": "merge-rebuild-50000",
+          "correctnessPassed": true,
+          "p50Ms": 176.749
+        },
+        {
+          "dataset": "numeric",
+          "variant": "merge-existing-100000",
+          "correctnessPassed": true,
+          "p50Ms": 18.511
+        },
+        {
+          "dataset": "numeric",
+          "variant": "merge-rebuild-100000",
+          "correctnessPassed": true,
+          "p50Ms": 194.824
+        },
+        {
+          "dataset": "mixed",
+          "variant": "baseline",
+          "correctnessPassed": true,
+          "p50Ms": 962.341
+        },
+        {
+          "dataset": "mixed",
+          "variant": "numericDirect",
+          "correctnessPassed": true,
+          "p50Ms": 697.379
+        },
+        {
+          "dataset": "mixed",
+          "variant": "utf8Direct",
+          "correctnessPassed": true,
+          "p50Ms": 430.959
+        },
+        {
+          "dataset": "mixed",
+          "variant": "directAll",
+          "correctnessPassed": true,
+          "p50Ms": 184.652
+        },
+        {
+          "dataset": "strings",
+          "variant": "baseline",
+          "correctnessPassed": true,
+          "p50Ms": 2126.729
+        },
+        {
+          "dataset": "strings",
+          "variant": "utf8Direct",
+          "correctnessPassed": true,
+          "p50Ms": 75.257
+        },
+        {
+          "dataset": "strings",
+          "variant": "utf8LargeDirect",
+          "correctnessPassed": true,
+          "p50Ms": 123.961
+        },
+        {
+          "dataset": "types",
+          "variant": "baseline",
+          "correctnessPassed": true,
+          "p50Ms": 760.948
+        },
+        {
+          "dataset": "types",
+          "variant": "numericDirect",
+          "correctnessPassed": true,
+          "p50Ms": 532.308
+        },
+        {
+          "dataset": "types",
+          "variant": "utf8Direct",
+          "correctnessPassed": true,
+          "p50Ms": 484.842
+        },
+        {
+          "dataset": "types",
+          "variant": "directAll",
+          "correctnessPassed": true,
+          "p50Ms": 185.952
+        }
+      ]
+    },
+    "t2": {
+      "results": 10,
+      "variants": [
+        {
+          "dataset": "numeric",
+          "variant": "current-2048",
+          "correctnessPassed": true,
+          "p50Ms": 406.011
+        },
+        {
+          "dataset": "numeric",
+          "variant": "chunk-10000",
+          "correctnessPassed": true,
+          "p50Ms": 219.9
+        },
+        {
+          "dataset": "numeric",
+          "variant": "chunk-25000",
+          "correctnessPassed": true,
+          "p50Ms": 143.357
+        },
+        {
+          "dataset": "numeric",
+          "variant": "chunk-50000",
+          "correctnessPassed": true,
+          "p50Ms": 117.542
+        },
+        {
+          "dataset": "numeric",
+          "variant": "chunk-100000",
+          "correctnessPassed": true,
+          "p50Ms": 100.604
+        },
+        {
+          "dataset": "numeric",
+          "variant": "chunk-25000-tx",
+          "correctnessPassed": true,
+          "p50Ms": 107.619
+        },
+        {
+          "dataset": "numeric",
+          "variant": "chunk-50000-tx",
+          "correctnessPassed": true,
+          "p50Ms": 90.375
+        },
+        {
+          "dataset": "numeric",
+          "variant": "chunk-50000-no-drop-fresh",
+          "correctnessPassed": true,
+          "p50Ms": 130.453
+        },
+        {
+          "dataset": "numeric",
+          "variant": "transaction-semantics",
+          "correctnessPassed": true,
+          "p50Ms": null
+        },
+        {
+          "dataset": "types",
+          "variant": "type-semantics",
+          "correctnessPassed": true,
+          "p50Ms": null
+        }
+      ]
+    },
+    "t3": {
+      "results": 6,
+      "variants": [
+        {
+          "dataset": "numeric",
+          "variant": "summary",
+          "correctnessPassed": true,
+          "coldP50Ms": 30.207,
+          "hotP50Ms": 20.909,
+          "hotEndToEndP50Ms": 22.038
+        },
+        {
+          "dataset": "numeric",
+          "variant": "group100",
+          "correctnessPassed": true,
+          "coldP50Ms": 41.776,
+          "hotP50Ms": 23.635,
+          "hotEndToEndP50Ms": 25.696
+        },
+        {
+          "dataset": "numeric",
+          "variant": "topN",
+          "correctnessPassed": true,
+          "coldP50Ms": 58.579,
+          "hotP50Ms": 34.412,
+          "hotEndToEndP50Ms": 35.4
+        },
+        {
+          "dataset": "numeric",
+          "variant": "quantile",
+          "correctnessPassed": true,
+          "coldP50Ms": 19.381,
+          "hotP50Ms": 10.662,
+          "hotEndToEndP50Ms": 11.464
+        },
+        {
+          "dataset": "numeric",
+          "variant": "window",
+          "correctnessPassed": true,
+          "coldP50Ms": 57.656,
+          "hotP50Ms": 25.283,
+          "hotEndToEndP50Ms": 26.484
+        },
+        {
+          "dataset": "numeric",
+          "variant": "joinDim",
+          "correctnessPassed": true,
+          "coldP50Ms": 121.89,
+          "hotP50Ms": 76.274,
+          "hotEndToEndP50Ms": 77.103
+        }
+      ]
+    }
+  },
+  "elapsedMs": 239495.252
+}

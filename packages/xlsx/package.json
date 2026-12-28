@@ -73,7 +73,9 @@
     "audit:features": "node scripts/audit-features.mjs",
     "audit:features:write": "node scripts/audit-features.mjs --write",
     "benchmark:materialization:poc": "node benchmarks/xlsx-materialization/scripts/run-column-reader-poc.mjs",
-    "benchmark:materialization:wasm": "node benchmarks/xlsx-materialization/scripts/run-wasm-column-reader-poc.mjs"
+    "benchmark:materialization:wasm": "node benchmarks/xlsx-materialization/scripts/run-wasm-column-reader-poc.mjs",
+    "benchmark:downstream": "node benchmarks/xlsx-materialization/scripts/run-downstream-benchmark.mjs",
+    "benchmark:downstream:test": "node --test tests/downstream-arrow-prototypes.test.mjs tests/downstream-duckdb-semantics.test.mjs"
   },
   "dependencies": {
     "@eslint-community/regexpp": "^4.12.4",

@@ -1,0 +1,325 @@
+{
+  "protocol": "xlsx-downstream-performance-v1",
+  "generatedAt": "2026-12-28T02:10:11.532Z",
+  "experiment": "T1",
+  "variant": "baseline",
+  "dataset": {
+    "dataset": "strings",
+    "rows": 100000,
+    "cols": 20,
+    "batchRows": 2048,
+    "frames": 49,
+    "frameBytes": 53305496,
+    "columnTypes": {
+      "utf8": 20
+    },
+    "seed": 20261225,
+    "source": "benchmark-generated XRB1 frames (tests/helpers/xrb1-encoder.mjs + production decoder)",
+    "generationMs": 1549.032,
+    "decodeMs": 1010.679,
+    "xrb1FramesSha256": "74badd0b09784f6beb8417e33cfe53e3ff5b333e3a2ab55ae620a50016a86c61"
+  },
+  "environment": {
+    "node": "v22.23.2",
+    "platform": "win32",
+    "arch": "x64",
+    "cpuCount": 8,
+    "totalMemMb": 16167.3,
+    "arrowVersion": "17.0.0",
+    "duckdbVersion": "1.32.0",
+    "wasm": {
+      "status": "not-used",
+      "reason": "T1/T2/T3 downstream experiments use deterministic benchmark-generated XRB1 frames; C2b wasm path is frozen and not part of these measurements"
+    },
+    "gc": "exposed",
+    "benchmarkLabel": "downstream",
+    "gcExposed": true
+  },
+  "run": {
+    "warmupRuns": 3,
+    "formalRuns": 10,
+    "order": "fixed variant order; warmup then formal; batches in fixture order",
+    "gc": "exposed",
+    "coldState": "in-process decoded ColumnarBatch/frame already resident; Arrow build + IPC encode measured; no decode/WASM time"
+  },
+  "timings": {
+    "arrowBuildMs": {
+      "runs": 10,
+      "min": 2023.756,
+      "max": 2165.902,
+      "mean": 2092.693,
+      "p50": 2087.489,
+      "p95": 2165.902,
+      "samples": [
+        2023.756,
+        2031.512,
+        2032.555,
+        2075.368,
+        2076.433,
+        2087.489,
+        2132.102,
+        2141.351,
+        2160.467,
+        2165.902
+      ]
+    },
+    "arrowIpcEncodeMs": {
+      "runs": 10,
+      "min": 33.091,
+      "max": 47.043,
+      "mean": 38.699,
+      "p50": 38.638,
+      "p95": 47.043,
+      "samples": [
+        33.091,
+        36.296,
+        36.877,
+        37.953,
+        38.452,
+        38.638,
+        39.24,
+        39.464,
+        39.939,
+        47.043
+      ]
+    },
+    "arrowTotalMs": {
+      "runs": 10,
+      "min": 2062.394,
+      "max": 2203.855,
+      "mean": 2131.393,
+      "p50": 2126.729,
+      "p95": 2203.855,
+      "samples": [
+        2062.394,
+        2068.851,
+        2071.452,
+        2108.459,
+        2115.898,
+        2126.729,
+        2170.554,
+        2188.395,
+        2197.345,
+        2203.855
+      ]
+    },
+    "ipcBytes": {
+      "constant": 53323936,
+      "samples": [
+        53323936,
+        53323936,
+        53323936,
+        53323936,
+        53323936,
+        53323936,
+        53323936,
+        53323936,
+        53323936,
+        53323936
+      ]
+    },
+    "warmupSamples": [
+      {
+        "arrowBuildMs": 2034.784,
+        "arrowIpcEncodeMs": 37.634,
+        "arrowTotalMs": 2072.418
+      },
+      {
+        "arrowBuildMs": 2037.729,
+        "arrowIpcEncodeMs": 36.353,
+        "arrowTotalMs": 2074.082
+      },
+      {
+        "arrowBuildMs": 2050.227,
+        "arrowIpcEncodeMs": 38.154,
+        "arrowTotalMs": 2088.381
+      }
+    ]
+  },
+  "memory": {
+    "baseline": {
+      "rssBytes": 270909440,
+      "heapUsedBytes": 103366904,
+      "heapTotalBytes": 142184448,
+      "externalBytes": 59959742,
+      "arrayBuffersBytes": 57563989
+    },
+    "peaks": {
+      "rssBytes": 305524736,
+      "heapUsedBytes": 122862232,
+      "heapTotalBytes": 149000192,
+      "externalBytes": 84521106,
+      "arrayBuffersBytes": 80478247
+    },
+    "perRunPeaks": [
+      {
+        "rssBytes": 305524736,
+        "heapUsedBytes": 117502248,
+        "heapTotalBytes": 146903040,
+        "externalBytes": 82781107,
+        "arrayBuffersBytes": 80478247
+      },
+      {
+        "rssBytes": 304504832,
+        "heapUsedBytes": 121808480,
+        "heapTotalBytes": 147689472,
+        "externalBytes": 82781107,
+        "arrayBuffersBytes": 80461708
+      },
+      {
+        "rssBytes": 297328640,
+        "heapUsedBytes": 115609712,
+        "heapTotalBytes": 145592320,
+        "externalBytes": 71927028,
+        "arrayBuffersBytes": 69594432
+      },
+      {
+        "rssBytes": 297533440,
+        "heapUsedBytes": 120947744,
+        "heapTotalBytes": 148213760,
+        "externalBytes": 64919144,
+        "arrayBuffersBytes": 62610774
+      },
+      {
+        "rssBytes": 297771008,
+        "heapUsedBytes": 112563592,
+        "heapTotalBytes": 147165184,
+        "externalBytes": 79076748,
+        "arrayBuffersBytes": 76773888
+      },
+      {
+        "rssBytes": 298909696,
+        "heapUsedBytes": 122862232,
+        "heapTotalBytes": 147689472,
+        "externalBytes": 79076748,
+        "arrayBuffersBytes": 76749575
+      },
+      {
+        "rssBytes": 298917888,
+        "heapUsedBytes": 119582320,
+        "heapTotalBytes": 149000192,
+        "externalBytes": 75168312,
+        "arrayBuffersBytes": 72860868
+      },
+      {
+        "rssBytes": 298033152,
+        "heapUsedBytes": 110275592,
+        "heapTotalBytes": 148213760,
+        "externalBytes": 69686175,
+        "arrayBuffersBytes": 66946980
+      },
+      {
+        "rssBytes": 297742336,
+        "heapUsedBytes": 112691624,
+        "heapTotalBytes": 147689472,
+        "externalBytes": 84521106,
+        "arrayBuffersBytes": 79528452
+      },
+      {
+        "rssBytes": 298565632,
+        "heapUsedBytes": 110240848,
+        "heapTotalBytes": 147427328,
+        "externalBytes": 81683085,
+        "arrayBuffersBytes": 79337934
+      }
+    ],
+    "duckdbWorkerHeap": {
+      "status": "not-applicable",
+      "reason": "T1 Arrow build experiments do not start DuckDB worker"
+    },
+    "rawSampleCount": 10
+  },
+  "correctness": {
+    "schemaEqual": true,
+    "rowCount": true,
+    "nullParity": true,
+    "numericParity": true,
+    "stringUtf8BytesParity": true,
+    "mixedSemantics": true,
+    "int64Precision": true,
+    "emptyStringVsNull": true,
+    "rowOrderPreserved": true,
+    "rowFilterParity": null,
+    "ipcRoundtripParity": true,
+    "batchesChecked": 49,
+    "ipcRoundtripBatchesChecked": 2,
+    "sortingStability": {
+      "status": "not-applicable",
+      "reason": "T1 Arrow materialization has no ORDER BY/sorting; input row order verified by rowOrderPreserved"
+    },
+    "firstMismatch": null,
+    "allPassed": true,
+    "reference": "self",
+    "bufferSharing": null,
+    "ipcEncodingNote": "tableToIPC always allocates a new IPC buffer (full payload copy); shared flags refer only to Arrow Vector buffers before IPC encode"
+  },
+  "rawSamples": [
+    {
+      "arrowBuildMs": 2032.555,
+      "arrowIpcEncodeMs": 36.296,
+      "arrowTotalMs": 2068.851,
+      "ipcBytes": 53323936
+    },
+    {
+      "arrowBuildMs": 2160.467,
+      "arrowIpcEncodeMs": 36.877,
+      "arrowTotalMs": 2197.345,
+      "ipcBytes": 53323936
+    },
+    {
+      "arrowBuildMs": 2165.902,
+      "arrowIpcEncodeMs": 37.953,
+      "arrowTotalMs": 2203.855,
+      "ipcBytes": 53323936
+    },
+    {
+      "arrowBuildMs": 2023.756,
+      "arrowIpcEncodeMs": 38.638,
+      "arrowTotalMs": 2062.394,
+      "ipcBytes": 53323936
+    },
+    {
+      "arrowBuildMs": 2087.489,
+      "arrowIpcEncodeMs": 39.24,
+      "arrowTotalMs": 2126.729,
+      "ipcBytes": 53323936
+    },
+    {
+      "arrowBuildMs": 2031.512,
+      "arrowIpcEncodeMs": 39.939,
+      "arrowTotalMs": 2071.452,
+      "ipcBytes": 53323936
+    },
+    {
+      "arrowBuildMs": 2132.102,
+      "arrowIpcEncodeMs": 38.452,
+      "arrowTotalMs": 2170.554,
+      "ipcBytes": 53323936
+    },
+    {
+      "arrowBuildMs": 2141.351,
+      "arrowIpcEncodeMs": 47.043,
+      "arrowTotalMs": 2188.395,
+      "ipcBytes": 53323936
+    },
+    {
+      "arrowBuildMs": 2075.368,
+      "arrowIpcEncodeMs": 33.091,
+      "arrowTotalMs": 2108.459,
+      "ipcBytes": 53323936
+    },
+    {
+      "arrowBuildMs": 2076.433,
+      "arrowIpcEncodeMs": 39.464,
+      "arrowTotalMs": 2115.898,
+      "ipcBytes": 53323936
+    }
+  ],
+  "rawDescriptorPrebuildMs": 50.047,
+  "notes": {
+    "mode": "baseline",
+    "rawBytesHeld": 53305496,
+    "ipcEncodingCopiesPayload": true,
+    "referenceTimingScope": "arrowBuildMs = columnarBatchToArrowTable/prototype table construction; arrowIpcEncodeMs = arrow.tableToIPC(table,stream)"
+  }
+}

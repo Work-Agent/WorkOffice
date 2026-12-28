@@ -1,0 +1,381 @@
+{
+  "protocol": "xlsx-downstream-performance-v1",
+  "generatedAt": "2026-12-28T02:11:55.240Z",
+  "experiment": "T2.typeSemantics",
+  "variant": "type-semantics",
+  "dataset": {
+    "dataset": "types",
+    "rows": 500,
+    "cols": 20,
+    "batchRows": 250,
+    "frames": 2,
+    "frameBytes": 125146,
+    "columnTypes": {
+      "float64": 8,
+      "int64": 4,
+      "bool": 2,
+      "null": 1,
+      "utf8": 3,
+      "mixed": 2
+    },
+    "seed": 20261225,
+    "source": "benchmark-generated XRB1 frames (tests/helpers/xrb1-encoder.mjs + production decoder)",
+    "generationMs": 4.832,
+    "decodeMs": 2.79,
+    "xrb1FramesSha256": "45d8a9132450fdfc67409561634f33737980242655a4ab4ab0bf014620c45244"
+  },
+  "environment": {
+    "node": "v22.23.2",
+    "platform": "win32",
+    "arch": "x64",
+    "cpuCount": 8,
+    "totalMemMb": 16167.3,
+    "arrowVersion": "17.0.0",
+    "duckdbVersion": "1.32.0",
+    "wasm": {
+      "status": "not-used",
+      "reason": "T1/T2/T3 downstream experiments use deterministic benchmark-generated XRB1 frames; C2b wasm path is frozen and not part of these measurements"
+    },
+    "gc": "exposed",
+    "benchmarkLabel": "downstream",
+    "gcExposed": true
+  },
+  "run": {
+    "warmupRuns": 0,
+    "formalRuns": 1,
+    "order": "single deterministic multi-batch insert",
+    "gc": "exposed",
+    "coldState": "fresh DuckDB worker; 500x20 types fixture (float64/int64/bool/null/utf8/mixed)"
+  },
+  "timings": {
+    "status": "not-applicable",
+    "reason": "semantic verification run only"
+  },
+  "memory": {
+    "status": "not-sampled-for-semantic-checks"
+  },
+  "correctness": {
+    "schemaCheck": {
+      "columnCount": 20,
+      "namesMatch": true,
+      "columns": [
+        {
+          "name": "c0",
+          "type": "DOUBLE"
+        },
+        {
+          "name": "c1",
+          "type": "DOUBLE"
+        },
+        {
+          "name": "c2",
+          "type": "DOUBLE"
+        },
+        {
+          "name": "c3",
+          "type": "DOUBLE"
+        },
+        {
+          "name": "c4",
+          "type": "DOUBLE"
+        },
+        {
+          "name": "c5",
+          "type": "DOUBLE"
+        },
+        {
+          "name": "c6",
+          "type": "DOUBLE"
+        },
+        {
+          "name": "c7",
+          "type": "DOUBLE"
+        },
+        {
+          "name": "c8",
+          "type": "BIGINT"
+        },
+        {
+          "name": "c9",
+          "type": "BIGINT"
+        },
+        {
+          "name": "c10",
+          "type": "BIGINT"
+        },
+        {
+          "name": "c11",
+          "type": "BIGINT"
+        },
+        {
+          "name": "c12",
+          "type": "BOOLEAN"
+        },
+        {
+          "name": "c13",
+          "type": "BOOLEAN"
+        },
+        {
+          "name": "c14",
+          "type": "INTEGER"
+        },
+        {
+          "name": "c15",
+          "type": "VARCHAR"
+        },
+        {
+          "name": "c16",
+          "type": "VARCHAR"
+        },
+        {
+          "name": "c17",
+          "type": "VARCHAR"
+        },
+        {
+          "name": "c18",
+          "type": "VARCHAR"
+        },
+        {
+          "name": "c19",
+          "type": "DOUBLE"
+        }
+      ],
+      "arrowSchema": [
+        {
+          "name": "c0",
+          "type": "Float64"
+        },
+        {
+          "name": "c1",
+          "type": "Float64"
+        },
+        {
+          "name": "c2",
+          "type": "Float64"
+        },
+        {
+          "name": "c3",
+          "type": "Float64"
+        },
+        {
+          "name": "c4",
+          "type": "Float64"
+        },
+        {
+          "name": "c5",
+          "type": "Float64"
+        },
+        {
+          "name": "c6",
+          "type": "Float64"
+        },
+        {
+          "name": "c7",
+          "type": "Float64"
+        },
+        {
+          "name": "c8",
+          "type": "Int64"
+        },
+        {
+          "name": "c9",
+          "type": "Int64"
+        },
+        {
+          "name": "c10",
+          "type": "Int64"
+        },
+        {
+          "name": "c11",
+          "type": "Int64"
+        },
+        {
+          "name": "c12",
+          "type": "Bool"
+        },
+        {
+          "name": "c13",
+          "type": "Bool"
+        },
+        {
+          "name": "c14",
+          "type": "Null"
+        },
+        {
+          "name": "c15",
+          "type": "Utf8"
+        },
+        {
+          "name": "c16",
+          "type": "Utf8"
+        },
+        {
+          "name": "c17",
+          "type": "Utf8"
+        },
+        {
+          "name": "c18",
+          "type": "Utf8"
+        },
+        {
+          "name": "c19",
+          "type": "Float64"
+        }
+      ]
+    },
+    "rowSetParity": true,
+    "nullEmptyParity": true,
+    "emptyStringVsNull": true,
+    "int64Parity": true,
+    "mixedParity": true,
+    "temporalProbe": {
+      "supported": true,
+      "arrowTypes": [
+        "Timestamp<MILLISECOND>",
+        "Date32<DAY>"
+      ],
+      "duckdbDescription": [
+        {
+          "name": "ts",
+          "type": "TIMESTAMP_MS"
+        },
+        {
+          "name": "dt",
+          "type": "DATE"
+        }
+      ],
+      "expected": {
+        "tsMs": 1704164645000,
+        "dateMs": 1704153600000
+      },
+      "actualRows": [
+        {
+          "ts": 1704164645000,
+          "dt": 1704153600000
+        },
+        {
+          "ts": null,
+          "dt": null
+        }
+      ],
+      "preserved": true,
+      "note": "XRB1 Arrow adapter currently emits Null/Float64/Int64/Bool/Utf8/Utf8-mixed only; this probe validates DuckDB-Wasm Arrow temporal import separately"
+    },
+    "rowCount": 500,
+    "allPassed": true,
+    "firstMismatch": null,
+    "rowCountActual": 500,
+    "nullEmptyByColumn": {
+      "c14": {
+        "kind": "null",
+        "expectedNulls": 500,
+        "actualNulls": 500,
+        "expectedEmpty": 0,
+        "actualEmpty": 0,
+        "ok": true
+      },
+      "c15": {
+        "kind": "utf8",
+        "expectedNulls": 5,
+        "actualNulls": 5,
+        "expectedEmpty": 10,
+        "actualEmpty": 10,
+        "ok": true
+      },
+      "c16": {
+        "kind": "utf8",
+        "expectedNulls": 5,
+        "actualNulls": 5,
+        "expectedEmpty": 8,
+        "actualEmpty": 8,
+        "ok": true
+      },
+      "c17": {
+        "kind": "utf8",
+        "expectedNulls": 5,
+        "actualNulls": 5,
+        "expectedEmpty": 9,
+        "actualEmpty": 9,
+        "ok": true
+      },
+      "c18": {
+        "kind": "mixed",
+        "expectedNulls": 138,
+        "actualNulls": 138,
+        "expectedEmpty": 45,
+        "actualEmpty": 45,
+        "ok": true
+      },
+      "c19": {
+        "kind": "mixed",
+        "expectedNulls": 22,
+        "actualNulls": 22,
+        "expectedEmpty": 0,
+        "actualEmpty": 0,
+        "ok": true
+      }
+    },
+    "int64ByColumn": {
+      "c8": {
+        "expected": {
+          "min": "-9223372036854775736",
+          "max": "-28471",
+          "distinct": 482
+        },
+        "actual": {
+          "min": "-9223372036854775736",
+          "max": "-28471"
+        },
+        "ok": true
+      },
+      "c9": {
+        "expected": {
+          "min": "-49919",
+          "max": "-28462",
+          "distinct": 483
+        },
+        "actual": {
+          "min": "-49919",
+          "max": "-28462"
+        },
+        "ok": true
+      },
+      "c10": {
+        "expected": {
+          "min": "-49910",
+          "max": "-28453",
+          "distinct": 483
+        },
+        "actual": {
+          "min": "-49910",
+          "max": "-28453"
+        },
+        "ok": true
+      },
+      "c11": {
+        "expected": {
+          "min": "-49901",
+          "max": "-28444",
+          "distinct": 483
+        },
+        "actual": {
+          "min": "-49901",
+          "max": "-28444"
+        },
+        "ok": true
+      }
+    },
+    "mixedColumns": [
+      {
+        "ordinal": 18,
+        "arrowType": "Utf8",
+        "checkedAgainstBaseline": true
+      },
+      {
+        "ordinal": 19,
+        "arrowType": "Float64",
+        "checkedAgainstBaseline": true
+      }
+    ]
+  }
+}

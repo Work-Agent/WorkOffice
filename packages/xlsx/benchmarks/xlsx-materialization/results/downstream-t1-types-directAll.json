@@ -1,0 +1,602 @@
+{
+  "protocol": "xlsx-downstream-performance-v1",
+  "generatedAt": "2026-12-28T02:10:56.188Z",
+  "experiment": "T1",
+  "variant": "directAll",
+  "dataset": {
+    "dataset": "types",
+    "rows": 100000,
+    "cols": 20,
+    "batchRows": 2048,
+    "frames": 49,
+    "frameBytes": 24292621,
+    "columnTypes": {
+      "float64": 8,
+      "int64": 4,
+      "bool": 2,
+      "null": 1,
+      "utf8": 3,
+      "mixed": 2
+    },
+    "seed": 20261225,
+    "source": "benchmark-generated XRB1 frames (tests/helpers/xrb1-encoder.mjs + production decoder)",
+    "generationMs": 486.266,
+    "decodeMs": 269.436,
+    "xrb1FramesSha256": "3e5845c17a095242891f07b3af437f40c42724951bd92aa0fd15d748a9a020ed"
+  },
+  "environment": {
+    "node": "v22.23.2",
+    "platform": "win32",
+    "arch": "x64",
+    "cpuCount": 8,
+    "totalMemMb": 16167.3,
+    "arrowVersion": "17.0.0",
+    "duckdbVersion": "1.32.0",
+    "wasm": {
+      "status": "not-used",
+      "reason": "T1/T2/T3 downstream experiments use deterministic benchmark-generated XRB1 frames; C2b wasm path is frozen and not part of these measurements"
+    },
+    "gc": "exposed",
+    "benchmarkLabel": "downstream",
+    "gcExposed": true
+  },
+  "run": {
+    "warmupRuns": 3,
+    "formalRuns": 10,
+    "order": "fixed variant order; warmup then formal; batches in fixture order",
+    "gc": "exposed",
+    "coldState": "in-process decoded ColumnarBatch/frame already resident; Arrow build + IPC encode measured; no decode/WASM time"
+  },
+  "timings": {
+    "arrowBuildMs": {
+      "runs": 10,
+      "min": 143.355,
+      "max": 188.903,
+      "mean": 157.756,
+      "p50": 155.437,
+      "p95": 188.903,
+      "samples": [
+        143.355,
+        143.574,
+        151.535,
+        153.764,
+        153.933,
+        155.437,
+        159.686,
+        161.576,
+        165.798,
+        188.903
+      ]
+    },
+    "arrowIpcEncodeMs": {
+      "runs": 10,
+      "min": 20.058,
+      "max": 32.018,
+      "mean": 26.414,
+      "p50": 27.088,
+      "p95": 32.018,
+      "samples": [
+        20.058,
+        21.31,
+        23.032,
+        25.48,
+        26.758,
+        27.088,
+        27.276,
+        30.507,
+        30.614,
+        32.018
+      ]
+    },
+    "arrowTotalMs": {
+      "runs": 10,
+      "min": 163.632,
+      "max": 219.518,
+      "mean": 184.17,
+      "p50": 185.952,
+      "p95": 219.518,
+      "samples": [
+        163.632,
+        166.387,
+        172.845,
+        180.522,
+        182.713,
+        185.952,
+        186.774,
+        187.056,
+        196.305,
+        219.518
+      ]
+    },
+    "ipcBytes": {
+      "constant": 23040152,
+      "samples": [
+        23040152,
+        23040152,
+        23040152,
+        23040152,
+        23040152,
+        23040152,
+        23040152,
+        23040152,
+        23040152,
+        23040152
+      ]
+    },
+    "warmupSamples": [
+      {
+        "arrowBuildMs": 152.346,
+        "arrowIpcEncodeMs": 28.833,
+        "arrowTotalMs": 181.179
+      },
+      {
+        "arrowBuildMs": 150.113,
+        "arrowIpcEncodeMs": 26.829,
+        "arrowTotalMs": 176.942
+      },
+      {
+        "arrowBuildMs": 140.872,
+        "arrowIpcEncodeMs": 23.967,
+        "arrowTotalMs": 164.839
+      }
+    ]
+  },
+  "memory": {
+    "baseline": {
+      "rssBytes": 263294976,
+      "heapUsedBytes": 35282016,
+      "heapTotalBytes": 74551296,
+      "externalBytes": 40103105,
+      "arrayBuffersBytes": 36589977
+    },
+    "peaks": {
+      "rssBytes": 271024128,
+      "heapUsedBytes": 48264624,
+      "heapTotalBytes": 72716288,
+      "externalBytes": 45468759,
+      "arrayBuffersBytes": 43165899
+    },
+    "perRunPeaks": [
+      {
+        "rssBytes": 268513280,
+        "heapUsedBytes": 47812144,
+        "heapTotalBytes": 72454144,
+        "externalBytes": 45465687,
+        "arrayBuffersBytes": 43162827
+      },
+      {
+        "rssBytes": 268513280,
+        "heapUsedBytes": 47673112,
+        "heapTotalBytes": 72716288,
+        "externalBytes": 45465687,
+        "arrayBuffersBytes": 43157864
+      },
+      {
+        "rssBytes": 268513280,
+        "heapUsedBytes": 47772136,
+        "heapTotalBytes": 72716288,
+        "externalBytes": 45419159,
+        "arrayBuffersBytes": 43116299
+      },
+      {
+        "rssBytes": 268509184,
+        "heapUsedBytes": 47581992,
+        "heapTotalBytes": 72716288,
+        "externalBytes": 45419159,
+        "arrayBuffersBytes": 43111432
+      },
+      {
+        "rssBytes": 268521472,
+        "heapUsedBytes": 47524856,
+        "heapTotalBytes": 72716288,
+        "externalBytes": 44989653,
+        "arrayBuffersBytes": 42679345
+      },
+      {
+        "rssBytes": 271015936,
+        "heapUsedBytes": 47513352,
+        "heapTotalBytes": 72716288,
+        "externalBytes": 45419159,
+        "arrayBuffersBytes": 43116299
+      },
+      {
+        "rssBytes": 271024128,
+        "heapUsedBytes": 47840128,
+        "heapTotalBytes": 72716288,
+        "externalBytes": 45468759,
+        "arrayBuffersBytes": 43165899
+      },
+      {
+        "rssBytes": 269697024,
+        "heapUsedBytes": 48264624,
+        "heapTotalBytes": 72716288,
+        "externalBytes": 45468759,
+        "arrayBuffersBytes": 43097157
+      },
+      {
+        "rssBytes": 269709312,
+        "heapUsedBytes": 47750856,
+        "heapTotalBytes": 72716288,
+        "externalBytes": 45419159,
+        "arrayBuffersBytes": 43116299
+      },
+      {
+        "rssBytes": 269709312,
+        "heapUsedBytes": 47842208,
+        "heapTotalBytes": 72716288,
+        "externalBytes": 45419159,
+        "arrayBuffersBytes": 42733257
+      }
+    ],
+    "duckdbWorkerHeap": {
+      "status": "not-applicable",
+      "reason": "T1 Arrow build experiments do not start DuckDB worker"
+    },
+    "rawSampleCount": 10
+  },
+  "correctness": {
+    "schemaEqual": true,
+    "rowCount": true,
+    "nullParity": true,
+    "numericParity": true,
+    "stringUtf8BytesParity": true,
+    "mixedSemantics": true,
+    "int64Precision": true,
+    "emptyStringVsNull": true,
+    "rowOrderPreserved": true,
+    "rowFilterParity": true,
+    "ipcRoundtripParity": true,
+    "batchesChecked": 49,
+    "ipcRoundtripBatchesChecked": 2,
+    "sortingStability": {
+      "status": "not-applicable",
+      "reason": "T1 Arrow materialization has no ORDER BY/sorting; input row order verified by rowOrderPreserved"
+    },
+    "firstMismatch": null,
+    "allPassed": true,
+    "allowLargeUtf8Expected": false,
+    "bufferSharing": {
+      "allNumericValuesShared": true,
+      "allUtf8OffsetsShared": true,
+      "allUtf8DataShared": true,
+      "directColumnCount": 19,
+      "fallbackColumnCount": 1,
+      "columnsWithCopiedBuffers": [
+        "c18",
+        "c19"
+      ],
+      "details": [
+        {
+          "ordinal": 0,
+          "name": "c0",
+          "type": "float64",
+          "sourceType": "float64",
+          "direct": true,
+          "fallback": false,
+          "valuesShared": true,
+          "offsetsShared": false,
+          "validityShared": true,
+          "copied": false,
+          "nullBitmapOmitted": false
+        },
+        {
+          "ordinal": 1,
+          "name": "c1",
+          "type": "float64",
+          "sourceType": "float64",
+          "direct": true,
+          "fallback": false,
+          "valuesShared": true,
+          "offsetsShared": false,
+          "validityShared": true,
+          "copied": false,
+          "nullBitmapOmitted": false
+        },
+        {
+          "ordinal": 2,
+          "name": "c2",
+          "type": "float64",
+          "sourceType": "float64",
+          "direct": true,
+          "fallback": false,
+          "valuesShared": true,
+          "offsetsShared": false,
+          "validityShared": true,
+          "copied": false,
+          "nullBitmapOmitted": false
+        },
+        {
+          "ordinal": 3,
+          "name": "c3",
+          "type": "float64",
+          "sourceType": "float64",
+          "direct": true,
+          "fallback": false,
+          "valuesShared": true,
+          "offsetsShared": false,
+          "validityShared": true,
+          "copied": false,
+          "nullBitmapOmitted": false
+        },
+        {
+          "ordinal": 4,
+          "name": "c4",
+          "type": "float64",
+          "sourceType": "float64",
+          "direct": true,
+          "fallback": false,
+          "valuesShared": true,
+          "offsetsShared": false,
+          "validityShared": true,
+          "copied": false,
+          "nullBitmapOmitted": false
+        },
+        {
+          "ordinal": 5,
+          "name": "c5",
+          "type": "float64",
+          "sourceType": "float64",
+          "direct": true,
+          "fallback": false,
+          "valuesShared": true,
+          "offsetsShared": false,
+          "validityShared": true,
+          "copied": false,
+          "nullBitmapOmitted": false
+        },
+        {
+          "ordinal": 6,
+          "name": "c6",
+          "type": "float64",
+          "sourceType": "float64",
+          "direct": true,
+          "fallback": false,
+          "valuesShared": true,
+          "offsetsShared": false,
+          "validityShared": true,
+          "copied": false,
+          "nullBitmapOmitted": false
+        },
+        {
+          "ordinal": 7,
+          "name": "c7",
+          "type": "float64",
+          "sourceType": "float64",
+          "direct": true,
+          "fallback": false,
+          "valuesShared": true,
+          "offsetsShared": false,
+          "validityShared": true,
+          "copied": false,
+          "nullBitmapOmitted": false
+        },
+        {
+          "ordinal": 8,
+          "name": "c8",
+          "type": "int64",
+          "sourceType": "int64",
+          "direct": true,
+          "fallback": false,
+          "valuesShared": true,
+          "offsetsShared": false,
+          "validityShared": true,
+          "copied": false,
+          "nullBitmapOmitted": false
+        },
+        {
+          "ordinal": 9,
+          "name": "c9",
+          "type": "int64",
+          "sourceType": "int64",
+          "direct": true,
+          "fallback": false,
+          "valuesShared": true,
+          "offsetsShared": false,
+          "validityShared": true,
+          "copied": false,
+          "nullBitmapOmitted": false
+        },
+        {
+          "ordinal": 10,
+          "name": "c10",
+          "type": "int64",
+          "sourceType": "int64",
+          "direct": true,
+          "fallback": false,
+          "valuesShared": true,
+          "offsetsShared": false,
+          "validityShared": true,
+          "copied": false,
+          "nullBitmapOmitted": false
+        },
+        {
+          "ordinal": 11,
+          "name": "c11",
+          "type": "int64",
+          "sourceType": "int64",
+          "direct": true,
+          "fallback": false,
+          "valuesShared": true,
+          "offsetsShared": false,
+          "validityShared": true,
+          "copied": false,
+          "nullBitmapOmitted": false
+        },
+        {
+          "ordinal": 12,
+          "name": "c12",
+          "type": "bool",
+          "sourceType": "bool",
+          "direct": true,
+          "fallback": false,
+          "valuesShared": true,
+          "offsetsShared": false,
+          "validityShared": true,
+          "copied": false,
+          "nullBitmapOmitted": false
+        },
+        {
+          "ordinal": 13,
+          "name": "c13",
+          "type": "bool",
+          "sourceType": "bool",
+          "direct": true,
+          "fallback": false,
+          "valuesShared": true,
+          "offsetsShared": false,
+          "validityShared": true,
+          "copied": false,
+          "nullBitmapOmitted": false
+        },
+        {
+          "ordinal": 14,
+          "name": "c14",
+          "type": "null",
+          "sourceType": "null",
+          "direct": true,
+          "fallback": false,
+          "valuesShared": false,
+          "offsetsShared": false,
+          "validityShared": false,
+          "copied": false,
+          "nullBitmapOmitted": false
+        },
+        {
+          "ordinal": 15,
+          "name": "c15",
+          "type": "utf8",
+          "sourceType": "utf8",
+          "direct": true,
+          "fallback": false,
+          "valuesShared": true,
+          "offsetsShared": true,
+          "validityShared": true,
+          "copied": false,
+          "nullBitmapOmitted": false
+        },
+        {
+          "ordinal": 16,
+          "name": "c16",
+          "type": "utf8",
+          "sourceType": "utf8",
+          "direct": true,
+          "fallback": false,
+          "valuesShared": true,
+          "offsetsShared": true,
+          "validityShared": true,
+          "copied": false,
+          "nullBitmapOmitted": false
+        },
+        {
+          "ordinal": 17,
+          "name": "c17",
+          "type": "utf8",
+          "sourceType": "utf8",
+          "direct": true,
+          "fallback": false,
+          "valuesShared": true,
+          "offsetsShared": true,
+          "validityShared": true,
+          "copied": false,
+          "nullBitmapOmitted": false
+        },
+        {
+          "ordinal": 18,
+          "name": "c18",
+          "type": "utf8",
+          "sourceType": "mixed",
+          "direct": false,
+          "fallback": true,
+          "valuesShared": false,
+          "offsetsShared": false,
+          "validityShared": false,
+          "copied": true,
+          "nullBitmapOmitted": false
+        },
+        {
+          "ordinal": 19,
+          "name": "c19",
+          "type": "float64",
+          "sourceType": "mixed",
+          "direct": true,
+          "fallback": false,
+          "valuesShared": false,
+          "offsetsShared": false,
+          "validityShared": false,
+          "copied": true,
+          "nullBitmapOmitted": false
+        }
+      ]
+    },
+    "ipcEncodingNote": "tableToIPC always allocates a new IPC buffer (full payload copy); shared flags refer only to Arrow Vector buffers before IPC encode"
+  },
+  "rawSamples": [
+    {
+      "arrowBuildMs": 188.903,
+      "arrowIpcEncodeMs": 30.614,
+      "arrowTotalMs": 219.518,
+      "ipcBytes": 23040152
+    },
+    {
+      "arrowBuildMs": 161.576,
+      "arrowIpcEncodeMs": 25.48,
+      "arrowTotalMs": 187.056,
+      "ipcBytes": 23040152
+    },
+    {
+      "arrowBuildMs": 155.437,
+      "arrowIpcEncodeMs": 27.276,
+      "arrowTotalMs": 182.713,
+      "ipcBytes": 23040152
+    },
+    {
+      "arrowBuildMs": 143.355,
+      "arrowIpcEncodeMs": 23.032,
+      "arrowTotalMs": 166.387,
+      "ipcBytes": 23040152
+    },
+    {
+      "arrowBuildMs": 143.574,
+      "arrowIpcEncodeMs": 20.058,
+      "arrowTotalMs": 163.632,
+      "ipcBytes": 23040152
+    },
+    {
+      "arrowBuildMs": 153.933,
+      "arrowIpcEncodeMs": 32.018,
+      "arrowTotalMs": 185.952,
+      "ipcBytes": 23040152
+    },
+    {
+      "arrowBuildMs": 159.686,
+      "arrowIpcEncodeMs": 27.088,
+      "arrowTotalMs": 186.774,
+      "ipcBytes": 23040152
+    },
+    {
+      "arrowBuildMs": 151.535,
+      "arrowIpcEncodeMs": 21.31,
+      "arrowTotalMs": 172.845,
+      "ipcBytes": 23040152
+    },
+    {
+      "arrowBuildMs": 153.764,
+      "arrowIpcEncodeMs": 26.758,
+      "arrowTotalMs": 180.522,
+      "ipcBytes": 23040152
+    },
+    {
+      "arrowBuildMs": 165.798,
+      "arrowIpcEncodeMs": 30.507,
+      "arrowTotalMs": 196.305,
+      "ipcBytes": 23040152
+    }
+  ],
+  "rawDescriptorPrebuildMs": 10.337,
+  "notes": {
+    "mode": "directAll",
+    "rawBytesHeld": 24292621,
+    "ipcEncodingCopiesPayload": true,
+    "referenceTimingScope": "arrowBuildMs = columnarBatchToArrowTable/prototype table construction; arrowIpcEncodeMs = arrow.tableToIPC(table,stream)"
+  }
+}

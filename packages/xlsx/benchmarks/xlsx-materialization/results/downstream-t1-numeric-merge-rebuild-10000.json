@@ -1,0 +1,554 @@
+{
+  "protocol": "xlsx-downstream-performance-v1",
+  "generatedAt": "2026-12-28T02:08:48.501Z",
+  "experiment": "T1.4",
+  "variant": "merge-rebuild-10000",
+  "dataset": {
+    "dataset": "numeric",
+    "rows": 100000,
+    "cols": 20,
+    "batchRows": 2048,
+    "frames": 49,
+    "frameBytes": 16347296,
+    "columnTypes": {
+      "float64": 20
+    },
+    "seed": 20261225,
+    "source": "benchmark-generated XRB1 frames (tests/helpers/xrb1-encoder.mjs + production decoder)",
+    "generationMs": 132.012,
+    "decodeMs": 92.583,
+    "xrb1FramesSha256": "e1b53d97f1dbbb9a7de0331d60a4bc4525357c991c3e726ca0b8f9843d29d3bc",
+    "targetChunkRows": 10000,
+    "actualChunkRows": [
+      10240,
+      10240,
+      10240,
+      10240,
+      10240,
+      10240,
+      10240,
+      10240,
+      10240,
+      7840
+    ],
+    "chunks": 10
+  },
+  "environment": {
+    "node": "v22.23.2",
+    "platform": "win32",
+    "arch": "x64",
+    "cpuCount": 8,
+    "totalMemMb": 16167.3,
+    "arrowVersion": "17.0.0",
+    "duckdbVersion": "1.32.0",
+    "wasm": {
+      "status": "not-used",
+      "reason": "T1/T2/T3 downstream experiments use deterministic benchmark-generated XRB1 frames; C2b wasm path is frozen and not part of these measurements"
+    },
+    "gc": "exposed",
+    "benchmarkLabel": "downstream",
+    "gcExposed": true
+  },
+  "run": {
+    "warmupRuns": 3,
+    "formalRuns": 10,
+    "order": "fixed strategy/chunk-size order; warmup then formal",
+    "gc": "exposed",
+    "coldState": "decoded ColumnarBatches resident; merge into large ColumnarBatch + production Arrow build + IPC encode"
+  },
+  "timings": {
+    "mergeMs": {
+      "runs": 10,
+      "min": 14.847,
+      "max": 30.774,
+      "mean": 18.582,
+      "p50": 17.431,
+      "p95": 30.774,
+      "samples": [
+        14.847,
+        15.32,
+        15.469,
+        16.198,
+        16.932,
+        17.431,
+        18.661,
+        19.923,
+        20.267,
+        30.774
+      ]
+    },
+    "arrowBuildMs": {
+      "runs": 10,
+      "min": 143.155,
+      "max": 264.712,
+      "mean": 177.766,
+      "p50": 160.332,
+      "p95": 264.712,
+      "samples": [
+        143.155,
+        144.607,
+        146.187,
+        147.168,
+        160.327,
+        160.332,
+        185.324,
+        192.277,
+        233.568,
+        264.712
+      ]
+    },
+    "ipcEncodeMs": {
+      "runs": 10,
+      "min": 10.136,
+      "max": 18.044,
+      "mean": 13.518,
+      "p50": 13.296,
+      "p95": 18.044,
+      "samples": [
+        10.136,
+        12.511,
+        12.596,
+        12.608,
+        12.813,
+        13.296,
+        13.541,
+        14.041,
+        15.599,
+        18.044
+      ]
+    },
+    "totalMs": {
+      "runs": 10,
+      "min": 172.684,
+      "max": 311.085,
+      "mean": 209.866,
+      "p50": 190.071,
+      "p95": 311.085,
+      "samples": [
+        172.684,
+        174.32,
+        174.412,
+        174.526,
+        187.396,
+        190.071,
+        223.003,
+        223.634,
+        267.532,
+        311.085
+      ]
+    },
+    "ipcBytes": {
+      "constant": 16272000,
+      "samples": [
+        16272000,
+        16272000,
+        16272000,
+        16272000,
+        16272000,
+        16272000,
+        16272000,
+        16272000,
+        16272000,
+        16272000
+      ]
+    },
+    "ipcEncodeMsScope": "tableToIPC per rebuilt chunk"
+  },
+  "memory": {
+    "baseline": {
+      "rssBytes": 202649600,
+      "heapUsedBytes": 13719080,
+      "heapTotalBytes": 51220480,
+      "externalBytes": 94607643,
+      "arrayBuffersBytes": 88775159
+    },
+    "peaks": {
+      "rssBytes": 212652032,
+      "heapUsedBytes": 30940008,
+      "heapTotalBytes": 51220480,
+      "externalBytes": 102983613,
+      "arrayBuffersBytes": 100680753
+    },
+    "perRunPeaks": [
+      {
+        "rssBytes": 212652032,
+        "heapUsedBytes": 15550336,
+        "heapTotalBytes": 50696192,
+        "externalBytes": 99999649,
+        "arrayBuffersBytes": 96937749
+      },
+      {
+        "rssBytes": 210599936,
+        "heapUsedBytes": 14728560,
+        "heapTotalBytes": 50958336,
+        "externalBytes": 99240609,
+        "arrayBuffersBytes": 94337059
+      },
+      {
+        "rssBytes": 210010112,
+        "heapUsedBytes": 30940008,
+        "heapTotalBytes": 50958336,
+        "externalBytes": 102983613,
+        "arrayBuffersBytes": 100680753
+      },
+      {
+        "rssBytes": 209162240,
+        "heapUsedBytes": 18386728,
+        "heapTotalBytes": 50958336,
+        "externalBytes": 102983613,
+        "arrayBuffersBytes": 97646677
+      },
+      {
+        "rssBytes": 208531456,
+        "heapUsedBytes": 15753080,
+        "heapTotalBytes": 50696192,
+        "externalBytes": 99949537,
+        "arrayBuffersBytes": 94354773
+      },
+      {
+        "rssBytes": 209969152,
+        "heapUsedBytes": 20338944,
+        "heapTotalBytes": 51220480,
+        "externalBytes": 100231329,
+        "arrayBuffersBytes": 97928469
+      },
+      {
+        "rssBytes": 210636800,
+        "heapUsedBytes": 17826512,
+        "heapTotalBytes": 51220480,
+        "externalBytes": 100231329,
+        "arrayBuffersBytes": 97271637
+      },
+      {
+        "rssBytes": 210657280,
+        "heapUsedBytes": 16378680,
+        "heapTotalBytes": 50171904,
+        "externalBytes": 99574497,
+        "arrayBuffersBytes": 96870613
+      },
+      {
+        "rssBytes": 210759680,
+        "heapUsedBytes": 21837096,
+        "heapTotalBytes": 50958336,
+        "externalBytes": 100234657,
+        "arrayBuffersBytes": 97931797
+      },
+      {
+        "rssBytes": 210010112,
+        "heapUsedBytes": 14489504,
+        "heapTotalBytes": 50434048,
+        "externalBytes": 100234657,
+        "arrayBuffersBytes": 94337059
+      }
+    ],
+    "duckdbWorkerHeap": {
+      "status": "not-applicable",
+      "reason": "T1 Arrow build experiments do not start DuckDB worker"
+    }
+  },
+  "correctness": {
+    "schemaEqual": true,
+    "rowCount": true,
+    "nullParity": true,
+    "numericParity": true,
+    "stringUtf8BytesParity": true,
+    "mixedSemantics": true,
+    "int64Precision": true,
+    "emptyStringVsNull": true,
+    "rowOrderPreserved": true,
+    "sortingStability": {
+      "status": "not-applicable",
+      "reason": "Table merge experiment has no ORDER BY/sorting; row order verified against baseline"
+    },
+    "firstMismatch": null,
+    "allPassed": true,
+    "chunksChecked": 10,
+    "sharedPayloadBuffers": false,
+    "tableConstructorCopiesPayload": true,
+    "ipcEncodingNote": "tableToIPC still copies payload into new IPC buffer per chunk"
+  },
+  "rawSamples": [
+    {
+      "mergeMs": 15.319800000000214,
+      "arrowBuildMs": 146.1869000000006,
+      "ipcEncodeMs": 12.813100000001214,
+      "totalMs": 174.31980000000203,
+      "ipcBytes": 16272000,
+      "chunks": 10,
+      "actualChunkRows": [
+        10240,
+        10240,
+        10240,
+        10240,
+        10240,
+        10240,
+        10240,
+        10240,
+        10240,
+        7840
+      ]
+    },
+    {
+      "mergeMs": 18.660900000001675,
+      "arrowBuildMs": 143.15480000000116,
+      "ipcEncodeMs": 12.596299999999246,
+      "totalMs": 174.41200000000208,
+      "ipcBytes": 16272000,
+      "chunks": 10,
+      "actualChunkRows": [
+        10240,
+        10240,
+        10240,
+        10240,
+        10240,
+        10240,
+        10240,
+        10240,
+        10240,
+        7840
+      ]
+    },
+    {
+      "mergeMs": 16.197699999998804,
+      "arrowBuildMs": 160.33199999999852,
+      "ipcEncodeMs": 13.54109999999855,
+      "totalMs": 190.07079999999587,
+      "ipcBytes": 16272000,
+      "chunks": 10,
+      "actualChunkRows": [
+        10240,
+        10240,
+        10240,
+        10240,
+        10240,
+        10240,
+        10240,
+        10240,
+        10240,
+        7840
+      ]
+    },
+    {
+      "mergeMs": 14.847400000000562,
+      "arrowBuildMs": 147.16769999999997,
+      "ipcEncodeMs": 12.51090000000113,
+      "totalMs": 174.52600000000166,
+      "ipcBytes": 16272000,
+      "chunks": 10,
+      "actualChunkRows": [
+        10240,
+        10240,
+        10240,
+        10240,
+        10240,
+        10240,
+        10240,
+        10240,
+        10240,
+        7840
+      ]
+    },
+    {
+      "mergeMs": 15.469200000001365,
+      "arrowBuildMs": 144.60710000000108,
+      "ipcEncodeMs": 12.607699999998658,
+      "totalMs": 172.6840000000011,
+      "ipcBytes": 16272000,
+      "chunks": 10,
+      "actualChunkRows": [
+        10240,
+        10240,
+        10240,
+        10240,
+        10240,
+        10240,
+        10240,
+        10240,
+        10240,
+        7840
+      ]
+    },
+    {
+      "mergeMs": 19.923099999998158,
+      "arrowBuildMs": 233.56770000000142,
+      "ipcEncodeMs": 14.041399999996429,
+      "totalMs": 267.532199999996,
+      "ipcBytes": 16272000,
+      "chunks": 10,
+      "actualChunkRows": [
+        10240,
+        10240,
+        10240,
+        10240,
+        10240,
+        10240,
+        10240,
+        10240,
+        10240,
+        7840
+      ]
+    },
+    {
+      "mergeMs": 20.266700000001947,
+      "arrowBuildMs": 185.32370000000083,
+      "ipcEncodeMs": 18.043500000001586,
+      "totalMs": 223.63390000000436,
+      "ipcBytes": 16272000,
+      "chunks": 10,
+      "actualChunkRows": [
+        10240,
+        10240,
+        10240,
+        10240,
+        10240,
+        10240,
+        10240,
+        10240,
+        10240,
+        7840
+      ]
+    },
+    {
+      "mergeMs": 16.932499999993524,
+      "arrowBuildMs": 160.32749999999942,
+      "ipcEncodeMs": 10.136400000001231,
+      "totalMs": 187.39639999999417,
+      "ipcBytes": 16272000,
+      "chunks": 10,
+      "actualChunkRows": [
+        10240,
+        10240,
+        10240,
+        10240,
+        10240,
+        10240,
+        10240,
+        10240,
+        10240,
+        7840
+      ]
+    },
+    {
+      "mergeMs": 17.431099999999788,
+      "arrowBuildMs": 192.27670000000035,
+      "ipcEncodeMs": 13.295699999996941,
+      "totalMs": 223.00349999999708,
+      "ipcBytes": 16272000,
+      "chunks": 10,
+      "actualChunkRows": [
+        10240,
+        10240,
+        10240,
+        10240,
+        10240,
+        10240,
+        10240,
+        10240,
+        10240,
+        7840
+      ]
+    },
+    {
+      "mergeMs": 30.773599999998623,
+      "arrowBuildMs": 264.712499999996,
+      "ipcEncodeMs": 15.598500000003696,
+      "totalMs": 311.0845999999983,
+      "ipcBytes": 16272000,
+      "chunks": 10,
+      "actualChunkRows": [
+        10240,
+        10240,
+        10240,
+        10240,
+        10240,
+        10240,
+        10240,
+        10240,
+        10240,
+        7840
+      ]
+    }
+  ],
+  "warmupSamples": [
+    {
+      "mergeMs": 15.349499999999352,
+      "arrowBuildMs": 157.86439999999948,
+      "ipcEncodeMs": 13.334400000001551,
+      "totalMs": 186.54830000000038,
+      "ipcBytes": 16272000,
+      "chunks": 10,
+      "actualChunkRows": [
+        10240,
+        10240,
+        10240,
+        10240,
+        10240,
+        10240,
+        10240,
+        10240,
+        10240,
+        7840
+      ]
+    },
+    {
+      "mergeMs": 13.716800000000148,
+      "arrowBuildMs": 132.17680000000018,
+      "ipcEncodeMs": 8.543799999999464,
+      "totalMs": 154.4373999999998,
+      "ipcBytes": 16272000,
+      "chunks": 10,
+      "actualChunkRows": [
+        10240,
+        10240,
+        10240,
+        10240,
+        10240,
+        10240,
+        10240,
+        10240,
+        10240,
+        7840
+      ]
+    },
+    {
+      "mergeMs": 15.75090000000182,
+      "arrowBuildMs": 144.15730000000076,
+      "ipcEncodeMs": 11.989399999999478,
+      "totalMs": 171.89760000000206,
+      "ipcBytes": 16272000,
+      "chunks": 10,
+      "actualChunkRows": [
+        10240,
+        10240,
+        10240,
+        10240,
+        10240,
+        10240,
+        10240,
+        10240,
+        10240,
+        7840
+      ]
+    }
+  ],
+  "prebuildBatchTablesMs": 326.181,
+  "baselineAllGroupsSharedPayloadBuffers": true,
+  "notes": {
+    "strategy": "rebuild",
+    "targetChunkRows": 10000,
+    "actualChunkRows": [
+      10240,
+      10240,
+      10240,
+      10240,
+      10240,
+      10240,
+      10240,
+      10240,
+      10240,
+      7840
+    ],
+    "xrb1FrameRowsUnchanged": 2048,
+    "existingVsRebuild": "existing = group existing RecordBatches into a multi-RecordBatch Table (no vector copy); rebuild = merge decoded ColumnarBatches then production Arrow builder (copies)"
+  }
+}
