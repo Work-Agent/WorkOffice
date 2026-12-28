@@ -83,6 +83,7 @@ xlsx.read({ ref, what: "range", sheet, range?: "A1:Z50000",
   - 命中时结果 `cached=true`；缓存损坏/失效会自动重算，不影响正确性；
   - 1M×20 默认因 `analysisCacheMaxBytes=128MB` 跳过 L2 Relation 写盘（内存预算保护），需 L2 命中可调高 `xlsx.limits.analysisCacheMaxBytes`；
   - Owned Raw Utf8 存储默认关闭（`materialized`）；仅当显式设置 `xlsx.limits.analysisRelationStorageMode='owned-raw-utf8'` 时在 flat XLSX fresh 路径启用（降低 JS heap/Arrow 构建时间，但增加 arrayBuffers/external，需按内存预算评估）；预算字段要求正安全整数，非法值回落默认；超 per-relation 预算/ L2 命中会回退 materialized 并带 `relation.owned-raw-fallback:budget|l2-cache-hit` warning；配置变更建议重启进程生效，无需清理 L2/L3，不自动迁移已有内存 Relation 缓存；
+  - Owned 内存模型：构建期 external 峰值可能接近 2× ownedRawBytes；预算超限 fallback 不是峰值内存保护，1M×20 strings 默认 256MiB 预算会 fallback 且实测峰值 RSS 约 1820MB（较构建阶段 +990MB）、E2E 比 baseline 慢约 5.7%；1M×20 strings 实测 ownedRawBytes 约 507.369MiB，512MiB 预算仅剩 4.631MiB，不要据此给出统一预算数字；确认数据规模/预算与内存余量再启用，否则保持 materialized；详见 docs/xlsx/xlsx-owned-raw-utf8-deployment-guide.md；
   - 页面 live 分析结果的缓存 hash 纳入快照内容哈希；
 - 分析结果 `coverage.kind` 可能是 `exact` / `sampled` / `partial`；`complete=false` 或 `truncated=true` 必须如实说明，不要声称全量。
 
