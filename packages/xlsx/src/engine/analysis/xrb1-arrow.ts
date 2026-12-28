@@ -183,6 +183,75 @@ function makeInt64Vector(
   return new arrow.Vector([data])
 }
 
+
+function mixedCellIsNull(column: Xrb1MixedColumn, row: number): boolean {
+  const kind = column.kinds[row]!
+  return kind === Xrb1MixedKind.Null || kind === Xrb1MixedKind.Error
+}
+
+function makeMixedFloat64Vector(
+  column: Xrb1MixedColumn,
+  keptRows: number[] | null,
+): arrow.Vector {
+  const n = keptRows ? keptRows.length : column.rowCount
+  const values = new Float64Array(n)
+  let nullBitmap: Uint8Array | undefined
+  let nullCount = 0
+  // 两遍/一遍按需分配 bitmap：只有存在 null/error 时才创建 validity。
+  const nulls = new Uint8Array(Math.ceil(n / 8))
+  for (let i = 0; i < n; i += 1) {
+    const row = keptRows ? keptRows[i]! : i
+    if (mixedCellIsNull(column, row)) {
+      nullCount += 1
+    } else {
+      const value = column.values[row]
+      values[i] = typeof value === 'bigint' ? Number(value) : Number(value)
+      nulls[i >> 3]! |= 1 << (i & 7)
+    }
+  }
+  if (nullCount > 0) nullBitmap = nulls
+  const data = arrow.makeData({
+    type: new arrow.Float64(),
+    data: values,
+    nullBitmap,
+    length: n,
+    nullCount,
+  })
+  return new arrow.Vector([data])
+}
+
+function makeMixedInt64Vector(
+  column: Xrb1MixedColumn,
+  keptRows: number[] | null,
+): arrow.Vector {
+  const n = keptRows ? keptRows.length : column.rowCount
+  const values = new BigInt64Array(n)
+  let nullBitmap: Uint8Array | undefined
+  let nullCount = 0
+  const nulls = new Uint8Array(Math.ceil(n / 8))
+  for (let i = 0; i < n; i += 1) {
+    const row = keptRows ? keptRows[i]! : i
+    if (mixedCellIsNull(column, row)) {
+      nullCount += 1
+      continue
+    }
+    const value = column.values[row]
+    if (typeof value === 'bigint') values[i] = value
+    else if (typeof value === 'number' && Number.isInteger(value)) values[i] = BigInt(value)
+    else values[i] = BigInt(Math.trunc(Number(value)))
+    nulls[i >> 3]! |= 1 << (i & 7)
+  }
+  if (nullCount > 0) nullBitmap = nulls
+  const data = arrow.makeData({
+    type: new arrow.Int64(),
+    data: values,
+    nullBitmap,
+    length: n,
+    nullCount,
+  })
+  return new arrow.Vector([data])
+}
+
 function buildVector(
   column: Xrb1ColumnBuffer,
   mode: MixedArrowMode,
@@ -208,29 +277,19 @@ function buildVector(
   const fieldType: ArrowFieldType =
     column.type === 'mixed' ? (mode === 'utf8' ? 'utf8' : inferMixedType(column)) : column.type
   if (fieldType === 'null') {
+    return { vector: makeNullVector(n), type: 'null' }
+  }
+  if (column.type === 'mixed' && fieldType === 'float64') {
     return {
-      vector: arrow.vectorFromArray(new Array(n).fill(null), new arrow.Null()),
-      type: 'null',
+      vector: makeMixedFloat64Vector(column as Xrb1MixedColumn, keptRows),
+      type: 'float64',
     }
   }
-  if (fieldType === 'float64') {
-    const values = new Array<number | null>(n)
-    for (let row = 0; row < n; row += 1) {
-      const value = columnValues(column, sourceRow(row))
-      values[row] = value === null ? null : typeof value === 'bigint' ? Number(value) : Number(value)
+  if (column.type === 'mixed' && fieldType === 'int64') {
+    return {
+      vector: makeMixedInt64Vector(column as Xrb1MixedColumn, keptRows),
+      type: 'int64',
     }
-    return { vector: arrow.vectorFromArray(values, new arrow.Float64()), type: 'float64' }
-  }
-  if (fieldType === 'int64') {
-    const values = new Array<bigint | null>(n)
-    for (let row = 0; row < n; row += 1) {
-      const value = columnValues(column, sourceRow(row))
-      if (value === null) values[row] = null
-      else if (typeof value === 'bigint') values[row] = value
-      else if (typeof value === 'number' && Number.isInteger(value)) values[row] = BigInt(value)
-      else values[row] = BigInt(Math.trunc(Number(value)))
-    }
-    return { vector: arrow.vectorFromArray(values, new arrow.Int64()), type: 'int64' }
   }
   if (fieldType === 'bool') {
     const values = new Array<boolean | null>(n)
