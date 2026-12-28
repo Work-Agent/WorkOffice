@@ -1,7 +1,7 @@
 // ─── XRB1 v1 独立参考 Encoder（测试夹具；不复用 Decoder 的实现）──────────
 //
 // 只用于协议单测 / 对拍夹具；不进入插件产物。规范见
-// docs/xlsx-export-relation-design.md §5。
+// docs/xlsx/xlsx-export-relation-design.md §5。
 // 故意与 src/engine/analysis/xrb1.ts 分开实现，避免 Decoder 与 Encoder
 // 共享同一个错误假设。
 

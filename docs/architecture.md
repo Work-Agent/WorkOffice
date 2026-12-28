@@ -15,7 +15,7 @@
 >
 > `docx`、`pptx`、`xlsx`、`pdf` 统一为版本 `0.3.6`，均已就地改造成 SDK 文档页插件。
 > docx 见 [`docx-runtime.md`](./docx-runtime.md)、[`docx-comm-protocol.md`](./docx-comm-protocol.md)；
-> xlsx 见 [`xlsx-design.md`](./xlsx-design.md)；pdf 见 [`pdf-design.md`](./pdf-design.md)。
+> xlsx 见 [`xlsx-design.md`](./xlsx/xlsx-design.md)；pdf 见 [`pdf-design.md`](./pdf-design.md)。
 > PDF 文本提取的质量补全（版面重建 / 结构化返回 / OCR）尚未成文，暂以代码与测试为准。
 
 ---

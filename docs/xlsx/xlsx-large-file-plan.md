@@ -4,7 +4,7 @@
 
 > 状态：设计稿（待评审）
 > 适用版本：`@workstudio/plugin-xlsx` ≥ 0.3.19
-> 关联文档：[`xlsx-design.md`](./xlsx-design.md) · [`architecture.md`](./architecture.md) · [`host-sdk-blockers.md`](./host-sdk-blockers.md)
+> 关联文档：[`xlsx-design.md`](./xlsx-design.md) · [`architecture.md`](../architecture.md) · [`host-sdk-blockers.md`](../host-sdk-blockers.md)
 
 ---
 
@@ -230,7 +230,7 @@ export interface EngineTransport {
 2. 渲染端补齐（全部在插件内）：
    - `workstudio-host.ts:958 readWorkbookRowOutline`：接引擎 `{command:'read_row_outline', sessionId, sheetId}`（`protocol.rs:75-82`），失败回退空。
    - `workstudio-host.ts:953 findWorkbookCells`：接引擎 `find_cells` 分页（与大文件 find 同源）。
-   - `page.ts:170-190 status`：返回 `degraded`（wasm 时 `['cancel-unavailable','single-thread-full-index']`）与 `limits`（`maxRangeCells`、`maxFindMatches` 等），兑现 `docs/xlsx-design.md:522` 的承诺。
+   - `page.ts:170-190 status`：返回 `degraded`（wasm 时 `['cancel-unavailable','single-thread-full-index']`）与 `limits`（`maxRangeCells`、`maxFindMatches` 等），兑现 `docs/xlsx/xlsx-design.md:522` 的承诺。
 
 ---
 
@@ -483,9 +483,9 @@ export interface XlsxLimits {
 
 ### 9.3 关联文档
 
-- `docs/xlsx-design.md` §7（大文件现状与实测）
+- `docs/xlsx/xlsx-design.md` §7（大文件现状与实测）
 - `docs/host-sdk-blockers.md` §0.1（L0/L1/L2 分档口径）
-- `docs/genoffice-optimization-plan.md`、`docs/xlsx-feature-status.md`
+- `docs/genoffice-optimization-plan.md`、`docs/xlsx/xlsx-feature-status.md`
 
 ---
 

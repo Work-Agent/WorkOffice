@@ -2,7 +2,7 @@
 
 状态：**冻结 v1（2026-12-25）；实施进展：T1/T2/T3/T4/T1.5/T5/T6/T7 全部完成**  
 适用范围：`@workstudio/plugin-xlsx` 分析能力（`inspect / query / diagnose / analyze`）。  
-本文件冻结**职责边界、接口契约、统一结果协议与实施拆分**；在任务实施前不改动命令、SQL 执行器与 Relation 物化层。若与 `docs/xlsx-analysis-inspect-query-design.md` 的实现细节冲突，以本契约为准并回写设计文档。
+本文件冻结**职责边界、接口契约、统一结果协议与实施拆分**；在任务实施前不改动命令、SQL 执行器与 Relation 物化层。若与 `docs/xlsx/xlsx-analysis-inspect-query-design.md` 的实现细节冲突，以本契约为准并回写设计文档。
 
 ---
 

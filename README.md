@@ -27,7 +27,7 @@
 | 插件 | 包 README | 方案 |
 | --- | --- | --- |
 | docx | [`packages/docx`](./packages/docx/README.md) | [`docs/docx-runtime.md`](./docs/docx-runtime.md) · [`docs/docx-comm-protocol.md`](./docs/docx-comm-protocol.md) |
-| xlsx | [`packages/xlsx`](./packages/xlsx/README.md) | [`docs/xlsx-design.md`](./docs/xlsx-design.md) |
+| xlsx | [`packages/xlsx`](./packages/xlsx/README.md) | [`docs/xlsx/xlsx-design.md`](./docs/xlsx/xlsx-design.md) |
 | pptx | [`packages/pptx`](./packages/pptx/README.md) | [`docs/pptx-design.md`](./docs/pptx-design.md) |
 | pdf  | [`packages/pdf`](./packages/pdf/README.md) | [`docs/pdf-design.md`](./docs/pdf-design.md) |
 | search | [`packages/search`](./packages/search/README.md) | —（复用各插件解析代码） |

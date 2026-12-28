@@ -1,6 +1,6 @@
 # XLSX 分析链路重构：inspect → 只读 SQL query → 按需 diagnose
 
-> 实施进展（2026-12-25）：T1 SQL AST 安全、T2 统一 Query Service/Result Processor、T3 AST 依赖/质量、T4 统一 Semantic Validator、T1.5 inspect 有界/CSV 轻量预览均已落地；当前结果协议见 `docs/xlsx-analysis-architecture-contract.md`（本文件保留背景与初版设计）。
+> 实施进展（2026-12-25）：T1 SQL AST 安全、T2 统一 Query Service/Result Processor、T3 AST 依赖/质量、T4 统一 Semantic Validator、T1.5 inspect 有界/CSV 轻量预览均已落地；当前结果协议见 `docs/xlsx/xlsx-analysis-architecture-contract.md`（本文件保留背景与初版设计）。
 
 ## 1. 背景：一次 80 次工具调用的营业额汇总
 

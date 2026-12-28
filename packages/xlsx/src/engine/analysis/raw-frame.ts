@@ -1,6 +1,6 @@
 // ─── B1 Raw Frame Owner / Lease / Raw Utf8 View（opt-in）───────────────
 //
-// 设计契约见 docs/xlsx-utf8-raw-buffer-design.md §0.3：
+// 设计契约见 docs/xlsx/xlsx-utf8-raw-buffer-design.md §0.3：
 // - Owner 持有 frame ArrayBuffer 强引用；
 // - 一个 Owner 可有多个 Lease；同一 Lease 可被同任务多个 raw view 共享；
 // - lease.release() 幂等；release 后禁止创建新 view，但已有 view/Vector 仍可读；

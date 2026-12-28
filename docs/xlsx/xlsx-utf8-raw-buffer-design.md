@@ -119,7 +119,7 @@
   - 局部 frame 在 payload release + Arrow table 丢弃后、Relation 仍存活时被 GC 回收；IPC 独立于 frame；
   - L2 缓存命中无 payload fallback；注册 mismatch 失败路径由 finally release，engine 保持可用且已有表不破坏。
 - **DuckDB-Wasm LargeUtf8 语义**：新增 `verify:duckdb:large-utf8`（`verify-duckdb-large-utf8.mjs`）→ `results/production-b4-duckdb-large-utf8.json`，7 项全部通过：DuckDB v1.4.3 将 LargeUtf8 导入为 `VARCHAR`，与普通 Utf8 列类型一致；null/空串区分、Unicode、BOM 剥离后值、numeric sum 查询均 parity。新增测试 `tests/duckdb-large-utf8.test.mjs` 纳入全量回归。
-- **B4 完成结论**：B3 payload 注册链路已端到端验证（strings/mixed E2E 显著下降，numeric 无回归），payload 生命周期/GC/失败释放无泄漏，LargeUtf8 DuckDB-Wasm 语义通过；**仍未完成/不声明**：Relation 语义层脱离 JS String 物化、IPC 编码优化、峰值 RSS 下降。W7 核心跨平台 CI（Ubuntu Node 22/24、Windows Node 22）已通过，macOS Node 22 因 Runner 基础设施原因记录豁免并保留为后续补充验证（详见 `docs/xlsx-task-a-production-optimization-report.md` §5）。以上后续项需独立决策/任务。
+- **B4 完成结论**：B3 payload 注册链路已端到端验证（strings/mixed E2E 显著下降，numeric 无回归），payload 生命周期/GC/失败释放无泄漏，LargeUtf8 DuckDB-Wasm 语义通过；**仍未完成/不声明**：Relation 语义层脱离 JS String 物化、IPC 编码优化、峰值 RSS 下降。W7 核心跨平台 CI（Ubuntu Node 22/24、Windows Node 22）已通过，macOS Node 22 因 Runner 基础设施原因记录豁免并保留为后续补充验证（详见 `docs/xlsx/xlsx-task-a-production-optimization-report.md` §5）。以上后续项需独立决策/任务。
 
 ### 0.2 Registration Payload：实际调用链与第三种机制
 

@@ -156,4 +156,4 @@ packages/xlsx/benchmarks/xlsx-materialization/
 - 未测试 TS Decoder / Arrow / DuckDB 阶段（保持不动）。
 - 当前 500K mixed 真实 XLSX 的 C0/生产导出在 Node WASI 下触发 SIGSEGV，待定位；详见 docs 报告。
 
-详细报告见 `docs/xlsx-materialization-column-reader-poc.md`。
+详细报告见 `docs/xlsx/xlsx-materialization-column-reader-poc.md`。

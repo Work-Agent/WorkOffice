@@ -7,7 +7,7 @@
 >
 > 关联文档：[`genoffice-feature-gap.md`](./genoffice-feature-gap.md) ·
 > [`genoffice-optimization-plan.md`](./genoffice-optimization-plan.md) ·
-> [`pdf-design.md`](./pdf-design.md) · [`xlsx-feature-status.md`](./xlsx-feature-status.md)
+> [`pdf-design.md`](./pdf-design.md) · [`xlsx-feature-status.md`](./xlsx/xlsx-feature-status.md)
 
 ## 0. 结论
 

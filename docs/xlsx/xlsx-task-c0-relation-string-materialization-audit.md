@@ -251,7 +251,7 @@ Relation.batches (或 Relation column storage)
 
 ### 建议下一阶段任务
 
-1. **C1（设计）**：产出 `docs/xlsx-task-c1-owned-raw-relation-design.md`（或指定文档），只设计不改生产：
+1. **C1（设计）**：产出 `docs/xlsx/xlsx-task-c1-owned-raw-relation-design.md`（或指定文档），只设计不改生产：
    - `OwnedRawUtf8Column` 判别联合/consumer 清单；
    - BOM canonicalization 与 default TextDecoder parity 规范；
    - Relation/LRU/L2/并发查询生命周期与内存预算/淘汰模型；

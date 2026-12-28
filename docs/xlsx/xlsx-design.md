@@ -539,7 +539,7 @@ src/engine/index.ts
 | **P1 fork 收敛** | `editor-diff` → `editor.manifest.json`；`src/editor` 只留改过的文件，其余回落 vendor；shims 收敛 | fork 文件数 ≤ 40；`--check` 无未登记差异；页面 bundle 体积不增长 |
 | **P2 流式与写通路** | wasm 接入（`open` / `read_range` / `recalc_cells`）；`meta + range` 流式打开；`saveAs` / 分块 save；自动保存；保存后只重建元数据 | 人工编辑保存往返一致（`sha256` 稳定）；保存后 reopen 不回落旧值；分块边界与空白区域（`<dimension ref="A1"/>`）各测一次 |
 | **P3 agent 面** | `apply` / `create` + `pending/ack` + op 级令牌；恢复副本；页面读投影 | 无页面 cells/structure/sheets 全通过；`objects` 无页面回 page-unavailable；dryRun 不落盘；stale 分支有单测 |
-| **P4 清理与发布** | `save_archive` 提速、旧 `xlsx-pro` 弃用并退出默认打包、CI 装 wasm target、smoke / 真机清单 | `typecheck + build + test + verify + smoke`；zip 安装到 0.4.0 实机按 `docs/xlsx-e2e.md` 走一遍 |
+| **P4 清理与发布** | `save_archive` 提速、旧 `xlsx-pro` 弃用并退出默认打包、CI 装 wasm target、smoke / 真机清单 | `typecheck + build + test + verify + smoke`；zip 安装到 0.4.0 实机按 `docs/xlsx/xlsx-e2e.md` 走一遍 |
 
 每个阶段都要求：`tests/engine.test.mjs` 等价用例迁移（命令级），新增 `tests/lease.test.mjs`、`tests/save-parity.test.mjs`（页面请求 vs 引擎字节一致）、`tests/chunks.test.mjs`（分块哈希）。
 

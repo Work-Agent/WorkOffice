@@ -12,7 +12,7 @@
  *   node scripts/audit-features.mjs            # 表格
  *   node scripts/audit-features.mjs --json     # 机读
  *   node scripts/audit-features.mjs --strict   # 未接线 / 宿主缺实现也算失败（R3 收口后开）
- *   node scripts/audit-features.mjs --write    # 写回 docs/xlsx-feature-status.md
+ *   node scripts/audit-features.mjs --write    # 写回 docs/xlsx/xlsx-feature-status.md
  */
 
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
@@ -360,7 +360,7 @@ if (write) {
     '| `printWorkbook` / `listPrinters` / `exportPdf` / `duplex` | 页面桥 `暂不支持`；打印/导出 PDF 不可用，页面布局仅限可全量载入的工作簿（过大时提示“过大无法完整载入内存…”） |',
     '',
   ]
-  const target = join(repo, 'docs/xlsx-feature-status.md')
+  const target = join(repo, 'docs/xlsx/xlsx-feature-status.md')
   writeFileSync(target, lines.join('\n'))
   console.log(`\n写回 ${rel(target)}`)
 }

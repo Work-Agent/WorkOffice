@@ -844,7 +844,7 @@ export async function installWorkStudioHost(options: HostOptions): Promise<void>
     },
     // 刷新查询要宿主按 workbook 里的连接去联网取数，页面桥没有网络与连接解析。
     refreshWorkbookConnection: async () => {
-      throw new Error('刷新查询需要宿主联网取数，页面桥暂未实现该宿主 API（见 docs/xlsx-design.md §宿主 API）。')
+      throw new Error('刷新查询需要宿主联网取数，页面桥暂未实现该宿主 API（见 docs/xlsx/xlsx-design.md §宿主 API）。')
     },
     isCopyEmfAvailable: async () => false,
     appendCopyEmf: async () => ({ ok: false }),

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // ─── Phase 0 Spike：XLSX → Relation → DuckDB-Wasm 可行性基准 ─────────────
 //
-// 约束（与 docs/xlsx-large-file-v2-plan.md 对齐）：
+// 约束（与 docs/xlsx/xlsx-large-file-v2-plan.md 对齐）：
 //   - 不修改插件命令面、不改 Rust 引擎、不改 SKILL.md；
 //   - DuckDB-Wasm 运行在独立 worker_threads 中，与 xlsx-engine 的 WASI worker 隔离；
 //   - 只做 Route A：现有 xlsx.page range 分块读取 → TS/Arrow 物化 → DuckDB。

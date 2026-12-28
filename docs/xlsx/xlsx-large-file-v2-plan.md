@@ -1,7 +1,7 @@
 # xlsx 大文件处理引擎 V2 实施方案（WASM 主线）
 
 > 状态：可执行方案（待评审 / 待实施）
-> 定位：`docs/xlsx-large-file-plan.md` 与 `docs/xlsx-large-table-ops-plan.md` 的后续架构升级
+> 定位：`docs/xlsx/xlsx-large-file-plan.md` 与 `docs/xlsx/xlsx-large-table-ops-plan.md` 的后续架构升级
 > 核心决策：**以现有 Rust → WASM 引擎为唯一计算引擎；完全不做 native sidecar（不作为可选、实验或诊断路径），插件不携带任何平台原生二进制**
 > 适用包：`@workstudio/plugin-xlsx`
 
@@ -824,7 +824,7 @@ C++ 解压）+ WASM 行解析是一个可行架构，P0-1 在此原型上接入�
 - `src/editor/workstudio-host.ts` / `page/bridge.ts`：新 op/进度/错误文案透传；
 - `src/editor/App.tsx` / `ExcelShell.tsx` / i18n 23 语言：排序规划提示、进度/取消、拒绝原因；
 - `scripts/verify.mjs`、`scripts/pack.mjs`：wasm 产物/协议/worker 校验；移除/禁止 native sidecar 构建、打包与校验分支（不产生 `dist/native/**`）；
-- `docs/xlsx-large-file-plan.md`、`docs/xlsx-large-table-ops-plan.md`：同步状态与边界。
+- `docs/xlsx/xlsx-large-file-plan.md`、`docs/xlsx/xlsx-large-table-ops-plan.md`：同步状态与边界。
 
 ---
 

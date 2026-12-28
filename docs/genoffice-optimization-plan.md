@@ -489,7 +489,7 @@ R0/R1 之后它的缺口**不再来自 pin 落后**（上游新文件已随物�
     接线符号 / 宿主 API / 文案」，已挂进 `verify` —— **11 项 ok + 1 项页面桥显式降级**。
   - 真机手测（2026-12-15）：把当前构建装到临时数据根，用 Electron + Playwright 驱动真 UI + 真实夹具
     （公式/合并/查询连接/大表 autoFilter），**26 项断言全过**；明细与证据见
-    `docs/xlsx-feature-status.md` 的「真机手测验收」（由 `audit-features.mjs --write` 生成）。原 8 条手测结果：
+    `docs/xlsx/xlsx-feature-status.md` 的「真机手测验收」（由 `audit-features.mjs --write` 生成）。原 8 条手测结果：
     1. 页面布局视图（`.page-layout-view` + iframe 版面）+ 拆分窗口（按下态开关）—— ✅
     2. 选区 2px 描边（设备像素 2）· 表头回显重绘 · 小表虚拟滚动条 thumb 83% —— ✅（网格线精度为超宽表路径，仅接线验证）
     3. 插入函数对话框（函数表 + 参数签名）；`=GROUPBY(A2:A6,B2:B6,SUM)` → 甲19/乙8；`=PIVOTBY(...)` → 列头与聚合值正确 —— ✅
@@ -522,7 +522,7 @@ R0/R1 之后它的缺口**不再来自 pin 落后**（上游新文件已随物�
 | 删除整字 / 右键二级菜单 / 滚动跟随 | `delete-grapheme` `context-submenu-switch` `context-reset` `editor-scroll-follow` | S | 换物化源 |
 | 表格筛选往返 / 查询刷新 / 双面打印 | `feat(sheets)` 提交（#3053/#3101/#3048） | M | 换物化源 + 引擎 |
 
-（「依赖」列的「换物化源」是升 pin 前的口径，R0/R1 已做完；上表 12 项现在 **10 项已接线 + 2 项页面桥显式降级**，见 `audit-features.mjs` 与 `docs/xlsx-feature-status.md`。）
+（「依赖」列的「换物化源」是升 pin 前的口径，R0/R1 已做完；上表 12 项现在 **10 项已接线 + 2 项页面桥显式降级**，见 `audit-features.mjs` 与 `docs/xlsx/xlsx-feature-status.md`。）
 
 ### 5.1 边界（不是缺口，写清楚避免返工）
 
@@ -687,7 +687,7 @@ pnpm --filter @workstudio/plugin-pptx bench            # 涉及渲染时
 
 | 插件 | 阶段 | 状态 | 证据 |
 | --- | --- | --- | --- |
-| xlsx | R0 重基线 → R1 升 pin → wasm 重锚 → R3 审计 | ✅ 完成 | `50577e6` · `bc3d5dd` · `e0cbeba`/`f3ff864` · `docs/xlsx-feature-status.md` |
+| xlsx | R0 重基线 → R1 升 pin → wasm 重锚 → R3 审计 | ✅ 完成 | `50577e6` · `bc3d5dd` · `e0cbeba`/`f3ff864` · `docs/xlsx/xlsx-feature-status.md` |
 | pptx | 页面桥 → ipc → 物化模块 → Ribbon/App → i18n → 清 `DEFERRED_DRIFT` → AI 拆除 → 重复组去重 → 桩不遮蔽真实现 | ✅ 完成 | `b0f3f26` · `f1bd04b` · `7c13e11` · `09e665b` · 本文 §4.3 |
 | pdf | P1-A 查看器六项 → P1-D 编辑层（本地重写）→ 助手 `pdf.apply` → GenOffice renderer fork Phase 0/1 | ✅ 完成（renderer fork 主线已起） | 本文 §6 / §6.1 |
 | docx | 就地补功能（P1-B/C）→ 功能切片跟 pin | 🚧 进行中：**已交付 15 个功能入口**（§13 首表）+ **75 个 pin 切片**（选择窗格 / 图标库 / 拼音指南 / 中文版式-段落级 / 公式选项 / 样式管理器 / 目录索引引文 / AI 清理 / 写作视图 / 校对语言 + 边框画笔 / 制表位 / 字体替换 / 突出显示修订 / 表格↔文本 / 图形对象对齐·组合 / 多选拖拽跟随 / 自动图文集 glossary / 文字效果映像 / 表格样式库 / 完整题注 / 符号对话框 / 自动更正替换表 / 自定义快捷键 / 中文版式文档级 / 纵横混排·合并字符 / 链接与域 / 表格属性修订回退 / 脚注↔尾注转换 / 比较·合并文档 / 脚注按节 / 边框底纹表格 / 调整宽度 / 日期和时间 / 标记目录项 / 首字下沉 / 分栏 / 带圈字符 / 大小和位置 / 链接更改源 / 手动断字 / Zotero 快速引用·文库与字处理集成 / 插入文件 / 标题折叠 / 表格公式 / 项目符号和编号统一对话框 / 页面设置统一对话框 / 更改大小写对话框 / 引文侧栏 / 水平线 / 脚注·尾注导航 / 粘贴为图片 / 超链接对话框 / 减小文件大小 / 段落底纹图案 / 文本框文字方向 / 扩展选择模式 / 草稿视图与样式区 / 脚注分栏 / 可编辑权限区域 / 批注撤销同步·可编辑状态 / 布局主题重着色 / 公式自动更正 / 标签纸·更新标签 / 公式自动换行 / 粘贴为链接 / 样式集·自定义主题 / 公式剪贴板·MathType 域 / 表格样式条件层 / AutoFormat 样式 / Word 按键命令·文档键位层 / 文档级键位编辑与写回 / 字距字体面规则）+ 内核批次 4 已切默认 next（字体 130/130、表格 76/76、行盒 10/10 Word truth；`?layoutKernel=legacy` 回退）；剩：拼写检查（需宿主 API）；表单域/控件上游无插入 UI（不做） | 本文 §3.3 · §3.5 · §13 |
@@ -864,7 +864,7 @@ pnpm --filter @workstudio/plugin-pptx bench            # 涉及渲染时
 | ~~pptx SmartArt 深度编辑~~ | 已交付：`RibbonSmartArtTab` + `SmartArtTextPane` + `SmartArtInlineEdit` + `smartart-*` 五个模块 |
 | ~~pptx 备注页视图 / 替换字体 / 重用幻灯片 / 同义词库 / 选择窗格~~ | 已随 pin 跟随交付（`b0f3f26`）：`NotesPageView`/`ReplaceFontsDialog`/`ReuseSlidesPane`/`ThesaurusPane`/`SelectionPane` 都在 App 里渲染 |
 | pdf 打印拼版（书册/海报/多页合一）、证书签名、内容流真删 | 需 main 侧或宿主能力（H7 等）；页面侧编辑 / 便签回复 / 表单 / 页操作 / 对比 / 附件 / OCR 已交付 |
-| xlsx 剩余：查询刷新 / 打印系等宿主能力 | R3 真机手测 26 项全过（见 `docs/xlsx-feature-status.md`）；本地合并工作簿已实现并验收；大筛选已走 wasm `filter_rows`。剩 `refreshWorkbookConnection`（查询刷新）/ `duplex` / 打印与导出 PDF 等宿主能力（页面桥显式降级，均有可读提示） |
+| xlsx 剩余：查询刷新 / 打印系等宿主能力 | R3 真机手测 26 项全过（见 `docs/xlsx/xlsx-feature-status.md`）；本地合并工作簿已实现并验收；大筛选已走 wasm `filter_rows`。剩 `refreshWorkbookConnection`（查询刷新）/ `duplex` / 打印与导出 PDF 等宿主能力（页面桥显式降级，均有可读提示） |
 | 宿主 11 项工单 | P3，另行提交 |
 
 ### 13.1 剩余可执行候选（按插件，2026-12-17 盘点）

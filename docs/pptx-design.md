@@ -2,7 +2,7 @@
 
 对象：旧 `packages/pptx-pro`（URA apiVersion 2 + `plan` 写）→ `packages/pptx`（`@work-studio/sdk` 插件，
 当前 `0.3.18`）。姊妹文档：[`docx-runtime.md`](./docx-runtime.md)、[`pdf-design.md`](./pdf-design.md)、
-[`xlsx-design.md`](./xlsx-design.md)、[`architecture.md`](./architecture.md)。
+[`xlsx-design.md`](./xlsx/xlsx-design.md)、[`architecture.md`](./architecture.md)。
 
 结论先说：
 

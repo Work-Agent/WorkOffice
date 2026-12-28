@@ -12,7 +12,7 @@
 
 | 插件 | 目标态 | 现在在哪 | 距离 | 闸门 / 证据（可复跑） |
 | --- | --- | --- | --- | --- |
-| **xlsx** | 物化整树跟 pin + 新功能验收 | ✅ 已跟 pin（wasm 重锚 `bc3d5dd`，R3 审计完成） | **0** 项缺口 | `node packages/xlsx/scripts/audit-features.mjs` → ok 11 · 降级 1 · 缺 0；`docs/xlsx-feature-status.md`；65 tests |
+| **xlsx** | 物化整树跟 pin + 新功能验收 | ✅ 已跟 pin（wasm 重锚 `bc3d5dd`，R3 审计完成） | **0** 项缺口 | `node packages/xlsx/scripts/audit-features.mjs` → ok 11 · 降级 1 · 缺 0；`docs/xlsx/xlsx-feature-status.md`；65 tests |
 | **pptx** | 页面层跟 pin，AI 全不做 | ✅ 已跟 pin（`b0f3f26`），AI 已拆除（`f1bd04b`）；剩余兜底桩已清零（见优化方案 §4.1.2） | **0** 个缺的宿主成员 | `node packages/pptx/scripts/audit-host-surface.mjs` → 上游 281 / 实现 316 / 缺 0（真实现 290 · 兜底桩 26 = 21 AI + 5 宿主/shell）；`sync-upstream --check` 干净；`check-i18n`、`sync-i18n-shards --check` ok；120 tests |
 | **docx** | 按功能切片跟 pin（不整树 rebaseline） | 🚧 已交付 **15 个功能入口 + 75 个 pin 切片 + 内核三接缝已切默认**（入口逐个核过：组件文件在，且 App/Ribbon 里有渲染点）；最新一批：文档级键位编辑与写回、字距字体面规则、粘贴为链接、样式集与自定义主题、公式剪贴板/MathType 域、表格样式条件层、AutoFormat 样式、Word 按键命令与文档键位层、显示公式自动换行、草稿视图与样式区、脚注分栏、可编辑权限区域、主题实时重着色、公式自动更正、标签纸创建/更新标签、批注撤销同步、扩展选择模式（F8）、文本框文字方向、段落底纹图案、超链接对话框（网页/本文档/邮件）、减小文件大小、更改大小写对话框、引文侧栏、水平线、脚注/尾注导航、粘贴为图片、页面设置统一对话框、项目符号和编号统一对话框、表格公式、标题折叠、插入文件、内核切默认、Zotero、链接与域、纵横混排·合并字符、自定义快捷键、中文版式-文档级、表格/行/单元格属性修订（`tblPrChange`/`tblGridChange`/`trPrChange`/`tcPrChange` 收集 + 接受/拒绝回退）、脚注↔尾注转换（Convert Notes）、比较/合并文档（红线段落 docx）、脚注选项「应用于：本节」、边框底纹「应用于：表格」、调整宽度 / 标记目录项 / 日期和时间 / 首字下沉 / 分栏 / 带圈字符 / 大小和位置对话框 | 上游 630 文件 / 本地 582：一致 **224** · **有差异 294**（多为老 fork）· **仅上游 112**（`ai` 15 不做 → 实际 97） | `node packages/docx/scripts/audit-upstream.mjs`（加 `--list` 看清单）；477 tests · verify（13 commands） |
 | **pdf** | 查看器 + GenOffice renderer fork + 页面侧编辑；证书签名 / AI 不做 | ✅ P1 六项 + 编辑层 + renderer fork Phase 0/1（标注/便签回复/表单/页操作/对比/附件/基础打印/OCR） | 上游 137 文件 / 同名已接 **47** / **未覆盖 90**（同名口径；3 个 `index.ts` 为假匹配；`src/editor/App.tsx`、`ocr-layer.tsx` 与引擎 wasm-path shim 已 fork，见 §6） | `node packages/pdf/scripts/audit-upstream-coverage.mjs`；187 tests |
@@ -309,13 +309,13 @@ xlsx 是「物化整棵上游树」，所以缺的就是 **pin 之后上游加�
 > 详见 `genoffice-optimization-plan.md` §5.0.1。
 
 > **状态更新 2（2026-12-13，R3 验收）**：12 项都已验证「模块在树 + 从页面入口可达 + 接线符号出现」，
-> 明细见 [`xlsx-feature-status.md`](./xlsx-feature-status.md)（由 `packages/xlsx/scripts/audit-features.mjs`
+> 明细见 [`xlsx-feature-status.md`](./xlsx/xlsx-feature-status.md)（由 `packages/xlsx/scripts/audit-features.mjs`
 > 从页面入口走 ESM 引用图生成，已挂进 `verify`；当前 **fork 66 / vendor f444c55a**）。11 项到位；1 项页面桥显式降级
 > （**查询刷新**，需宿主联网取数）；**大筛选面板** 2026-12-16 改走 wasm `filter_rows`（page op `filterRows`，
-> 见 `docs/xlsx-feature-status.md`）。UI 手测清单见优化方案 §5.0.1。
+> 见 `docs/xlsx/xlsx-feature-status.md`）。UI 手测清单见优化方案 §5.0.1。
 
 > **状态更新 3（2026-12-15，真机手测验收）**：26 项 UI 断言在真实宿主（Electron + 安装到数据根的当前插件构建）
-> 全过，明细与证据见 [`xlsx-feature-status.md`](./xlsx-feature-status.md) 的「真机手测验收」一节（由 `audit-features.mjs --write`
+> 全过，明细与证据见 [`xlsx-feature-status.md`](./xlsx/xlsx-feature-status.md) 的「真机手测验收」一节（由 `audit-features.mjs --write`
 > 一并生成）。手测过程中修掉两个真实缺陷：
 > - **查询刷新入口缺失**：`queryConnections` 在 fork 的 `App.tsx` 里恒为 `[]`、`query-refresh:` 命令无处理器 →
 >   页面桥的 `refreshWorkbookConnection` 降级桩永远调不到。现宿主适配器补了 `listWorkbookConnections`

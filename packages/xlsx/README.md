@@ -10,7 +10,7 @@
 | --- | --- |
 | 包 | `@workstudio/plugin-xlsx` `0.3.18` |
 | 宿主契约 | `@work-studio/sdk` `^0.2.0` |
-| 实现方案 | [`docs/xlsx-design.md`](../../docs/xlsx-design.md)（范围 / 契约映射 / fork 策略 / 通讯 / 引擎改造 / 验收） |
+| 实现方案 | [`docs/xlsx/xlsx-design.md`](../../docs/xlsx/xlsx-design.md)（范围 / 契约映射 / fork 策略 / 通讯 / 引擎改造 / 验收） |
 
 已实现：契约、单文件守卫、编辑器、wasm 流式打开、保存 / 另存 / 分块保存、自动保存、崩溃恢复副本、
 agent 读与写（`apply` / `create`）、CSV 会话与编码写回、旧版工作簿导入（`.xls/.xlsb/.ods/.ots` → 同目录 `.xlsx` 副本）、

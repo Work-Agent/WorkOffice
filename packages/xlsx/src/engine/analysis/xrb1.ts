@@ -1,6 +1,6 @@
 // ─── XRB1 v1：纯协议解码器（不依赖 WASM / Arrow / DuckDB）──────────────
 //
-// 规范见 docs/xlsx-export-relation-design.md §5。
+// 规范见 docs/xlsx/xlsx-export-relation-design.md §5。
 // 这一层只做两件事：
 //   1. 校验 XRB1 帧的 header / column directory / data / side table；
 //   2. 把帧解码为 ColumnarBatch（typed arrays + sparse side records）。

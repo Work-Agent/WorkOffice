@@ -151,7 +151,7 @@ async function preflightEngineDeps(source) {
       '',
       '  可用源码（任选其一）：',
       '    · 把 vendor/genoffice 的 apps/sheets/native/xlsx-engine 升到 ≥ f6c2358c',
-      '      （注意：整包升级会牵动 fork 的 i18n，见 docs/xlsx-migration.md §2.3）',
+      '      （注意：整包升级会牵动 fork 的 i18n，见 docs/xlsx/xlsx-migration.md §2.3）',
       '    · 或指向任意满足上述版本的引擎 checkout：',
       '        XLSX_PRO_ENGINE_SOURCE=/path/to/xlsx-engine node scripts/build-wasm.mjs',
     ].join('\n'),
@@ -513,7 +513,7 @@ async function main() {
     // 但把原因与两条出路打出来；`--require` 下才算失败。
     if (!(error instanceof Stale) || requireAll) throw error
     log(`skip  ${error.message.split('\n')[0]}`)
-    log('      原因与出路见 docs/xlsx-migration.md §2.3；本次 exec 走 TS 回退底座')
+    log('      原因与出路见 docs/xlsx/xlsx-migration.md §2.3；本次 exec 走 TS 回退底座')
     if (json) console.log(JSON.stringify({ ok: true, skipped: true, reason: 'engine-source-too-old' }, null, 2))
     return
   }

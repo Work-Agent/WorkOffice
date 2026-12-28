@@ -1,5 +1,5 @@
 //! XRB1 v1 frame constants and little-endian helpers.
-//! 规范见 docs/xlsx-export-relation-design.md §5。
+//! 规范见 docs/xlsx/xlsx-export-relation-design.md §5。
 
 pub const MAGIC: [u8; 4] = *b"XRB1";
 pub const VERSION: u16 = 1;

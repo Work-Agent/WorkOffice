@@ -672,9 +672,9 @@ type ColumnBuffer =
 
 ## 12. 与其他文档的同步（后续）
 
-- `docs/xlsx-analysis-design.md`：删除 Rust `aggregate_rows/profile_rows` 与 sidecar 依赖，改为 `export_relation → Relation Layer → DuckDB SQL`；保留 L0/L1 语义、coverage/lineage、overrides；
-- `docs/xlsx-large-file-v2-plan.md`：D1 改为「xlsx-engine 文件引擎 + DuckDB 分析引擎」双引擎职责；补双 Worker/目录/预算隔离；
-- `docs/xlsx-large-table-ops-plan.md`：注明排序/去重/保存仍归 xlsx-engine，分析统计归 DuckDB；
+- `docs/xlsx/xlsx-analysis-design.md`：删除 Rust `aggregate_rows/profile_rows` 与 sidecar 依赖，改为 `export_relation → Relation Layer → DuckDB SQL`；保留 L0/L1 语义、coverage/lineage、overrides；
+- `docs/xlsx/xlsx-large-file-v2-plan.md`：D1 改为「xlsx-engine 文件引擎 + DuckDB 分析引擎」双引擎职责；补双 Worker/目录/预算隔离；
+- `docs/xlsx/xlsx-large-table-ops-plan.md`：注明排序/去重/保存仍归 xlsx-engine，分析统计归 DuckDB；
 - `packages/xlsx/skills/xlsx/SKILL.md`：等命令面/语义层落地后再切换，不提前写不存在的 `schema/profile/aggregate` 流程。
 
 ---
@@ -1234,7 +1234,7 @@ node --test packages/xlsx/tests/xrb1-codec.test.mjs packages/xlsx/tests/xrb1-rus
 ### 30.4 文档与残余清理
 - `packages/xlsx/README.md`：补齐数据分析章节、限额表、产物清单（duckdb / NOTICE / third-party）、许可与打包自检说明；
 - `packages/xlsx/skills/xlsx/SKILL.md`：命令表补齐 `xlsx.locate` / `xlsx.page`，修正命令数量、重复标题层级与分析字段说明；
-- `docs/xlsx-analysis-design.md`：状态更新为设计已落地（P0~P2-3）；
+- `docs/xlsx/xlsx-analysis-design.md`：状态更新为设计已落地（P0~P2-3）；
 - 源码/脚本无残留调试 TODO（仅保留 `src/editor/App.tsx` 中继承自 GenOffice 的 slicer 持久化 TODO）。
 
 ---

@@ -45,7 +45,7 @@
 
 ## 3. A3：Bool 原始 Bitmap 评估
 
-结论：**不进入本轮生产实现**，提交评估报告 `docs/xlsx-bool-raw-bitmap-assessment.md`。
+结论：**不进入本轮生产实现**，提交评估报告 `docs/xlsx/xlsx-bool-raw-bitmap-assessment.md`。
 - 当前 Decoder 将 Bool bitmap 展开为 `Uint8Array(0/1)`，`Xrb1ColumnarBatch` 不保留 frame 或 raw bitmap offset；
 - 直接从 decoded 路径构造 Arrow Bool Vector 仍需重新 pack，不能称为零拷贝；
 - 要共享 raw bitmap 需新增 Decoder raw view/raw frame 所有权机制，与 Task B 的 Utf8 raw view 生命周期耦合，按任务书准入条件仅交付评估报告，未扩大修改范围；
@@ -184,5 +184,5 @@ Run `52228560152` 的真实结果：
 - 测试：`tests/analysis-arrow-direct.test.mjs`（3）、`tests/analysis-arrow-mixed-direct.test.mjs`（3）、`tests/analysis-duckdb-registration.test.mjs`（7），既有全套测试保持通过；
 - 基准脚本：`benchmark-production-arrow.mjs`、`benchmark-production-registration.mjs`、`benchmark-production-e2e.mjs`、`verify-production-lifecycle.mjs`；
 - 原始结果：`results/production-arrow-a1-*`、`production-arrow-a2-*`、`production-registration-a4-*`、`production-e2e-a4-*`、`production-lifecycle-a4.json`；
-- 设计/评估：`docs/xlsx-utf8-raw-buffer-design.md`（Task B）、`docs/xlsx-bool-raw-bitmap-assessment.md`（A3）。
-- 最终 Task A + Task B 合并验收报告：`docs/xlsx-task-ab-final-acceptance-report.md`（提交范围、B2/B3/B4 实现、性能归因、兼容性/失败路径审计、分支差异摘要）。
+- 设计/评估：`docs/xlsx/xlsx-utf8-raw-buffer-design.md`（Task B）、`docs/xlsx/xlsx-bool-raw-bitmap-assessment.md`（A3）。
+- 最终 Task A + Task B 合并验收报告：`docs/xlsx/xlsx-task-ab-final-acceptance-report.md`（提交范围、B2/B3/B4 实现、性能归因、兼容性/失败路径审计、分支差异摘要）。

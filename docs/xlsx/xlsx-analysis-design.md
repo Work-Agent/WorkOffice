@@ -2,7 +2,7 @@
 
 > 状态：设计已落地（P0~P2-3 完成；实现进度与实测结果见 `xlsx-export-relation-design.md` §14~§30）
 > 适用范围：`@workstudio/plugin-xlsx`（单文件，见 [`xlsx-design.md`](./xlsx-design.md) §0）
-> 关联文档：[`xlsx-design.md`](./xlsx-design.md) · [`xlsx-large-file-plan.md`](./xlsx-large-file-plan.md) · [`host-sdk-blockers.md`](./host-sdk-blockers.md) · [`architecture.md`](./architecture.md)
+> 关联文档：[`xlsx-design.md`](./xlsx-design.md) · [`xlsx-large-file-plan.md`](./xlsx-large-file-plan.md) · [`host-sdk-blockers.md`](../host-sdk-blockers.md) · [`architecture.md`](../architecture.md)
 
 ---
 
@@ -51,7 +51,7 @@ L3 派生（Derived）    筛选→分组→聚合→透视→物化（新表/�
 | 页面 live 读取 | 复用现有 `xlsx.page` 通道与租约；当前页面只支持 `context/meta/range/formulas/find`，新 `what` 在 Phase 3 前遇租约必须回退磁盘并带 `live-edits-not-included` warning | 否 |
 | 物化报告 | 现有 `xlsx.create` + `xlsx.apply`（工作区内） | 否 |
 
-**未来才可能碰宿主的触发点**（属 L1/L2，当前设计不做）：多文件/目录写出、宿主级大表索引、宿主命令全局超时或超大 IPC 响应的硬限制；详见 [`host-sdk-blockers.md`](./host-sdk-blockers.md)。
+**未来才可能碰宿主的触发点**（属 L1/L2，当前设计不做）：多文件/目录写出、宿主级大表索引、宿主命令全局超时或超大 IPC 响应的硬限制；详见 [`host-sdk-blockers.md`](../host-sdk-blockers.md)。
 
 ---
 
@@ -1224,7 +1224,7 @@ profile_rows（大表精确画像，Phase 2 可选但承诺前必须实现）：
 
 ### 7.3 基准与门禁
 
-- `scripts/benchmark-analysis.mjs`（大夹具）：输出 open / schema / profile / aggregate 耗时、wasm `read_range` 调用数、主进程 RSS、worker RSS、临时磁盘峰值；把基线写进 `docs/xlsx-feature-status.md` 或本文附注。
+- `scripts/benchmark-analysis.mjs`（大夹具）：输出 open / schema / profile / aggregate 耗时、wasm `read_range` 调用数、主进程 RSS、worker RSS、临时磁盘峰值；把基线写进 `docs/xlsx/xlsx-feature-status.md` 或本文附注。
 - 1 分钟基准与门禁（§3.7）：**硬门禁**只断言预算/降级语义——超时返回 `engine.timeout`、不静默整包解析、`complete/coverage/truncated` 正确、未达条件返回 sampled/拒绝；**性能目标**由基准脚本记录并与基线比较：读已有直接数据/汇总区 + `schema` 目标 ≤10s（热会话；冷 open 另记）；50 万行夹具 `schema` 目标 ≤10s、单次 `aggregate`（下推）目标 ≤60s（未达标必须记录并返回降级，不伪装成精确）；端到端 `schema→profile(采样)→aggregate→报告` 目标 ≤60s（不含模型文案/冷 open，各单命令上限不相加当硬断言）；1M×10 单次聚合在 sidecar 就绪后目标 ≤60s（否则保持 sampled/拒绝降级）。
 - 日常 CI：`pnpm build:xlsx` → `typecheck` + `test` + `verify`，根目录 `verify:readme`；`XLSX_LARGE_TEST=1` 与基准在 nightly/发布前跑并设回归阈值。
 - 涉及 wasm 重建时：按既有流程重编并验证 `xlsx-engine.json` 协议版本/哈希；不为了让本地闸门变绿伪造 `wasm.lock.json`。
@@ -1384,7 +1384,7 @@ description: 读写工作区里的单个 .xlsx（Excel 工作簿）。命令：x
 | 流式索引/筛选/查找/稀疏读 | `vendor/genoffice/apps/sheets/native/xlsx-engine/src/{lib.rs,index_scheduler.rs,filter.rs,find.rs,preload_ranges.rs,shared_strings.rs}`；`packages/xlsx/src/engine/{wasm-read.ts,read-wasm.ts,wasm-contract.ts}` | 分块/磁盘分页/稀疏行/值计数/掩码/游标（聚合下推基础） |
 | 区域能力与表格 | `vendor/genoffice/apps/sheets/src/renderer/{table-actions,file-tables,univer-sync,workbook-readers}.ts` | 表格/pivot/filter 状态读取 |
 | 统计/工作流/分页引用 | `vendor/genoffice/packages/cli/src/commands/sheet.ts`（`--stats/--cols/--max-rows/--where`；**当前 sparse 检出不包含 cli 包，上游完整仓库路径**）、`src/formats/xlsx.ts`、`src/formats/xlsx-check.ts`；`skills/recommended/{data-analyst,data-cleaning,financial-statement-analysis,survey-analyst,kpi-dashboard}/SKILL.md`；`packages/agent-core/src/{attachments-skill,knowledge-base-skill}.ts` | profile 形状、体检、分析工作流、分页+locator 引用 |
-| 大文件约束/测试基线 | `docs/xlsx-large-file-plan.md`、`docs/xlsx-design.md`、`docs/host-sdk-blockers.md`、`packages/xlsx/tests/{large-file,filter-rows,layout,pivot-definition}.test.mjs` | limits/transport/sidecar/实测数据 |
+| 大文件约束/测试基线 | `docs/xlsx/xlsx-large-file-plan.md`、`docs/xlsx/xlsx-design.md`、`docs/host-sdk-blockers.md`、`packages/xlsx/tests/{large-file,filter-rows,layout,pivot-definition}.test.mjs` | limits/transport/sidecar/实测数据 |
 
 ### 11.2 外部开源实现与规范
 
