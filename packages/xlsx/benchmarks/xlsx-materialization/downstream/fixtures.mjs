@@ -160,6 +160,7 @@ function buildChunk(dataset, schema, startRow, count) {
 /**
  * 生成固定 XRB1 frames，并用生产 Decoder 解码为 ColumnarBatch。
  * fixture 生成/解码耗时单独返回，不计入 T1/T2/T3 时间。
+ * options.decode=false 仅生成 frames（供 1M/真实内存基准写盘流式读取，避免持有全量 frames）。
  */
 export function buildFixture(prod, options = {}) {
   const dataset = options.dataset ?? 'numeric'
@@ -188,18 +189,21 @@ export function buildFixture(prod, options = {}) {
     sequence += 1
   }
   const generationMs = performance.now() - tGenStart
-  const tDecodeStart = performance.now()
-  for (let index = 0; index < frames.length; index += 1) {
-    const frame = frames[index]
-    const batch = prod.decodeXrb1Frame(frame, {
-      descriptor: { columns: schema },
-      rangeStartRow: 0,
-      maxBytes: frame.byteLength,
-    })
-    if (batch.sequence !== index) throw new Error(`fixture sequence mismatch: ${batch.sequence}`)
-    batches.push(batch)
+  let decodeMs = 0
+  if (options.decode !== false) {
+    const tDecodeStart = performance.now()
+    for (let index = 0; index < frames.length; index += 1) {
+      const frame = frames[index]
+      const batch = prod.decodeXrb1Frame(frame, {
+        descriptor: { columns: schema },
+        rangeStartRow: 0,
+        maxBytes: frame.byteLength,
+      })
+      if (batch.sequence !== index) throw new Error(`fixture sequence mismatch: ${batch.sequence}`)
+      batches.push(batch)
+    }
+    decodeMs = performance.now() - tDecodeStart
   }
-  const decodeMs = performance.now() - tDecodeStart
   return {
     dataset,
     rows,

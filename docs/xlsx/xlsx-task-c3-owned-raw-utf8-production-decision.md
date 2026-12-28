@@ -54,7 +54,7 @@
 
 ### 4.1 新增 C3 验收（`tests/owned-raw-utf8-c3-production.test.mjs`）
 
-全量回归：**297 tests / 296 pass / 1 skipped / 0 fail**；TypeScript 检查通过。
+全量回归：**298 tests / 297 pass / 1 skipped / 0 fail**；TypeScript 检查通过（含数值校验边界测试 1 项）。
 
 - `xlsx.limits.analysisRelationStorageMode='owned-raw-utf8'` 时，通过正常 `xlsx.analyze`（profile/aggregate）与 `xlsx.query` 命令实际走 Owned 缓存（`cachedOwnedRawBytes>0`），结果与默认 materialized 一致；
 - 默认/非法模式回落 materialized（`cachedOwnedRawBytes=0`）；

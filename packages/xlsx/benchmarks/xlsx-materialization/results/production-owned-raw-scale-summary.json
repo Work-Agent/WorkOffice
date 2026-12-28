@@ -1,0 +1,1010 @@
+{
+  "protocol": "xlsx-owned-raw-utf8-scale-v1",
+  "generatedAt": "2026-12-28T08:59:14.769Z",
+  "environment": {
+    "node": "v22.23.2",
+    "platform": "win32",
+    "arch": "x64",
+    "cpuCount": 8,
+    "totalMemMb": 16167.3,
+    "arrowVersion": "17.0.0",
+    "duckdbVersion": "1.32.0",
+    "wasm": {
+      "status": "not-used",
+      "reason": "T1/T2/T3 downstream experiments use deterministic benchmark-generated XRB1 frames; C2b wasm path is frozen and not part of these measurements"
+    },
+    "gc": "exposed"
+  },
+  "warmup": 0,
+  "runs": 1,
+  "scope": "P1 500K/1M ×20 strings; disk-streamed frames (not retained during runs); isolated child per variant",
+  "experiments": [
+    {
+      "rows": 500000,
+      "cols": 20,
+      "batchRows": 2048,
+      "fixture": {
+        "frameCount": 245,
+        "frameBytes": 266527856,
+        "generationMs": 15932.362,
+        "writeMs": 178.716,
+        "columnTypes": {
+          "utf8": 20
+        }
+      },
+      "variants": [
+        {
+          "variant": "baseline-default",
+          "file": "production-owned-raw-scale-500000-baseline-default.json",
+          "storageMode": "materialized",
+          "fallbackReason": null,
+          "ownedRawBytes": 0,
+          "budgetBytes": null,
+          "budgetHeadroomBytes": null,
+          "timings": {
+            "materializeMs": 11628.06,
+            "registerWallMs": 22770.89,
+            "queryMs": 285.48,
+            "e2eMs": 34684.43,
+            "infoElapsedMs": 22770.6,
+            "stageMs": {
+              "prepareMs": 380.308,
+              "arrowBuildMs": 19224.525,
+              "groupMs": 9.386,
+              "ipcEncodeMs": 311.934,
+              "dropMs": 17.255,
+              "beginMs": 9.059,
+              "insertMs": 2788.75,
+              "commitMs": 13.836,
+              "rollbackMs": 0,
+              "recoveryMs": 0
+            }
+          },
+          "memory": {
+            "before": {
+              "rssBytes": 276369408,
+              "heapUsedBytes": 14497696,
+              "externalBytes": 2348962,
+              "arrayBuffersBytes": 24855,
+              "rssMb": 263.57,
+              "heapUsedMb": 13.83,
+              "externalMb": 2.24,
+              "arrayBuffersMb": 0.02
+            },
+            "postMaterialize": {
+              "rssBytes": 805183488,
+              "heapUsedBytes": 475633856,
+              "externalBytes": 45385032,
+              "arrayBuffersBytes": 43061359,
+              "rssMb": 767.88,
+              "heapUsedMb": 453.6,
+              "externalMb": 43.28,
+              "arrayBuffersMb": 41.07
+            },
+            "stable": {
+              "rssBytes": 765493248,
+              "heapUsedBytes": 466675648,
+              "externalBytes": 3594165,
+              "arrayBuffersBytes": 1274135,
+              "rssMb": 730.03,
+              "heapUsedMb": 445.06,
+              "externalMb": 3.43,
+              "arrayBuffersMb": 1.22
+            },
+            "stableMb": {
+              "rss": 730.03,
+              "heapUsed": 445.06,
+              "external": 3.43,
+              "arrayBuffers": 1.22
+            },
+            "deltaStableFromBefore": {
+              "rssMb": 466.465,
+              "heapUsedMb": 431.23,
+              "externalMb": 1.188,
+              "arrayBuffersMb": 1.191
+            },
+            "peaksMb": {
+              "rssMb": 1120.25,
+              "heapUsedMb": 465,
+              "externalMb": 78.03,
+              "arrayBuffersMb": 107.03
+            },
+            "timelinePeak": {
+              "rssBytes": {
+                "value": 804900864,
+                "frame": 245
+              },
+              "heapUsedBytes": {
+                "value": 474481480,
+                "frame": 244
+              },
+              "externalBytes": {
+                "value": 74444100,
+                "frame": 184
+              },
+              "arrayBuffersBytes": {
+                "value": 72100679,
+                "frame": 185
+              }
+            },
+            "workerHeapPeakMb": 92.38
+          },
+          "verification": {
+            "description": [
+              {
+                "name": "c0",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c1",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c2",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c3",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c4",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c5",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c6",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c7",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c8",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c9",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c10",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c11",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c12",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c13",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c14",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c15",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c16",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c17",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c18",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c19",
+                "type": "VARCHAR"
+              }
+            ],
+            "query": {
+              "n": 500000,
+              "distinct_c0": 9,
+              "min_c0": "",
+              "max_c0": "跨区调拨记录：入库批次、质检状态与库位编码"
+            },
+            "schemaParity": true,
+            "queryParity": true,
+            "allPassed": true
+          },
+          "frameReadMs": 699.366
+        },
+        {
+          "variant": "owned-raw-utf8",
+          "file": "production-owned-raw-scale-500000-owned-raw-utf8.json",
+          "storageMode": "owned-raw-utf8",
+          "fallbackReason": null,
+          "ownedRawBytes": 266007718,
+          "budgetBytes": 268435456,
+          "budgetHeadroomBytes": 2427738,
+          "timings": {
+            "materializeMs": 3787.281,
+            "registerWallMs": 3629.89,
+            "queryMs": 405.335,
+            "e2eMs": 7822.506,
+            "infoElapsedMs": 3629.2,
+            "stageMs": {
+              "prepareMs": 423.511,
+              "arrowBuildMs": 213.396,
+              "groupMs": 6.826,
+              "ipcEncodeMs": 252.245,
+              "dropMs": 9.661,
+              "beginMs": 4.733,
+              "insertMs": 2664.872,
+              "commitMs": 36.9,
+              "rollbackMs": 0,
+              "recoveryMs": 0
+            }
+          },
+          "memory": {
+            "before": {
+              "rssBytes": 277348352,
+              "heapUsedBytes": 14497256,
+              "externalBytes": 2348962,
+              "arrayBuffersBytes": 24855,
+              "rssMb": 264.5,
+              "heapUsedMb": 13.83,
+              "externalMb": 2.24,
+              "arrayBuffersMb": 0.02
+            },
+            "postMaterialize": {
+              "rssBytes": 845717504,
+              "heapUsedBytes": 22202384,
+              "externalBytes": 536316664,
+              "arrayBuffersBytes": 533997749,
+              "rssMb": 806.54,
+              "heapUsedMb": 21.17,
+              "externalMb": 511.47,
+              "arrayBuffersMb": 509.26
+            },
+            "stable": {
+              "rssBytes": 579526656,
+              "heapUsedBytes": 17146344,
+              "externalBytes": 268350768,
+              "arrayBuffersBytes": 266031853,
+              "rssMb": 552.68,
+              "heapUsedMb": 16.35,
+              "externalMb": 255.92,
+              "arrayBuffersMb": 253.71
+            },
+            "stableMb": {
+              "rss": 552.68,
+              "heapUsed": 16.35,
+              "external": 255.92,
+              "arrayBuffers": 253.71
+            },
+            "deltaStableFromBefore": {
+              "rssMb": 288.18,
+              "heapUsedMb": 2.526,
+              "externalMb": 253.679,
+              "arrayBuffersMb": 253.684
+            },
+            "peaksMb": {
+              "rssMb": 881.48,
+              "heapUsedMb": 34.81,
+              "externalMb": 511.62,
+              "arrayBuffersMb": 509.26
+            },
+            "timelinePeak": {
+              "rssBytes": {
+                "value": 845377536,
+                "frame": 245
+              },
+              "heapUsedBytes": {
+                "value": 32547952,
+                "frame": 242
+              },
+              "externalBytes": {
+                "value": 536469874,
+                "frame": 245
+              },
+              "arrayBuffersBytes": {
+                "value": 533821199,
+                "frame": 245
+              }
+            },
+            "workerHeapPeakMb": 94.43
+          },
+          "verification": {
+            "description": [
+              {
+                "name": "c0",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c1",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c2",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c3",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c4",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c5",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c6",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c7",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c8",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c9",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c10",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c11",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c12",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c13",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c14",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c15",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c16",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c17",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c18",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c19",
+                "type": "VARCHAR"
+              }
+            ],
+            "query": {
+              "n": 500000,
+              "distinct_c0": 9,
+              "min_c0": "",
+              "max_c0": "跨区调拨记录：入库批次、质检状态与库位编码"
+            },
+            "schemaParity": true,
+            "queryParity": true,
+            "allPassed": true
+          },
+          "frameReadMs": 644.289
+        }
+      ]
+    },
+    {
+      "rows": 1000000,
+      "cols": 20,
+      "batchRows": 2048,
+      "fixture": {
+        "frameCount": 489,
+        "frameBytes": 533053400,
+        "generationMs": 31826.844,
+        "writeMs": 594.121,
+        "columnTypes": {
+          "utf8": 20
+        }
+      },
+      "variants": [
+        {
+          "variant": "baseline-default",
+          "file": "production-owned-raw-scale-1000000-baseline-default.json",
+          "storageMode": "materialized",
+          "fallbackReason": null,
+          "ownedRawBytes": 0,
+          "budgetBytes": null,
+          "budgetHeadroomBytes": null,
+          "timings": {
+            "materializeMs": 22158.997,
+            "registerWallMs": 46512.808,
+            "queryMs": 592.629,
+            "e2eMs": 69264.434,
+            "infoElapsedMs": 46512.6,
+            "stageMs": {
+              "prepareMs": 352.135,
+              "arrowBuildMs": 39446.142,
+              "groupMs": 10.441,
+              "ipcEncodeMs": 1286.397,
+              "dropMs": 3.931,
+              "beginMs": 2.396,
+              "insertMs": 5365.365,
+              "commitMs": 18.352,
+              "rollbackMs": 0,
+              "recoveryMs": 0
+            }
+          },
+          "memory": {
+            "before": {
+              "rssBytes": 278753280,
+              "heapUsedBytes": 14511416,
+              "externalBytes": 2348962,
+              "arrayBuffersBytes": 24855,
+              "rssMb": 265.84,
+              "heapUsedMb": 13.84,
+              "externalMb": 2.24,
+              "arrayBuffersMb": 0.02
+            },
+            "postMaterialize": {
+              "rssBytes": 1269047296,
+              "heapUsedBytes": 923535432,
+              "externalBytes": 39107838,
+              "arrayBuffersBytes": 36788923,
+              "rssMb": 1210.26,
+              "heapUsedMb": 880.75,
+              "externalMb": 37.3,
+              "arrayBuffersMb": 35.08
+            },
+            "stable": {
+              "rssBytes": 1236881408,
+              "heapUsedBytes": 919554232,
+              "externalBytes": 4843770,
+              "arrayBuffersBytes": 2524855,
+              "rssMb": 1179.58,
+              "heapUsedMb": 876.96,
+              "externalMb": 4.62,
+              "arrayBuffersMb": 2.41
+            },
+            "stableMb": {
+              "rss": 1179.58,
+              "heapUsed": 876.96,
+              "external": 4.62,
+              "arrayBuffers": 2.41
+            },
+            "deltaStableFromBefore": {
+              "rssMb": 913.742,
+              "heapUsedMb": 863.116,
+              "externalMb": 2.379,
+              "arrayBuffersMb": 2.384
+            },
+            "peaksMb": {
+              "rssMb": 1854.94,
+              "heapUsedMb": 905.15,
+              "externalMb": 79.76,
+              "arrayBuffersMb": 108.76
+            },
+            "timelinePeak": {
+              "rssBytes": {
+                "value": 1268879360,
+                "frame": 489
+              },
+              "heapUsedBytes": {
+                "value": 921435008,
+                "frame": 485
+              },
+              "externalBytes": {
+                "value": 79107770,
+                "frame": 445
+              },
+              "arrayBuffersBytes": {
+                "value": 75786051,
+                "frame": 443
+              }
+            },
+            "workerHeapPeakMb": 91.9
+          },
+          "verification": {
+            "description": [
+              {
+                "name": "c0",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c1",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c2",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c3",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c4",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c5",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c6",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c7",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c8",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c9",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c10",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c11",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c12",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c13",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c14",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c15",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c16",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c17",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c18",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c19",
+                "type": "VARCHAR"
+              }
+            ],
+            "query": {
+              "n": 1000000,
+              "distinct_c0": 9,
+              "min_c0": "",
+              "max_c0": "跨区调拨记录：入库批次、质检状态与库位编码"
+            },
+            "schemaParity": true,
+            "queryParity": true,
+            "allPassed": true
+          },
+          "frameReadMs": 1467.2
+        },
+        {
+          "variant": "owned-raw-utf8-512m",
+          "file": "production-owned-raw-scale-1000000-owned-raw-utf8-512m.json",
+          "storageMode": "owned-raw-utf8",
+          "fallbackReason": null,
+          "ownedRawBytes": 532015237,
+          "budgetBytes": 536870912,
+          "budgetHeadroomBytes": 4855675,
+          "timings": {
+            "materializeMs": 7690.212,
+            "registerWallMs": 6181.19,
+            "queryMs": 769.049,
+            "e2eMs": 14640.451,
+            "infoElapsedMs": 6159.4,
+            "stageMs": {
+              "prepareMs": 386.52,
+              "arrowBuildMs": 331.82,
+              "groupMs": 11.695,
+              "ipcEncodeMs": 528.892,
+              "dropMs": 10.466,
+              "beginMs": 7.787,
+              "insertMs": 4844.633,
+              "commitMs": 15.736,
+              "rollbackMs": 0,
+              "recoveryMs": 0
+            }
+          },
+          "memory": {
+            "before": {
+              "rssBytes": 298741760,
+              "heapUsedBytes": 14510936,
+              "externalBytes": 2348962,
+              "arrayBuffersBytes": 24855,
+              "rssMb": 284.9,
+              "heapUsedMb": 13.84,
+              "externalMb": 2.24,
+              "arrayBuffersMb": 0.02
+            },
+            "postMaterialize": {
+              "rssBytes": 1418379264,
+              "heapUsedBytes": 28670112,
+              "externalBytes": 1070618547,
+              "arrayBuffersBytes": 1067758472,
+              "rssMb": 1352.67,
+              "heapUsedMb": 27.34,
+              "externalMb": 1021.02,
+              "arrayBuffersMb": 1018.29
+            },
+            "stable": {
+              "rssBytes": 885600256,
+              "heapUsedBytes": 20706952,
+              "externalBytes": 534359007,
+              "arrayBuffersBytes": 532040092,
+              "rssMb": 844.57,
+              "heapUsedMb": 19.75,
+              "externalMb": 509.6,
+              "arrayBuffersMb": 507.39
+            },
+            "stableMb": {
+              "rss": 844.57,
+              "heapUsed": 19.75,
+              "external": 509.6,
+              "arrayBuffers": 507.39
+            },
+            "deltaStableFromBefore": {
+              "rssMb": 559.672,
+              "heapUsedMb": 5.909,
+              "externalMb": 507.364,
+              "arrayBuffersMb": 507.369
+            },
+            "peaksMb": {
+              "rssMb": 1437.98,
+              "heapUsedMb": 41.7,
+              "externalMb": 1021.02,
+              "arrayBuffersMb": 1018.81
+            },
+            "timelinePeak": {
+              "rssBytes": {
+                "value": 1417695232,
+                "frame": 489
+              },
+              "heapUsedBytes": {
+                "value": 39956632,
+                "frame": 489
+              },
+              "externalBytes": {
+                "value": 1070263634,
+                "frame": 489
+              },
+              "arrayBuffersBytes": {
+                "value": 1067944719,
+                "frame": 489
+              }
+            },
+            "workerHeapPeakMb": 112.21
+          },
+          "verification": {
+            "description": [
+              {
+                "name": "c0",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c1",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c2",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c3",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c4",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c5",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c6",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c7",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c8",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c9",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c10",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c11",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c12",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c13",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c14",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c15",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c16",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c17",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c18",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c19",
+                "type": "VARCHAR"
+              }
+            ],
+            "query": {
+              "n": 1000000,
+              "distinct_c0": 9,
+              "min_c0": "",
+              "max_c0": "跨区调拨记录：入库批次、质检状态与库位编码"
+            },
+            "schemaParity": true,
+            "queryParity": true,
+            "allPassed": true
+          },
+          "frameReadMs": 1426.5
+        },
+        {
+          "variant": "owned-raw-utf8-fallback-256m",
+          "file": "production-owned-raw-scale-1000000-owned-raw-utf8-fallback-256m.json",
+          "storageMode": "materialized",
+          "fallbackReason": "budget",
+          "ownedRawBytes": 0,
+          "budgetBytes": 268435456,
+          "budgetHeadroomBytes": 268435456,
+          "timings": {
+            "materializeMs": 25546.678,
+            "registerWallMs": 46973.176,
+            "queryMs": 712.911,
+            "e2eMs": 73232.765,
+            "infoElapsedMs": 46970.7,
+            "stageMs": {
+              "prepareMs": 355.64,
+              "arrowBuildMs": 40546.712,
+              "groupMs": 22.446,
+              "ipcEncodeMs": 708.498,
+              "dropMs": 10.33,
+              "beginMs": 3.9,
+              "insertMs": 5234.456,
+              "commitMs": 60.452,
+              "rollbackMs": 0,
+              "recoveryMs": 0
+            }
+          },
+          "memory": {
+            "before": {
+              "rssBytes": 281059328,
+              "heapUsedBytes": 14510960,
+              "externalBytes": 2348962,
+              "arrayBuffersBytes": 24855,
+              "rssMb": 268.04,
+              "heapUsedMb": 13.84,
+              "externalMb": 2.24,
+              "arrayBuffersMb": 0.02
+            },
+            "postMaterialize": {
+              "rssBytes": 1717321728,
+              "heapUsedBytes": 931856216,
+              "externalBytes": 541486879,
+              "arrayBuffersBytes": 539167964,
+              "rssMb": 1637.77,
+              "heapUsedMb": 888.69,
+              "externalMb": 516.4,
+              "arrayBuffersMb": 514.19
+            },
+            "stable": {
+              "rssBytes": 1182478336,
+              "heapUsedBytes": 919676488,
+              "externalBytes": 4843770,
+              "arrayBuffersBytes": 2524855,
+              "rssMb": 1127.7,
+              "heapUsedMb": 877.07,
+              "externalMb": 4.62,
+              "arrayBuffersMb": 2.41
+            },
+            "stableMb": {
+              "rss": 1127.7,
+              "heapUsed": 877.07,
+              "external": 4.62,
+              "arrayBuffers": 2.41
+            },
+            "deltaStableFromBefore": {
+              "rssMb": 859.66,
+              "heapUsedMb": 863.233,
+              "externalMb": 2.379,
+              "arrayBuffersMb": 2.384
+            },
+            "peaksMb": {
+              "rssMb": 1820.27,
+              "heapUsedMb": 902.52,
+              "externalMb": 536.66,
+              "arrayBuffersMb": 523.62
+            },
+            "timelinePeak": {
+              "rssBytes": {
+                "value": 870313984,
+                "frame": 255
+              },
+              "heapUsedBytes": {
+                "value": 32649800,
+                "frame": 245
+              },
+              "externalBytes": {
+                "value": 562723762,
+                "frame": 263
+              },
+              "arrayBuffersBytes": {
+                "value": 549050907,
+                "frame": 254
+              }
+            },
+            "workerHeapPeakMb": 93.46
+          },
+          "verification": {
+            "description": [
+              {
+                "name": "c0",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c1",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c2",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c3",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c4",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c5",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c6",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c7",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c8",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c9",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c10",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c11",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c12",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c13",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c14",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c15",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c16",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c17",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c18",
+                "type": "VARCHAR"
+              },
+              {
+                "name": "c19",
+                "type": "VARCHAR"
+              }
+            ],
+            "query": {
+              "n": 1000000,
+              "distinct_c0": 9,
+              "min_c0": "",
+              "max_c0": "跨区调拨记录：入库批次、质检状态与库位编码"
+            },
+            "schemaParity": true,
+            "queryParity": true,
+            "allPassed": true
+          },
+          "frameReadMs": 1858.413
+        }
+      ]
+    }
+  ]
+}

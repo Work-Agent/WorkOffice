@@ -43,3 +43,4 @@
 | [`xlsx-task-c2a-owned-raw-utf8-poc-report.md`](./xlsx-task-c2a-owned-raw-utf8-poc-report.md) | Task C2-A：Owned Raw Utf8 Column 独立 PoC 报告 |
 | [`xlsx-task-c2b-owned-raw-utf8-relation-poc-report.md`](./xlsx-task-c2b-owned-raw-utf8-relation-poc-report.md) | Task C2-B：Owned Raw Utf8 Relation 集成 PoC 报告 |
 | [`xlsx-task-c3-owned-raw-utf8-production-decision.md`](./xlsx-task-c3-owned-raw-utf8-production-decision.md) | Task C3：Owned Raw Utf8 生产接入决策（opt-in，默认 materialized） |
+| [`xlsx-owned-raw-utf8-1m-scale-report.md`](./xlsx-owned-raw-utf8-1m-scale-report.md) | P1：Owned Raw Utf8 1M×20 规模与真实内存校准报告 |
