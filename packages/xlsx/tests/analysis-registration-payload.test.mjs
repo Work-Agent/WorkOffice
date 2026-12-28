@@ -18,6 +18,7 @@ const entry = [
   `export * from ${JSON.stringify(join(root, 'src/engine/analysis/xrb1.ts').replace(/\\/g, '/'))};`,
   `export * from ${JSON.stringify(join(root, 'src/engine/analysis/xrb1-arrow.ts').replace(/\\/g, '/'))};`,
   `export * from ${JSON.stringify(join(root, 'src/engine/analysis/relation.ts').replace(/\\/g, '/'))};`,
+  `export * from ${JSON.stringify(join(root, 'src/engine/analysis/raw-frame.ts').replace(/\\/g, '/'))};`,
   `export * from ${JSON.stringify(join(root, 'src/engine/analysis/registration-payload.ts').replace(/\\/g, '/'))};`,
   `export * from ${JSON.stringify(join(root, 'src/engine/analysis/duckdb.ts').replace(/\\/g, '/'))};`,
   `export * from ${JSON.stringify(join(root, 'src/engine/analysis/query-service.ts').replace(/\\/g, '/'))};`,
@@ -353,6 +354,103 @@ test('B3 QueryService / analyzer registerRelations 传递 payload，并在调用
     assert.equal(infos[0].insertedRows, 4)
     assert.equal(second.registrationPayload.released, true)
   } finally {
+    await duck.close()
+  }
+})
+
+
+test('B3 失败路径：fresh export 中途 decode 失败会释放已捕获 task lease 与导出资源', async () => {
+  const { frames, descriptor } = makeFrames()
+  const badDescriptor = { ...descriptor, totalRows: 5 }
+  const badFrames = [frames[0], new Uint8Array([1, 2, 3, 4])]
+  let released = false
+  const badEngine = {
+    async invoke(request) {
+      if (request.command === 'export_relation_begin') return badDescriptor
+      if (request.command === 'export_relation_release') {
+        released = true
+        return {}
+      }
+      throw new Error(`unexpected invoke ${request.command}`)
+    },
+    async exportNext() {
+      const frame = badFrames.shift()
+      if (!frame) throw new Error('no more frames')
+      return frame
+    },
+  }
+  const owners = []
+  const originalRetain = mod.Xrb1RawFrameOwnerImpl.prototype.retain
+  mod.Xrb1RawFrameOwnerImpl.prototype.retain = function patchedRetain() {
+    const lease = originalRetain.call(this)
+    owners.push(this)
+    return lease
+  }
+  try {
+    await assert.rejects(
+      () =>
+        mod.materializeRelation({
+          engine: badEngine,
+          source,
+          schema,
+          relationName: 'DecodeFailure',
+          rawRegistrationPayload: true,
+        }),
+      (error) => typeof error.code === 'string' && error.code.startsWith('xrb1.'),
+    )
+  } finally {
+    mod.Xrb1RawFrameOwnerImpl.prototype.retain = originalRetain
+  }
+  assert.ok(owners.length >= 1, '应已创建第一帧 payload task lease')
+  assert.ok(
+    owners.every((owner) => owner.activeLeaseCount === 0),
+    'decode 失败后 task lease 必须全部释放',
+  )
+  assert.equal(released, true, 'decode 失败后必须 release export relation')
+})
+
+test('B3 并发同名 payload 注册：engine 注册锁串行化，各自 payload 独立释放且结果确定', async () => {
+  const { frames, descriptor } = makeFrames()
+  const handleA = await mod.materializeRelation({
+    engine: makeFakeEngine(frames, descriptor),
+    source,
+    schema,
+    relationName: 'ConcurrentPayload',
+    rawRegistrationPayload: true,
+  })
+  const handleB = await mod.materializeRelation({
+    engine: makeFakeEngine(frames, descriptor),
+    source,
+    schema,
+    relationName: 'ConcurrentPayload',
+    rawRegistrationPayload: true,
+  })
+  const payloadA = handleA.registrationPayload
+  const payloadB = handleB.registrationPayload
+  assert.ok(payloadA && payloadB)
+  assert.notEqual(payloadA, payloadB)
+  const ownerA = payloadA.owners[0]
+  const ownerB = payloadB.owners[0]
+  const duck = await mod.DuckDbEngine.create({ timeoutMs: 20_000 })
+  try {
+    const results = await Promise.allSettled([
+      duck.registerRelation(handleA.relation, payloadA).finally(() => payloadA.release()),
+      duck.registerRelation(handleB.relation, payloadB).finally(() => payloadB.release()),
+    ])
+    assert.ok(results.every((result) => result.status === 'fulfilled'))
+    assert.equal(ownerA.activeLeaseCount, 0)
+    assert.equal(ownerB.activeLeaseCount, 0)
+    assert.equal(payloadA.released, true)
+    assert.equal(payloadB.released, true)
+    const count = (await duck.query('SELECT COUNT(*) AS n FROM "ConcurrentPayload"')).rows[0]
+    assert.equal(Number(count.n), 4)
+    const rows = (
+      await duck.query('SELECT c0 FROM "ConcurrentPayload" ORDER BY c1')
+    ).rows.map((row) => row.c0)
+    assert.deepEqual(rows, ['A', 'F', '中😀', ''])
+  } finally {
+    payloadA.release()
+    payloadB.release()
     await duck.close()
   }
 })
