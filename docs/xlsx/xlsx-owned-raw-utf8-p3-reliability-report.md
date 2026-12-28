@@ -49,9 +49,11 @@
 
 ## 3. P3-C：macOS Node 22 W7
 
-- 现有 W7 矩阵未修改；当前环境无 macOS Runner / GitHub 凭证，无法重跑 `workflow_dispatch`；
-- 历史证据：核心门禁（Ubuntu Node 22/24、Windows Node 22、`XLSX_REQUIRE_WASM=1`）已通过；macOS job 因无可用 Runner 被 cancelled（基础设施阻塞，非真实执行失败）；
-- 本轮记录为**基础设施阻塞待补跑**，不阻塞 P3-A/P3-B 验收，不修改生产代码或 CI 矩阵。
+- 现有 W7 矩阵未修改；当前环境无 GitHub API 凭证（无 `gh`/`GITHUB_TOKEN`），无法对 `feat/file-analysis` 触发 `workflow_dispatch`，也未创建 PR；
+- 历史证据：核心门禁（Ubuntu Node 22/24、Windows Node 22、`XLSX_REQUIRE_WASM=1`）已通过；更早 run 中 macOS job 因无可用 Runner 被 cancelled；
+- **2026-12-28 补充观察（只读 GitHub API）**：main run `52243481545`（head `c99fe6d`，C/P1/P2/P3 之前的主线代码）的 5 个 job 均成功，其中 `xlsx wasm runtime (macos-latest, Node 22)` 于 07:01:06Z–07:07:48Z **success**；说明 macOS Runner 基础设施当时可用；
+- 但该 run 不包含本分支 C0–C3/P1–P3 代码（`67cfe6f` 未被任何 workflow 覆盖：workflow 仅在 push main / tag / PR / 手动触发时运行）；因此 **P3-C 对当前分支仍未执行**，需在 Runner 可用时通过 PR / `workflow_dispatch`（或合并后 main push）补跑并归档；
+- 本轮记录为**触发凭据/流程阻塞待补跑**，不阻塞 P3-A/P3-B 验收，不修改生产代码、CI 矩阵或触发条件。
 
 ## 4. 验收结果
 
