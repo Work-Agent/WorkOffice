@@ -21,6 +21,7 @@ description: xlsx 大表与流式读取策略（L3）：1M×20 限额（150MB / 
 | `profile` 自动采样 | >50,000 行自动采 256 行；`exact` 上限 200,000 行 | `analysisProfile*` |
 | `pivot` 展开列 | 默认最多 200 列 | `analysisPivotMaxColumns` |
 | 分析缓存 | 128 MB / 1,000 条 / 30 天 | L1 结构 + L2 Relation + L3 查询 |
+| Owned Raw 分析存储（opt-in） | 默认 `materialized`；显式 `owned-raw-utf8` 才启用 | `analysisRelationStorageMode`（仅 flat XLSX fresh）；单 Relation 预算 `analysisOwnedRawMaxBytesPerRelation`（256 MB，超限回退 materialized）；LRU retention budget `analysisOwnedRawCacheMaxBytes`（512 MB，非硬上限） |
 | 引擎超时 | 打开 60s / readRange 180s / exportNext 120s / analysis 60s | `timeouts` |
 
 实测参考（1M×20，约 2000 万格）：首次 cold（schema+profile+aggregate）约 96s，峰值 RSS 约 712 MB；hot 查询约 9ms。超过阈值优先缩小 `range`/筛选或只分析所需列。
@@ -81,6 +82,7 @@ xlsx.read({ ref, what: "range", sheet, range?: "A1:Z50000",
 - 缓存是派生性能层（L1 结构、L2 Relation `XRL2`、L3 查询）：
   - 命中时结果 `cached=true`；缓存损坏/失效会自动重算，不影响正确性；
   - 1M×20 默认因 `analysisCacheMaxBytes=128MB` 跳过 L2 Relation 写盘（内存预算保护），需 L2 命中可调高 `xlsx.limits.analysisCacheMaxBytes`；
+  - Owned Raw Utf8 存储默认关闭（`materialized`）；仅当显式设置 `xlsx.limits.analysisRelationStorageMode='owned-raw-utf8'` 时在 flat XLSX fresh 路径启用（降低 JS heap/Arrow 构建时间，但增加 arrayBuffers/external，需按内存预算评估）；超 per-relation 预算/ L2 命中会回退 materialized 并带 `relation.owned-raw-fallback:budget|l2-cache-hit` warning；旧路径/默认无需清缓存即可回滚；
   - 页面 live 分析结果的缓存 hash 纳入快照内容哈希；
 - 分析结果 `coverage.kind` 可能是 `exact` / `sampled` / `partial`；`complete=false` 或 `truncated=true` 必须如实说明，不要声称全量。
 

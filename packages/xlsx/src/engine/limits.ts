@@ -67,6 +67,15 @@ export interface XlsxLimits {
   analysisAnomalyIndexMaxItems: number
   analysisAnomalyIndexMaxBytes: number
   analysisAnomalyRawValueMaxChars: number
+  /**
+   * C3 Owned Raw Utf8 生产开关（opt-in）：默认 'materialized'，仅显式设为
+   * 'owned-raw-utf8' 才在 flat XLSX fresh 路径启用 Owned Relation 存储。
+   */
+  analysisRelationStorageMode: 'materialized' | 'owned-raw-utf8'
+  /** C3：单 Relation Owned 字节预算（默认 256 MiB；超限回退 materialized） */
+  analysisOwnedRawMaxBytesPerRelation: number
+  /** C3：内存 LRU Owned retention budget（默认 512 MiB；非进程硬上限） */
+  analysisOwnedRawCacheMaxBytes: number
   timeouts: XlsxEngineTimeouts
 }
 
@@ -103,6 +112,9 @@ export const DEFAULT_LIMITS: XlsxLimits = {
   analysisAnomalyIndexMaxItems: 10_000,
   analysisAnomalyIndexMaxBytes: 4 * 1024 * 1024,
   analysisAnomalyRawValueMaxChars: 256,
+  analysisRelationStorageMode: 'materialized',
+  analysisOwnedRawMaxBytesPerRelation: 256 * 1024 * 1024,
+  analysisOwnedRawCacheMaxBytes: 512 * 1024 * 1024,
   timeouts: {
     open: 60_000,
     readRange: 180_000,
@@ -206,6 +218,16 @@ export function limits(): XlsxLimits {
     analysisAnomalyRawValueMaxChars:
       positive(raw.analysisAnomalyRawValueMaxChars) ??
       DEFAULT_LIMITS.analysisAnomalyRawValueMaxChars,
+    analysisRelationStorageMode:
+      raw.analysisRelationStorageMode === 'owned-raw-utf8'
+        ? 'owned-raw-utf8'
+        : DEFAULT_LIMITS.analysisRelationStorageMode,
+    analysisOwnedRawMaxBytesPerRelation:
+      positive(raw.analysisOwnedRawMaxBytesPerRelation) ??
+      DEFAULT_LIMITS.analysisOwnedRawMaxBytesPerRelation,
+    analysisOwnedRawCacheMaxBytes:
+      positive(raw.analysisOwnedRawCacheMaxBytes) ??
+      DEFAULT_LIMITS.analysisOwnedRawCacheMaxBytes,
     timeouts,
   }
 }

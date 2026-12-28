@@ -149,13 +149,20 @@ function cachedOwnedRawBytesNow(): number {
   return total
 }
 
+function configuredOwnedRawCacheMaxBytes(): number {
+  const configured = limits().analysisOwnedRawCacheMaxBytes
+  return Number.isFinite(configured) && configured > 0
+    ? Math.floor(configured)
+    : DEFAULT_OWNED_RAW_CACHE_MAX_BYTES
+}
+
 function setCachedRelation(key: string, relation: Relation, maxOwnedBytes?: number): void {
   cachedOwnedRawCacheMaxBytes =
     typeof maxOwnedBytes === 'number' &&
     Number.isFinite(maxOwnedBytes) &&
     maxOwnedBytes > 0
       ? Math.floor(maxOwnedBytes)
-      : DEFAULT_OWNED_RAW_CACHE_MAX_BYTES
+      : configuredOwnedRawCacheMaxBytes()
   cachedRelations.delete(key)
   cachedRelations.set(key, relation)
   while (
@@ -276,7 +283,7 @@ export async function killAnalysisDuckDbForTest(): Promise<boolean> {
 
 export async function resetAnalysisService(): Promise<void> {
   cachedRelations.clear()
-  cachedOwnedRawCacheMaxBytes = DEFAULT_OWNED_RAW_CACHE_MAX_BYTES
+  cachedOwnedRawCacheMaxBytes = configuredOwnedRawCacheMaxBytes()
   resetOwnedRawPendingMetrics()
   overrideSessions.clear()
   const run = queue.then(async () => {
@@ -850,7 +857,8 @@ interface RelationCacheOptions {
 function ownedRelationOptions(
   options: AnalysisCommandOptions,
 ): RelationCacheOptions | undefined {
-  const mode = options.relationStorageMode
+  const limitsNow = limits()
+  const mode = options.relationStorageMode ?? limitsNow.analysisRelationStorageMode
   if (mode === undefined || mode === 'materialized') return undefined
   if (mode !== 'owned-raw-utf8')
     throw new CommandError(
@@ -859,12 +867,11 @@ function ownedRelationOptions(
     )
   return {
     relationStorageMode: 'owned-raw-utf8',
-    ...(options.ownedRawMaxBytesPerRelation !== undefined
-      ? { ownedRawMaxBytesPerRelation: options.ownedRawMaxBytesPerRelation }
-      : {}),
-    ...(options.ownedRawCacheMaxBytes !== undefined
-      ? { ownedRawCacheMaxBytes: options.ownedRawCacheMaxBytes }
-      : {}),
+    ownedRawMaxBytesPerRelation:
+      options.ownedRawMaxBytesPerRelation ??
+      limitsNow.analysisOwnedRawMaxBytesPerRelation,
+    ownedRawCacheMaxBytes:
+      options.ownedRawCacheMaxBytes ?? limitsNow.analysisOwnedRawCacheMaxBytes,
   }
 }
 

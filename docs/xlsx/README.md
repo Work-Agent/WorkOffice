@@ -42,3 +42,4 @@
 | [`xlsx-task-c0-relation-string-materialization-audit.md`](./xlsx-task-c0-relation-string-materialization-audit.md) | Task C0：Relation-backed 分析链路 JS String 物化路径审计 |
 | [`xlsx-task-c2a-owned-raw-utf8-poc-report.md`](./xlsx-task-c2a-owned-raw-utf8-poc-report.md) | Task C2-A：Owned Raw Utf8 Column 独立 PoC 报告 |
 | [`xlsx-task-c2b-owned-raw-utf8-relation-poc-report.md`](./xlsx-task-c2b-owned-raw-utf8-relation-poc-report.md) | Task C2-B：Owned Raw Utf8 Relation 集成 PoC 报告 |
+| [`xlsx-task-c3-owned-raw-utf8-production-decision.md`](./xlsx-task-c3-owned-raw-utf8-production-decision.md) | Task C3：Owned Raw Utf8 生产接入决策（opt-in，默认 materialized） |
