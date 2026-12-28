@@ -1,0 +1,243 @@
+{
+  "phase": "0.5",
+  "route": "B",
+  "label": "c2b-current",
+  "args": {
+    "file": ".tmp/fixtures/prod-500k-numeric.xlsx",
+    "rows": 500000,
+    "cols": 20,
+    "batchRows": 2048,
+    "maxBytes": 4194304,
+    "repeat": 3,
+    "wasm": "packages/xlsx/dist/xlsx-engine.wasm",
+    "label": "c2b-current",
+    "out": ".tmp/e2e-c2b.json",
+    "keepTemp": false,
+    "quiet": true
+  },
+  "node": "v22.23.2",
+  "platform": "win32",
+  "arch": "x64",
+  "fixture": {
+    "generated": false
+  },
+  "file": {
+    "path": "D:\\TS\\Work Agent\\WorkOffice\\.tmp\\fixtures\\prod-500k-numeric.xlsx",
+    "bytes": 44565646,
+    "bytesMb": 42.5
+  },
+  "memory": {
+    "baseline": {
+      "rssMb": 41.9,
+      "heapUsedMb": 4.8,
+      "externalMb": 2,
+      "arrayBuffersMb": 0
+    },
+    "baselineRssMb": 41.9,
+    "afterOpen": {
+      "rssMb": 93,
+      "heapUsedMb": 8.8,
+      "externalMb": 9.5,
+      "arrayBuffersMb": 7.3
+    },
+    "afterOpenMb": 93,
+    "afterColdRelease": {
+      "rssMb": 366.5,
+      "heapUsedMb": 20,
+      "externalMb": 16.7,
+      "arrayBuffersMb": 19.8
+    },
+    "afterColdMb": 366.5,
+    "afterHot": {
+      "rssMb": 456.6,
+      "heapUsedMb": 19.3,
+      "externalMb": 16.7,
+      "arrayBuffersMb": 15.7
+    },
+    "afterHotMb": 456.6,
+    "afterQueries": {
+      "rssMb": 479.8,
+      "heapUsedMb": 24,
+      "externalMb": 16.7,
+      "arrayBuffersMb": 13.8
+    },
+    "afterQueriesMb": 479.8,
+    "duckWorkerHeapMb": 62.1,
+    "peakRssMb": 512,
+    "peaks": {
+      "rssMb": 512,
+      "heapUsedMb": 24,
+      "externalMb": 20.2,
+      "arrayBuffersMb": 33.7
+    }
+  },
+  "wasm": {
+    "path": "D:\\TS\\Work Agent\\WorkOffice\\packages\\xlsx\\dist\\xlsx-engine.wasm",
+    "size": 7574509,
+    "sha256": "e1ea298249c73e52338d08c6e1043b4de9dc0c36e0d8f1acd7b9aaf9033c72af"
+  },
+  "engine": {
+    "background": true,
+    "protocolVersion": 1,
+    "exportAbiVersion": 1
+  },
+  "xlsx": {
+    "openMs": 6839.8,
+    "sheets": 1,
+    "rowCount": 500000,
+    "columnCount": 20
+  },
+  "duckdb": {
+    "version": "v1.4.3",
+    "wasmMb": 37.5,
+    "instantiateMs": 1179.8,
+    "openMs": 279.8
+  },
+  "cold": {
+    "frames": 245,
+    "rows": 500000,
+    "bytes": 80486165,
+    "bytesMb": 76.8,
+    "sideRecords": 1,
+    "beginToEndMs": 19874.9,
+    "nextMs": 16648.2,
+    "firstNextMs": 16069,
+    "steadyNextMs": 2.4,
+    "decodeMs": 120.6,
+    "arrowMs": 867.5,
+    "insertMs": 2236.7,
+    "pipelineMBps": 4.6,
+    "decodeMBps": 636.5,
+    "beginMs": 1.7,
+    "endToEndMs": 19876.6,
+    "profile": {
+      "bytes": 80486165,
+      "direct": {
+        "chunkIoMs": 277.8078,
+        "compatFallback": false,
+        "convertMs": 0,
+        "richJsonMs": 0,
+        "scanMs": 166.0027,
+        "sideSortMs": 0.1835
+      },
+      "encodeMs": 8.9213,
+      "frames": 245,
+      "loadMs": 458.1943,
+      "relationMs": 0,
+      "rows": 500000
+    }
+  },
+  "sanity": {
+    "rows": 500000,
+    "nonNullC0": 500000,
+    "sumC0": 24999750000,
+    "rowsMatch": true
+  },
+  "hot": {
+    "frames": 245,
+    "rows": 500000,
+    "bytes": 80486165,
+    "bytesMb": 76.8,
+    "sideRecords": 1,
+    "beginToEndMs": 4961.1,
+    "nextMs": 603.3,
+    "firstNextMs": 3.6,
+    "steadyNextMs": 2.5,
+    "decodeMs": 106.2,
+    "arrowMs": 966,
+    "insertMs": 3284.4,
+    "pipelineMBps": 127.2,
+    "decodeMBps": 722.5,
+    "beginMs": 0.6,
+    "endToEndMs": 4961.7,
+    "profile": {
+      "bytes": 80486165,
+      "direct": {
+        "chunkIoMs": 283.8566,
+        "compatFallback": false,
+        "convertMs": 0,
+        "richJsonMs": 0,
+        "scanMs": 177.4203,
+        "sideSortMs": 0.1995
+      },
+      "encodeMs": 8.5854,
+      "frames": 245,
+      "loadMs": 475.9132,
+      "relationMs": 0,
+      "rows": 500000
+    }
+  },
+  "queries": {
+    "label": "orders",
+    "joinSetupMs": 208.2,
+    "queries": {
+      "summary": {
+        "ok": true,
+        "ms": 117.2,
+        "rows": 1,
+        "columns": 5,
+        "bytes": 0
+      },
+      "group100": {
+        "ok": true,
+        "ms": 144.8,
+        "rows": 100,
+        "columns": 4,
+        "bytes": 0
+      },
+      "topN": {
+        "ok": true,
+        "ms": 104.1,
+        "rows": 20,
+        "columns": 2,
+        "bytes": 0
+      },
+      "countDistinct": {
+        "ok": true,
+        "ms": 159.2,
+        "rows": 1,
+        "columns": 2,
+        "bytes": 0
+      },
+      "quantile": {
+        "ok": true,
+        "ms": 54.8,
+        "rows": 1,
+        "columns": 2,
+        "bytes": 0
+      },
+      "sortTop100": {
+        "ok": true,
+        "ms": 175.7,
+        "rows": 100,
+        "columns": 20,
+        "bytes": 0
+      },
+      "window": {
+        "ok": true,
+        "ms": 139.3,
+        "rows": 50,
+        "columns": 3,
+        "bytes": 0
+      },
+      "joinDim": {
+        "ok": true,
+        "ms": 236.1,
+        "rows": 7,
+        "columns": 3,
+        "bytes": 0
+      }
+    },
+    "repeat": {
+      "times": [
+        119.6,
+        121.8,
+        94.7
+      ],
+      "firstMs": 119.6,
+      "restAvgMs": 108.3
+    },
+    "peakRssMb": 512
+  },
+  "elapsedMs": 35357.6
+}

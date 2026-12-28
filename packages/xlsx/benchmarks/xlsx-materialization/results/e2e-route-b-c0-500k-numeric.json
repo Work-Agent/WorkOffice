@@ -1,0 +1,227 @@
+{
+  "phase": "0.5",
+  "route": "B",
+  "label": "c0",
+  "args": {
+    "file": ".tmp/fixtures/prod-500k-numeric.xlsx",
+    "rows": 500000,
+    "cols": 20,
+    "batchRows": 2048,
+    "maxBytes": 4194304,
+    "repeat": 3,
+    "wasm": ".tmp/xlsx-engine-legacy.wasm",
+    "label": "c0",
+    "out": ".tmp/e2e-c0.json",
+    "keepTemp": false,
+    "quiet": true
+  },
+  "node": "v22.23.2",
+  "platform": "win32",
+  "arch": "x64",
+  "fixture": {
+    "generated": false
+  },
+  "file": {
+    "path": "D:\\TS\\Work Agent\\WorkOffice\\.tmp\\fixtures\\prod-500k-numeric.xlsx",
+    "bytes": 44565646,
+    "bytesMb": 42.5
+  },
+  "memory": {
+    "baseline": {
+      "rssMb": 41.9,
+      "heapUsedMb": 4.8,
+      "externalMb": 2,
+      "arrayBuffersMb": 0
+    },
+    "baselineRssMb": 41.9,
+    "afterOpen": {
+      "rssMb": 92.5,
+      "heapUsedMb": 8.9,
+      "externalMb": 9.4,
+      "arrayBuffersMb": 7.2
+    },
+    "afterOpenMb": 92.5,
+    "afterColdRelease": {
+      "rssMb": 366.9,
+      "heapUsedMb": 14.1,
+      "externalMb": 12.8,
+      "arrayBuffersMb": 16.6
+    },
+    "afterColdMb": 366.9,
+    "afterHot": {
+      "rssMb": 459.1,
+      "heapUsedMb": 11.2,
+      "externalMb": 10.9,
+      "arrayBuffersMb": 10.9
+    },
+    "afterHotMb": 459.1,
+    "afterQueries": {
+      "rssMb": 472.6,
+      "heapUsedMb": 16,
+      "externalMb": 10.9,
+      "arrayBuffersMb": 8.6
+    },
+    "afterQueriesMb": 472.6,
+    "duckWorkerHeapMb": 62.1,
+    "peakRssMb": 496.8,
+    "peaks": {
+      "rssMb": 496.8,
+      "heapUsedMb": 23.9,
+      "externalMb": 20.1,
+      "arrayBuffersMb": 34.9
+    }
+  },
+  "wasm": {
+    "path": "D:\\TS\\Work Agent\\WorkOffice\\.tmp\\xlsx-engine-legacy.wasm",
+    "size": 7491623,
+    "sha256": "76ec6b26decd61b3c7371a559b787aedc78517ae92bcfc1644b85f5a075cf90f"
+  },
+  "engine": {
+    "background": true,
+    "protocolVersion": 1,
+    "exportAbiVersion": 1
+  },
+  "xlsx": {
+    "openMs": 7612.5,
+    "sheets": 1,
+    "rowCount": 500000,
+    "columnCount": 20
+  },
+  "duckdb": {
+    "version": "v1.4.3",
+    "wasmMb": 37.5,
+    "instantiateMs": 1203.9,
+    "openMs": 343
+  },
+  "cold": {
+    "frames": 245,
+    "rows": 500000,
+    "bytes": 80486165,
+    "bytesMb": 76.8,
+    "sideRecords": 1,
+    "beginToEndMs": 22577.4,
+    "nextMs": 19045.9,
+    "firstNextMs": 17350.2,
+    "steadyNextMs": 6.9,
+    "decodeMs": 147.5,
+    "arrowMs": 955,
+    "insertMs": 2427,
+    "pipelineMBps": 4,
+    "decodeMBps": 520.4,
+    "beginMs": 2.4,
+    "endToEndMs": 22579.8,
+    "profile": {
+      "bytes": 80486165,
+      "encodeMs": 33.8824,
+      "frames": 245,
+      "loadMs": 1322.4831,
+      "relationMs": 190.3003,
+      "rows": 500000
+    }
+  },
+  "sanity": {
+    "rows": 500000,
+    "nonNullC0": 500000,
+    "sumC0": 24999750000,
+    "rowsMatch": true
+  },
+  "hot": {
+    "frames": 245,
+    "rows": 500000,
+    "bytes": 80486165,
+    "bytesMb": 76.8,
+    "sideRecords": 1,
+    "beginToEndMs": 6056.4,
+    "nextMs": 1669.1,
+    "firstNextMs": 9.5,
+    "steadyNextMs": 6.8,
+    "decodeMs": 109.1,
+    "arrowMs": 956.4,
+    "insertMs": 3320.5,
+    "pipelineMBps": 46,
+    "decodeMBps": 703.9,
+    "beginMs": 0.7,
+    "endToEndMs": 6057.1,
+    "profile": {
+      "bytes": 80486165,
+      "encodeMs": 31.7907,
+      "frames": 245,
+      "loadMs": 1298.3287,
+      "relationMs": 165.2128,
+      "rows": 500000
+    }
+  },
+  "queries": {
+    "label": "orders",
+    "joinSetupMs": 207.2,
+    "queries": {
+      "summary": {
+        "ok": true,
+        "ms": 111.1,
+        "rows": 1,
+        "columns": 5,
+        "bytes": 0
+      },
+      "group100": {
+        "ok": true,
+        "ms": 131.7,
+        "rows": 100,
+        "columns": 4,
+        "bytes": 0
+      },
+      "topN": {
+        "ok": true,
+        "ms": 115.8,
+        "rows": 20,
+        "columns": 2,
+        "bytes": 0
+      },
+      "countDistinct": {
+        "ok": true,
+        "ms": 158.1,
+        "rows": 1,
+        "columns": 2,
+        "bytes": 0
+      },
+      "quantile": {
+        "ok": true,
+        "ms": 57,
+        "rows": 1,
+        "columns": 2,
+        "bytes": 0
+      },
+      "sortTop100": {
+        "ok": true,
+        "ms": 165.9,
+        "rows": 100,
+        "columns": 20,
+        "bytes": 0
+      },
+      "window": {
+        "ok": true,
+        "ms": 165.2,
+        "rows": 50,
+        "columns": 3,
+        "bytes": 0
+      },
+      "joinDim": {
+        "ok": true,
+        "ms": 228.8,
+        "rows": 7,
+        "columns": 3,
+        "bytes": 0
+      }
+    },
+    "repeat": {
+      "times": [
+        118.5,
+        104.1,
+        80.7
+      ],
+      "firstMs": 118.5,
+      "restAvgMs": 92.4
+    },
+    "peakRssMb": 492.3
+  },
+  "elapsedMs": 39948.6
+}

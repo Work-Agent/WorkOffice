@@ -1,0 +1,703 @@
+{
+  "phase": "production-direct-reader-benchmark",
+  "dataset": "numeric",
+  "rows": 500000,
+  "cols": 20,
+  "batchRows": 2048,
+  "maxBytes": 4194304,
+  "warmup": 2,
+  "runs": 5,
+  "seed": 20261225,
+  "fixture": {
+    "generated": false,
+    "dataset": "numeric",
+    "path": "D:\\TS\\Work Agent\\WorkOffice\\.tmp\\fixtures\\prod-500k-numeric.xlsx",
+    "bytes": 44565646
+  },
+  "timingDefinitions": {
+    "wasmTotalMs": "worker 内 export_relation_next 完整循环墙钟（含 copyOut/free 与帧解析，不含 begin/release/worker IPC）",
+    "jsCallWallMs": "主线程发起 benchExport 到 worker 返回的端到端墙钟（不含 hash/解码/Arrow/DuckDB）",
+    "profile": "release_export profile：loadMs=Direct Reader/旧 load+build，relationMs=旧 build_relation_input（Direct 为 0），encodeMs=XRB1 编码；direct 为 Direct 细项（scan 含流式解析/校验/列构建；richJson 是 scan 的子集）",
+    "wasmLinearMemory": "memory.buffer.byteLength 观测高水位，不等于 allocator live bytes 或 JS Buffer 峰值"
+  },
+  "host": {
+    "node": "v22.23.2",
+    "platform": "win32",
+    "arch": "x64"
+  },
+  "memory": {
+    "jsProcess": {
+      "definition": "process.memoryUsage() 采样峰值（整个 Node 进程含两个 worker，不能当作单 worker allocator live bytes）",
+      "peakArrayBuffersBytes": 7589975,
+      "peakHeapUsedBytes": 4988088,
+      "peakExternalBytes": 78815132,
+      "peakRssBytes": 177934336,
+      "samples": 169,
+      "peakArrayBuffersMb": 7.24,
+      "peakRssMb": 169.69
+    },
+    "wasmLinear": {
+      "c0": {
+        "runHighWaterBytes": 9502720,
+        "sessionHighWaterBytes": 9502720
+      },
+      "direct": {
+        "runHighWaterBytes": 4259840,
+        "sessionHighWaterBytes": 4259840
+      }
+    }
+  },
+  "wasms": {
+    "c0": {
+      "path": "D:\\TS\\Work Agent\\WorkOffice\\.tmp\\xlsx-engine-legacy.wasm",
+      "label": "legacy-c0",
+      "size": 7491623,
+      "sha256": "76ec6b26decd61b3c7371a559b787aedc78517ae92bcfc1644b85f5a075cf90f",
+      "abiVersion": 1
+    },
+    "direct": {
+      "path": "D:\\TS\\Work Agent\\WorkOffice\\.tmp\\xlsx-engine-c2b.wasm",
+      "label": "direct",
+      "size": 7573352,
+      "sha256": "d542a2eb92217b0bd395ba08ced6b08a0a1f99c1b5021cade04c0e8aaec074d4",
+      "abiVersion": 1
+    }
+  },
+  "openWallMs": 10472.245,
+  "range": {
+    "rows": 500000,
+    "cols": 20
+  },
+  "preIndex": {
+    "c0": {
+      "wasmTotalMs": 15127.01,
+      "jsCallWallMs": 15194.854,
+      "frames": 245,
+      "bytes": 80486165,
+      "profile": {
+        "bytes": 80486165,
+        "encodeMs": 33.8447,
+        "frames": 245,
+        "loadMs": 1274.8285,
+        "relationMs": 164.3772,
+        "rows": 500000
+      }
+    },
+    "direct": {
+      "wasmTotalMs": 15172.604,
+      "jsCallWallMs": 15204.489,
+      "frames": 245,
+      "bytes": 80486165,
+      "profile": {
+        "bytes": 80486165,
+        "direct": {
+          "chunkIoMs": 200.7775,
+          "compatFallback": false,
+          "convertMs": 0,
+          "richJsonMs": 0,
+          "scanMs": 133.7942,
+          "sideSortMs": 0.1494
+        },
+        "encodeMs": 30.2114,
+        "frames": 245,
+        "loadMs": 342.9774,
+        "relationMs": 0,
+        "rows": 500000
+      }
+    }
+  },
+  "failures": [],
+  "warmupOrders": [
+    [
+      "c0",
+      "direct"
+    ],
+    [
+      "c0",
+      "direct"
+    ]
+  ],
+  "warmupSamples": [
+    {
+      "phase": "warmup",
+      "round": 1,
+      "orderIndex": 0,
+      "variant": "c0",
+      "wasmTotalMs": 1262.881,
+      "jsCallWallMs": 1317.465,
+      "frames": 245,
+      "bytes": 80486165,
+      "memoryBeforeBytes": 9502720,
+      "memoryAfterBytes": 9502720,
+      "runHighWaterBytes": 9502720,
+      "sessionHighWaterBytes": 9502720,
+      "allocator": null,
+      "profile": {
+        "bytes": 80486165,
+        "encodeMs": 26.0158,
+        "frames": 245,
+        "loadMs": 1028.9164,
+        "relationMs": 134.1538,
+        "rows": 500000
+      }
+    },
+    {
+      "phase": "warmup",
+      "round": 1,
+      "orderIndex": 1,
+      "variant": "direct",
+      "wasmTotalMs": 383.898,
+      "jsCallWallMs": 419.134,
+      "frames": 245,
+      "bytes": 80486165,
+      "memoryBeforeBytes": 4259840,
+      "memoryAfterBytes": 4259840,
+      "runHighWaterBytes": 4259840,
+      "sessionHighWaterBytes": 4259840,
+      "allocator": null,
+      "profile": {
+        "bytes": 80486165,
+        "direct": {
+          "chunkIoMs": 189.0814,
+          "compatFallback": false,
+          "convertMs": 0,
+          "richJsonMs": 0,
+          "scanMs": 128.921,
+          "sideSortMs": 0.135
+        },
+        "encodeMs": 27.2893,
+        "frames": 245,
+        "loadMs": 324.9937,
+        "relationMs": 0,
+        "rows": 500000
+      }
+    },
+    {
+      "phase": "warmup",
+      "round": 2,
+      "orderIndex": 0,
+      "variant": "c0",
+      "wasmTotalMs": 1251.508,
+      "jsCallWallMs": 1311.333,
+      "frames": 245,
+      "bytes": 80486165,
+      "memoryBeforeBytes": 9502720,
+      "memoryAfterBytes": 9502720,
+      "runHighWaterBytes": 9502720,
+      "sessionHighWaterBytes": 9502720,
+      "allocator": null,
+      "profile": {
+        "bytes": 80486165,
+        "encodeMs": 25.3237,
+        "frames": 245,
+        "loadMs": 1020.4534,
+        "relationMs": 129.5373,
+        "rows": 500000
+      }
+    },
+    {
+      "phase": "warmup",
+      "round": 2,
+      "orderIndex": 1,
+      "variant": "direct",
+      "wasmTotalMs": 410.331,
+      "jsCallWallMs": 452.216,
+      "frames": 245,
+      "bytes": 80486165,
+      "memoryBeforeBytes": 4259840,
+      "memoryAfterBytes": 4259840,
+      "runHighWaterBytes": 4259840,
+      "sessionHighWaterBytes": 4259840,
+      "allocator": null,
+      "profile": {
+        "bytes": 80486165,
+        "direct": {
+          "chunkIoMs": 204.8564,
+          "compatFallback": false,
+          "convertMs": 0,
+          "richJsonMs": 0,
+          "scanMs": 133.8811,
+          "sideSortMs": 0.1271
+        },
+        "encodeMs": 27.0735,
+        "frames": 245,
+        "loadMs": 346.1406,
+        "relationMs": 0,
+        "rows": 500000
+      }
+    }
+  ],
+  "runOrders": [
+    [
+      "direct",
+      "c0"
+    ],
+    [
+      "direct",
+      "c0"
+    ],
+    [
+      "c0",
+      "direct"
+    ],
+    [
+      "c0",
+      "direct"
+    ],
+    [
+      "direct",
+      "c0"
+    ]
+  ],
+  "rawSamples": {
+    "c0": [
+      {
+        "phase": "formal",
+        "round": 1,
+        "orderIndex": 1,
+        "variant": "c0",
+        "wasmTotalMs": 1341.945,
+        "jsCallWallMs": 1397.45,
+        "frames": 245,
+        "bytes": 80486165,
+        "memoryBeforeBytes": 9502720,
+        "memoryAfterBytes": 9502720,
+        "runHighWaterBytes": 9502720,
+        "sessionHighWaterBytes": 9502720,
+        "allocator": null,
+        "profile": {
+          "bytes": 80486165,
+          "encodeMs": 25.98,
+          "frames": 245,
+          "loadMs": 1100.6898,
+          "relationMs": 139.2803,
+          "rows": 500000
+        },
+        "sessionHighWaterBeforeBytes": 9502720
+      },
+      {
+        "phase": "formal",
+        "round": 2,
+        "orderIndex": 1,
+        "variant": "c0",
+        "wasmTotalMs": 1302.719,
+        "jsCallWallMs": 1357.957,
+        "frames": 245,
+        "bytes": 80486165,
+        "memoryBeforeBytes": 9502720,
+        "memoryAfterBytes": 9502720,
+        "runHighWaterBytes": 9502720,
+        "sessionHighWaterBytes": 9502720,
+        "allocator": null,
+        "profile": {
+          "bytes": 80486165,
+          "encodeMs": 25.8085,
+          "frames": 245,
+          "loadMs": 1067.4596,
+          "relationMs": 134.8782,
+          "rows": 500000
+        },
+        "sessionHighWaterBeforeBytes": 9502720
+      },
+      {
+        "phase": "formal",
+        "round": 3,
+        "orderIndex": 0,
+        "variant": "c0",
+        "wasmTotalMs": 1252.181,
+        "jsCallWallMs": 1317.872,
+        "frames": 245,
+        "bytes": 80486165,
+        "memoryBeforeBytes": 9502720,
+        "memoryAfterBytes": 9502720,
+        "runHighWaterBytes": 9502720,
+        "sessionHighWaterBytes": 9502720,
+        "allocator": null,
+        "profile": {
+          "bytes": 80486165,
+          "encodeMs": 25.6245,
+          "frames": 245,
+          "loadMs": 1019.9995,
+          "relationMs": 130.9241,
+          "rows": 500000
+        },
+        "sessionHighWaterBeforeBytes": 9502720
+      },
+      {
+        "phase": "formal",
+        "round": 4,
+        "orderIndex": 0,
+        "variant": "c0",
+        "wasmTotalMs": 1200.067,
+        "jsCallWallMs": 1251.934,
+        "frames": 245,
+        "bytes": 80486165,
+        "memoryBeforeBytes": 9502720,
+        "memoryAfterBytes": 9502720,
+        "runHighWaterBytes": 9502720,
+        "sessionHighWaterBytes": 9502720,
+        "allocator": null,
+        "profile": {
+          "bytes": 80486165,
+          "encodeMs": 24.0187,
+          "frames": 245,
+          "loadMs": 978.8131,
+          "relationMs": 128.4641,
+          "rows": 500000
+        },
+        "sessionHighWaterBeforeBytes": 9502720
+      },
+      {
+        "phase": "formal",
+        "round": 5,
+        "orderIndex": 1,
+        "variant": "c0",
+        "wasmTotalMs": 1272.166,
+        "jsCallWallMs": 1325.552,
+        "frames": 245,
+        "bytes": 80486165,
+        "memoryBeforeBytes": 9502720,
+        "memoryAfterBytes": 9502720,
+        "runHighWaterBytes": 9502720,
+        "sessionHighWaterBytes": 9502720,
+        "allocator": null,
+        "profile": {
+          "bytes": 80486165,
+          "encodeMs": 25.0877,
+          "frames": 245,
+          "loadMs": 1039.772,
+          "relationMs": 132.2704,
+          "rows": 500000
+        },
+        "sessionHighWaterBeforeBytes": 9502720
+      }
+    ],
+    "direct": [
+      {
+        "phase": "formal",
+        "round": 1,
+        "orderIndex": 0,
+        "variant": "direct",
+        "wasmTotalMs": 375.398,
+        "jsCallWallMs": 403.312,
+        "frames": 245,
+        "bytes": 80486165,
+        "memoryBeforeBytes": 4259840,
+        "memoryAfterBytes": 4259840,
+        "runHighWaterBytes": 4259840,
+        "sessionHighWaterBytes": 4259840,
+        "allocator": null,
+        "profile": {
+          "bytes": 80486165,
+          "direct": {
+            "chunkIoMs": 182.8314,
+            "compatFallback": false,
+            "convertMs": 0,
+            "richJsonMs": 0,
+            "scanMs": 129.6716,
+            "sideSortMs": 0.1215
+          },
+          "encodeMs": 25.8816,
+          "frames": 245,
+          "loadMs": 319.334,
+          "relationMs": 0,
+          "rows": 500000
+        },
+        "sessionHighWaterBeforeBytes": 4259840
+      },
+      {
+        "phase": "formal",
+        "round": 2,
+        "orderIndex": 0,
+        "variant": "direct",
+        "wasmTotalMs": 398.952,
+        "jsCallWallMs": 434.925,
+        "frames": 245,
+        "bytes": 80486165,
+        "memoryBeforeBytes": 4259840,
+        "memoryAfterBytes": 4259840,
+        "runHighWaterBytes": 4259840,
+        "sessionHighWaterBytes": 4259840,
+        "allocator": null,
+        "profile": {
+          "bytes": 80486165,
+          "direct": {
+            "chunkIoMs": 196.9027,
+            "compatFallback": false,
+            "convertMs": 0,
+            "richJsonMs": 0,
+            "scanMs": 133.7904,
+            "sideSortMs": 0.1466
+          },
+          "encodeMs": 27.3009,
+          "frames": 245,
+          "loadMs": 337.5773,
+          "relationMs": 0,
+          "rows": 500000
+        },
+        "sessionHighWaterBeforeBytes": 4259840
+      },
+      {
+        "phase": "formal",
+        "round": 3,
+        "orderIndex": 1,
+        "variant": "direct",
+        "wasmTotalMs": 390.737,
+        "jsCallWallMs": 421.239,
+        "frames": 245,
+        "bytes": 80486165,
+        "memoryBeforeBytes": 4259840,
+        "memoryAfterBytes": 4259840,
+        "runHighWaterBytes": 4259840,
+        "sessionHighWaterBytes": 4259840,
+        "allocator": null,
+        "profile": {
+          "bytes": 80486165,
+          "direct": {
+            "chunkIoMs": 194.967,
+            "compatFallback": false,
+            "convertMs": 0,
+            "richJsonMs": 0,
+            "scanMs": 130.4349,
+            "sideSortMs": 0.1592
+          },
+          "encodeMs": 26.8006,
+          "frames": 245,
+          "loadMs": 332.2771,
+          "relationMs": 0,
+          "rows": 500000
+        },
+        "sessionHighWaterBeforeBytes": 4259840
+      },
+      {
+        "phase": "formal",
+        "round": 4,
+        "orderIndex": 1,
+        "variant": "direct",
+        "wasmTotalMs": 374.056,
+        "jsCallWallMs": 403.381,
+        "frames": 245,
+        "bytes": 80486165,
+        "memoryBeforeBytes": 4259840,
+        "memoryAfterBytes": 4259840,
+        "runHighWaterBytes": 4259840,
+        "sessionHighWaterBytes": 4259840,
+        "allocator": null,
+        "profile": {
+          "bytes": 80486165,
+          "direct": {
+            "chunkIoMs": 183.2987,
+            "compatFallback": false,
+            "convertMs": 0,
+            "richJsonMs": 0,
+            "scanMs": 123.5045,
+            "sideSortMs": 0.145
+          },
+          "encodeMs": 25.3156,
+          "frames": 245,
+          "loadMs": 313.24,
+          "relationMs": 0,
+          "rows": 500000
+        },
+        "sessionHighWaterBeforeBytes": 4259840
+      },
+      {
+        "phase": "formal",
+        "round": 5,
+        "orderIndex": 0,
+        "variant": "direct",
+        "wasmTotalMs": 362.973,
+        "jsCallWallMs": 388.052,
+        "frames": 245,
+        "bytes": 80486165,
+        "memoryBeforeBytes": 4259840,
+        "memoryAfterBytes": 4259840,
+        "runHighWaterBytes": 4259840,
+        "sessionHighWaterBytes": 4259840,
+        "allocator": null,
+        "profile": {
+          "bytes": 80486165,
+          "direct": {
+            "chunkIoMs": 173.2628,
+            "compatFallback": false,
+            "convertMs": 0,
+            "richJsonMs": 0,
+            "scanMs": 123.1306,
+            "sideSortMs": 0.1422
+          },
+          "encodeMs": 27.2533,
+          "frames": 245,
+          "loadMs": 302.677,
+          "relationMs": 0,
+          "rows": 500000
+        },
+        "sessionHighWaterBeforeBytes": 4259840
+      }
+    ]
+  },
+  "summary": {
+    "c0": {
+      "wasmTotalMs": {
+        "runs": 5,
+        "failures": 0,
+        "p50Ms": 1272.166,
+        "p95Ms": 1341.945,
+        "minMs": 1200.067,
+        "maxMs": 1341.945,
+        "meanMs": 1273.816
+      },
+      "jsCallWallMs": {
+        "runs": 5,
+        "failures": 0,
+        "p50Ms": 1325.552,
+        "p95Ms": 1397.45,
+        "minMs": 1251.934,
+        "maxMs": 1397.45,
+        "meanMs": 1330.153
+      },
+      "loadMs": {
+        "runs": 5,
+        "failures": 0,
+        "p50Ms": 1039.772,
+        "p95Ms": 1100.69,
+        "minMs": 978.813,
+        "maxMs": 1100.69,
+        "meanMs": 1041.347
+      },
+      "relationMs": {
+        "runs": 5,
+        "failures": 0,
+        "p50Ms": 132.27,
+        "p95Ms": 139.28,
+        "minMs": 128.464,
+        "maxMs": 139.28,
+        "meanMs": 133.163
+      },
+      "encodeMs": {
+        "runs": 5,
+        "failures": 0,
+        "p50Ms": 25.625,
+        "p95Ms": 25.98,
+        "minMs": 24.019,
+        "maxMs": 25.98,
+        "meanMs": 25.304
+      },
+      "directChunkIoMs": null,
+      "directScanMs": null,
+      "directRichJsonMs": null,
+      "directSideSortMs": null,
+      "directConvertMs": null,
+      "compatFallbacks": 0,
+      "linearMemoryRunHighWaterBytes": 9502720,
+      "linearMemorySessionHighWaterBytes": 9502720,
+      "runBytes": 80486165,
+      "frames": 245
+    },
+    "direct": {
+      "wasmTotalMs": {
+        "runs": 5,
+        "failures": 0,
+        "p50Ms": 375.398,
+        "p95Ms": 398.952,
+        "minMs": 362.973,
+        "maxMs": 398.952,
+        "meanMs": 380.423
+      },
+      "jsCallWallMs": {
+        "runs": 5,
+        "failures": 0,
+        "p50Ms": 403.381,
+        "p95Ms": 434.925,
+        "minMs": 388.052,
+        "maxMs": 434.925,
+        "meanMs": 410.182
+      },
+      "loadMs": {
+        "runs": 5,
+        "failures": 0,
+        "p50Ms": 319.334,
+        "p95Ms": 337.577,
+        "minMs": 302.677,
+        "maxMs": 337.577,
+        "meanMs": 321.021
+      },
+      "relationMs": {
+        "runs": 5,
+        "failures": 0,
+        "p50Ms": 0,
+        "p95Ms": 0,
+        "minMs": 0,
+        "maxMs": 0,
+        "meanMs": 0
+      },
+      "encodeMs": {
+        "runs": 5,
+        "failures": 0,
+        "p50Ms": 26.801,
+        "p95Ms": 27.301,
+        "minMs": 25.316,
+        "maxMs": 27.301,
+        "meanMs": 26.51
+      },
+      "directChunkIoMs": {
+        "runs": 5,
+        "failures": 0,
+        "p50Ms": 183.299,
+        "p95Ms": 196.903,
+        "minMs": 173.263,
+        "maxMs": 196.903,
+        "meanMs": 186.253
+      },
+      "directScanMs": {
+        "runs": 5,
+        "failures": 0,
+        "p50Ms": 129.672,
+        "p95Ms": 133.79,
+        "minMs": 123.131,
+        "maxMs": 133.79,
+        "meanMs": 128.106
+      },
+      "directRichJsonMs": {
+        "runs": 5,
+        "failures": 0,
+        "p50Ms": 0,
+        "p95Ms": 0,
+        "minMs": 0,
+        "maxMs": 0,
+        "meanMs": 0
+      },
+      "directSideSortMs": {
+        "runs": 5,
+        "failures": 0,
+        "p50Ms": 0.145,
+        "p95Ms": 0.159,
+        "minMs": 0.121,
+        "maxMs": 0.159,
+        "meanMs": 0.143
+      },
+      "directConvertMs": {
+        "runs": 5,
+        "failures": 0,
+        "p50Ms": 0,
+        "p95Ms": 0,
+        "minMs": 0,
+        "maxMs": 0,
+        "meanMs": 0
+      },
+      "compatFallbacks": 0,
+      "linearMemoryRunHighWaterBytes": 4259840,
+      "linearMemorySessionHighWaterBytes": 4259840,
+      "runBytes": 80486165,
+      "frames": 245
+    }
+  },
+  "delta": {
+    "c0WasmP50Ms": 1272.166,
+    "directWasmP50Ms": 375.398,
+    "wasmSavingPct": 70.49,
+    "c0JsP50Ms": 1325.552,
+    "directJsP50Ms": 403.381,
+    "jsSavingPct": 69.57
+  },
+  "generatedAt": "2026-12-25T09:53:16.462Z"
+}

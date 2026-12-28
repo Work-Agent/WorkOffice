@@ -649,3 +649,31 @@ Direct 阶段耗时 P50（ms，来自 release profile；`scanMs` 为流式解析
   - strings `convertMs` 从 480.433ms → **0**；linear memory run high-water 11,468,800 → **7,143,424 B**；
 - **C2b 内存二次优化**：`encode_direct_frame` 改为先规划布局、一次性分配骨架帧后直接从 DirectFrame 写入（offsets/values/strings/mixed buffers 不再创建列级临时 Vec）；同一字符串 500K×20 对比：Direct P50 970.078ms → **918.538ms（-5.3%）**，`encodeMs` P50 32.507ms，WASM linear high-water 7,143,424 → **6,750,208 B**；逐帧字节 parity 保持 allEqual=true。
 - **wasm 锚定**：`wasm.lock.json` 更新为最终 C2b 产物（7,574,509 B / sha256 `e1ea298249c73e52…`）；rollback 仍走 `build-wasm.mjs --legacy-reader`。
+
+### 12.9 C2b 端到端验证与内存分层归因
+
+**端到端基准（Route B，numeric 500K×20，同一 fixture，`benchmark-analysis-route-b.mjs --wasm`；结果见 `results/e2e-route-b-*-500k-numeric.json`）**
+
+| 变体 | wasm sha256 | cold total / firstNext (ms) | hot total / next (ms) | decode (ms) | Arrow (ms) | DuckDB insert (ms) | hot profile load / convert / encode (ms) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| C0 legacy | `76ec6b26decd` | 22579.8 / 17350.2 | 6057.1 / 1669.1 | 109.1 | 956.4 | 3320.5 | 1298.3 / 165.2 / 31.8 |
+| C2a Direct | `3befa48e3c2d` | 21864.7 / 17870.6 | 5025.8 / 647.7 | 109.3 | 936.9 | 3330.1 | 480.8 / 34.0 / 38.0 |
+| C2b Direct | `e1ea298249c7` | **19876.6 / 16069.0** | **4961.7 / 603.3** | 106.2 | 966.0 | 3284.4 | **475.9 / 0 / 8.6** |
+
+结论：
+- C2b 的收益已传递到完整链路：hot end-to-end 6057.1 → 4961.7ms（-18.1%），其中导出 next 647.7→603.3ms（C2a→C2b -6.9%）；cold 也下降 ~2.7s（首次索引波动存在）。
+- 下游 decode / Arrow / DuckDB insert 基本不变；C2b 后 hot 导出链路中 Arrow(966ms)+insert(3284ms) 已占 ~86%，编码器不再是瓶颈，不再继续微调 XRB1 编码。
+
+**内存分层（`--alloc-profile` 独立构建，无 allocator 逻辑进入生产 dist；结果见 `results/production-memory-c2b-500k-*.json`）**
+
+| 数据集 | Rust allocator 峰值 | 单轮累计分配 | 分配次数 | WASM linear 高水位 | JS arrayBuffers 峰值 | JS heap | 进程峰值 RSS |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| numeric | 2.25 → **1.01 MiB** | 568 → **177 MiB** | 55,617 → **25,479** | 5.00 → **4.06 MiB** | 7.62 → 7.64 MB | 5.55 → 5.57 MB | 143.07 → 146.71 MB |
+| mixed | 14.14 → **11.38 MiB** | 1394 → **478 MiB** | 5,373,003 → **153,655** | 22.38 → **20.44 MiB** | 7.62 → 7.64 MB | 5.23 → 5.18 MB | 160.49 → 162.50 MB |
+| strings | 5.57 → **2.88 MiB** | 1608 → **638 MiB** | 19,599,254 → **84,779（-99.6%）** | 9.13 → **6.44 MiB** | 7.62 → 7.64 MB | 5.19 → 4.39 MB | 145.89 → 140.47 MB |
+
+结论：
+- Rust 侧峰值/累计分配/分配次数显著下降，且 live-after-release 保持一致（~389KB），说明减少的是瞬时中间对象而非泄漏；
+- JS Buffer/ArrayBuffer、heap 基本不变，未出现“Rust 省下、JS copyOut/Arrow 吃掉”的转移；copyOut/free 目前不是主要峰值来源，暂不改造；
+- WASM linear 与 Rust allocator 下降明显，但进程峰值 RSS 基本不降（波动/噪声内），说明 RSS 主要由 Electron/Node worker/DuckDB 等底座占用主导；不能用 linear 数字替代 RSS 结论；
+- 内存细分已验证 C2b 收益；Direct Reader 编码路径到此冻结，后续转向分析引擎整体与下游 Arrow/DuckDB/查询链路优化。

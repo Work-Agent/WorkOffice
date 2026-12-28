@@ -11,6 +11,7 @@
 //   hot  = 同 session 第二次导出（不再付索引成本）
 
 import { copyFile, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
@@ -37,6 +38,8 @@ function parseArgs(argv) {
     batchRows: number('--batch-rows', 2048),
     maxBytes: number('--max-bytes', 4 * 1024 * 1024),
     repeat: number('--repeat', 10),
+    wasm: value('--wasm', ''),
+    label: value('--label', ''),
     out: value('--out', ''),
     keepTemp: flag('--keep-temp'),
     quiet: flag('--quiet'),
@@ -46,6 +49,15 @@ const args = parseArgs(process.argv.slice(2))
 const now = () => performance.now()
 const round = (v, d = 1) => Number(Number(v).toFixed(d))
 const mb = (b) => round(b / 1048576, 1)
+const memSnapshot = () => {
+  const usage = process.memoryUsage()
+  return {
+    rssMb: mb(usage.rss),
+    heapUsedMb: mb(usage.heapUsed),
+    externalMb: mb(usage.external),
+    arrayBuffersMb: mb(usage.arrayBuffers),
+  }
+}
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const log = (...parts) => {
   if (!args.quiet) console.error('[route-b]', ...parts)
@@ -332,13 +344,28 @@ async function runRouteBPass({
 async function main() {
   const startedAt = now()
   const tempDir = await mkdtemp(join(tmpdir(), 'xlsx-route-b-'))
-  const metrics = { phase: '0.5', route: 'B', args, node: process.version, platform: process.platform, arch: process.arch }
+  const metrics = {
+    phase: '0.5',
+    route: 'B',
+    label: args.label || (args.wasm ? 'custom' : 'dist'),
+    args,
+    node: process.version,
+    platform: process.platform,
+    arch: process.arch,
+  }
   let keepTemp = args.keepTemp
   let duck = null
   let mod = null
   let peakRssBytes = 0
+  let peakHeapBytes = 0
+  let peakExternalBytes = 0
+  let peakArrayBuffersBytes = 0
   const sampler = setInterval(() => {
-    peakRssBytes = Math.max(peakRssBytes, process.memoryUsage().rss)
+    const usage = process.memoryUsage()
+    peakRssBytes = Math.max(peakRssBytes, usage.rss)
+    peakHeapBytes = Math.max(peakHeapBytes, usage.heapUsed)
+    peakExternalBytes = Math.max(peakExternalBytes, usage.external)
+    peakArrayBuffersBytes = Math.max(peakArrayBuffersBytes, usage.arrayBuffers)
   }, 100)
   sampler.unref?.()
 
@@ -366,7 +393,8 @@ async function main() {
     }
     const info = await stat(filePath)
     metrics.file = { path: filePath, bytes: info.size, bytesMb: mb(info.size) }
-    metrics.memory = { baselineRssMb: mb(process.memoryUsage().rss) }
+    metrics.memory = { baseline: memSnapshot() }
+    metrics.memory.baselineRssMb = metrics.memory.baseline.rssMb
 
     // 打包 wasm.ts + export-relation.ts + xrb1.ts + scope.ts 到临时目录
     const workDir = join(tempDir, 'work')
@@ -396,7 +424,14 @@ async function main() {
       logLevel: 'error',
     })
     await copyFile(join(root, 'dist/wasm-worker.mjs'), join(workDir, 'wasm-worker.mjs'))
-    await copyFile(join(root, 'dist/xlsx-engine.wasm'), join(workDir, 'xlsx-engine.wasm'))
+    const wasmSourcePath = args.wasm ? resolve(args.wasm) : join(root, 'dist/xlsx-engine.wasm')
+    await copyFile(wasmSourcePath, join(workDir, 'xlsx-engine.wasm'))
+    const wasmBytes = await readFile(wasmSourcePath)
+    metrics.wasm = {
+      path: wasmSourcePath,
+      size: wasmBytes.byteLength,
+      sha256: createHash('sha256').update(wasmBytes).digest('hex'),
+    }
     mod = await import(pathToFileURL(bundlePath).href)
     mod.setScope({ pluginId: 'xlsx', tempDir: workDir, dataDir: workDir })
 
@@ -427,7 +462,8 @@ async function main() {
       rowCount: sheet.rowCount,
       columnCount: sheet.columnCount,
     }
-    metrics.memory.afterOpenMb = mb(process.memoryUsage().rss)
+    metrics.memory.afterOpen = memSnapshot()
+    metrics.memory.afterOpenMb = metrics.memory.afterOpen.rssMb
     log(`open ${metrics.xlsx.openMs}ms (${sheet.rowCount}x${sheet.columnCount})`)
 
     duck = await openDuckDb('main')
@@ -474,7 +510,8 @@ async function main() {
     const coldRelease = await mod.releaseExportRelation(engine, coldDesc.exportId)
     cold.profile = coldRelease?.profile ?? null
     metrics.cold = cold
-    metrics.memory.afterColdMb = mb(process.memoryUsage().rss)
+    metrics.memory.afterColdRelease = memSnapshot()
+    metrics.memory.afterColdMb = metrics.memory.afterColdRelease.rssMb
     log(
       `cold: ${cold.frames} frames, next=${cold.nextMs}ms(first=${cold.firstNextMs}ms,steady=${cold.steadyNextMs}ms) ` +
         `decode=${cold.decodeMs}ms arrow=${cold.arrowMs}ms insert=${cold.insertMs}ms bytes=${cold.bytesMb}MB`,
@@ -520,7 +557,8 @@ async function main() {
     const hotRelease = await mod.releaseExportRelation(engine, hotDesc.exportId)
     hot.profile = hotRelease?.profile ?? null
     metrics.hot = hot
-    metrics.memory.afterHotMb = mb(process.memoryUsage().rss)
+    metrics.memory.afterHot = memSnapshot()
+    metrics.memory.afterHotMb = metrics.memory.afterHot.rssMb
     log(
       `hot: ${hot.frames} frames, next=${hot.nextMs}ms(first=${hot.firstNextMs}ms,steady=${hot.steadyNextMs}ms) ` +
         `decode=${hot.decodeMs}ms arrow=${hot.arrowMs}ms insert=${hot.insertMs}ms bytes=${hot.bytesMb}MB`,
@@ -528,13 +566,21 @@ async function main() {
 
     // 查询套件（在 cold 的 orders 上）
     metrics.queries = await benchmarkQueries(duck.conn, arrow, 'orders', cols, args.repeat, 'orders')
-    metrics.memory.afterQueriesMb = mb(process.memoryUsage().rss)
+    metrics.memory.afterQueries = memSnapshot()
+    metrics.memory.afterQueriesMb = metrics.memory.afterQueries.rssMb
     metrics.memory.duckWorkerHeapMb = (await duck.adapter?.heapUsedMb?.()) ?? null
     metrics.memory.peakRssMb = Math.max(mb(peakRssBytes), mb(process.memoryUsage().rss))
+    metrics.memory.peaks = {
+      rssMb: Math.max(mb(peakRssBytes), metrics.memory.peakRssMb),
+      heapUsedMb: mb(peakHeapBytes),
+      externalMb: mb(peakExternalBytes),
+      arrayBuffersMb: mb(peakArrayBuffersBytes),
+    }
     metrics.elapsedMs = round(now() - startedAt)
 
     console.log(JSON.stringify(metrics, null, 2))
     const summary = [
+      `label=${metrics.label} wasm=${metrics.wasm.sha256.slice(0, 12)}`,
       `file=${metrics.file.bytesMb}MB(${metrics.xlsx.rowCount}x${metrics.xlsx.columnCount})`,
       `open=${metrics.xlsx.openMs}ms`,
       `cold(begin=${cold.beginMs}ms next=${cold.nextMs}ms first=${cold.firstNextMs}ms steady=${cold.steadyNextMs}ms decode=${cold.decodeMs}ms arrow=${cold.arrowMs}ms insert=${cold.insertMs}ms frames=${cold.frames})`,
