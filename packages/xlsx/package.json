@@ -75,6 +75,7 @@
     "benchmark:materialization:poc": "node benchmarks/xlsx-materialization/scripts/run-column-reader-poc.mjs",
     "benchmark:materialization:wasm": "node benchmarks/xlsx-materialization/scripts/run-wasm-column-reader-poc.mjs",
     "benchmark:downstream": "node benchmarks/xlsx-materialization/scripts/run-downstream-benchmark.mjs",
+    "benchmark:production:arrow": "node benchmarks/xlsx-materialization/scripts/benchmark-production-arrow.mjs",
     "benchmark:downstream:test": "node --test tests/downstream-arrow-prototypes.test.mjs tests/downstream-duckdb-semantics.test.mjs"
   },
   "dependencies": {

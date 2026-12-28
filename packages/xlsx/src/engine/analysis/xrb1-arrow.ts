@@ -9,6 +9,7 @@ import type {
   Xrb1ColumnarBatch,
   Xrb1MixedColumn,
   Xrb1SchemaColumn,
+  Xrb1TypedColumn,
 } from './xrb1'
 import { Xrb1MixedKind } from './xrb1'
 
@@ -86,6 +87,102 @@ function stringifyMixed(value: unknown): string | null {
   return String(value)
 }
 
+
+function countNulls(validity: Uint8Array | null, rowCount: number): number {
+  if (!validity) return 0
+  let nulls = 0
+  for (let row = 0; row < rowCount; row += 1) {
+    if (((validity[row >> 3]! >> (row & 7)) & 1) === 0) nulls += 1
+  }
+  return nulls
+}
+
+function makeNullVector(length: number): arrow.Vector {
+  // Arrow Null Vector 只需长度；不再分配 Array(length).fill(null)。
+  const data = arrow.makeData({ type: new arrow.Null(), length })
+  return new arrow.Vector([data])
+}
+
+function makeFloat64Vector(
+  column: Xrb1TypedColumn<Float64Array>,
+  keptRows: number[] | null,
+): arrow.Vector {
+  const n = keptRows ? keptRows.length : column.rowCount
+  const filtered = keptRows !== null
+  let values: Float64Array
+  let nullBitmap: Uint8Array | undefined
+  let nullCount = 0
+  if (!filtered) {
+    // 直接共享 Decoder 已构造的 Float64Array（不做 JS Array/vectorFromArray 二次复制）。
+    values = column.values
+    if (column.validity) {
+      nullCount = countNulls(column.validity, column.rowCount)
+      if (nullCount > 0) nullBitmap = column.validity
+    }
+  } else {
+    values = new Float64Array(n)
+    const bitmap = column.validity ? new Uint8Array(Math.ceil(n / 8)) : null
+    for (let i = 0; i < n; i += 1) {
+      const row = keptRows[i]!
+      values[i] = column.values[row]!
+      if (column.validity && ((column.validity[row >> 3]! >> (row & 7)) & 1) === 0) {
+        nullCount += 1
+      } else if (bitmap) {
+        bitmap[i >> 3]! |= 1 << (i & 7)
+      }
+    }
+    if (nullCount > 0 && bitmap) nullBitmap = bitmap
+  }
+  const data = arrow.makeData({
+    type: new arrow.Float64(),
+    data: values,
+    nullBitmap,
+    length: n,
+    nullCount,
+  })
+  return new arrow.Vector([data])
+}
+
+function makeInt64Vector(
+  column: Xrb1TypedColumn<BigInt64Array>,
+  keptRows: number[] | null,
+): arrow.Vector {
+  const n = keptRows ? keptRows.length : column.rowCount
+  const filtered = keptRows !== null
+  let values: BigInt64Array
+  let nullBitmap: Uint8Array | undefined
+  let nullCount = 0
+  if (!filtered) {
+    // 保留 BigInt64Array 精度，不转换为 Number。
+    values = column.values
+    if (column.validity) {
+      nullCount = countNulls(column.validity, column.rowCount)
+      if (nullCount > 0) nullBitmap = column.validity
+    }
+  } else {
+    values = new BigInt64Array(n)
+    const bitmap = column.validity ? new Uint8Array(Math.ceil(n / 8)) : null
+    for (let i = 0; i < n; i += 1) {
+      const row = keptRows[i]!
+      values[i] = column.values[row]!
+      if (column.validity && ((column.validity[row >> 3]! >> (row & 7)) & 1) === 0) {
+        nullCount += 1
+      } else if (bitmap) {
+        bitmap[i >> 3]! |= 1 << (i & 7)
+      }
+    }
+    if (nullCount > 0 && bitmap) nullBitmap = bitmap
+  }
+  const data = arrow.makeData({
+    type: new arrow.Int64(),
+    data: values,
+    nullBitmap,
+    length: n,
+    nullCount,
+  })
+  return new arrow.Vector([data])
+}
+
 function buildVector(
   column: Xrb1ColumnBuffer,
   mode: MixedArrowMode,
@@ -94,9 +191,18 @@ function buildVector(
   const sourceRow = (row: number): number => (keptRows ? keptRows[row]! : row)
   const n = keptRows ? keptRows.length : column.rowCount
   if (column.type === 'null') {
+    return { vector: makeNullVector(n), type: 'null' }
+  }
+  if (column.type === 'float64') {
     return {
-      vector: arrow.vectorFromArray(new Array(n).fill(null), new arrow.Null()),
-      type: 'null',
+      vector: makeFloat64Vector(column as Xrb1TypedColumn<Float64Array>, keptRows),
+      type: 'float64',
+    }
+  }
+  if (column.type === 'int64') {
+    return {
+      vector: makeInt64Vector(column as Xrb1TypedColumn<BigInt64Array>, keptRows),
+      type: 'int64',
     }
   }
   const fieldType: ArrowFieldType =
