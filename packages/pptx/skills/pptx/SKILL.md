@@ -101,6 +101,16 @@ ws pptx/pptx insertImage file:///w/a.pptx --slide 1 --image "https://…/a.jpg" 
 - 用户明确给了模板/品牌规范时跳过这一步，按模板走；
 - 指南不可用时的降级同第 1 步：不编造方向，直接按已知合法预设出样板并说明。
 
+### 第 1.6 步：复用已有风格（可选）
+
+- **已保存的风格模板（StyleTemplate）**：用户点名要用之前保存的风格模板时，传 `style_template: "<id 或名称>"`（`pptx_check` / `pptx_create` 都支持，模板存在宿主设置里）。找不到 / 重名 / 校验失败会直接报错并列出可用项——按报错用精确 id，不要自造模板名。
+  - 优先级：`预设 < style_template < Brand Kit < 显式 style 覆盖`；同时传 `style` 时只把 `style` 当字段级覆盖（`style.preset` 或 `style` 传预设名字符串会被忽略并 warning）。
+  - `style_template` 不能与 `style: { template: ... }` 同时用；用 `templateRef` 复制模板结构时不会重新应用 `style_template`（会明确 warning）。
+- **从已有模板文件提取视觉风格**：`style: { template: "<模板 .pptx/.potx 的 ref>" }`（`pptx_check` / `pptx_create` 都可用）会确定性提取配色 / 字体 / 字号（第一版不提取渐变、图表、装饰与版式映射；缺失角色用可信预设 fallback）。
+  - notes 会给出 `模板风格提取：…（confidence …；fallback 预设 …）`、`模板提取证据：…` 与 `风格来源：模板 …`；完整推断见 spec.inferenceNotes。
+  - 模板自身对比度不达标会直接报 `风格校验失败`（不自动改色、不静默替换品牌色）：显式传 `style` 覆盖不合规槽位，或换模板。
+  - `templateRef`（文档结构/母版）与 `style.template`（视觉规范）可以同时用，notes 会分别说明来源；copy 模式下不重新应用提取风格（warning）。
+
 ### 第 2 步：写 outline（一次）
 
 ```json

@@ -320,13 +320,13 @@ interface StyleTemplate {
 
 ## 10. 实施阶段
 
-| 阶段 | 内容 | 优先级 |
+| 阶段 | 内容 | 状态 |
 | --- | --- | --- |
-| **P0** | 统一 `StyleSpec`（现有 6 预设数据化，行为不变）；`backgrounds`/`chart.series` 可选字段；校验（对比度/字号/布局名/hex）；字体诚实化（预设字体名改可落地组合 + 解析报告）；`style.md` 明确降级 | 必须 |
-| **P1** | 预设 6 → 9/10 + `scenes`；`artDirection` 基准→对比搭档映射；`presetsGuide`/`check styles` 分组输出；`SKILL.md` 更新（含 StyleOverride 示例） | 必须 |
-| **P2** | `styleFromTemplate`（颜色角色推断 + confidence/notes）；StyleOverride；DeckStyle Input Adapter（带 warnings）；StyleTemplate 闭环（宿主设置 + `create({style_template})`） | 高 |
-| **P3** | 按真实失败案例补参数化固定版式（org_chart / process_steps / pricing_table / roadmap 中的子集）；视觉回归样板；移除 TemplateGallery 死入口；清理 style.md/legacy 残留 | 按需 |
-| **T（独立实验）** | `ColorOutputMode: 'theme'`：Theme Adapter + 主题引用解析 + off-palette 支持；不阻塞 P0–P3 | 实验 |
+| **P0** | 统一 `StyleSpec`（现有 6 预设数据化，行为不变）；`backgrounds`/`chart.series` 可选字段；校验（对比度/字号/布局名/hex）；字体诚实化（预设字体名改可落地组合 + 解析报告）；`style.md` 明确降级 | **已完成并冻结**（§13） |
+| **P1** | 预设 6 → 10 + `scenes`；PresetGuide；`artDirection` 基准→对比搭档映射 + 8 场景推荐；`check({styles:true})` 动态指南；`SKILL.md` 动态选型（S5-A） | **已完成**（`docs/pptx-style-p1-design.md`）；S5-B 待宿主验证 |
+| **P2** | `provenance` + `StyleOverride` 合并核心；Adapter 链 + DeckStyle；`styleFromTemplate`（C0 spike + 两阶段提取）；StyleTemplate 宿主设置闭环；集成收尾 | **已完成（P2-A–E）**（`docs/pptx-style-p2-design.md` §9–§14、`docs/pptx-style-p2-c0-report.md`） |
+| **P3** | 按真实失败案例补参数化固定版式（org_chart / process_steps / pricing_table / roadmap 中的子集）；视觉回归样板；移除 TemplateGallery 死入口；清理 style.md/legacy 残留 | 待实施 |
+| **T（独立实验）** | `ColorOutputMode: 'theme'`：Theme Adapter + 主题引用解析 + off-palette 支持；不阻塞 P0–P3 | 未实施（独立实验） |
 
 暂缓 / 取消：容器布局（取消）、全量自定义 StyleSpec 外露（暂缓）、字体目录（等 H2）、`designLanguage`（待样板验证）、skeleton pinning（暂缓）。
 
@@ -369,7 +369,7 @@ P0 完成后的检查点（成立才进入 P1）：
 
 ## 13. P0 实施记录
 
-状态：**已完成并冻结（不再扩大 P0）**。本节的代码/测试是当前落地架构；P2/P3 的能力仍属目标架构，未实现。P1 实施设计见 `docs/pptx-style-p1-design.md`。
+状态：**已完成并冻结（不再扩大 P0）**。P1/P2 的实施记录分别见 `docs/pptx-style-p1-design.md` 与 `docs/pptx-style-p2-design.md`（C0 报告 `docs/pptx-style-p2-c0-report.md`）；P3 与 T 实验仍属目标架构、未实现。
 
 （`shared/style-spec.ts` + 校验 + 字体统一 + `backgrounds` + `chart.series` + style.md 语义 + 回归测试）
 

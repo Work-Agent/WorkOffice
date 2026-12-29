@@ -93,6 +93,9 @@
         "style": {
           "type": "string"
         },
+        "style_template": {
+          "type": "string"
+        },
         "styles": {
           "type": "boolean"
         },
@@ -235,6 +238,9 @@
           "type": "string"
         },
         "style": {
+          "type": "string"
+        },
+        "style_template": {
           "type": "string"
         },
         "content": {

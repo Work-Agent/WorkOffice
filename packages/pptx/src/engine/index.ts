@@ -53,6 +53,8 @@ import {
   formatPageIssues,
   parseDesignDeck,
 } from './build'
+import { resolveStyleTemplateStyleInput, resolveTemplateStyleInput } from './style-template'
+import { STYLE_TEMPLATE_SETTINGS_KEY } from '../shared/style-templates'
 import { deckSummary, textOfElement } from '../shared/deck'
 import { slideTarget } from '../shared/slide-location'
 import { normalizeOps } from '../shared/ops'
@@ -268,6 +270,26 @@ async function readRef(ctx: PluginContext, ref: string): Promise<Uint8Array> {
   const copy = new Uint8Array(bytes)
   guardSize(copy, '文件')
   return copy
+}
+
+/** create/check 的 style 预处理：style:{template:ref} 提取 + style_template 解析（宿主设置）。 */
+async function prepareStyleForDesign(
+  ctx: PluginContext,
+  styleArg: unknown,
+  styleTemplateArg?: unknown,
+): Promise<unknown> {
+  const parsedStyle = parseMaybeJson(styleArg)
+  const templateRef = textOf(styleTemplateArg).trim()
+  if (templateRef) {
+    return resolveStyleTemplateStyleInput(templateRef, parsedStyle, {
+      readBytes: (target) => readRef(ctx, refOf({ ref: target })),
+      readTemplates: () => {
+        const all = ctx.settings?.get?.<Record<string, unknown>>() ?? {}
+        return all[STYLE_TEMPLATE_SETTINGS_KEY]
+      },
+    })
+  }
+  return resolveTemplateStyleInput(parsedStyle, (target) => readRef(ctx, refOf({ ref: target })))
 }
 
 function seedBytes(): Uint8Array {
@@ -827,6 +849,7 @@ const commands: Record<string, PluginCommand> = {
       outline: { type: 'string' },
       pages: { type: 'string' },
       style: { type: 'string' },
+      style_template: { type: 'string' },
       styles: { type: 'boolean' },
       length: { type: 'string' },
       audit: { type: 'boolean' },
@@ -869,6 +892,10 @@ const commands: Record<string, PluginCommand> = {
         }
       }
       const params = checkParamsOf(input)
+      if (params.style !== undefined || input['style_template'] !== undefined) {
+        const prepared = await prepareStyleForDesign(ctx, params.style, input['style_template'])
+        if (prepared !== undefined) params.style = prepared
+      }
       if (liveLease(ref)) {
         return requestPage<string>(ref, {
           type: 'read',
@@ -908,7 +935,7 @@ const commands: Record<string, PluginCommand> = {
       const inputPages = asPagesInput(parseMaybeJson(input['pages']))
       if (!inputPages)
         fail('command.invalid', 'pages 必须是页面数组、{pages:[…]} 或单个页面对象')
-      const style = parseMaybeJson(input['style'])
+      const style = await prepareStyleForDesign(ctx, input['style'])
       const brandImages = resolveStyle(style, true).brand?.productImages ?? []
       const plan = assetPlanOf(inputPages.pages, brandImages)
 
@@ -1169,6 +1196,7 @@ const commands: Record<string, PluginCommand> = {
       pages: { type: 'string' },
       slides: { type: 'string' },
       style: { type: 'string' },
+      style_template: { type: 'string' },
       content: { type: 'string' },
       theme: { type: 'string' },
       size: { type: 'string' },
@@ -1192,13 +1220,41 @@ const commands: Record<string, PluginCommand> = {
       if (templateRef) {
         const template = refOf({ ref: templateRef })
         if (template === ref || existing) fail('resource.exists', '副本目标必须是新的文件')
-        if (['pages', 'slides', 'content', 'theme', 'style', 'size'].some((key) => input[key] !== undefined))
+        if (['pages', 'slides', 'content', 'theme', 'size'].some((key) => input[key] !== undefined))
           fail('command.invalid', '从模板复制后在已打开页面使用 pptx.apply 修改内容')
+        const copyNotes: string[] = []
+        if (input['style'] !== undefined) {
+          const parsedStyle = parseMaybeJson(input['style'])
+          const extractedRef =
+            parsedStyle && typeof parsedStyle === 'object' && !Array.isArray(parsedStyle) &&
+            typeof (parsedStyle as Record<string, unknown>)['template'] === 'string'
+              ? textOf((parsedStyle as Record<string, unknown>)['template']).trim()
+              : ''
+          if (extractedRef)
+            copyNotes.push(
+              `视觉风格提取自 ${extractedRef}、文档结构来自 ${template}；copy 模式不重新应用提取风格（warning，副本保持模板原字节）`,
+            )
+          else
+            copyNotes.push(
+              `声明了 style 但 templateRef copy 模式不重新应用风格（warning，副本保持模板原字节）：${template}`,
+            )
+        }
+        if (input['style_template'] !== undefined)
+          copyNotes.push(
+            `声明了 style_template 但 templateRef copy 模式不重新应用风格（warning，副本保持模板原字节）：${template}`,
+          )
         const bytes = await readRef(ctx, template)
         const opened = await guardPackage(bytes)
         await ctx.fs.write(ref, bytes)
         ctx.changed(ref, 'structure')
-        return { ref, templateRef: template, size: bytes.byteLength, hash: sha256Hex(bytes), slides: opened.deck.slides.length }
+        return {
+          ref,
+          templateRef: template,
+          size: bytes.byteLength,
+          hash: sha256Hex(bytes),
+          slides: opened.deck.slides.length,
+          ...(copyNotes.length > 0 ? { notes: copyNotes } : {}),
+        }
       }
 
       const params = jsonInput(input, ['pages', 'slides', 'theme', 'content', 'size'])
@@ -1207,7 +1263,7 @@ const commands: Record<string, PluginCommand> = {
         const defaults = ctx.settings?.get?.<Record<string, unknown>>() ?? {}
         params['size'] = normalizeSettings(defaults).newDocument.size
       }
-      const style = parseMaybeJson(input['style'])
+      const style = await prepareStyleForDesign(ctx, input['style'], input['style_template'])
       const length = parseDeckLength(input['length'])
       const notes: string[] = []
       let bytes: Uint8Array
@@ -1301,7 +1357,7 @@ const commands: Record<string, PluginCommand> = {
         size: bytes.byteLength,
         hash: sha256Hex(bytes),
         slides: (await openPptx(bytes)).deck.slides.length,
-        notes: notes.slice(0, 20),
+        notes: compactCreateNotes(notes),
       }
     },
   },
@@ -1655,6 +1711,26 @@ function jsonInput(
     if (value !== undefined) out[key] = value
   }
   return out
+}
+
+/** create 返回的 notes 上限 20：优先保留字体解析 / 风格来源 / 模板与 DeckStyle 摘要等核心行。 */
+const CORE_NOTE_RE =
+  /^(字体解析|风格来源|模板风格提取|模板提取证据|风格模板：|DeckStyle compatibility)/
+function compactCreateNotes(notes: string[], max = 20): string[] {
+  if (notes.length <= max) return notes
+  // 预留 1 行给截断提示；核心摘要行优先（按原始顺序，确定性），再按顺序补普通行
+  const capacity = Math.max(1, max - 1)
+  const selected = new Set<number>()
+  notes.forEach((note, index) => {
+    if (CORE_NOTE_RE.test(note) && selected.size < capacity) selected.add(index)
+  })
+  for (let index = 0; index < notes.length && selected.size < capacity; index += 1)
+    selected.add(index)
+  const kept = [...selected]
+    .sort((a, b) => a - b)
+    .map((index) => notes[index]!)
+  const omitted = notes.length - kept.length
+  return [...kept, `… 还有 ${omitted} 条提示未展示（已优先保留字体解析 / 风格来源等核心摘要）`]
 }
 
 function parseMaybeJson(value: unknown): unknown {

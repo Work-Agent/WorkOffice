@@ -3,32 +3,41 @@
 // 模型写"这一页是什么版式、里面有什么"，引擎按预设的 token 把元素摆出来。
 // 这一步做完，页面就是普通的 `{background, elements}` spec，后面走同一条
 // parseDeckSpec + buildDeckPptx，校验和构建都不需要知道"高层"这回事。
+//
+// P2-A：风格解析接入「Brand Kit 归一化 → Override 字段级合并 → 整体校验」核心，
+// 并输出独立 StyleProvenance（来源记录）；旧输入的可观察行为保持不变。
 
 import type { SpecElement } from '@genoffice/pipelines/slides/page-spec'
 import { buildLayoutElements, LAYOUT_NAMES, type DesignItem, type DesignPage } from './layouts'
 import { normalizeImageStyle } from './image-effects'
-import { parseBrand, type BrandKit } from './brand'
+import type { BrandKit } from './brand'
 import { DEFAULT_PRESET, findPreset, presetColors, type StylePreset } from './styles'
-import {
-  BACKGROUND_ROLES,
-  PALETTE_KEYS,
-  normalizeHex,
-  parseStyleSpec,
-  validateStyleSpec,
-  type StyleBackgrounds,
-  type StyleChart,
-  type StyleIssue,
-  type StyleScale,
-  type StyleSpec,
-  type StyleValidation,
-} from './style-spec'
+import { validateStyleSpec, type StyleSpec, type StyleValidation } from './style-spec'
 import { describeFonts, resolveFonts, type ResolvedFonts } from './fonts'
+import {
+  applyStyleLayers,
+  brandOverrideOf,
+  type StyleLayerInput,
+  type StyleOverride,
+} from './style-override'
+import { adaptStyleInput, type AdapterResult } from './style-adapters'
+import {
+  emptyProvenance,
+  formatProvenanceSummary,
+  withOrigins,
+  type StyleFieldOrigin,
+  type StyleIgnoredField,
+  type StyleIssueWithOrigin,
+  type StyleProvenance,
+} from './style-provenance'
 
 export interface StyleResolution {
   /** 生效的视觉规范（内置预设 / 预设+覆盖 / 自定义 StyleSpec）。 */
   spec: StyleSpec | null
   /** 仅当规范来自内置预设（含其覆盖）时给出。 */
   preset: StylePreset | null
+  /** 来源记录（独立于 StyleSpec；不参与渲染；旧数据缺失时为空对象）。 */
+  provenance: StyleProvenance
   /** 字体解析结果（check / create 报告共用）。 */
   fonts: ResolvedFonts | null
   /** Brand Kit：颜色/字体已合并进 spec，logo/产品图留给版式。 */
@@ -39,63 +48,69 @@ export interface StyleResolution {
   notes: string[]
 }
 
+interface ValidationLike {
+  errors: StyleIssueWithOrigin[]
+  warnings: StyleIssueWithOrigin[]
+}
+
 const EMPTY_VALIDATION: StyleValidation = { errors: [], warnings: [] }
-const OVERRIDE_KEYS = new Set<string>([
-  'preset',
-  'name',
-  'colors',
-  'brand',
-  'font',
-  'scale',
-  'backgrounds',
-  'chart',
-])
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
 }
 
-function mergeValidation(...parts: StyleValidation[]): StyleValidation {
-  const errors: StyleIssue[] = []
-  const warnings: StyleIssue[] = []
+function mergeValidation(...parts: Array<StyleValidation | ValidationLike>): ValidationLike {
+  const errors: StyleIssueWithOrigin[] = []
+  const warnings: StyleIssueWithOrigin[] = []
   const seen = new Set<string>()
   for (const part of parts) {
     for (const issue of part.errors) {
       const key = `e:${issue.path}:${issue.message}`
       if (seen.has(key)) continue
       seen.add(key)
-      errors.push(issue)
+      errors.push(issue as StyleIssueWithOrigin)
     }
     for (const issue of part.warnings) {
       const key = `w:${issue.path}:${issue.message}`
       if (seen.has(key)) continue
       seen.add(key)
-      warnings.push(issue)
+      warnings.push(issue as StyleIssueWithOrigin)
     }
   }
   return { errors, warnings }
 }
 
-/** 校验 + 字体解析 → 统一风格结果（notes 里带 warning 与字体报告）。 */
+/** 校验（带字段来源标注）+ 字体解析 + provenance 摘要 → 统一风格结果。 */
 function finalizeStyle(
   spec: StyleSpec,
   args: {
     preset?: StylePreset | null
     brand?: BrandKit | null
-    adapt?: StyleValidation
+    adapt?: ValidationLike
+    origins?: Readonly<Record<string, StyleFieldOrigin>>
     notes?: string[]
     markdown?: string
+    provenance?: StyleProvenance
   } = {},
 ): StyleResolution {
-  const validation = mergeValidation(args.adapt ?? EMPTY_VALIDATION, validateStyleSpec(spec))
+  const checked = validateStyleSpec(spec)
+  const validated: ValidationLike = {
+    errors: withOrigins(checked.errors, args.origins ?? {}),
+    warnings: withOrigins(checked.warnings, args.origins ?? {}),
+  }
+  const validation = mergeValidation(args.adapt ?? { errors: [], warnings: [] }, validated)
   const fonts = resolveFonts(spec)
+  const provenance = args.provenance ?? emptyProvenance()
   const notes = [...(args.notes ?? [])]
   for (const warning of validation.warnings)
     notes.push(`风格提示 ${warning.path}：${warning.message}`)
   notes.push(describeFonts(fonts))
+  const summary = formatProvenanceSummary(provenance)
+  if (summary) notes.push(summary)
   return {
     spec,
     preset: args.preset ?? null,
+    provenance,
     fonts,
     ...(args.brand ? { brand: args.brand } : {}),
     ...(args.markdown !== undefined ? { markdown: args.markdown } : {}),
@@ -109,6 +124,7 @@ function errorResolution(message: string, hasHighLevel: boolean, notes: string[]
   return {
     spec: fallback,
     preset: fallback,
+    provenance: fallback ? { base: { kind: 'preset', id: fallback.id }, preset: fallback.id } : emptyProvenance(),
     fonts: fallback ? resolveFonts(fallback) : null,
     validation: { errors: [{ path: 'style', message }], warnings: [] },
     notes,
@@ -116,246 +132,385 @@ function errorResolution(message: string, hasHighLevel: boolean, notes: string[]
 }
 
 /** 全量 StyleSpec 对象（内部/派生输出格式）：严格校验，不静默修正。 */
-function resolveFullSpec(
-  obj: Record<string, unknown>,
-  brand: BrandKit | null,
-  notes: string[],
-): StyleResolution {
-  const { brand: _brand, ...rest } = obj
-  const { spec: normalized, validation: parsed } = parseStyleSpec(rest)
-  if (!normalized) return errorResolution('StyleSpec 需要对象', true, notes)
-  let spec: StyleSpec = normalized
-  let brandValidation: StyleValidation = EMPTY_VALIDATION
+function resolveSpecAdapted(adapted: AdapterResult, notes: string[]): StyleResolution {
+  const spec0 = adapted.spec
+  if (!spec0) return errorResolution('StyleSpec 需要对象', true, notes)
+  if (adapted.brandRawColorsInvalid) notes.push('风格提示 brand.colors：需要对象，已忽略')
+  const brand = adapted.brand ?? null
+  let spec: StyleSpec = spec0
+  let origins: Record<string, StyleFieldOrigin> = {}
+  let brandAdapt: ValidationLike = { errors: [], warnings: [] }
+  let brandOverrides: StyleProvenance['overrides']
+  let brandIgnored: StyleIgnoredField[] = []
   if (brand) {
-    const palette = { ...spec.palette }
-    for (const key of PALETTE_KEYS)
-      if (brand.colors?.[key]) palette[key] = normalizeHex(brand.colors[key]) ?? palette[key]
-    spec = {
-      ...spec,
-      palette,
-      ...(brand.fonts ? { font: { ...spec.font, ...brand.fonts } } : {}),
+    if (brand.colors || brand.fonts) {
+      const merged = applyStyleLayers(spec, [
+        {
+          layer: 'brand',
+          override: brandOverrideOf(brand),
+          ...(brand.name ? { label: brand.name } : {}),
+        },
+      ])
+      spec = merged.spec
+      origins = merged.origins
+      brandAdapt = { errors: merged.errors, warnings: merged.warnings }
+      brandOverrides = merged.overrides
+      brandIgnored = merged.ignored
     }
     notes.push(`品牌 Kit：${brand.name ?? '自定义'}（覆盖在 StyleSpec 之上）`)
-    brandValidation = validateStyleSpec(spec)
   }
+  const provenance: StyleProvenance = {
+    base:
+      spec.source === 'builtin'
+        ? { kind: 'preset', id: spec.id }
+        : { kind: 'spec', ...(spec.id ? { id: spec.id } : {}) },
+    ...(spec.source === 'builtin' ? { preset: spec.id } : {}),
+    ...(brand ? { brandKit: brand.name ?? '自定义' } : {}),
+    ...(brandOverrides?.length ? { overrides: brandOverrides } : {}),
+    ...(brandIgnored.length > 0 ? { ignored: brandIgnored } : {}),
+  }
+  const parsed = adapted.specValidation ?? { errors: [], warnings: [] }
   return finalizeStyle(spec, {
     preset: spec.source === 'builtin' ? (spec as StylePreset) : null,
     brand,
-    adapt: mergeValidation(parsed, brandValidation),
+    adapt: mergeValidation(parsed, brandAdapt),
+    origins,
     notes,
+    provenance,
   })
 }
 
-/** 兼容适配：`{ preset, colors, font?, backgrounds?, chart?, scale?, brand? }`（既有输入形态）。 */
-function resolveOverride(
-  obj: Record<string, unknown>,
-  hasHighLevel: boolean,
-  brand: BrandKit | null,
+/**
+ * StyleOverride / DeckStyle 适配结果 → 合并（Brand Kit 归一单层 → 显式层）→ 校验。
+ * mode = 'deck-style' 时显式层记为 `deck_style` 并输出 DeckStyle compatibility 说明。
+ */
+function resolveOverrideAdapted(
+  adapted: AdapterResult,
+  _hasHighLevel: boolean,
   notes: string[],
+  mode: 'override' | 'deck-style',
 ): StyleResolution {
-  const errors: StyleIssue[] = []
-  const warnings: StyleIssue[] = []
-  const requested =
-    typeof obj['preset'] === 'string'
-      ? obj['preset']
-      : typeof obj['name'] === 'string'
-        ? obj['name']
-        : DEFAULT_PRESET
+  const requested = adapted.presetId ?? DEFAULT_PRESET
   const found = findPreset(requested)
   const base = found ?? (findPreset(DEFAULT_PRESET) as StylePreset)
   if (!found) notes.push(`未知预设「${requested}」，按「${base.id}」摆`)
+  if (adapted.brandRawColorsInvalid) notes.push('风格提示 brand.colors：需要对象，已忽略')
 
-  for (const key of Object.keys(obj))
-    if (!OVERRIDE_KEYS.has(key)) warnings.push({ path: key, message: '未知字段，已忽略' })
-  if (obj['brand'] !== undefined && !brand)
-    warnings.push({ path: 'brand', message: '品牌 Kit 为空或格式不合法，已忽略' })
-
-  const palette = { ...base.palette }
-  let colorsApplied = false
-  const applyColors = (raw: unknown, label: string): void => {
-    if (raw === undefined) return
-    if (!isRecord(raw)) {
-      warnings.push({ path: label, message: '需要对象，已忽略' })
-      return
-    }
-    for (const [key, value] of Object.entries(raw)) {
-      if (!(PALETTE_KEYS as readonly string[]).includes(key)) {
-        warnings.push({
-          path: `${label}.${key}`,
-          message: `未知配色槽位（可用 ${PALETTE_KEYS.join(' / ')}），已忽略`,
-        })
-        continue
-      }
-      const hex = normalizeHex(value)
-      if (!hex) {
-        warnings.push({
-          path: `${label}.${key}`,
-          message: `需要 #RRGGBB（当前「${String(value)}」），已忽略`,
-        })
-        continue
-      }
-      ;(palette as Record<string, string>)[key] = hex
-      colorsApplied = true
-    }
+  const preWarnings: StyleIssueWithOrigin[] = []
+  const preIgnored: StyleIgnoredField[] = []
+  if (adapted.brandInvalid) {
+    preWarnings.push({ path: 'brand', message: '品牌 Kit 为空或格式不合法，已忽略' })
+    preIgnored.push({ layer: 'brand', path: 'brand', reason: '格式不合法' })
   }
-  // 既有优先级：显式 colors 优先于 brand.colors（见 shared/brand.ts 注释）
-  applyColors((obj['brand'] as { colors?: unknown } | undefined)?.colors, 'brand.colors')
-  applyColors(obj['colors'], 'colors')
+  const brand = adapted.brand ?? null
+  const layers: StyleLayerInput[] = []
+  if (brand && (brand.colors || brand.fonts))
+    layers.push({
+      layer: 'brand',
+      override: brandOverrideOf(brand),
+      ...(brand.name ? { label: brand.name } : {}),
+    })
 
-  let font = { ...base.font }
-  if (brand?.fonts) font = { ...font, ...brand.fonts }
-  if (obj['font'] !== undefined) {
-    if (!isRecord(obj['font'])) warnings.push({ path: 'font', message: '需要 { title?, body? }，已忽略' })
-    else {
-      for (const role of ['title', 'body'] as const) {
-        const value = obj['font'][role]
-        if (value === undefined) continue
-        if (typeof value !== 'string' || !value.trim()) {
-          warnings.push({ path: `font.${role}`, message: '需要非空字体名，已忽略' })
-          continue
-        }
-        font = { ...font, [role]: value.trim() }
-      }
-    }
-  }
+  const layerName = mode === 'deck-style' ? 'deck_style' : 'style_override'
+  if (adapted.compatibility && adapted.compatibility.length > 0)
+    notes.push(`DeckStyle compatibility: ${adapted.compatibility.join('; ')}`)
+  if (adapted.override && Object.keys(adapted.override).length > 0)
+    layers.push({ layer: layerName, override: adapted.override as StyleOverride })
 
-  let backgrounds: StyleBackgrounds | undefined = base.backgrounds
-    ? { ...base.backgrounds }
-    : undefined
-  if (obj['backgrounds'] !== undefined) {
-    if (!isRecord(obj['backgrounds']))
-      errors.push({ path: 'backgrounds', message: '需要对象 { cover?, content?, section?, closing? }' })
-    else {
-      backgrounds = { ...(backgrounds ?? {}) }
-      for (const [role, value] of Object.entries(obj['backgrounds'])) {
-        if (!(BACKGROUND_ROLES as readonly string[]).includes(role)) {
-          warnings.push({ path: `backgrounds.${role}`, message: '未知背景角色，已忽略' })
-          continue
-        }
-        if (value === undefined) continue
-        const hex = normalizeHex(value)
-        if (!hex) {
-          errors.push({ path: `backgrounds.${role}`, message: `需要 #RRGGBB（当前「${String(value)}」）` })
-          continue
-        }
-        ;(backgrounds as Record<string, string>)[role] = hex
-      }
-    }
-  }
-
-  let chart: StyleChart | undefined = base.chart
-  if (obj['chart'] !== undefined) {
-    const raw = isRecord(obj['chart']) ? obj['chart']['series'] : undefined
-    if (!Array.isArray(raw) || raw.length === 0) {
-      errors.push({ path: 'chart.series', message: '需要至少 1 个 #RRGGBB 颜色' })
-    } else {
-      const series: string[] = []
-      for (const [index, value] of raw.entries()) {
-        const hex = normalizeHex(value)
-        if (!hex) errors.push({ path: `chart.series[${index}]`, message: `需要 #RRGGBB（当前「${String(value)}」）` })
-        else series.push(hex)
-      }
-      chart = { series }
-    }
-  }
-
-  let scale: StyleScale = { ...base.scale }
-  if (obj['scale'] !== undefined) {
-    if (!isRecord(obj['scale'])) errors.push({ path: 'scale', message: '需要对象 { cover?, h1?, … }' })
-    else scale = { ...scale, ...(obj['scale'] as Partial<StyleScale>) }
-  }
-
+  const merged = applyStyleLayers(base, layers)
+  const colorsApplied = merged.overrides.some((record) =>
+    record.paths.some((path) => path.startsWith('palette.')),
+  )
   const spec: StyleSpec = {
-    ...base,
+    ...merged.spec,
     ...(colorsApplied ? { id: `${base.id}+custom`, label: `${base.label}（自定义色）` } : {}),
-    palette,
-    font,
-    scale,
-    ...(backgrounds ? { backgrounds } : {}),
-    ...(chart ? { chart } : {}),
   }
   if (brand)
     notes.push(
       `品牌 Kit：${brand.name ?? '自定义'}${brand.fonts ? '（字体已覆盖）' : ''}${brand.colors ? '（颜色已覆盖）' : ''}`,
     )
+  const ignored = [...preIgnored, ...(adapted.ignored ?? []), ...merged.ignored]
+  const provenance: StyleProvenance = {
+    base: { kind: 'preset', id: base.id },
+    preset: base.id,
+    ...(brand ? { brandKit: brand.name ?? '自定义' } : {}),
+    ...(merged.overrides.length > 0 ? { overrides: merged.overrides } : {}),
+    ...(ignored.length > 0 ? { ignored } : {}),
+  }
   return finalizeStyle(spec, {
     preset: { ...(spec as StylePreset), source: 'builtin' },
     brand,
-    adapt: { errors, warnings },
+    adapt: {
+      errors: merged.errors,
+      warnings: [...preWarnings, ...adapted.warnings, ...merged.warnings],
+    },
+    origins: merged.origins,
     notes,
+    provenance,
   })
 }
 
-function resolveStyleObject(
-  obj: Record<string, unknown>,
-  hasHighLevel: boolean,
-  notes: string[],
-): StyleResolution {
-  const brand = parseBrand(obj['brand'])
-  if (isRecord(obj['brand'])) {
-    const rawColors = obj['brand']['colors']
-    if (rawColors !== undefined && !isRecord(rawColors))
-      notes.push('风格提示 brand.colors：需要对象，已忽略')
+/**
+ * 模板提取结果（kind='template'）：spec 来自 styleFromTemplate（引擎预处理后的 marker）。
+ * provenance 记录 base/template/extraction；校验错误标注 origin.layer='template'。
+ */
+function resolveTemplateAdapted(adapted: AdapterResult, notes: string[]): StyleResolution {
+  const payload = adapted.template
+  const spec = adapted.spec ?? payload?.spec
+  if (!payload || !spec) return errorResolution('模板风格提取结果缺失', true, notes)
+  const record = payload.record
+  const origins: Record<string, StyleFieldOrigin> = {}
+  const setOrigin = (path: string): void => {
+    origins[path] = { path, layer: 'template' }
   }
-  if ('palette' in obj || 'v' in obj) return resolveFullSpec(obj, brand, notes)
-  return resolveOverride(obj, hasHighLevel, brand, notes)
+  for (const key of Object.keys(record.roles ?? {})) setOrigin(`palette.${key}`)
+  setOrigin('font.title')
+  setOrigin('font.body')
+  for (const key of Object.keys(record.scale?.value ?? {})) setOrigin(`scale.${key}`)
+  const ignored = payload.ignored ?? []
+  const provenance: StyleProvenance = {
+    base: { kind: 'template', templateRef: payload.templateRef },
+    template: payload.templateRef,
+    preset: record.fallbackPreset,
+    extraction: record,
+    ...(ignored.length > 0 ? { ignored } : {}),
+  }
+  notes.push(
+    `模板风格提取：${payload.templateRef}（confidence ${payload.confidence}；fallback 预设 ${record.fallbackPreset}）`,
+  )
+  const inference = payload.inferenceNotes ?? []
+  if (inference.length > 0)
+    notes.push(
+      `模板提取证据：${inference.slice(0, 6).join('；')}${inference.length > 6 ? `；…共 ${inference.length} 条` : ''}`,
+    )
+  return finalizeStyle(spec, {
+    preset: null,
+    brand: null,
+    adapt: { errors: adapted.errors, warnings: adapted.warnings },
+    origins,
+    notes,
+    provenance,
+  })
 }
 
 /**
- * 解析 `style` 参数（兼容适配 → 归一化 → 校验 → 字体解析）：
+ * StyleTemplate 引用 + 可选显式 style 覆盖（优先级：preset → style_template → Brand Kit → 显式 Override）。
+ * style_template 提供完整 base StyleSpec；style 只接受字段级覆盖对象（preset/style.md 被忽略并 warning）。
+ */
+function resolveStyleTemplateAdapted(
+  adapted: AdapterResult,
+  hasHighLevel: boolean,
+  notes: string[],
+): StyleResolution {
+  const payload = adapted.styleTemplate
+  const template = payload?.template
+  if (!payload || !template) return errorResolution('StyleTemplate 解析结果缺失', true, notes)
+  const baseSpec = template.style
+  const baseValidation = validateStyleSpec(baseSpec)
+  if (baseValidation.errors.length > 0) {
+    const detail = baseValidation.errors.map((e) => `${e.path}: ${e.message}`).join('；')
+    return errorResolution(`style_template「${template.name}」校验失败：${detail}`, hasHighLevel, notes)
+  }
+  if (payload.notes && payload.notes.length > 0) notes.push(...payload.notes)
+
+  const preWarnings: StyleIssueWithOrigin[] = []
+  const preIgnored: StyleIgnoredField[] = []
+  const layers: StyleLayerInput[] = []
+  let brand: BrandKit | null = null
+  let explicitOverride: StyleOverride | null = null
+
+  if (payload.styleInput !== undefined) {
+    const sub = adaptStyleInput(payload.styleInput)
+    if (sub.kind === 'empty') {
+      // 无显式覆盖
+    } else if (sub.kind === 'override') {
+      brand = sub.brand ?? null
+      if (sub.brandRawColorsInvalid) notes.push('风格提示 brand.colors：需要对象，已忽略')
+      if (sub.brandInvalid) {
+        preWarnings.push({ path: 'brand', message: '品牌 Kit 为空或格式不合法，已忽略' })
+        preIgnored.push({ layer: 'brand', path: 'brand', reason: '格式不合法' })
+      }
+      const explicit: Record<string, unknown> = { ...(sub.override ?? {}) }
+      // 优先级：style_template > preset → 忽略 style.preset/name（明确 warning）
+      if (sub.explicitPreset !== undefined) {
+        preWarnings.push({
+          path: 'preset',
+          message: '已指定 style_template（优先级高于 preset），忽略 style.preset',
+        })
+        preIgnored.push({ layer: 'style_override', path: 'preset', reason: 'style_template 优先' })
+        notes.push('风格提示 preset：已指定 style_template（优先级更高），忽略 style.preset')
+      }
+      for (const key of ['preset', 'name'] as const) if (key in explicit) delete explicit[key]
+      if (brand && (brand.colors || brand.fonts))
+        layers.push({
+          layer: 'brand',
+          override: brandOverrideOf(brand),
+          ...(brand.name ? { label: brand.name } : {}),
+        })
+      if (Object.keys(explicit).length > 0) {
+        explicitOverride = explicit as StyleOverride
+        layers.push({ layer: 'style_override', override: explicitOverride })
+      }
+    } else if (sub.kind === 'preset' || sub.kind === 'markdown') {
+      const label = sub.kind === 'preset' ? `预设 ${sub.presetId}` : 'style.md 纯文本'
+      preWarnings.push({
+        path: 'style',
+        message: `已指定 style_template（优先级更高），忽略 style（${label}）`,
+      })
+      preIgnored.push({ layer: 'style_override', path: 'style', reason: 'style_template 优先' })
+      notes.push(`风格提示 style：已指定 style_template（优先级更高），忽略 style（${label}）`)
+    } else {
+      return errorResolution(
+        `style_template 与 ${sub.kind} 形式的 style 不能同时使用（请用 { colors, font, scale, backgrounds, chart } 字段覆盖）`,
+        hasHighLevel,
+        notes,
+      )
+    }
+  }
+
+  const templateOrigins: Record<string, StyleFieldOrigin> = {}
+  const setOrigin = (path: string): void => {
+    templateOrigins[path] = { path, layer: 'style_template' }
+  }
+  for (const key of Object.keys(baseSpec.palette)) setOrigin(`palette.${key}`)
+  setOrigin('font.title')
+  setOrigin('font.body')
+  for (const key of Object.keys(baseSpec.scale)) setOrigin(`scale.${key}`)
+  if (baseSpec.backgrounds) for (const key of Object.keys(baseSpec.backgrounds)) setOrigin(`backgrounds.${key}`)
+  if (baseSpec.chart) setOrigin('chart.series')
+
+  const merged = layers.length > 0 ? applyStyleLayers(baseSpec, layers) : null
+  const spec: StyleSpec = merged ? merged.spec : baseSpec
+  const origins: Record<string, StyleFieldOrigin> = {
+    ...templateOrigins,
+    ...(merged?.origins ?? {}),
+  }
+  const tProv = template.provenance ?? {}
+  const base = tProv.base
+    ? tProv.base
+    : baseSpec.source === 'builtin'
+      ? ({ kind: 'preset', id: baseSpec.id } as const)
+      : ({ kind: 'spec', ...(baseSpec.id ? { id: baseSpec.id } : {}) } as const)
+  const preset = tProv.preset ?? (baseSpec.source === 'builtin' ? baseSpec.id : undefined)
+  const ignored = [
+    ...preIgnored,
+    ...(tProv.ignored ?? []),
+    ...(adapted.ignored ?? []),
+    ...(merged?.ignored ?? []),
+  ]
+  const overrides = merged?.overrides ?? []
+  const brandKit = brand?.name ?? tProv.brandKit
+  const provenance: StyleProvenance = {
+    base,
+    ...(preset ? { preset } : {}),
+    ...(tProv.template ? { template: tProv.template } : {}),
+    styleTemplate: { id: template.id, name: template.name },
+    ...(brandKit ? { brandKit } : {}),
+    ...(overrides.length > 0 ? { overrides } : {}),
+    ...(tProv.extraction ? { extraction: tProv.extraction } : {}),
+    ...(ignored.length > 0 ? { ignored } : {}),
+  }
+  if (brand)
+    notes.push(
+      `品牌 Kit：${brand.name ?? '自定义'}${brand.fonts ? '（字体已覆盖）' : ''}${brand.colors ? '（颜色已覆盖）' : ''}`,
+    )
+  notes.push(`风格模板：${template.name}（${template.id}）`)
+  return finalizeStyle(spec, {
+    preset:
+      baseSpec.source === 'builtin' || adapted.spec?.source === 'builtin'
+        ? ({ ...(spec as StylePreset), source: 'builtin' } as StylePreset)
+        : null,
+    brand,
+    adapt: {
+      errors: merged?.errors ?? [],
+      warnings: [...preWarnings, ...(merged?.warnings ?? [])],
+    },
+    origins,
+    notes,
+    provenance,
+  })
+}
+
+/**
+ * 解析 `style` 参数（统一管线：Adapter 识别/归一 → Brand 归一 → Override 合并 →
+ * 整体校验 → 字体解析 → provenance）：
  *   - 预设 id / 中文名 → 内置 StyleSpec；
- *   - 对象 `{ preset }` / `{ preset, colors, font?, backgrounds?, chart?, scale?, brand? }`
- *     → 归一化成 StyleSpec；未知键与不可用颜色给 warning；
- *   - 对象带 `palette` / `v` → 当作 StyleSpec（严格校验）；
- *   - 字符串且像 JSON 对象 → 先按 JSON 解析，不当作 style.md；
- *   - 其他字符串 → style.md 纯文本：只用来做调色板取色检查，不参与设计；
+ *   - 对象 `{ preset, colors, font?, backgrounds?, chart?, scale?, brand? }` → 兼容覆盖；
+ *   - 对象带 `palette` / `v` → 完整 StyleSpec（严格校验）；
+ *   - 无 preset/palette 且含 DeckStyle 专属字段（boxes/text/language/fonts/accent1..6/...）→ DeckStyle Adapter；
+ *   - 字符串且像 JSON 对象 → 先按 JSON 解析；失败或其他字符串 → style.md 纯文本（只做取色检查）；
  *   - 不给 → 有高层页面就用默认预设，否则不设风格。
  */
 export function resolveStyle(styleInput: unknown, hasHighLevel: boolean): StyleResolution {
   const notes: string[] = []
-  if (styleInput === undefined || styleInput === null || styleInput === '') {
-    if (!hasHighLevel) return { spec: null, preset: null, fonts: null, validation: EMPTY_VALIDATION, notes }
-    const fallback = findPreset(DEFAULT_PRESET) as StylePreset
-    return finalizeStyle(fallback, { preset: fallback, notes })
+  const adapted = adaptStyleInput(styleInput)
+  switch (adapted.kind) {
+    case 'empty': {
+      if (!hasHighLevel)
+        return {
+          spec: null,
+          preset: null,
+          provenance: emptyProvenance(),
+          fonts: null,
+          validation: EMPTY_VALIDATION,
+          notes,
+        }
+      const fallback = findPreset(DEFAULT_PRESET) as StylePreset
+      return finalizeStyle(fallback, {
+        preset: fallback,
+        notes,
+        provenance: { base: { kind: 'preset', id: fallback.id }, preset: fallback.id },
+      })
+    }
+    case 'invalid':
+      return errorResolution(adapted.errorMessage ?? 'style 需要对象或字符串', hasHighLevel, notes)
+    case 'preset': {
+      const preset = findPreset(adapted.presetId) ?? (findPreset(DEFAULT_PRESET) as StylePreset)
+      return finalizeStyle(preset, {
+        preset,
+        notes,
+        provenance: { base: { kind: 'preset', id: preset.id }, preset: preset.id },
+      })
+    }
+    case 'markdown': {
+      const text = adapted.markdown ?? ''
+      notes.push('style.md 纯文本：仅用于调色板取色检查，不参与配色/版式设计（要改风格请传 { preset, colors, … } 对象）')
+      const fallback = hasHighLevel ? (findPreset(DEFAULT_PRESET) as StylePreset) : null
+      if (!fallback)
+        return {
+          spec: null,
+          preset: null,
+          provenance: emptyProvenance(),
+          fonts: null,
+          markdown: text,
+          validation: EMPTY_VALIDATION,
+          notes,
+        }
+      const resolved = finalizeStyle(fallback, {
+        preset: fallback,
+        notes,
+        provenance: { base: { kind: 'preset', id: fallback.id }, preset: fallback.id },
+      })
+      return { ...resolved, markdown: text }
+    }
+    case 'spec':
+      return resolveSpecAdapted(adapted, notes)
+    case 'template':
+      return resolveTemplateAdapted(adapted, notes)
+    case 'style-template':
+      return resolveStyleTemplateAdapted(adapted, hasHighLevel, notes)
+    case 'template-ref':
+      return errorResolution(
+        'style.template 需要在 pptx.check / pptx.create 中解析（当前上下文读不到模板文件）',
+        hasHighLevel,
+        notes,
+      )
+    case 'deck-style':
+      return resolveOverrideAdapted(adapted, hasHighLevel, notes, 'deck-style')
+    case 'override':
+    default:
+      return resolveOverrideAdapted(adapted, hasHighLevel, notes, 'override')
   }
-  if (Array.isArray(styleInput))
-    return errorResolution('style 需要对象或字符串，收到数组', hasHighLevel, notes)
-  if (typeof styleInput === 'object')
-    return resolveStyleObject(styleInput as Record<string, unknown>, hasHighLevel, notes)
-
-  const preset = findPreset(styleInput)
-  if (preset) return finalizeStyle(preset, { preset, notes })
-
-  const text = String(styleInput)
-  const trimmed = text.trim()
-  if (/^[{[]/.test(trimmed)) {
-    let parsed: unknown
-    let parsedOk = false
-    try {
-      parsed = JSON.parse(trimmed)
-      parsedOk = true
-    } catch {
-      parsedOk = false
-    }
-    if (parsedOk) {
-      if (isRecord(parsed)) return resolveStyleObject(parsed, hasHighLevel, notes)
-      return errorResolution('style JSON 需要对象（不要把数组/标量当风格）', hasHighLevel, notes)
-    }
-    // 解析失败：仍按 style.md 纯文本处理（正文里可能贴了 JSON 片段）
-  }
-  notes.push('style.md 纯文本：仅用于调色板取色检查，不参与配色/版式设计（要改风格请传 { preset, colors, … } 对象）')
-  const fallback = hasHighLevel ? (findPreset(DEFAULT_PRESET) as StylePreset) : null
-  if (!fallback)
-    return {
-      spec: null,
-      preset: null,
-      fonts: null,
-      markdown: text,
-      validation: EMPTY_VALIDATION,
-      notes,
-    }
-  const resolved = finalizeStyle(fallback, { preset: fallback, notes })
-  return { ...resolved, markdown: text }
 }
 
 const TONES = new Set(['light', 'dark'])
@@ -510,6 +665,8 @@ export interface ExpandedDeck {
   pages: Array<Record<string, unknown>>
   /** 展开时用的 StyleSpec（调色板检查 / 字体报告用） */
   spec: StyleSpec | null
+  /** 来源记录（独立于 StyleSpec；不参与渲染） */
+  provenance: StyleProvenance
   /** 字体解析结果（check / create 共用） */
   fonts: ResolvedFonts | null
   /** 风格校验结果（errors 非空时 create 应拒绝） */
@@ -629,6 +786,7 @@ export function expandDeck(rawPages: unknown[], styleInput: unknown): ExpandedDe
   return {
     pages,
     spec: style.spec,
+    provenance: style.provenance,
     fonts: style.fonts,
     validation: style.validation,
     ...(style.brand ? { brand: style.brand } : {}),

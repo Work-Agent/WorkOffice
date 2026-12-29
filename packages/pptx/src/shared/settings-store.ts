@@ -106,6 +106,14 @@ export function currentSettings(): PptxSettings {
   return current
 }
 
+/**
+ * 读原始设置里的任意键（含未被 normalizeSettings 建模的扩展键，如 `styleTemplates`）。
+ * 写入请用 saveSettingsStrict（宿主 settings/set 浅合并整包键）。
+ */
+export function rawSetting(key: string, fallback?: unknown): unknown {
+  return Object.prototype.hasOwnProperty.call(raw, key) ? raw[key] : fallback
+}
+
 export function onSettingsChange(listener: (next: PptxSettings) => void): () => void {
   listeners.add(listener)
   return () => {

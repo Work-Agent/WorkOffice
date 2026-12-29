@@ -29,13 +29,19 @@ export function createHarness(contribution, seed) {
   let savePath = null
 
   const log = { info() {}, warn() {}, error() {} }
+  const settingsData = {}
   const scope = {
     pluginId: 'pptx',
     dataDir: '',
     tempDir: '',
     settings: {
-      get: (_key, fallback) => fallback,
-      set() {},
+      get: (key, fallback) => {
+        if (key === undefined) return { ...settingsData }
+        return Object.prototype.hasOwnProperty.call(settingsData, key) ? settingsData[key] : fallback
+      },
+      set(patch) {
+        Object.assign(settingsData, patch)
+      },
       watch: () => () => {},
     },
     secrets: {
@@ -69,7 +75,7 @@ export function createHarness(contribution, seed) {
       },
     },
     access: { ls: async () => [], read: async () => [], grep: async () => [], find: async () => [] },
-    settings: { get: () => ({}), watch: () => () => {} },
+    settings: { get: () => ({ ...settingsData }), watch: () => () => {} },
     credentials: {},
     changed() {},
     log: { info() {}, warn() {}, error() {} },
@@ -81,6 +87,10 @@ export function createHarness(contribution, seed) {
     files,
     events,
     written,
+    settings: settingsData,
+    setSettings(patch) {
+      Object.assign(settingsData, patch)
+    },
     setSavePath(path) {
       savePath = path
     },
@@ -149,7 +159,7 @@ export async function vendorOps() {
   await build({
     stdin: {
       contents: [
-        "export { openPptx, savePptx, listMasterParts, parseMasterPart } from '@genoffice/pptx-engine'",
+        "export { openPptx, savePptx, listMasterParts, parseMasterPart, parseTheme, readThemeScheme, themePalette } from '@genoffice/pptx-engine'",
         "export { runTxn } from '@genoffice/pptx-ops'",
         "export { buildRenderSlide, EMU_PER_PX_96 } from '@genoffice/pptx-render'",
         "export { auditSlideFindings } from '@genoffice/pipelines/slides/layout-audit'",
@@ -157,6 +167,8 @@ export async function vendorOps() {
         `export { normalizePictureAdjust, adjustBlipNodes, applyPictureAdjust, recolorPresetKey, previewFilter, effectsOfNode } from '${srcOf('shared/picture-adjust')}'`,
         `export { setPictureAdjust, registerPictureAdjustOp } from '${srcOf('shared/ops-picture-adjust')}'`,
         `export { PICTURE_ADJUST_OP } from '${srcOf('shared/ops-picture-adjust')}'`,
+        `export { collectTemplateEvidence } from '${srcOf('shared/style-extract-collect')}'`,
+        `export { extractStyleFromEvidence } from '${srcOf('shared/style-extract')}'`,
       ].join('\n'),
       resolveDir: vendor,
       loader: 'ts',

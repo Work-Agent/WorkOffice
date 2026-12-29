@@ -107,7 +107,14 @@ import { readMany } from '../shared/read'
 import { runCheck } from '../shared/check'
 import { guideText } from '../tools/catalog'
 import { PDFDocument } from 'pdf-lib'
-import { currentSettings, onSettingChange, saveSettings } from '../shared/settings-store'
+import { currentSettings, onSettingChange, rawSetting, saveSettings, saveSettingsStrict } from '../shared/settings-store'
+import {
+  STYLE_TEMPLATE_SETTINGS_KEY,
+  findStyleTemplate,
+  migrateLegacyStyleTemplate,
+  parseStyleTemplateStore,
+  upsertStyleTemplate,
+} from '../shared/style-templates'
 import { langFromSettings } from '../editor/lang'
 import { renderSlidesToPngBase64 } from '../editor/export-render'
 import { FIT_WIDTH } from '../shared/fit-width'
@@ -3543,41 +3550,74 @@ export function installWorkStudioSlidesHost(options: HostOptions): SlidesHost {
     }
   }
 
-  // 样式模板 / 草稿 sidecar：页面本地存储（同一台机器同一个浏览器）
+  // 旧 Style Template IPC（deprecated）：历史 localStorage 数据只读兼容、不删除；
+  // 新读写走宿主设置 key `styleTemplates`（StyleTemplateV1 数组，保存前做迁移/校验）。
   const STYLE_TPL_KEY = 'workstudio.pptx.style-templates'
-  const readTemplates = (): Record<string, any> => {
+  const readLegacyTemplates = (): Record<string, any> => {
     try {
       return JSON.parse(localStorage.getItem(STYLE_TPL_KEY) || '{}')
     } catch {
       return {}
     }
   }
-  const writeTemplates = (data: Record<string, any>) => {
-    try {
-      localStorage.setItem(STYLE_TPL_KEY, JSON.stringify(data))
-    } catch {
-      /* quota */
-    }
-  }
   const safeTemplateName = (name: string) => String(name).replace(/[/\\:*?"<>|]/g, '_').slice(0, 64)
-  api.listStyleTemplates = async () =>
-    Object.entries(readTemplates()).map(([name, v]: [string, any]) => ({
-      name,
-      topic: v?.topic ?? '',
-      createdAt: v?.createdAt ?? '',
-    }))
+  const readHostTemplatesParsed = () =>
+    parseStyleTemplateStore(rawSetting(STYLE_TEMPLATE_SETTINGS_KEY, []))
+  api.listStyleTemplates = async () => {
+    const parsed = readHostTemplatesParsed()
+    const fromHost = parsed.entries
+      .filter((entry) => entry.template)
+      .map((entry) => ({
+        name: entry.template!.id,
+        topic: entry.template!.name,
+        createdAt: entry.template!.createdAt ?? '',
+      }))
+    const legacy = Object.entries(readLegacyTemplates())
+      .map(([name, value]: [string, any]) => ({
+        name,
+        topic: value?.topic ?? '',
+        createdAt: value?.createdAt ?? '',
+      }))
+      .filter((item) => !fromHost.some((host) => host.name === item.name))
+    return [...fromHost, ...legacy]
+  }
   api.saveStyleTemplate = async (name: string, data: any) => {
-    const safe = safeTemplateName(name)
-    if (!safe) return { ok: false, error: 'invalid name' }
-    const all = readTemplates()
-    all[safe] = { ...data, name: safe }
-    writeTemplates(all)
+    const converted = migrateLegacyStyleTemplate({
+      name,
+      styleSkill: data?.styleSkill,
+      topic: data?.topic,
+      createdAt: data?.createdAt,
+    })
+    if (!converted.template || converted.error)
+      return { ok: false, error: converted.error ?? '模板内容不是 StyleSpec/StyleOverride JSON，未保存' }
+    const upserted = upsertStyleTemplate(rawSetting(STYLE_TEMPLATE_SETTINGS_KEY, []), {
+      id: converted.template.id,
+      name: String(name).trim() || converted.template.name,
+      style: converted.template.style,
+      provenance: converted.template.provenance,
+    })
+    if (upserted.errors.length > 0)
+      return { ok: false, error: upserted.errors.map((e) => `${e.path}: ${e.message}`).join('；') }
+    try {
+      await saveSettingsStrict({ [STYLE_TEMPLATE_SETTINGS_KEY]: upserted.store })
+    } catch (error) {
+      return { ok: false, error: String((error as Error)?.message ?? error) }
+    }
     return { ok: true }
   }
   api.loadStyleTemplate = async (name: string) => {
+    const parsed = readHostTemplatesParsed()
+    const found = findStyleTemplate(parsed, name)
+    if (found.template)
+      return {
+        ok: true,
+        styleSkill: JSON.stringify(found.template.style),
+        topic: found.template.name,
+      }
+    // 旧 localStorage 只读兜底（不删除原数据）
     const safe = safeTemplateName(name)
-    const raw = readTemplates()[safe]
-    if (!raw) return { ok: false, error: 'missing' }
+    const raw = readLegacyTemplates()[safe]
+    if (!raw) return { ok: false, error: found.error?.message ?? 'missing' }
     if (!raw.styleSkill) return { ok: false, error: 'no style skill' }
     return {
       ok: true,
@@ -3586,6 +3626,7 @@ export function installWorkStudioSlidesHost(options: HostOptions): SlidesHost {
       ...(raw.layout !== undefined && raw.layout !== null ? { layout: raw.layout } : {}),
     }
   }
+  // 旧 deck sidecar：仅保留历史读写（P2 不新增 deck sidecar 写入，新持久化走宿主设置）
   api.saveStyleSidecar = async (data: any) => {
     try {
       localStorage.setItem(`workstudio.pptx.sidecar:${options.ref}`, JSON.stringify(data))
