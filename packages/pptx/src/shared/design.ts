@@ -11,6 +11,7 @@ import type { SpecElement } from '@genoffice/pipelines/slides/page-spec'
 import { buildLayoutElements, LAYOUT_NAMES, type DesignItem, type DesignPage } from './layouts'
 import { normalizeImageStyle } from './image-effects'
 import { validateLayoutParams, type PageLayoutIssue } from './layout-params'
+import { normalizeElementsTypography, summarizeTypographyChanges } from './typography'
 import type { BrandKit } from './brand'
 import { DEFAULT_PRESET, findPreset, presetColors, type StylePreset } from './styles'
 import { validateStyleSpec, type StyleSpec, type StyleValidation } from './style-spec'
@@ -858,6 +859,19 @@ export function expandDeck(rawPages: unknown[], styleInput: unknown): ExpandedDe
         imageTint,
       ),
     })
+  }
+
+  // 全局排版规范化（P0-A）：对展开后的所有 text run（高层/低层/参数化）统一规范化，
+  // 只改 runs[].text，不改几何/字体/颜色；每条发生修改的页面写一条 notes（含示例）。
+  for (const [index, page] of pages.entries()) {
+    if (!Array.isArray(page['elements']) || page['elements'].length === 0) continue
+    const normalized = normalizeElementsTypography(page['elements'] as unknown[])
+    if (normalized.changes.length > 0) {
+      page['elements'] = normalized.elements
+      notes.push(
+        `p${index}: 排版规范化 ${normalized.changes.length} 处（${summarizeTypographyChanges(normalized.changes)}）`,
+      )
+    }
   }
 
   return {

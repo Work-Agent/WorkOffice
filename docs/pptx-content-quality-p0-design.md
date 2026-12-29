@@ -212,3 +212,18 @@ interface DeckPlanV1 {
 - 文本几何检查依赖实际字体度量，先在 27×3 样张 + L4 校准，避免误报和“为过新门禁改旧版式”；
 - DeckPlan 自动校验能保证 plan↔pages 一致性，不能证明 plan 完整覆盖用户口语需求（语义判断仍属 Agent/人工评审）；
 - 不新增版式、不改变 P0–P3 冻结语义；T 实验保持独立。
+
+
+---
+
+## 6. 实施记录（进行中）
+
+- **P0-A1（已完成，提交 `9fce657`）**：`src/shared/typography.ts` 纯模块与单元测试：
+  保护区识别（URL/email/路径/行内代码/日期时间/hex/字母数字编码）→ 数字语义与中文单位/千分位/区间/序数 →
+  中英文明确语言边界空格 → 幂等与变更记录；`typographyPageFindings` 输出字段路径。
+- **P0-A2（基础接入已完成，几何检查待校准）**：
+  - `expandDeck` 输出前统一规范化 text runs 并写入 `p{i}: 排版规范化 N 处（示例…）` notes；
+  - `pptx.apply` 在 `normalizeOpsTypography` 中规范化 `paragraphs` runs 与 `setNotes`/`editSmartArtNode` 文本，回执写 notes；
+  - `check({pages})` 对原始输入做 lint，未规范化输出 `blocking: <path>: 文本排版未规范化：before → after`（不自动修复）；
+  - 测试：`tests/typography.test.mjs`（纯规则）、`tests/typography-integration.test.mjs`（apply/create/check）；
+  - **待下一提交**：标题孤字/数字粘连/实际文字碰撞的几何规则（需基于实际字体度量与实际文字区域，先在 27×3 样张与 56 张 L4 校准，避免误报和改旧基线）；`audit` 接入；P0-B DeckPlan 未开始。

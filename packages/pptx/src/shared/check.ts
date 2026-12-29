@@ -42,6 +42,7 @@ import {
 } from './length'
 import { findingSeverity, rubricFindings } from './rubric'
 import { presetColors } from './styles'
+import { typographyPageFindings } from './typography'
 import { stylesBlock } from './style-guide'
 import {
   extractLayoutSkeleton,
@@ -160,6 +161,9 @@ function pagesBlock(raw: unknown, outlineRaw: unknown, styleInput: unknown): str
     for (const finding of rhythm.filter((item) => item.page === index))
       issues.push(`warning: ${finding.message}`)
     const sourcePage = input.pages[index]
+    // check 只检查原始输入是否符合全局排版规范，不偷偷修复（create/apply 才自动规范化）。
+    for (const finding of typographyPageFindings(sourcePage))
+      issues.push(`blocking: ${finding.path}: ${finding.message}`)
     const rawElements =
       sourcePage && typeof sourcePage === 'object' && Array.isArray((sourcePage as { elements?: unknown }).elements)
         ? ((sourcePage as { elements: never[] }).elements)

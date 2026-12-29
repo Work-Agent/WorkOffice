@@ -57,7 +57,7 @@ import { resolveStyleTemplateStyleInput, resolveTemplateStyleInput } from './sty
 import { STYLE_TEMPLATE_SETTINGS_KEY } from '../shared/style-templates'
 import { deckSummary, textOfElement } from '../shared/deck'
 import { slideTarget } from '../shared/slide-location'
-import { normalizeOps } from '../shared/ops'
+import { normalizeOps, normalizeOpsTypography, typographyOpsNote } from '../shared/ops'
 import { normalizeSettings } from '../shared/settings'
 import { describeLength, firstLengthError, parseDeckLength } from '../shared/length'
 import { asPagesInput, runCheck, type CheckParams } from '../shared/check'
@@ -1375,11 +1375,14 @@ const commands: Record<string, PluginCommand> = {
     run: async (input: Record<string, unknown>, ctx: PluginContext) => {
       const ref = refOf(input)
       const lease = requireLease(ref)
-      const commands = commandsOf(input)
-      if (commands.length === 0) fail('command.invalid', 'commands 为空')
-      if (commands.length > MAX_COMMANDS)
-        fail('command.too-large', `批上限 ${MAX_COMMANDS} 条（收到 ${commands.length}）`)
+      const rawCommands = commandsOf(input)
+      if (rawCommands.length === 0) fail('command.invalid', 'commands 为空')
+      if (rawCommands.length > MAX_COMMANDS)
+        fail('command.too-large', `批上限 ${MAX_COMMANDS} 条（收到 ${rawCommands.length}）`)
 
+      const normalizedTypography = normalizeOpsTypography(rawCommands)
+      const commands = normalizedTypography.ops
+      const typographyNote = typographyOpsNote(normalizedTypography.changes)
       const { ops } = normalizeOps(commands)
       for (const [index, op] of ops.entries()) {
         if (!isKnownOp(op.op))
@@ -1408,8 +1411,10 @@ const commands: Record<string, PluginCommand> = {
         docRev: lease.docRev,
         ...(dryRun ? { dryRun: true } : {}),
       })
-      if (dryRun) return { ref, dryRun: true, applied: 0 }
-      return receipt ?? { ref, applied: ops.length, at: Date.now() }
+      if (dryRun)
+        return { ref, dryRun: true, applied: 0, ...(typographyNote ? { notes: [typographyNote] } : {}) }
+      const result = receipt ?? { ref, applied: ops.length, at: Date.now() }
+      return typographyNote ? { ...result, notes: [typographyNote] } : result
     },
   },
 

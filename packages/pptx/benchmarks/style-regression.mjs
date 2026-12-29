@@ -33,6 +33,8 @@ const STYLE_TESTS = [
   'tests/roadmap.test.mjs',
   'tests/layout-capacity.test.mjs',
   'tests/style-sample-manifest.test.mjs',
+  'tests/typography.test.mjs',
+  'tests/typography-integration.test.mjs',
   'tests/layout-params.test.mjs',
   'tests/art-direction.test.mjs',
   'tests/style-guide.test.mjs',

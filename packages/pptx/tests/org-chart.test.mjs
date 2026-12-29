@@ -828,7 +828,7 @@ test('P3-C1 评审核查：org_chart 父子连接准确、同层不遮挡、连�
   const page = expandDeck([wide12], 'corporate-light').pages[0]
   const texts = textOf(page.elements)
   for (let i = 1; i <= 11; i += 1) {
-    assert.ok(texts.includes(`负责人${i}号`), `缺少第 ${i} 个子节点`)
+    assert.ok(texts.includes(`负责人${i} 号`), `缺少第 ${i} 个子节点`)
     assert.ok(texts.includes(`区域经理 ${String.fromCharCode(64 + i)}`), `缺第 ${i} 个子节点角色`)
   }
 })
