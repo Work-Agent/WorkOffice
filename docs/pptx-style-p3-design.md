@@ -1,6 +1,6 @@
 # PPTX 风格系统 P3 实施设计（修订稿 · 评审已通过，进入 P3-0）
 
-> 状态：**设计评审通过，O-P3-1..7 已冻结；P3-0 已完成（报告见 `docs/pptx-style-p3-0-inventory.md`），可进入 P3-A / P3-B；不允许直接进入 P3-C 编码**
+> 状态：**设计评审通过，O-P3-1..7 已冻结；P3-0 / P3-A / P3-B 已完成（P3-0 报告见 `docs/pptx-style-p3-0-inventory.md`）；下一步按序进入 P3-C1（org_chart）**
 > 前置：P0 冻结；P1 已提交 `1266324`；P2 已提交 `2510836`（P2-A–E）；S5-B（宿主 skill 子文件加载验证）仍为外部待验证事项。
 > 对应上游：`docs/pptx-style-optimization-plan.md` §10（P3 / T 分离）；`docs/pptx-style-p2-design.md` §8.3（O-P2-9）。
 
@@ -258,7 +258,7 @@ P3 新增版式不能只在 `LAYOUT_NAMES` 注册；必须让 Agent 知道何时
 | --- | --- | --- | --- |
 | **P3-0 盘点与决策冻结** | 真实失败案例盘点（可复现实验 + 证据缺口说明）；首批 1–2 个版式确定；`params` 契约/schema/上限冻结；TemplateGallery 清理范围确认；视觉回归门禁方案冻结；不写功能代码 | 无 | 盘点报告（见 `docs/pptx-style-p3-0-inventory.md`）；证据/样例可审查；P3-0 结束条件全满足 | **已完成（§P3-0 报告）** |
 | **P3-A TemplateGallery 清理** | 按 §3.3 移除死入口/对话框/菜单/桩 API/白名单；全仓 grep 确认；文档核对 | P3-0 | 无死入口；grep 无残留；`verify` + 全量测试 + page build 通过；独立提交 | **已完成（§8）** |
-| **P3-B 视觉回归基础设施** | `benchmarks/style-regression.mjs` + `npm run gate:style`（自动/完整模式）；覆盖矩阵；golden 更新规范；old 48 基线不变确认 | P3-0 | 自动门禁可重复运行；现有 48 哈希 + P1/P2 测试全绿；无静默基线变化；独立提交 |
+| **P3-B 视觉回归基础设施** | `benchmarks/style-regression.mjs` + `npm run gate:style`（自动/完整模式）；覆盖矩阵；golden 更新规范；old 48 基线不变确认 | P3-0 | 自动门禁可重复运行；现有 48 哈希 + P1/P2 测试全绿；无静默基线变化；独立提交 | **已完成（§8.2）** |
 | **P3-C1 第一个参数化版式** | 按 P3-0 选定的第一个版式：schema 校验 + 参数化 Builder（输出既有 elements）+ 几何 + notes/错误定位 + L1–L4 样板/基线 + SKILL 示例 | P3-0 + P3-B | schema/边界/超限/长文案测试全过；L2 0 未解释发现；L3 0 溢出；L4 样张人工抽检；old 48 基线不变；独立提交 |
 | **P3-C2 第二个参数化版式** | 第一个模式稳定后再做第二个；验证抽象是否真正可复用；**不在第一个完成前抽象通用 `ParameterizedLayoutEngine`** | P3-C1 | 同上；若发现共同模式再决定是否抽取公共 builder 帮助函数；独立提交 |
 | **P3-D 集成收尾** | SKILL/文档同步（新参数化版式用法与边界）；check/outline 提示；完整回归 + 旧基线复核；可选：designLanguage 3 方向样板评估（不引入 schema，评估 tokens 是否已能表达差异） | A–C | 全量门禁通过；文档与实现一致；P3 范围外未混入 |
@@ -324,3 +324,27 @@ P3 新增版式不能只在 `LAYOUT_NAMES` 注册；必须让 Agent 知道何时
 **验收**：`npx tsc --noEmit`、全量测试 196 pass、`npm run verify`、`build --page-only` 全部通过；grep 确认 `packages/pptx` 内除 i18n 镜像键与无关命名（`ParsedStyleTemplateEntry`）外无 TemplateGallery / newFromTemplate / saveAsTemplate / listTemplates / TemplateEntry / template-gallery 引用；其它包（docx 同名 i18n 键）未改。旧数据无残留需清理。
 
 **提交**：独立提交（见 git 历史 P3-A commit）。
+
+
+### 8.2 P3-B（视觉回归基础设施，已完成）
+
+**落点文件**
+
+- 新增 `packages/pptx/tests/fixtures/layout-sample-pages.mjs`：全 25 个固定版式的最小样板页（含必需字段与 CJK/Latin 混排；`TINY_IMAGE` 16:9 小图；`COVERAGE_PRESETS` = 浅色 `corporate-light` / 深色 `consulting-navy` / 强调 `bold-red`）。P3-C 参数化版式将在此追加 `params` 样板。
+- 新增 `packages/pptx/tests/preset-coverage.test.mjs`（4 用例）：
+  1. **L1 覆盖矩阵**：25 版式 × 3 预设代表 → `expandDeck` 校验 0 error/0 warning、背景角色正确、颜色 ∈ 调色板（允许调色板颜色的 alpha 蒙层基色 + 已记录常量 `#8A93A3` 图注灰）、字体 ∈ `resolveFonts` 解析结果；
+  2. **背景角色覆盖**：`backgrounds` 四角色（cover/content/section/closing）作用到对应版式（check/create 同源 `expandDeck`）；
+  3. **L2/L3 覆盖矩阵**：一次 `create` 建 25 页 → 逐页几何审计（`auditSlideFindings`）0 未解释发现、0 `text_overflow*`；允许项显式记录既有结构（`two_column_comparison` / `agenda` / `quote` 的 overlap warning，人工确认；**未改动旧 `preset-samples` 允许项**）；
+  4. **页级参数矩阵**：`tone` / `density` / `decor` / `align` / `imageRatio` / `imageTint` 有效值与既有行为一致（含 `16:9` 在既有版式里被 maxW 截断的现状记录）、保持 token 合规与确定性。
+- 新增 `packages/pptx/benchmarks/style-regression.mjs` + `package.json` scripts：`gate:style`（自动：L1–L3 风格测试 90 项 + `benchmarks/visual.mjs` golden skeleton 对比）、`gate:style:full`（追加 `benchmarks/style-samples.mjs` L4 样张渲染，不自动判定人工视觉结论）。
+- **覆盖矩阵职责映射**（P3 设计 §2.4）：
+  - 版式：25 旧版式（`preset-coverage.test.mjs`）；新增参数化版式随 P3-C1/C2 追加；
+  - 预设：浅/深/强调 3 代表（`preset-coverage`）+ 10 套全量（`preset-samples`）；
+  - 字体：标题/正文写入名与 CJK/Latin 解析（`preset-samples` + `preset-coverage` + `style-override`）；
+  - 背景：四角色与缺省回落（`preset-coverage` + `preset-samples` + `style-override`）；
+  - 图表：原生 XML 首色 / 非原生柱系列色循环 / 单系列限制（`preset-samples`）；
+  - 页级参数：受限枚举（`preset-coverage` + `layout-params`）；
+  - 参数化内容：正常/边界/超限/长文案（P3-C1/C2 按 `params` schema 增加）。
+- **验收**：`npx tsc --noEmit`、全量测试 **200 pass**（新增覆盖矩阵 4 项；旧 6 预设 48 组基线哈希全绿）、`npm run gate:style` 通过（90 tests + golden）、`npm run gate:style:full` 通过（生成 50 张 L4 样张并标注需人工抽检）、`npm run verify`、`build --page-only` 通过；无旧基线/旧允许项变更。
+
+**提交**：独立提交（见 git 历史 P3-B commit）。
