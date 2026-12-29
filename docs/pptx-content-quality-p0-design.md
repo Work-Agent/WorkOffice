@@ -227,3 +227,11 @@ interface DeckPlanV1 {
   - `check({pages})` 对原始输入做 lint，未规范化输出 `blocking: <path>: 文本排版未规范化：before → after`（不自动修复）；
   - 测试：`tests/typography.test.mjs`（纯规则）、`tests/typography-integration.test.mjs`（apply/create/check）；
   - **待下一提交**：标题孤字/数字粘连/实际文字碰撞的几何规则（需基于实际字体度量与实际文字区域，先在 27×3 样张与 56 张 L4 校准，避免误报和改旧基线）；`audit` 接入；P0-B DeckPlan 未开始。
+
+
+- **P0-B1/B2（代码与测试已落，待评审合并/补充）**：
+  - 新增 `src/shared/deck-plan.ts`：DeckPlan v1 schema（`v/goal/coreHook/agenda/pages`，`parentId` 章节树、`pageBudget {min,target,max}`、`pageRole`/`contentDensity`/`keyMessage/evidence/takeaway`）、`validateDeckPlan`、`checkPlanPages`、`formatDeckPlanReport`；
+  - `check({plan})` / `check({plan, pages})` 与 `create({plan, pages})` 接入选修 plan 并强制校验；实际页强制 `planPageId` 稳定对账并校验 keyMessage/evidence/takeaway 已写入页面可见文本；旧 `outline` 未改；
+  - SKILL 已新增 DeckPlan 规划步骤与规则示例；
+  - 测试 `tests/deck-plan.test.mjs`（schema/覆盖/孤立页/预算/内容完整性/顺序/plan-pages 对账/引擎集成）；
+  - 说明：P0-B1/B2 当前合并在同一提交（因测试同时覆盖 schema 与集成），P0-B3 的 SKILL 已同步；P1-A/P1-B 继续暂缓。

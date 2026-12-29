@@ -86,6 +86,9 @@
         "outline": {
           "type": "string"
         },
+        "plan": {
+          "type": "string"
+        },
         "pages": {
           "type": "string"
         },

@@ -14,6 +14,12 @@ import { elementDurableId, slideDurableId } from '@genoffice/pptx-engine/identit
 import { auditSlideFindings, type AuditFinding } from '@genoffice/pipelines/slides/layout-audit'
 import type { OutlineIssue } from '@genoffice/pipelines/slides/outline'
 import { parseOutlineCompat } from './outline'
+import {
+  checkPlanPages,
+  formatDeckPlanReport,
+  pagesOfInput,
+  validateDeckPlan,
+} from './deck-plan'
 import { parsePageSpecObject } from '@genoffice/pipelines/slides/page-spec'
 import {
   checkPageAgainstOutline,
@@ -59,6 +65,8 @@ const MAX_REPORT_LINES = 200
 
 export interface CheckParams {
   outline?: unknown
+  /** DeckPlan v1（整份汇报规划；可选 pages 对账） */
+  plan?: unknown
   pages?: unknown
   /** 预设 id / 中文名 / `{preset}` / `{colors}` / style.md 文本 */
   style?: unknown
@@ -97,6 +105,13 @@ function formatLengthFindings(findings: LengthFinding[], length: DeckLength): st
   return findings.map(
     (finding) => `${finding.level === 'error' ? 'error' : 'warning'}: ${finding.message}`,
   )
+}
+
+function planBlock(rawPlan: unknown, rawPages: unknown): string[] {
+  const hasPages = rawPages !== undefined
+  const validation = hasPages ? checkPlanPages(rawPlan, rawPages) : validateDeckPlan(rawPlan)
+  const pages = hasPages ? pagesOfInput(rawPages) : null
+  return formatDeckPlanReport(validation, pages?.length)
 }
 
 function formatOutlineIssues(issues: OutlineIssue[], pages: number): string[] {
@@ -369,6 +384,7 @@ export async function runCheck(
   imageDims?: ImageDims,
 ): Promise<string> {
   const hasOutline = params.outline !== undefined
+  const hasPlan = params.plan !== undefined
   const hasPages = params.pages !== undefined
   const wantsSkeleton = params.skeleton === true
   const wantsStyles = params.styles === true
@@ -376,11 +392,12 @@ export async function runCheck(
   const wantsLength = length !== null
   // 没给 outline/pages 就是想审现有文件；给了就默认只做对账（audit 显式要跑）。
   const wantsAudit =
-    params.audit === true || (!hasOutline && !hasPages && !wantsSkeleton && !wantsStyles && !wantsLength)
+    params.audit === true || (!hasOutline && !hasPlan && !hasPages && !wantsSkeleton && !wantsStyles && !wantsLength)
   const needsOpened = wantsAudit || wantsSkeleton || (wantsLength && !hasOutline && !hasPages)
 
   const blocks: string[] = []
   if (wantsStyles) blocks.push(stylesBlock(params['style']))
+  if (hasPlan) blocks.push(planBlock(params.plan, params.pages).join('\n'))
   if (hasOutline) {
     const outline = outlineOf(params.outline)
     blocks.push(formatOutlineIssues(outline.issues, outline.outline.pages.length).join('\n'))

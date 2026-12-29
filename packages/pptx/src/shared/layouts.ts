@@ -96,6 +96,9 @@ export interface DesignPage {
     /** -1..1 */
     contrast?: number
   }
+  /** DeckPlan 对账元数据（P0-B）：稳定页面 id 与议程归属；布局不使用 */
+  planPageId?: string
+  agendaId?: string
   /** 参数化固定版式的语义内容参数（独立对象；schema 见 shared/layout-params.ts） */
   params?: LayoutParams | Record<string, unknown>
   /** 低层直摆（和 layout 二选一） */

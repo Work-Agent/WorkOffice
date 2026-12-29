@@ -9,7 +9,7 @@ description: 编辑与新建工作区里的 .pptx（PowerPoint 演示文稿）�
 | --- | --- |
 | `pptx.guide {ref, group?, op?}` | 命令目录：七组 op 名 → 组内 schema → 单条 schema。**改已有 deck 之前先调它** |
 | `pptx.read {ref, what, slide?, query?}` | 读：`context` / `outline` / `slides` / `slide` / `notes` / `comments` / `charts` / `tables` / `theme` / `audit` / `find` |
-| `pptx.check {ref, styles? \| outline? \| pages? \| length? \| audit? \| skeleton?}` | 检查，不产字节：风格清单 / outline 校验 / pages 对账 / 长度契约 / 几何审计 / 版面骨架 |
+| `pptx.check {ref, plan? \| outline? \| pages? \| styles? \| length? \| audit? \| skeleton?}` | 检查，不产字节：风格清单 / outline 校验 / pages 对账 / 长度契约 / 几何审计 / 版面骨架 |
 | `pptx.assets {ref, pages, style?}` | 素材计划：每页需要什么图、已有/缺失、有没有图注 |
 | `pptx.render {ref, slides?, scale?, out?}` | 页面已打开时，把页面渲染成 PNG（默认落 `.workstudio/tmp/pptx/<hash>/pNN.png`）；先看再修 |
 | `pptx.review {ref, verdicts, round?}` | 视觉评审回执，绑定当前 deck 版本 |
@@ -110,6 +110,38 @@ ws pptx/pptx insertImage file:///w/a.pptx --slide 1 --image "https://…/a.jpg" 
   - notes 会给出 `模板风格提取：…（confidence …；fallback 预设 …）`、`模板提取证据：…` 与 `风格来源：模板 …`；完整推断见 spec.inferenceNotes。
   - 模板自身对比度不达标会直接报 `风格校验失败`（不自动改色、不静默替换品牌色）：显式传 `style` 覆盖不合规槽位，或换模板。
   - `templateRef`（文档结构/母版）与 `style.template`（视觉规范）可以同时用，notes 会分别说明来源；copy 模式下不重新应用提取风格（warning）。
+
+### 第 2 步：写 DeckPlan（先规划整份汇报，再写页面）
+
+**先规划、再生成**：DeckPlan 说明整份汇报的目标、议程/章节树、每部分篇幅预算、每页要表达的核心观点/证据/结论；不能用「先写 14 页再补结构」。
+
+`pptx_check({plan})` / `pptx_check({plan, pages})`（可选）与 `pptx_create({plan, pages})` 使用同一套校验：
+
+```json
+{
+  "v": 1,
+  "goal": "说明全年经营结果并给出 2026 年增长规划",
+  "coreHook": "守住会员基本盘，提升渠道与促销效率",
+  "agenda": [
+    { "id": "annual", "title": "年度经营成绩", "pageBudget": { "min": 3, "target": 4, "max": 5 } },
+    { "id": "member", "title": "会员增长与价值", "pageBudget": { "min": 2, "target": 3, "max": 4 } }
+  ],
+  "pages": [
+    { "id": "p1", "title": "封面", "type": "cover", "pageRole": "cover", "layout": "cover_typography_hero", "brief": "封面标题与副标题", "contentDensity": "low" },
+    { "id": "s1", "title": "年度经营成绩", "type": "content", "pageRole": "section", "agendaId": "annual", "layout": "section_divider", "brief": "章节标题与说明", "contentDensity": "low" },
+    { "id": "c1", "title": "华东和华南贡献主要营业额", "type": "data", "pageRole": "data", "agendaId": "annual", "layout": "kpi_cards_row",
+      "keyMessage": "华东和华南是全年营业额主要贡献区域", "evidence": ["华东营业额：550.4 万元", "华南营业额：420.6 万元"], "takeaway": "下一年度优先保障核心客户和渠道资源", "brief": "区域营业额对比", "contentDensity": "medium" }
+  ]
+}
+```
+
+硬规则（不通过会阻断）：
+- 叶子议程（无子议程）必须有**章节入口**（该议程下 `pageRole:"section"` 页，或标题与议程同名的页面）+ 至少一张**实质内容页**（`content`/`data`），议程覆盖率必须 100%；
+- `content`/`data`/`section` 页必须归属存在的 `agendaId`，不能有孤立页；章节顺序必须与 `agenda` 顺序一致，不能回跳；
+- 议程可用 `parentId` 表达两级章节树（Part → 二级章节）；`pageBudget` 为 `{min,target,max}`：>max error、<min error、<target warning；章节页计入对应议程预算，cover/agenda/closing/appendix 不计入；用户指定页数仍以 `length` 为最高优先级；
+- `content`/`data` 页必填 `keyMessage`（不能只是标题复述）、`evidence`（至少 1 项）、`takeaway`、`brief`、`contentDensity`；
+- 实际页面必须通过 `planPageId` 与 `plan.pages[].id` 稳定对账（按顺序 1:1，页数/顺序/标题/type/layout/agendaId 一致）；实际页面可见文本必须包含该页的 `keyMessage`、全部 `evidence`、`takeaway`，只有标题没有论据/结论会报「内容未落实 DeckPlan」；
+- 旧 `outline` 仍兼容（用于旧流程/导入），新流程以 DeckPlan 为规划源。
 
 ### 第 2 步：写 outline（一次）
 
@@ -265,7 +297,7 @@ pptx_check({ ref, deliver: true })                         # 无回执 / 回执�
 
 `strictAssets: true` 时，缺图页会直接拒绝 create；默认只回 warning（notes 里列缺图页）。
 
-`pptx_check({pages, outline, style})` 检查的是**展开后真正会落盘的那一页**：echo 的 `title/type/layout` 与 outline 不符 → error；页面文本缺 outline 标题、outline 计划了图但页面没图 → warning；颜色不在预设调色板 → warning。
+`pptx_check({pages, outline, style})` 检查的是**展开后真正会落盘的那一页**（若传 `plan`，每页需带与计划一致的 `planPageId`；`pptx_check({plan, pages})` 还会校验内容落实）：echo 的 `title/type/layout` 与 outline 不符 → error；页面文本缺 outline 标题、outline 计划了图但页面没图 → warning；颜色不在预设调色板 → warning。
 
 先看 `pptx_render` 出的 PNG（封面、正文、数据页至少各一张），再按下面的顺序修：
 

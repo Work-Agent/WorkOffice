@@ -58,6 +58,7 @@ import { STYLE_TEMPLATE_SETTINGS_KEY } from '../shared/style-templates'
 import { deckSummary, textOfElement } from '../shared/deck'
 import { slideTarget } from '../shared/slide-location'
 import { normalizeOps, normalizeOpsTypography, typographyOpsNote } from '../shared/ops'
+import { checkPlanPages, formatDeckPlanReport } from '../shared/deck-plan'
 import { normalizeSettings } from '../shared/settings'
 import { describeLength, firstLengthError, parseDeckLength } from '../shared/length'
 import { asPagesInput, runCheck, type CheckParams } from '../shared/check'
@@ -847,6 +848,7 @@ const commands: Record<string, PluginCommand> = {
     args: {
       ref: { type: 'string', required: true },
       outline: { type: 'string' },
+      plan: { type: 'string' },
       pages: { type: 'string' },
       style: { type: 'string' },
       style_template: { type: 'string' },
@@ -1269,6 +1271,21 @@ const commands: Record<string, PluginCommand> = {
       let bytes: Uint8Array
 
       if (params['pages'] !== undefined) {
+        const planRaw = parseMaybeJson(input['plan'])
+        if (planRaw !== undefined) {
+          const planValidation = checkPlanPages(planRaw, params['pages'])
+          if (planValidation.errors.length > 0)
+            fail(
+              'command.invalid',
+              `DeckPlan 校验失败：${planValidation.errors.map((issue) => `${issue.path}: ${issue.message}`).join('；')}`,
+            )
+          notes.push(
+            ...formatDeckPlanReport(
+              { ...planValidation, errors: [] },
+              planValidation.stats.plannedPages,
+            ),
+          )
+        }
         const deck = parseDesignDeck(params['pages'], style === undefined ? undefined : style)
         if (length) {
           const problem = firstLengthError(deck.spec.pages.length, length)
@@ -1760,7 +1777,7 @@ function commandsOf(input: Record<string, unknown>): unknown[] {
 
 function checkParamsOf(input: Record<string, unknown>): CheckParams {
   const params: Record<string, unknown> = {}
-  for (const key of ['outline', 'pages', 'style', 'length']) {
+  for (const key of ['outline', 'plan', 'pages', 'style', 'length']) {
     const value = parseMaybeJson(input[key])
     if (value !== undefined) params[key] = value
   }

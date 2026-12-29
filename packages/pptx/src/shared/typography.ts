@@ -269,6 +269,10 @@ const NON_TEXT_KEYS = new Set([
   'productImages',
   'nativeChart',
   'nativeTable',
+  'planPageId',
+  'agendaId',
+  'pageRole',
+  'contentDensity',
 ])
 
 /** 收集页面中会落入文本元素的字符串（用于 create 规范化/notes 与 lint）。 */
