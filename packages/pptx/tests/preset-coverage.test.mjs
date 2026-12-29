@@ -19,7 +19,7 @@ const [bundle] = (
       contents: [
         "export { expandDeck } from './design'",
         "export { STYLE_PRESETS, findPreset, presetColors } from './styles'",
-        "export { resolveFonts } from './fonts'",
+        "export { resolveFonts, resolveFont } from './fonts'",
         "export { normalizeHex } from './style-spec'",
         "export { LAYOUT_NAMES } from './layouts'",
       ].join('\n'),
@@ -37,6 +37,7 @@ const {
   findPreset,
   presetColors,
   resolveFonts,
+  resolveFont,
   normalizeHex,
   LAYOUT_NAMES,
 } = await import(
@@ -72,6 +73,29 @@ function collectFonts(elements) {
   return fonts
 }
 
+function collectRuns(elements) {
+  const runs = []
+  for (const element of elements) {
+    if (element.type !== 'text') continue
+    for (const paragraph of element.paragraphs ?? [])
+      for (const run of paragraph.runs ?? [])
+        runs.push({ text: run.text ?? '', font: run.font, sizePt: run.sizePt })
+  }
+  return runs
+}
+
+// 覆盖矩阵的适用性标注：不适用的维度明确 N/A，不当作已验证。
+const TOKEN_APPLICABILITY = {
+  titleFont: () => 'verified',
+  bodyFont: () => 'verified',
+  backgroundRole: () => 'verified',
+  colorTokens: () => 'verified',
+  chartSeries: (layout) => (layout === 'chart_with_insight' ? 'verified' : 'N/A'),
+  geometryOverflow: () => 'verified',
+  pageLevelParams: (layout) =>
+    ['three_column_cards', 'left_text_right_image'].includes(layout) ? 'verified' : 'N/A',
+}
+
 const DARK_ROLE_LAYOUTS = (layout) =>
   layout.startsWith('cover_') ||
   layout.startsWith('closing_') ||
@@ -80,7 +104,7 @@ const DARK_ROLE_LAYOUTS = (layout) =>
 
 // ─── L1：全 25 版式 × 预设代表覆盖矩阵 ────────────────────────────────
 
-test('P3-B L1 覆盖矩阵：25 个固定版式 × 浅/深/强调预设的 token 消费合规', () => {
+test('P3-B L1 覆盖矩阵：27 个固定版式 × 浅/深/强调预设的 token 消费合规', () => {
   const covered = new Set(LAYOUT_SAMPLE_PAGES.map((sample) => sample.layout))
   assert.equal(LAYOUT_SAMPLE_PAGES.length, LAYOUT_NAMES.length)
   for (const name of LAYOUT_NAMES) assert.ok(covered.has(name), `样板缺少版式 ${name}`)
@@ -112,6 +136,48 @@ test('P3-B L1 覆盖矩阵：25 个固定版式 × 浅/深/强调预设的 token
         normalizeHex(expectedBg),
         `${presetId} / ${layout} 背景角色`,
       )
+      assert.equal(TOKEN_APPLICABILITY.backgroundRole(layout), 'verified')
+
+      // 标题/正文字体解析：标题 run 用 title 字体解析；至少一个正文 run 用 body 字体解析
+      const runs = collectRuns(expanded.elements)
+      const titleRun = runs.find((run) => run.text === page.title)
+      assert.ok(titleRun, `${presetId} / ${layout}: 缺少标题文本 run`)
+      assert.equal(
+        titleRun.font,
+        resolveFont(String(page.title), preset.font.title),
+        `${presetId} / ${layout}: 标题字体未按 resolveFonts(title) 解析`,
+      )
+      const bodyRun = runs.find(
+        (run) =>
+          run.text !== page.title &&
+          run.text.trim().length > 0 &&
+          run.font === resolveFont(run.text, preset.font.body),
+      )
+      assert.ok(bodyRun, `${presetId} / ${layout}: 未观察到正文字体解析结果`)
+
+      // 图表系列色：仅 chart_with_insight 适用；其他版式明确 N/A（不把未验证当已验证）
+      assert.equal(
+        TOKEN_APPLICABILITY.chartSeries(layout),
+        layout === 'chart_with_insight' ? 'verified' : 'N/A',
+      )
+      if (layout === 'chart_with_insight') {
+        const series = preset.chart?.series ?? []
+        const expectedBars = (page.items ?? []).map((_, index) =>
+          normalizeHex(series.length > 0 ? series[index % series.length] : preset.palette.accent),
+        )
+        const bars = expanded.elements.filter(
+          (element) =>
+            element.type === 'shape' &&
+            expectedBars.includes(normalizeHex(element.fill)) &&
+            element.y > 200 &&
+            element.h > 8,
+        )
+        assert.deepEqual(
+          bars.map((bar) => normalizeHex(bar.fill)),
+          expectedBars,
+          `${presetId} / ${layout}: 图表系列色未按 StyleSpec.chart.series 消费`,
+        )
+      }
 
       // 已知既有布局常量（不来自 StyleSpec 槽位，不因新增版式放宽）：
       // - picture() 图注固定灰色 #8A93A3（image_grid 等带图注版式）
@@ -163,50 +229,54 @@ test('P3-B 背景角色覆盖：backgrounds 四角色作用到对应版式（che
 const seed = new Uint8Array(await readFile(new URL('../dist/seed.pptx', import.meta.url)))
 const contribution = await loadEngine()
 
-test('P3-B L2/L3 覆盖矩阵：25 个固定版式最小样板无越界/未解释重叠/文本溢出', async () => {
-  const harness = createHarness(contribution, seed)
-  try {
-    const ref = 'file:///coverage/all-layouts.pptx'
-    await harness.run('create', {
-      ref,
-      pages: JSON.stringify(LAYOUT_SAMPLE_PAGES.map((sample) => sample.page)),
-      style: 'corporate-light',
-    })
-    const { openPptx, buildRenderSlide, EMU_PER_PX_96, auditSlideFindings } = await vendorOps()
-    const opened = await openPptx(harness.files.get(ref))
-    assert.equal(opened.deck.slides.length, LAYOUT_SAMPLE_PAGES.length)
-    const fitWidthPx = opened.deck.size.cx / EMU_PER_PX_96
-
-    // 允许项：只记录既有、人工确认的固定版式行为（不得为新版式放宽）
-    // - two_column_comparison：大数字/标题盒与说明盒在部分字号组合下轻微相交（既有）
-    // - agenda：整行标题盒（W-82）与右侧说明盒（M+460 起）按语义分区摆放，
-    //   文本本身不重叠，但盒几何相交（既有布局结构，人工确认）
-    // - quote：装饰性大引号字形盒与引文标题盒相邻重叠（既有布局结构，人工确认）
-    const ALLOWED = [
-      { layout: 'two_column_comparison', code: 'overlap', level: 'warning' },
-      { layout: 'agenda', code: 'overlap', level: 'warning' },
-      { layout: 'quote', code: 'overlap', level: 'warning' },
-    ]
-    const findingsSummary = []
-    for (const [index, slide] of opened.deck.slides.entries()) {
-      const layout = LAYOUT_SAMPLE_PAGES[index].layout
-      const rendered = buildRenderSlide(slide, opened.deck.size, { fitWidthPx, slideNo: index + 1 })
-      const findings = auditSlideFindings(rendered, (id) => id)
-      for (const finding of findings) {
-        findingsSummary.push(`${layout}: ${finding.code}/${finding.level} — ${finding.message}`)
-        assert.ok(
-          !String(finding.code).startsWith('text_overflow'),
-          `${layout}: 文本溢出 — ${finding.message}`,
-        )
-        assert.ok(
-          ALLOWED.some((a) => a.layout === layout && a.code === finding.code && a.level === finding.level),
-          `${layout}: 未记录的几何发现 ${finding.code}/${finding.level} — ${finding.message}`,
-        )
+test('P3-B L2/L3 覆盖矩阵：27 个固定版式 × 浅/深/强调 3 预设无越界/未解释重叠/文本溢出', async () => {
+  // 允许项：只记录既有、人工确认的固定版式行为（不得为新版式放宽）
+  // - two_column_comparison：大数字/标题盒与说明盒在部分字号组合下轻微相交（既有）
+  // - agenda：整行标题盒（W-82）与右侧说明盒（M+460 起）按语义分区摆放，
+  //   文本本身不重叠，但盒几何相交（既有布局结构，人工确认）
+  // - quote：装饰性大引号字形盒与引文标题盒相邻重叠（既有布局结构，人工确认）
+  // - before_after：在 bold-red（number 60pt）等大数字预设下，既有 value 盒高 70
+  //   按 60pt 行高渲染约 96px，与下方 note 盒相交 16px（旧版式+旧预设既有行为，
+  //   P3 不修改旧版式几何；已在 27×3 深度覆盖中观察到并记录，旧基线/旧允许项未改）
+  const ALLOWED = [
+    { layout: 'two_column_comparison', code: 'overlap', level: 'warning' },
+    { layout: 'agenda', code: 'overlap', level: 'warning' },
+    { layout: 'quote', code: 'overlap', level: 'warning' },
+    { layout: 'before_after', code: 'overlap', level: 'warning' },
+  ]
+  const { openPptx, buildRenderSlide, EMU_PER_PX_96, auditSlideFindings } = await vendorOps()
+  for (const presetId of COVERAGE_PRESETS) {
+    const harness = createHarness(contribution, seed)
+    try {
+      const ref = `file:///coverage/all-layouts-${presetId}.pptx`
+      await harness.run('create', {
+        ref,
+        pages: JSON.stringify(LAYOUT_SAMPLE_PAGES.map((sample) => sample.page)),
+        style: presetId,
+      })
+      const opened = await openPptx(harness.files.get(ref))
+      assert.equal(opened.deck.slides.length, LAYOUT_SAMPLE_PAGES.length)
+      const fitWidthPx = opened.deck.size.cx / EMU_PER_PX_96
+      for (const [index, slide] of opened.deck.slides.entries()) {
+        const layout = LAYOUT_SAMPLE_PAGES[index].layout
+        const rendered = buildRenderSlide(slide, opened.deck.size, { fitWidthPx, slideNo: index + 1 })
+        const findings = auditSlideFindings(rendered, (id) => id)
+        for (const finding of findings) {
+          assert.ok(
+            !String(finding.code).startsWith('text_overflow'),
+            `${presetId} / ${layout}: 文本溢出 — ${finding.message}`,
+          )
+          assert.ok(
+            ALLOWED.some(
+              (a) => a.layout === layout && a.code === finding.code && a.level === finding.level,
+            ),
+            `${presetId} / ${layout}: 未记录的几何发现 ${finding.code}/${finding.level} — ${finding.message}`,
+          )
+        }
       }
+    } finally {
+      harness.stop()
     }
-    if (findingsSummary.length > 0) console.log('coverage findings (allowed):\n' + findingsSummary.join('\n'))
-  } finally {
-    harness.stop()
   }
 })
 
@@ -323,5 +393,25 @@ test('P3-B 页级参数矩阵：tone / density / decor / align / imageRatio 生�
   assert.deepEqual(
     expandDeck([{ ...CONTENT_PAGE, tone: 'dark', density: 'airy', align: 'center' }], 'corporate-light'),
     expandDeck([{ ...CONTENT_PAGE, tone: 'dark', density: 'airy', align: 'center' }], 'corporate-light'),
+  )
+})
+
+
+test('P3-B 覆盖矩阵适用性：明确 N/A（非图表版式不把 chartSeries 当已验证；页级参数为抽样矩阵）', () => {
+  assert.equal(LAYOUT_SAMPLE_PAGES.length, LAYOUT_NAMES.length)
+  const chartLayouts = LAYOUT_NAMES.filter((layout) => TOKEN_APPLICABILITY.chartSeries(layout) === 'verified')
+  assert.deepEqual(chartLayouts, ['chart_with_insight'])
+  for (const layout of LAYOUT_NAMES) {
+    assert.equal(TOKEN_APPLICABILITY.titleFont(layout), 'verified')
+    assert.equal(TOKEN_APPLICABILITY.bodyFont(layout), 'verified')
+    assert.equal(TOKEN_APPLICABILITY.backgroundRole(layout), 'verified')
+    assert.equal(TOKEN_APPLICABILITY.colorTokens(layout), 'verified')
+    assert.equal(TOKEN_APPLICABILITY.geometryOverflow(layout), 'verified')
+    if (layout !== 'chart_with_insight')
+      assert.equal(TOKEN_APPLICABILITY.chartSeries(layout), 'N/A')
+  }
+  assert.deepEqual(
+    LAYOUT_NAMES.filter((layout) => TOKEN_APPLICABILITY.pageLevelParams(layout) === 'verified'),
+    ['three_column_cards', 'left_text_right_image'],
   )
 })

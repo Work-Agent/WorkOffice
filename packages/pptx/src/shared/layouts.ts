@@ -15,6 +15,14 @@ import type {
 } from '@genoffice/pipelines/slides/page-spec'
 import type { StyleSpec } from './style-spec'
 import type { LayoutParams, OrgChartNode, OrgChartParams, RoadmapParams } from './layout-params'
+import {
+  ROADMAP_CARD_HEIGHT,
+  ROADMAP_CARD_TOP,
+  ROADMAP_MIN_ITEM_PT,
+  ROADMAP_MIN_NAME_PT,
+  ROADMAP_MIN_PERIOD_PT,
+  roadmapMetrics,
+} from './layout-params'
 import { readableText } from './color'
 import { resolveFont } from './fonts'
 
@@ -1319,32 +1327,34 @@ function roadmap(page: DesignPage, preset: StyleSpec): SpecElement[] {
   const p = preset.palette
   const out: SpecElement[] = heading(page, preset)
   const n = phases.length
-  const top = 180
-  const cardH = 460
-  const gap = n <= 2 ? 32 : n === 3 ? 24 : n === 4 ? 20 : 16
-  const colW = Math.floor((W - gap * (n - 1)) / n)
+  const top = ROADMAP_CARD_TOP
+  const cardH = ROADMAP_CARD_HEIGHT
+  const metrics = roadmapMetrics(n)
+  const { gap, colWidth: colW, pad, headerHeight: headerH, innerWidth: innerW, itemsHeight: itemsH } = metrics
   const totalW = n * colW + gap * (n - 1)
   const startX = M + Math.round((W - totalW) / 2)
-  const pad = n >= 4 ? 16 : 24
-  const headerH = n >= 5 ? 104 : 112
-  const innerW = colW - pad * 2
   const ruleY = top + pad + headerH + 4
   const itemsY = ruleY + 16
-  const itemsH = top + cardH - pad - itemsY
 
-  const nameSize =
+  // 字号自适应有明确可读性下限（见 layout-params ROADMAP_MIN_*_PT）；
+  // 低于下限的内容在 validateRoadmapFit 中直接报错建议拆页，不会无限缩小。
+  const nameSize = Math.max(
+    ROADMAP_MIN_NAME_PT,
     colW >= 300
       ? Math.max(22, preset.scale.h1 - 4)
       : colW >= 240
         ? Math.max(20, preset.scale.h2 + 2)
-        : preset.scale.h2
-  const itemSize =
+        : preset.scale.h2,
+  )
+  const itemSize = Math.max(
+    ROADMAP_MIN_ITEM_PT,
     colW >= 300
       ? preset.scale.body
       : colW >= 240
         ? Math.max(13, preset.scale.body - 2)
-        : Math.max(12, preset.scale.body - 4)
-  const periodSize = Math.max(11, preset.scale.caption + 1)
+        : Math.max(12, preset.scale.body - 4),
+  )
+  const periodSize = Math.max(ROADMAP_MIN_PERIOD_PT, preset.scale.caption + 1)
   const accentText = readableText(p.accent, p.card, p.inkOnLight, 4.5)
 
   for (const [index, phase] of phases.entries()) {

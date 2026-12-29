@@ -15,7 +15,8 @@ const [bundle] = (
       contents: [
         "export { expandDeck } from './design'",
         "export { LAYOUT_NAMES } from './layouts'",
-        "export { validateLayoutParams, parameterizedLayoutsGuide, ROADMAP_MIN_PHASES, ROADMAP_MAX_PHASES, ROADMAP_MAX_ITEMS } from './layout-params'",
+        "export { validateLayoutParams, parameterizedLayoutsGuide, ROADMAP_MIN_PHASES, ROADMAP_MAX_PHASES, ROADMAP_MAX_ITEMS, ROADMAP_MIN_NAME_PT, ROADMAP_MIN_ITEM_PT, ROADMAP_MIN_PERIOD_PT } from './layout-params'",
+        "export { parseOutlineCompat } from './outline'",
         "export { stylesBlock } from './style-guide'",
         "export { PRESET_GUIDES } from './preset-guides'",
         "export { findPreset, presetColors } from './styles'",
@@ -39,6 +40,10 @@ const {
   ROADMAP_MIN_PHASES,
   ROADMAP_MAX_PHASES,
   ROADMAP_MAX_ITEMS,
+  ROADMAP_MIN_NAME_PT,
+  ROADMAP_MIN_ITEM_PT,
+  ROADMAP_MIN_PERIOD_PT,
+  parseOutlineCompat,
   stylesBlock,
   PRESET_GUIDES,
   findPreset,
@@ -607,4 +612,160 @@ test('P3-C2 Agent 选择：stylesBlock / PresetGuide / SKILL 说明 roadmap 与 
   assert.match(skill, /params\.phases/)
   assert.match(skill, /timeline_horizontal/)
   assert.match(skill, /27 种/)
+})
+
+
+// ─── 评审核查：交付物数量守恒、字号下限/长文案拒绝、outline 非别名语义 ──
+
+function bulletItemTexts(elements) {
+  return elements
+    .filter((element) => element.type === 'text')
+    .flatMap((element) => element.paragraphs ?? [])
+    .filter((paragraph) => paragraph.bullet === true)
+    .flatMap((paragraph) => (paragraph.runs ?? []).map((run) => run.text))
+}
+
+test('P3-C2 评审核查：输入交付物数量 == 输出交付物段落数量（不丢失），空/纯空白统一非法', () => {
+  const cases = [stress5, boundary, ROADMAP_SAMPLE_PAGE]
+  for (const page of cases) {
+    const deck = expandDeck([page], 'corporate-light')
+    assert.deepEqual(deck.layoutErrors, [])
+    const expected = page.params.phases.flatMap((phase) => phase.items)
+    const rendered = bulletItemTexts(deck.pages[0].elements)
+    assert.equal(rendered.length, expected.length, `${page.title}: 输入与输出交付物数量不等`)
+    for (const item of expected)
+      assert.equal(rendered.filter((text) => text === item).length, 1, `交付物未唯一输出：${item}`)
+    // 逐段文本元素数 = 输入数量；同时确认每个 item 恰好对应一个输出段落
+    for (const phase of page.params.phases) {
+      const paragraphs = deck.pages[0].elements
+        .filter((element) => element.type === 'text')
+        .flatMap((element) => element.paragraphs ?? [])
+        .filter((paragraph) => paragraph.bullet === true)
+        .map((paragraph) => paragraph.runs?.[0]?.text)
+      for (const item of phase.items)
+        assert.equal(paragraphs.filter((text) => text === item).length, 1)
+    }
+  }
+
+  // 空字符串 / 纯空白按非法内容统一处理（name / period / items）
+  const blank = validateLayoutParams({
+    layout: 'roadmap',
+    params: {
+      phases: [
+        { name: '  ', period: '  ', items: ['  ', 'A'] },
+        { name: '上线', items: ['   '] },
+      ],
+    },
+  })
+  const blankErrors = blank.errors.map((issue) => `${issue.path}:${issue.message}`)
+  assert.ok(blankErrors.includes('params.phases[0].name:不能为空'))
+  assert.ok(blankErrors.includes('params.phases[0].period:不能为空（可选字段请直接省略）'))
+  assert.ok(blankErrors.includes('params.phases[0].items[0]:不能为空'))
+  assert.ok(blankErrors.includes('params.phases[1].items[0]:不能为空'))
+})
+
+test('P3-C2 评审核查：字号有明确可读性下限；最小字号仍放不下时报错建议拆页', () => {
+  assert.equal(ROADMAP_MIN_ITEM_PT, 12)
+  assert.equal(ROADMAP_MIN_NAME_PT, 16)
+  assert.equal(ROADMAP_MIN_PERIOD_PT, 12)
+
+  const deck = expandDeck([ROADMAP_SAMPLE_PAGE], 'corporate-light')
+  const runs = deck.pages[0].elements
+    .filter((element) => element.type === 'text')
+    .flatMap((element) => element.paragraphs ?? [])
+    .flatMap((paragraph) => paragraph.runs ?? [])
+  assert.ok(runs.length > 0)
+  for (const run of runs) assert.ok(run.sizePt >= ROADMAP_MIN_ITEM_PT, `字号低于下限：${run.sizePt}`)
+  for (const phase of ROADMAP_SAMPLE_PAGE.params.phases) {
+    const nameRun = runs.find((run) => run.text === phase.name)
+    const periodRun = runs.find((run) => run.text === phase.period)
+    assert.ok(nameRun && nameRun.sizePt >= ROADMAP_MIN_NAME_PT)
+    assert.ok(periodRun && periodRun.sizePt >= ROADMAP_MIN_PERIOD_PT)
+  }
+
+  const extremeItem = {
+    layout: 'roadmap',
+    params: {
+      phases: [
+        { name: '启动', items: ['正常条目', '这是一个非常长的交付物说明'.repeat(40)] },
+        { name: '上线', items: ['正常条目'] },
+      ],
+    },
+  }
+  const itemCheck = validateLayoutParams({ layout: 'roadmap', params: extremeItem.params })
+  assert.ok(
+    itemCheck.errors.some(
+      (issue) =>
+        issue.path === 'params.phases[0].items[1]' &&
+        issue.message.includes(`最小字号 ${ROADMAP_MIN_ITEM_PT}pt`) &&
+        issue.message.includes('拆页'),
+    ),
+    JSON.stringify(itemCheck.errors),
+  )
+  const itemDeck = expandDeck([extremeItem], 'corporate-light')
+  assert.ok(itemDeck.layoutErrors.some((issue) => issue.path === 'params.phases[0].items[1]'))
+  assert.deepEqual(itemDeck.pages[0].elements, [])
+
+  const extremeName = {
+    layout: 'roadmap',
+    params: {
+      phases: [
+        { name: '超长阶段名称'.repeat(40), items: ['A'] },
+        { name: '上线', items: ['B'] },
+      ],
+    },
+  }
+  const nameCheck = validateLayoutParams({ layout: 'roadmap', params: extremeName.params })
+  assert.ok(
+    nameCheck.errors.some(
+      (issue) =>
+        issue.path === 'params.phases[0].name' &&
+        issue.message.includes('最小字号') &&
+        issue.message.includes('拆页'),
+    ),
+    JSON.stringify(nameCheck.errors),
+  )
+})
+
+test('P3-C2 评审核查：outline 的 roadmap→timeline_horizontal 仅用于 upstream 校验并还原，不是版式别名', () => {
+  const outline = parseOutlineCompat(
+    JSON.stringify({
+      topic: '路线图',
+      core_hook: '五个阶段按季度推进，每阶段交付四类可验收成果',
+      pages: [
+        {
+          title: '路线图',
+          type: 'cover',
+          layout: 'cover_typography_hero',
+          brief: '封面标题与副标题，说明路线图的年度范围与目标受众。',
+          image_queries: [],
+        },
+        {
+          title: '实施路线图',
+          type: 'content',
+          layout: 'roadmap',
+          brief: '按多个季度阶段展示启动、架构、试点、推广、运营各阶段交付物。',
+          image_queries: [],
+          params: ROADMAP_SAMPLE_PAGE.params,
+        },
+        {
+          title: '谢谢',
+          type: 'closing',
+          layout: 'closing_thank_you',
+          brief: '结尾致谢与问答环节提示，保持简洁并留出提问时间。',
+          image_queries: [],
+        },
+      ],
+    }),
+  )
+  assert.equal(outline.ok, true)
+  assert.equal(outline.outline.pages[1].layout, 'roadmap')
+  assert.ok(!outline.issues.some((issue) => issue.level === 'error'))
+
+  // 页面渲染仍选择 roadmap Builder（3 个 h=460 的阶段卡片），而非 timeline_horizontal
+  const page = expandDeck([ROADMAP_SAMPLE_PAGE], 'corporate-light').pages[0]
+  const phaseCards = page.elements.filter(
+    (element) => element.type === 'shape' && element.h === 460,
+  )
+  assert.equal(phaseCards.length, ROADMAP_SAMPLE_PAGE.params.phases.length)
 })

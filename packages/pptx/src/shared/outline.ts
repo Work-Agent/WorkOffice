@@ -26,7 +26,9 @@ export const CUSTOM_LAYOUTS: Readonly<Record<string, PageType>> = {
   roadmap: 'content',
 }
 
-/** 新 → 同类型内置版式；只用于 outline 校验。 */
+/** 新 → 同类型内置版式；仅用于 upstream parseOutline 的版式库校验，校验后立即还原为原名。
+ *  不参与 create / render / Builder 选择：例如 roadmap 在 outline 校验时暂映射为
+ *  timeline_horizontal，但页面创建仍由 roadmap Builder 渲染（语义推荐 ≠ 版式别名）。 */
 const FALLBACK: Readonly<Record<string, string>> = {
   section_divider: 'cover_dark_minimal',
   agenda: 'three_column_cards',

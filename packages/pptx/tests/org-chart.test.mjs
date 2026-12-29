@@ -649,3 +649,186 @@ test('P3-C1 Agent 选择：stylesBlock 与 PresetGuide 指向 org_chart 及与 t
   assert.match(skill, /team_grid/)
   assert.match(skill, /three_column_cards/)
 })
+
+// ─── 评审核查：树结构完整性（循环/重复引用）与连接线几何回归 ───────────
+
+test('P3-C1 评审核查：内部对象循环引用/重复引用被拒绝；schema 无 ID 字段（id 仅未知 warning）', () => {
+  const cyclic = { name: '循环根', role: 'CEO' }
+  cyclic.children = [cyclic]
+  const cycle = validateLayoutParams({ layout: 'org_chart', params: { items: [cyclic] } })
+  assert.ok(
+    cycle.errors.some(
+      (issue) =>
+        issue.path === 'params.items[0].children[0]' && issue.message.includes('循环引用'),
+    ),
+    JSON.stringify(cycle.errors),
+  )
+  const cycleDeck = expandDeck([{ layout: 'org_chart', params: { items: [cyclic] } }], 'corporate-light')
+  assert.ok(cycleDeck.layoutErrors.some((issue) => issue.message.includes('循环引用')))
+  assert.deepEqual(cycleDeck.pages[0].elements, [])
+
+  const shared = { name: '共享节点' }
+  const duplicate = validateLayoutParams({
+    layout: 'org_chart',
+    params: { items: [{ name: '唯一根', children: [shared, shared] }] },
+  })
+  assert.ok(
+    duplicate.errors.some(
+      (issue) =>
+        issue.path === 'params.items[0].children[1]' && issue.message.includes('重复引用'),
+    ),
+    JSON.stringify(duplicate.errors),
+  )
+
+  // schema 不定义节点 ID：id 属于未知字段，只 warning 并忽略（不存在 ID 冲突语义）
+  const withId = validateLayoutParams({
+    layout: 'org_chart',
+    params: { items: [{ name: 'A', id: 'node-1' }] },
+  })
+  assert.deepEqual(withId.errors, [])
+  assert.ok(
+    withId.warnings.some(
+      (issue) => issue.path === 'params.items[0].id' && issue.message.includes('未知字段'),
+    ),
+  )
+})
+
+function cardAndTextOf(elements, name) {
+  const textIndex = elements.findIndex(
+    (element) =>
+      element.type === 'text' &&
+      (element.paragraphs ?? []).some((paragraph) =>
+        (paragraph.runs ?? []).some((run) => run.text === name),
+      ),
+  )
+  assert.ok(textIndex > 0, `未找到节点文字 ${name}`)
+  const text = elements[textIndex]
+  const card = elements[textIndex - 1]
+  assert.equal(card.type, 'shape', `${name} 的卡片应在文字前一个元素`)
+  return { card, text }
+}
+
+function assertOrgGeometry(page, rootNode, presetId, options = {}) {
+  const preset = findPreset(presetId)
+  const border = normalizeHex(preset.palette.border)
+  const elements = page.elements
+  const nodes = new Map()
+  const walk = (node) => {
+    const pair = cardAndTextOf(elements, node.name)
+    nodes.set(node, pair)
+    for (const child of node.children ?? []) walk(child)
+  }
+  walk(rootNode)
+
+  const connectors = elements.filter(
+    (element) =>
+      element.type === 'shape' &&
+      normalizeHex(element.fill) === border &&
+      (element.w <= 2 || element.h <= 2),
+  )
+  assert.ok(connectors.length > 0, '缺少连接线')
+  const overlaps = (a, b) =>
+    a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y
+
+  // 1) 同层节点不互相遮挡、同层同高、按 x 排序后无交叠
+  const levels = new Map()
+  for (const { card } of nodes.values()) {
+    const list = levels.get(card.y) ?? []
+    list.push(card)
+    levels.set(card.y, list)
+  }
+  assert.equal(levels.size, 3, '三层树应有 3 个 y 层')
+  for (const cards of levels.values()) {
+    const sorted = [...cards].sort((a, b) => a.x - b.x)
+    for (let i = 1; i < sorted.length; i += 1) {
+      assert.ok(
+        sorted[i - 1].x + sorted[i - 1].w <= sorted[i].x,
+        `同层节点重叠：${JSON.stringify(sorted[i - 1])} vs ${JSON.stringify(sorted[i])}`,
+      )
+      assert.equal(sorted[i - 1].h, sorted[i].h)
+      assert.equal(sorted[i - 1].y, sorted[i].y)
+    }
+  }
+
+  // 2) 连接线不穿过任何节点卡片/节点文字区域
+  for (const connector of connectors) {
+    for (const { card, text } of nodes.values()) {
+      assert.ok(
+        !overlaps(connector, card),
+        `连接线穿过节点卡片：${JSON.stringify(connector)} vs ${JSON.stringify(card)}`,
+      )
+      assert.ok(
+        !overlaps(connector, text),
+        `连接线穿过节点文字：${JSON.stringify(connector)} vs ${JSON.stringify(text)}`,
+      )
+    }
+  }
+
+  // 3) 父子连接关系准确：父底部 stem → 层间总线 → 每个子节点 drop
+  const hasRect = (x, y, w, h) =>
+    connectors.some(
+      (shape) => shape.x === x && shape.y === y && shape.w === w && shape.h === h,
+    )
+  for (const [parentNode, parentPair] of nodes) {
+    const children = parentNode.children ?? []
+    if (children.length === 0) continue
+    const p = parentPair.card
+    const parentCx = Math.round(p.x + p.w / 2)
+    const parentBottom = p.y + p.h
+    const childCards = children.map((child) => nodes.get(child).card)
+    const childTop = childCards[0].y
+    const busY = Math.round((parentBottom + childTop) / 2)
+    assert.ok(hasRect(parentCx - 1, parentBottom, 2, busY - parentBottom), `${parentNode.name} 缺父 stem`)
+    const centers = childCards.map((card) => Math.round(card.x + card.w / 2))
+    for (const center of centers)
+      assert.ok(hasRect(center - 1, busY, 2, childTop - busY), `${parentNode.name} 缺子 drop`)
+    const minCx = Math.min(parentCx, ...centers)
+    const maxCx = Math.max(parentCx, ...centers)
+    if (maxCx > minCx)
+      assert.ok(hasRect(minCx, busY - 1, maxCx - minCx + 2, 2), `${parentNode.name} 缺层间总线`)
+  }
+
+  // 4) 最深层节点与页面底部/脚注之间保留空间，且所有元素在画布内
+  const maxBottom = Math.max(...[...nodes.values()].map(({ card }) => card.y + card.h))
+  assert.ok(maxBottom <= 640, `最深层卡片底部过大：${maxBottom}`)
+  assert.ok(720 - maxBottom >= 80, `底部留白不足：${720 - maxBottom}`)
+  if (options.footnote) {
+    const foot = elements.find(
+      (element) =>
+        element.type === 'text' &&
+        (element.paragraphs ?? []).some((paragraph) =>
+          (paragraph.runs ?? []).some((run) => run.text === options.footnote),
+        ),
+    )
+    assert.ok(foot, '缺少 footnote 元素')
+    assert.ok(foot.y - maxBottom >= 20, `脚注与节点间距不足：${foot.y - maxBottom}`)
+  }
+  for (const element of elements) {
+    assert.ok(element.x >= 0 && element.x + element.w <= 1280)
+    assert.ok(element.y >= 0 && element.y + element.h <= 720)
+  }
+}
+
+test('P3-C1 评审核查：org_chart 父子连接准确、同层不遮挡、连接线不穿节点、底部留白充足', () => {
+  for (const presetId of COVERAGE_PRESETS) {
+    const sample = expandDeck([ORG_CHART_SAMPLE_PAGE], presetId).pages[0]
+    assertOrgGeometry(sample, ORG_CHART_SAMPLE_PAGE.params.items[0], presetId)
+
+    const withFootnote = {
+      ...ORG_CHART_SAMPLE_PAGE,
+      footnote: '来源：组织架构图 2026',
+    }
+    const footPage = expandDeck([withFootnote], presetId).pages[0]
+    assertOrgGeometry(footPage, ORG_CHART_SAMPLE_PAGE.params.items[0], presetId, {
+      footnote: withFootnote.footnote,
+    })
+  }
+
+  // 最多 12 节点（1 根 + 11 子）+ 最长文本：所有节点文字都完整输出（无丢失）
+  const page = expandDeck([wide12], 'corporate-light').pages[0]
+  const texts = textOf(page.elements)
+  for (let i = 1; i <= 11; i += 1) {
+    assert.ok(texts.includes(`负责人${i}号`), `缺少第 ${i} 个子节点`)
+    assert.ok(texts.includes(`区域经理 ${String.fromCharCode(64 + i)}`), `缺第 ${i} 个子节点角色`)
+  }
+})

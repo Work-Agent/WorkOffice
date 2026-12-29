@@ -1,6 +1,6 @@
 # PPTX 风格系统 P3 实施设计（修订稿 · 评审已通过，进入 P3-0）
 
-> 状态：**设计评审通过，O-P3-1..7 已冻结；P3-0 / P3-A / P3-B / P3-C1 / P3-C2 / P3-D 全部完成（P3-0 报告见 `docs/pptx-style-p3-0-inventory.md`）；T（OOXML Theme 输出）未混入 P3，仍在独立分支/开关**
+> 状态：**设计评审通过，O-P3-1..7 已冻结；P3-0 / P3-A / P3-B / P3-C1 / P3-C2 / P3-D 全部完成；评审后核查加固完成（§8.6），P3 可冻结（P3-0 报告见 `docs/pptx-style-p3-0-inventory.md`）；T（OOXML Theme 输出）未混入 P3，仍在独立分支/开关**
 > 前置：P0 冻结；P1 已提交 `1266324`；P2 已提交 `2510836`（P2-A–E）；S5-B（宿主 skill 子文件加载验证）仍为外部待验证事项。
 > 对应上游：`docs/pptx-style-optimization-plan.md` §10（P3 / T 分离）；`docs/pptx-style-p2-design.md` §8.3（O-P2-9）。
 
@@ -415,8 +415,8 @@ P3 新增版式不能只在 `LAYOUT_NAMES` 注册；必须让 Agent 知道何时
 
 **收尾内容**
 
-- **旧版式容量警告（check/create 同源）**：`src/shared/design.ts` 新增 `FIXED_LAYOUT_CAPACITY` 与 `fixedLayoutCapacityNote()`；对 11 个用 `slice` 截断的固定版式（`three_column_cards` / `kpi_cards_row` / `chart_with_insight` / `two_column_comparison` / `two_by_two_grid` / `team_grid` / `before_after` / `timeline_horizontal` / `agenda` / `data_table` / `image_grid`）在 `items`/`images` 超出历史容量时写入 warning notes：
-  - 明确「最多显示 N 项/张（当前 M），超出部分会被截断丢弃」；
+- **旧版式容量警告（check/create 同源）**：`src/shared/design.ts` 新增 `FIXED_LAYOUT_CAPACITY` 与 `fixedLayoutCapacityNote()`；对 11 个用 `slice(0, N)` 截断的固定版式（`three_column_cards` / `kpi_cards_row` / `chart_with_insight` / `two_column_comparison` / `two_by_two_grid` / `team_grid` / `before_after` / `timeline_horizontal` / `agenda` / `data_table` / `image_grid`）在 `items`/`images` 超出历史容量时写入 warning notes：
+  - 明确「容量上限 N 项/张（当前 M 项/张）：保留前 N 项/张，丢弃 M−N 项/张」；
   - 指向参数化版式或拆页（如 `team_grid`/`three_column_cards` 超 4 项 → 提示 `org_chart`；`timeline_horizontal` 超 5 步 → 提示 `roadmap`）；
   - 旧版式元素输出与历史行为不变（仍按原 `slice` 渲染，只是不再静默）；参数化版式不受此提示影响。
   - 新增 `tests/layout-capacity.test.mjs`（3 用例）：纯函数 notes/元素不变、参数化不误报、check/create 同源 warning。
@@ -426,3 +426,64 @@ P3 新增版式不能只在 `LAYOUT_NAMES` 注册；必须让 Agent 知道何时
 - **完整回归与证据边界**：`npx tsc --noEmit`；全量测试 **217 pass**；`npm run gate:style`（107 项样式测试 + golden skeleton）通过；`npm run gate:style:full` 通过（56 张 L4 样张，PNG 仅人工/Agent 抽检不入门禁）；`npm run verify`；`build --page-only`；旧 6 预设 48 组 hash 基线不变；旧版式允许项未改；T 实验未混入任何 P3 提交。诚实说明：仓库仍没有生产 Agent 失败 telemetry，P3-0 证据缺口与后续补证方式保持有效；L4 视觉抽检为人工/Agent 抽样记录，不是统计结论。
 
 **提交**：独立提交（见 git 历史 P3-D commit）。
+
+
+### 8.6 评审后核查加固（P3 冻结前，§8.6 记录）
+
+按评审意见在**不改写既有三个 P3 提交**的前提下追加独立加固提交，补上容易被测试通过掩盖的边界：
+
+**1. P3-C1 `org_chart` 树结构完整性与连接线几何**
+
+- 循环/重复引用：`validateOrgChartParams` 增加递归栈 `WeakSet active`（祖先引用 → error `params.items...children[k] 检测到循环引用`）与 `WeakSet seen`（同一对象被多处复用 → error `重复引用`）；内部 JS 对象调用路径也不再无限递归/重复计数。JSON 输入无循环，但直接内部调用也会被拒绝。
+- 节点 ID：schema 未定义 ID 字段（`name` 是节点文本，不作唯一键）；`id` 属于未知字段，只 warning 忽略（测试锁定）。
+- 可达性：schema 为嵌套树 + 单根硬校验，所有节点由根的子节点数组构造；`builder` 覆盖全部节点（12 节点边界逐一验证姓名/角色输出）。
+- 连接线/布局回归（`tests/org-chart.test.mjs` 评审核查 2 用例，3 代表预设）：
+  - 父底部 stem → 层间 bus → 每个子节点 drop 的矩形位置逐一核对父子连接准确；
+  - 同层卡片按 x 排序不重叠、同层同高；
+  - 连接线矩形与任意节点卡片/节点文字框无正面积相交（不穿节点）；
+  - 最深层卡片底部 ≤640px，距脚注 ≥20px、距画布底部 ≥80px；所有元素在画布内。
+- 这些断言已并入持续回归（`gate:style` 包含 `tests/org-chart.test.mjs`），后续修改 `orgChart` 必须继续通过。
+
+**2. P3-C2 `roadmap` 交付物守恒、字号下限与 outline 语义**
+
+- 输入/输出交付物数量守恒：`expandDeck` 对 5×4=20 项、2×1=2 项、3×3=9 项逐一断言输出 `bullet` 段落数 == 输入 item 数且每项唯一输出；不依赖内部布局处理后隐式丢失。
+- 空/纯空白：`name` / `period` / `items` 中已提供但空或纯空白统一按非法内容 error（`period` 不再静默当省略；测试锁定 path/message）。
+- 字号可读性下限：`layout-params.ts` 导出 `ROADMAP_MIN_NAME_PT = 16` / `ROADMAP_MIN_ITEM_PT = 12` / `ROADMAP_MIN_PERIOD_PT = 12`，Builder 自适应字号只降到下限；`roadmapMetrics()` 由 Builder 与校验共用；`validateRoadmapFit()` 估算最小字号下仍放不下的超长阶段名/条目，直接 error 带字段路径并建议拆页/缩短（测试覆盖超长 item 与超长 name），不再生成「字号无限缩小但形式完整」的页面。
+- outline 与 `timeline_horizontal` 的关系：`FALLBACK` 的 `roadmap → timeline_horizontal` **仅用于 upstream `parseOutline` 的版式库校验**，校验后立即还原为 `roadmap`；不参与 `create` / 渲染 / Builder 选择（页面仍由 `roadmap` Builder 渲染出阶段卡片）。`stylesBlock`/PresetGuide/SKILL 中「多阶段路线图优先 roadmap、3–5 步单线流程可用 timeline_horizontal」是语义推荐，不是版式别名。已加注释与 `parseOutlineCompat` 还原测试 + Builder 卡片数断言（`tests/roadmap.test.mjs` 评审核查 3 用例）。
+
+**3. P3-D 旧版式容量警告准确性**
+
+- `fixedLayoutCapacityNote()` 文本明确「容量上限 N 项/张（当前 M）：保留前 N 项/张，丢弃 M−N 项/张」；11 个固定版式全部为 `slice(0, N)`（保留前 N），代码注释与测试表双向核对。
+- check 与 create 都来自 `expandDeck` 同一函数；`tests/layout-capacity.test.mjs` 对全部 11 个容量版式逐一构造「上限+3」输入，断言：
+  - warning 的保留/丢弃数量 == 输入数量 − 输出数量；
+  - 实际输出文本中恰好出现前 N 项、后 3 项完全不出现（保留前 N，不是保留末尾/任意删减）；
+  - `image_grid` 输出 image 元素顺序 == 输入前 4 张 URL；
+  - check 与 create 的容量 warning 核心文本一致；未超容量/参数化版式不误报。
+- 旧版式渲染行为不变，旧 48 组基线哈希不变，旧 `preset-samples` 允许项未改。
+
+**4. 27×3 覆盖矩阵覆盖深度与 N/A 标注**
+
+- L1（27 版式 × 3 代表预设）现在逐版式实际断言：标题 run 字体 == `resolveFont(title, preset.font.title)`；至少一个正文 run == `resolveFont(text, preset.font.body)`；颜色 ∈ 调色板；背景角色（cover/closing/section/content）正确；`chartSeries` 仅 `chart_with_insight` 适用并断言柱色按 `chart.series` 循环/旧预设回落 accent，其余 26 版式明确标记 `N/A`（不当作已验证）；`pageLevelParams` 标记为代表样例矩阵（`three_column_cards` / `left_text_right_image`），其余版式 N/A。
+- L2/L3 几何审计从「27 版式 × 1 预设」加深为 **27 版式 × 3 预设**（每预设建 27 页 deck 逐页 audit），0 溢出、只允许显式记录的既有结构。
+- **深度覆盖暴露的既有老问题（诚实记录）**：`bold-red`（number 60pt）× `before_after` 出现既有 overlap/warning（value 盒高 70px 按 60pt 行高渲染约 96px，与 note 盒相交 16px）。这是旧预设 + 旧版式既有行为，非新参数化版式引入；P3 不修改旧版式几何、不改旧 48 基线/旧 `preset-samples` 允许项；在 `preset-coverage.test.mjs` 的覆盖矩阵允许项中显式登记并注释原因（作为后续旧版式打磨 backlog）。该发现也说明加深覆盖不是只验证 Builder 可调用。
+
+**5. L4 样张可追踪清单（56 张）**
+
+- 新增仓库内受版本管理的 `packages/pptx/benchmarks/style-sample-manifest.json`（56 条 = 10 预设 × 5 基础样张 + 3 代表预设 × 2 参数化版式），每条记录：`layout` / `preset` / `fixture` / `render_path` / `review_status` / `review_notes`。
+- `benchmarks/style-samples.mjs` 渲染时读取清单并写入 `review.json` / `review.md`；清单缺少条目直接失败（防止新增第 28 个版式/样板漏登记）。`tests/style-sample-manifest.test.mjs` 校验 56 条组合、路径、fixture、状态值、无重复/无遗漏。
+- 状态如实标注：6 张 `org_chart` / `roadmap` 参数化样板为 `reviewed-pass`（P3 已人工查看并记录观察）；既有 50 张 P1 预设样张标为 `pending`（本轮 P3 未逐张重新人工抽检，不伪称已抽检），后续可按清单补抽检并更新状态。
+
+**6. 生产 telemetry 后续独立工作项（不判定 P3 未完成）**
+
+仓库内仍无生产 Agent 使用 telemetry；当前测试/基线只证明实现正确性、已知失败案例覆盖、参数化边界与已知样板视觉质量，不能证明真实生产中 Agent 版式选择已改善。作为后续独立工作项，最少采集（不采集完整业务文案，仅结构/错误类型/匿名统计）：
+
+| 指标 | 用途 |
+| --- | --- |
+| layout selection | Agent 选了什么版式（固定/参数化/低层 elements 比例） |
+| validation failure | 哪些参数/路径导致失败（如 params.items...） |
+| capacity warning | 哪些旧版式发生容量问题、丢弃数量 |
+| content loss risk | 是否存在静默/显式内容丢失风险 |
+| fallback usage | 是否退回旧版式/低层 elements |
+| user correction | 用户是否手动调整或重新生成 |
+
+**最终门禁（加固提交后重新执行）**：`npx tsc --noEmit`；全量测试 **224 pass**；`npm run gate:style`（114 项样式测试 + golden skeleton）通过；`npm run gate:style:full` 通过（56 张 L4，清单校验通过）；`npm run verify`；`build --page-only`；旧 48 基线哈希不变；P1/P2 提交未改写，P3 提交未混入 T 实验；工作区干净。

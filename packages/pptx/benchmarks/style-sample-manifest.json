@@ -1,0 +1,462 @@
+{
+  "version": 1,
+  "generated_from": [
+    "tests/fixtures/style-sample-pages.mjs STYLE_SAMPLE_PAGES (5) × STYLE_SAMPLE_PRESET_IDS (10)",
+    "tests/fixtures/layout-sample-pages.mjs ORG_CHART_SAMPLE_PAGE / ROADMAP_SAMPLE_PAGE × 3 coverage presets"
+  ],
+  "review_status_values": [
+    "reviewed-pass",
+    "pending"
+  ],
+  "note": "L4 样张清单（56 条）；只记录人工/Agent 视觉抽检状态，不做像素 diff。新增版式/样板必须同步更新本清单。",
+  "samples": [
+    {
+      "layout": "cover_typography_hero",
+      "preset": "consulting-navy",
+      "fixture": "tests/fixtures/style-sample-pages.mjs#STYLE_SAMPLE_PAGES[0]",
+      "render_path": "benchmarks/.render/style/consulting-navy/page-1.png",
+      "review_status": "pending",
+      "review_notes": "P1 既有预设样张；P3 本轮未重新逐张人工抽检，待后续 L4 抽检。"
+    },
+    {
+      "layout": "three_column_cards",
+      "preset": "consulting-navy",
+      "fixture": "tests/fixtures/style-sample-pages.mjs#STYLE_SAMPLE_PAGES[1]",
+      "render_path": "benchmarks/.render/style/consulting-navy/page-2.png",
+      "review_status": "pending",
+      "review_notes": "P1 既有预设样张；P3 本轮未重新逐张人工抽检，待后续 L4 抽检。"
+    },
+    {
+      "layout": "chart_with_insight",
+      "preset": "consulting-navy",
+      "fixture": "tests/fixtures/style-sample-pages.mjs#STYLE_SAMPLE_PAGES[2]",
+      "render_path": "benchmarks/.render/style/consulting-navy/page-3.png",
+      "review_status": "pending",
+      "review_notes": "P1 既有预设样张；P3 本轮未重新逐张人工抽检，待后续 L4 抽检。"
+    },
+    {
+      "layout": "two_column_comparison",
+      "preset": "consulting-navy",
+      "fixture": "tests/fixtures/style-sample-pages.mjs#STYLE_SAMPLE_PAGES[3]",
+      "render_path": "benchmarks/.render/style/consulting-navy/page-4.png",
+      "review_status": "pending",
+      "review_notes": "P1 既有预设样张；P3 本轮未重新逐张人工抽检，待后续 L4 抽检。"
+    },
+    {
+      "layout": "closing_thank_you",
+      "preset": "consulting-navy",
+      "fixture": "tests/fixtures/style-sample-pages.mjs#STYLE_SAMPLE_PAGES[4]",
+      "render_path": "benchmarks/.render/style/consulting-navy/page-5.png",
+      "review_status": "pending",
+      "review_notes": "P1 既有预设样张；P3 本轮未重新逐张人工抽检，待后续 L4 抽检。"
+    },
+    {
+      "layout": "org_chart",
+      "preset": "consulting-navy",
+      "fixture": "tests/fixtures/layout-sample-pages.mjs#ORG_CHART_SAMPLE_PAGE",
+      "render_path": "benchmarks/.render/style/consulting-navy/page-6.png",
+      "review_status": "reviewed-pass",
+      "review_notes": "P3-C1 L4 人工查看（P3 评审）：三层 9 节点层级、正交连接线、根节点强调清晰；文字无溢出/重叠。"
+    },
+    {
+      "layout": "roadmap",
+      "preset": "consulting-navy",
+      "fixture": "tests/fixtures/layout-sample-pages.mjs#ROADMAP_SAMPLE_PAGE",
+      "render_path": "benchmarks/.render/style/consulting-navy/page-7.png",
+      "review_status": "reviewed-pass",
+      "review_notes": "P3-C2 L4 人工查看（P3 评审）：3 列等宽、period 可读性回退正常、bullet 对齐；无溢出/遮挡。"
+    },
+    {
+      "layout": "cover_typography_hero",
+      "preset": "tech-dark",
+      "fixture": "tests/fixtures/style-sample-pages.mjs#STYLE_SAMPLE_PAGES[0]",
+      "render_path": "benchmarks/.render/style/tech-dark/page-1.png",
+      "review_status": "pending",
+      "review_notes": "P1 既有预设样张；P3 本轮未重新逐张人工抽检，待后续 L4 抽检。"
+    },
+    {
+      "layout": "three_column_cards",
+      "preset": "tech-dark",
+      "fixture": "tests/fixtures/style-sample-pages.mjs#STYLE_SAMPLE_PAGES[1]",
+      "render_path": "benchmarks/.render/style/tech-dark/page-2.png",
+      "review_status": "pending",
+      "review_notes": "P1 既有预设样张；P3 本轮未重新逐张人工抽检，待后续 L4 抽检。"
+    },
+    {
+      "layout": "chart_with_insight",
+      "preset": "tech-dark",
+      "fixture": "tests/fixtures/style-sample-pages.mjs#STYLE_SAMPLE_PAGES[2]",
+      "render_path": "benchmarks/.render/style/tech-dark/page-3.png",
+      "review_status": "pending",
+      "review_notes": "P1 既有预设样张；P3 本轮未重新逐张人工抽检，待后续 L4 抽检。"
+    },
+    {
+      "layout": "two_column_comparison",
+      "preset": "tech-dark",
+      "fixture": "tests/fixtures/style-sample-pages.mjs#STYLE_SAMPLE_PAGES[3]",
+      "render_path": "benchmarks/.render/style/tech-dark/page-4.png",
+      "review_status": "pending",
+      "review_notes": "P1 既有预设样张；P3 本轮未重新逐张人工抽检，待后续 L4 抽检。"
+    },
+    {
+      "layout": "closing_thank_you",
+      "preset": "tech-dark",
+      "fixture": "tests/fixtures/style-sample-pages.mjs#STYLE_SAMPLE_PAGES[4]",
+      "render_path": "benchmarks/.render/style/tech-dark/page-5.png",
+      "review_status": "pending",
+      "review_notes": "P1 既有预设样张；P3 本轮未重新逐张人工抽检，待后续 L4 抽检。"
+    },
+    {
+      "layout": "cover_typography_hero",
+      "preset": "editorial-warm",
+      "fixture": "tests/fixtures/style-sample-pages.mjs#STYLE_SAMPLE_PAGES[0]",
+      "render_path": "benchmarks/.render/style/editorial-warm/page-1.png",
+      "review_status": "pending",
+      "review_notes": "P1 既有预设样张；P3 本轮未重新逐张人工抽检，待后续 L4 抽检。"
+    },
+    {
+      "layout": "three_column_cards",
+      "preset": "editorial-warm",
+      "fixture": "tests/fixtures/style-sample-pages.mjs#STYLE_SAMPLE_PAGES[1]",
+      "render_path": "benchmarks/.render/style/editorial-warm/page-2.png",
+      "review_status": "pending",
+      "review_notes": "P1 既有预设样张；P3 本轮未重新逐张人工抽检，待后续 L4 抽检。"
+    },
+    {
+      "layout": "chart_with_insight",
+      "preset": "editorial-warm",
+      "fixture": "tests/fixtures/style-sample-pages.mjs#STYLE_SAMPLE_PAGES[2]",
+      "render_path": "benchmarks/.render/style/editorial-warm/page-3.png",
+      "review_status": "pending",
+      "review_notes": "P1 既有预设样张；P3 本轮未重新逐张人工抽检，待后续 L4 抽检。"
+    },
+    {
+      "layout": "two_column_comparison",
+      "preset": "editorial-warm",
+      "fixture": "tests/fixtures/style-sample-pages.mjs#STYLE_SAMPLE_PAGES[3]",
+      "render_path": "benchmarks/.render/style/editorial-warm/page-4.png",
+      "review_status": "pending",
+      "review_notes": "P1 既有预设样张；P3 本轮未重新逐张人工抽检，待后续 L4 抽检。"
+    },
+    {
+      "layout": "closing_thank_you",
+      "preset": "editorial-warm",
+      "fixture": "tests/fixtures/style-sample-pages.mjs#STYLE_SAMPLE_PAGES[4]",
+      "render_path": "benchmarks/.render/style/editorial-warm/page-5.png",
+      "review_status": "pending",
+      "review_notes": "P1 既有预设样张；P3 本轮未重新逐张人工抽检，待后续 L4 抽检。"
+    },
+    {
+      "layout": "cover_typography_hero",
+      "preset": "minimal-mono",
+      "fixture": "tests/fixtures/style-sample-pages.mjs#STYLE_SAMPLE_PAGES[0]",
+      "render_path": "benchmarks/.render/style/minimal-mono/page-1.png",
+      "review_status": "pending",
+      "review_notes": "P1 既有预设样张；P3 本轮未重新逐张人工抽检，待后续 L4 抽检。"
+    },
+    {
+      "layout": "three_column_cards",
+      "preset": "minimal-mono",
+      "fixture": "tests/fixtures/style-sample-pages.mjs#STYLE_SAMPLE_PAGES[1]",
+      "render_path": "benchmarks/.render/style/minimal-mono/page-2.png",
+      "review_status": "pending",
+      "review_notes": "P1 既有预设样张；P3 本轮未重新逐张人工抽检，待后续 L4 抽检。"
+    },
+    {
+      "layout": "chart_with_insight",
+      "preset": "minimal-mono",
+      "fixture": "tests/fixtures/style-sample-pages.mjs#STYLE_SAMPLE_PAGES[2]",
+      "render_path": "benchmarks/.render/style/minimal-mono/page-3.png",
+      "review_status": "pending",
+      "review_notes": "P1 既有预设样张；P3 本轮未重新逐张人工抽检，待后续 L4 抽检。"
+    },
+    {
+      "layout": "two_column_comparison",
+      "preset": "minimal-mono",
+      "fixture": "tests/fixtures/style-sample-pages.mjs#STYLE_SAMPLE_PAGES[3]",
+      "render_path": "benchmarks/.render/style/minimal-mono/page-4.png",
+      "review_status": "pending",
+      "review_notes": "P1 既有预设样张；P3 本轮未重新逐张人工抽检，待后续 L4 抽检。"
+    },
+    {
+      "layout": "closing_thank_you",
+      "preset": "minimal-mono",
+      "fixture": "tests/fixtures/style-sample-pages.mjs#STYLE_SAMPLE_PAGES[4]",
+      "render_path": "benchmarks/.render/style/minimal-mono/page-5.png",
+      "review_status": "pending",
+      "review_notes": "P1 既有预设样张；P3 本轮未重新逐张人工抽检，待后续 L4 抽检。"
+    },
+    {
+      "layout": "cover_typography_hero",
+      "preset": "fresh-teal",
+      "fixture": "tests/fixtures/style-sample-pages.mjs#STYLE_SAMPLE_PAGES[0]",
+      "render_path": "benchmarks/.render/style/fresh-teal/page-1.png",
+      "review_status": "pending",
+      "review_notes": "P1 既有预设样张；P3 本轮未重新逐张人工抽检，待后续 L4 抽检。"
+    },
+    {
+      "layout": "three_column_cards",
+      "preset": "fresh-teal",
+      "fixture": "tests/fixtures/style-sample-pages.mjs#STYLE_SAMPLE_PAGES[1]",
+      "render_path": "benchmarks/.render/style/fresh-teal/page-2.png",
+      "review_status": "pending",
+      "review_notes": "P1 既有预设样张；P3 本轮未重新逐张人工抽检，待后续 L4 抽检。"
+    },
+    {
+      "layout": "chart_with_insight",
+      "preset": "fresh-teal",
+      "fixture": "tests/fixtures/style-sample-pages.mjs#STYLE_SAMPLE_PAGES[2]",
+      "render_path": "benchmarks/.render/style/fresh-teal/page-3.png",
+      "review_status": "pending",
+      "review_notes": "P1 既有预设样张；P3 本轮未重新逐张人工抽检，待后续 L4 抽检。"
+    },
+    {
+      "layout": "two_column_comparison",
+      "preset": "fresh-teal",
+      "fixture": "tests/fixtures/style-sample-pages.mjs#STYLE_SAMPLE_PAGES[3]",
+      "render_path": "benchmarks/.render/style/fresh-teal/page-4.png",
+      "review_status": "pending",
+      "review_notes": "P1 既有预设样张；P3 本轮未重新逐张人工抽检，待后续 L4 抽检。"
+    },
+    {
+      "layout": "closing_thank_you",
+      "preset": "fresh-teal",
+      "fixture": "tests/fixtures/style-sample-pages.mjs#STYLE_SAMPLE_PAGES[4]",
+      "render_path": "benchmarks/.render/style/fresh-teal/page-5.png",
+      "review_status": "pending",
+      "review_notes": "P1 既有预设样张；P3 本轮未重新逐张人工抽检，待后续 L4 抽检。"
+    },
+    {
+      "layout": "cover_typography_hero",
+      "preset": "bold-red",
+      "fixture": "tests/fixtures/style-sample-pages.mjs#STYLE_SAMPLE_PAGES[0]",
+      "render_path": "benchmarks/.render/style/bold-red/page-1.png",
+      "review_status": "pending",
+      "review_notes": "P1 既有预设样张；P3 本轮未重新逐张人工抽检，待后续 L4 抽检。"
+    },
+    {
+      "layout": "three_column_cards",
+      "preset": "bold-red",
+      "fixture": "tests/fixtures/style-sample-pages.mjs#STYLE_SAMPLE_PAGES[1]",
+      "render_path": "benchmarks/.render/style/bold-red/page-2.png",
+      "review_status": "pending",
+      "review_notes": "P1 既有预设样张；P3 本轮未重新逐张人工抽检，待后续 L4 抽检。"
+    },
+    {
+      "layout": "chart_with_insight",
+      "preset": "bold-red",
+      "fixture": "tests/fixtures/style-sample-pages.mjs#STYLE_SAMPLE_PAGES[2]",
+      "render_path": "benchmarks/.render/style/bold-red/page-3.png",
+      "review_status": "pending",
+      "review_notes": "P1 既有预设样张；P3 本轮未重新逐张人工抽检，待后续 L4 抽检。"
+    },
+    {
+      "layout": "two_column_comparison",
+      "preset": "bold-red",
+      "fixture": "tests/fixtures/style-sample-pages.mjs#STYLE_SAMPLE_PAGES[3]",
+      "render_path": "benchmarks/.render/style/bold-red/page-4.png",
+      "review_status": "pending",
+      "review_notes": "P1 既有预设样张；P3 本轮未重新逐张人工抽检，待后续 L4 抽检。"
+    },
+    {
+      "layout": "closing_thank_you",
+      "preset": "bold-red",
+      "fixture": "tests/fixtures/style-sample-pages.mjs#STYLE_SAMPLE_PAGES[4]",
+      "render_path": "benchmarks/.render/style/bold-red/page-5.png",
+      "review_status": "pending",
+      "review_notes": "P1 既有预设样张；P3 本轮未重新逐张人工抽检，待后续 L4 抽检。"
+    },
+    {
+      "layout": "org_chart",
+      "preset": "bold-red",
+      "fixture": "tests/fixtures/layout-sample-pages.mjs#ORG_CHART_SAMPLE_PAGE",
+      "render_path": "benchmarks/.render/style/bold-red/page-6.png",
+      "review_status": "reviewed-pass",
+      "review_notes": "P3-C1 L4 人工查看（P3 评审）：三层 9 节点层级、正交连接线、根节点强调清晰；文字无溢出/重叠。"
+    },
+    {
+      "layout": "roadmap",
+      "preset": "bold-red",
+      "fixture": "tests/fixtures/layout-sample-pages.mjs#ROADMAP_SAMPLE_PAGE",
+      "render_path": "benchmarks/.render/style/bold-red/page-7.png",
+      "review_status": "reviewed-pass",
+      "review_notes": "P3-C2 L4 人工查看（P3 评审）：3 列等宽、period 可读性回退正常、bullet 对齐；无溢出/遮挡。"
+    },
+    {
+      "layout": "cover_typography_hero",
+      "preset": "corporate-light",
+      "fixture": "tests/fixtures/style-sample-pages.mjs#STYLE_SAMPLE_PAGES[0]",
+      "render_path": "benchmarks/.render/style/corporate-light/page-1.png",
+      "review_status": "pending",
+      "review_notes": "P1 既有预设样张；P3 本轮未重新逐张人工抽检，待后续 L4 抽检。"
+    },
+    {
+      "layout": "three_column_cards",
+      "preset": "corporate-light",
+      "fixture": "tests/fixtures/style-sample-pages.mjs#STYLE_SAMPLE_PAGES[1]",
+      "render_path": "benchmarks/.render/style/corporate-light/page-2.png",
+      "review_status": "pending",
+      "review_notes": "P1 既有预设样张；P3 本轮未重新逐张人工抽检，待后续 L4 抽检。"
+    },
+    {
+      "layout": "chart_with_insight",
+      "preset": "corporate-light",
+      "fixture": "tests/fixtures/style-sample-pages.mjs#STYLE_SAMPLE_PAGES[2]",
+      "render_path": "benchmarks/.render/style/corporate-light/page-3.png",
+      "review_status": "pending",
+      "review_notes": "P1 既有预设样张；P3 本轮未重新逐张人工抽检，待后续 L4 抽检。"
+    },
+    {
+      "layout": "two_column_comparison",
+      "preset": "corporate-light",
+      "fixture": "tests/fixtures/style-sample-pages.mjs#STYLE_SAMPLE_PAGES[3]",
+      "render_path": "benchmarks/.render/style/corporate-light/page-4.png",
+      "review_status": "pending",
+      "review_notes": "P1 既有预设样张；P3 本轮未重新逐张人工抽检，待后续 L4 抽检。"
+    },
+    {
+      "layout": "closing_thank_you",
+      "preset": "corporate-light",
+      "fixture": "tests/fixtures/style-sample-pages.mjs#STYLE_SAMPLE_PAGES[4]",
+      "render_path": "benchmarks/.render/style/corporate-light/page-5.png",
+      "review_status": "pending",
+      "review_notes": "P1 既有预设样张；P3 本轮未重新逐张人工抽检，待后续 L4 抽检。"
+    },
+    {
+      "layout": "org_chart",
+      "preset": "corporate-light",
+      "fixture": "tests/fixtures/layout-sample-pages.mjs#ORG_CHART_SAMPLE_PAGE",
+      "render_path": "benchmarks/.render/style/corporate-light/page-6.png",
+      "review_status": "reviewed-pass",
+      "review_notes": "P3-C1 L4 人工查看（P3 评审）：三层 9 节点层级、正交连接线、根节点强调清晰；文字无溢出/重叠。"
+    },
+    {
+      "layout": "roadmap",
+      "preset": "corporate-light",
+      "fixture": "tests/fixtures/layout-sample-pages.mjs#ROADMAP_SAMPLE_PAGE",
+      "render_path": "benchmarks/.render/style/corporate-light/page-7.png",
+      "review_status": "reviewed-pass",
+      "review_notes": "P3-C2 L4 人工查看（P3 评审）：3 列等宽、period 可读性回退正常、bullet 对齐；无溢出/遮挡。"
+    },
+    {
+      "layout": "cover_typography_hero",
+      "preset": "finance-clean",
+      "fixture": "tests/fixtures/style-sample-pages.mjs#STYLE_SAMPLE_PAGES[0]",
+      "render_path": "benchmarks/.render/style/finance-clean/page-1.png",
+      "review_status": "pending",
+      "review_notes": "P1 既有预设样张；P3 本轮未重新逐张人工抽检，待后续 L4 抽检。"
+    },
+    {
+      "layout": "three_column_cards",
+      "preset": "finance-clean",
+      "fixture": "tests/fixtures/style-sample-pages.mjs#STYLE_SAMPLE_PAGES[1]",
+      "render_path": "benchmarks/.render/style/finance-clean/page-2.png",
+      "review_status": "pending",
+      "review_notes": "P1 既有预设样张；P3 本轮未重新逐张人工抽检，待后续 L4 抽检。"
+    },
+    {
+      "layout": "chart_with_insight",
+      "preset": "finance-clean",
+      "fixture": "tests/fixtures/style-sample-pages.mjs#STYLE_SAMPLE_PAGES[2]",
+      "render_path": "benchmarks/.render/style/finance-clean/page-3.png",
+      "review_status": "pending",
+      "review_notes": "P1 既有预设样张；P3 本轮未重新逐张人工抽检，待后续 L4 抽检。"
+    },
+    {
+      "layout": "two_column_comparison",
+      "preset": "finance-clean",
+      "fixture": "tests/fixtures/style-sample-pages.mjs#STYLE_SAMPLE_PAGES[3]",
+      "render_path": "benchmarks/.render/style/finance-clean/page-4.png",
+      "review_status": "pending",
+      "review_notes": "P1 既有预设样张；P3 本轮未重新逐张人工抽检，待后续 L4 抽检。"
+    },
+    {
+      "layout": "closing_thank_you",
+      "preset": "finance-clean",
+      "fixture": "tests/fixtures/style-sample-pages.mjs#STYLE_SAMPLE_PAGES[4]",
+      "render_path": "benchmarks/.render/style/finance-clean/page-5.png",
+      "review_status": "pending",
+      "review_notes": "P1 既有预设样张；P3 本轮未重新逐张人工抽检，待后续 L4 抽检。"
+    },
+    {
+      "layout": "cover_typography_hero",
+      "preset": "academic",
+      "fixture": "tests/fixtures/style-sample-pages.mjs#STYLE_SAMPLE_PAGES[0]",
+      "render_path": "benchmarks/.render/style/academic/page-1.png",
+      "review_status": "pending",
+      "review_notes": "P1 既有预设样张；P3 本轮未重新逐张人工抽检，待后续 L4 抽检。"
+    },
+    {
+      "layout": "three_column_cards",
+      "preset": "academic",
+      "fixture": "tests/fixtures/style-sample-pages.mjs#STYLE_SAMPLE_PAGES[1]",
+      "render_path": "benchmarks/.render/style/academic/page-2.png",
+      "review_status": "pending",
+      "review_notes": "P1 既有预设样张；P3 本轮未重新逐张人工抽检，待后续 L4 抽检。"
+    },
+    {
+      "layout": "chart_with_insight",
+      "preset": "academic",
+      "fixture": "tests/fixtures/style-sample-pages.mjs#STYLE_SAMPLE_PAGES[2]",
+      "render_path": "benchmarks/.render/style/academic/page-3.png",
+      "review_status": "pending",
+      "review_notes": "P1 既有预设样张；P3 本轮未重新逐张人工抽检，待后续 L4 抽检。"
+    },
+    {
+      "layout": "two_column_comparison",
+      "preset": "academic",
+      "fixture": "tests/fixtures/style-sample-pages.mjs#STYLE_SAMPLE_PAGES[3]",
+      "render_path": "benchmarks/.render/style/academic/page-4.png",
+      "review_status": "pending",
+      "review_notes": "P1 既有预设样张；P3 本轮未重新逐张人工抽检，待后续 L4 抽检。"
+    },
+    {
+      "layout": "closing_thank_you",
+      "preset": "academic",
+      "fixture": "tests/fixtures/style-sample-pages.mjs#STYLE_SAMPLE_PAGES[4]",
+      "render_path": "benchmarks/.render/style/academic/page-5.png",
+      "review_status": "pending",
+      "review_notes": "P1 既有预设样张；P3 本轮未重新逐张人工抽检，待后续 L4 抽检。"
+    },
+    {
+      "layout": "cover_typography_hero",
+      "preset": "government-formal",
+      "fixture": "tests/fixtures/style-sample-pages.mjs#STYLE_SAMPLE_PAGES[0]",
+      "render_path": "benchmarks/.render/style/government-formal/page-1.png",
+      "review_status": "pending",
+      "review_notes": "P1 既有预设样张；P3 本轮未重新逐张人工抽检，待后续 L4 抽检。"
+    },
+    {
+      "layout": "three_column_cards",
+      "preset": "government-formal",
+      "fixture": "tests/fixtures/style-sample-pages.mjs#STYLE_SAMPLE_PAGES[1]",
+      "render_path": "benchmarks/.render/style/government-formal/page-2.png",
+      "review_status": "pending",
+      "review_notes": "P1 既有预设样张；P3 本轮未重新逐张人工抽检，待后续 L4 抽检。"
+    },
+    {
+      "layout": "chart_with_insight",
+      "preset": "government-formal",
+      "fixture": "tests/fixtures/style-sample-pages.mjs#STYLE_SAMPLE_PAGES[2]",
+      "render_path": "benchmarks/.render/style/government-formal/page-3.png",
+      "review_status": "pending",
+      "review_notes": "P1 既有预设样张；P3 本轮未重新逐张人工抽检，待后续 L4 抽检。"
+    },
+    {
+      "layout": "two_column_comparison",
+      "preset": "government-formal",
+      "fixture": "tests/fixtures/style-sample-pages.mjs#STYLE_SAMPLE_PAGES[3]",
+      "render_path": "benchmarks/.render/style/government-formal/page-4.png",
+      "review_status": "pending",
+      "review_notes": "P1 既有预设样张；P3 本轮未重新逐张人工抽检，待后续 L4 抽检。"
+    },
+    {
+      "layout": "closing_thank_you",
+      "preset": "government-formal",
+      "fixture": "tests/fixtures/style-sample-pages.mjs#STYLE_SAMPLE_PAGES[4]",
+      "render_path": "benchmarks/.render/style/government-formal/page-5.png",
+      "review_status": "pending",
+      "review_notes": "P1 既有预设样张；P3 本轮未重新逐张人工抽检，待后续 L4 抽检。"
+    }
+  ]
+}

@@ -32,6 +32,7 @@ const STYLE_TESTS = [
   'tests/org-chart.test.mjs',
   'tests/roadmap.test.mjs',
   'tests/layout-capacity.test.mjs',
+  'tests/style-sample-manifest.test.mjs',
   'tests/layout-params.test.mjs',
   'tests/art-direction.test.mjs',
   'tests/style-guide.test.mjs',

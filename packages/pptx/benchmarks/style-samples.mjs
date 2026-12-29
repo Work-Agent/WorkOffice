@@ -27,6 +27,12 @@ import {
 const root = fileURLToPath(new URL('..', import.meta.url))
 const outRoot = new URL('./.render/style/', import.meta.url)
 const buildDir = new URL('./.build/', import.meta.url)
+const manifest = JSON.parse(
+  await readFile(new URL('./style-sample-manifest.json', import.meta.url), 'utf8'),
+)
+const manifestByKey = new Map(
+  manifest.samples.map((entry) => [`${entry.preset}:${entry.layout}`, entry]),
+)
 
 globalThis.Path2D = Path2D
 globalThis.Image = Image
@@ -99,6 +105,11 @@ for (const presetId of presets) {
   for (const [index, svg] of svgs.entries()) {
     const page = pages[index]
     const pngName = `page-${index + 1}.png`
+    const manifestEntry = manifestByKey.get(`${presetId}:${page.layout}`)
+    if (!manifestEntry) {
+      console.error(`样张清单缺少条目：${presetId}:${page.layout}（请更新 benchmarks/style-sample-manifest.json）`)
+      process.exit(1)
+    }
     try {
       const image = await loadImage(`data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`)
       const canvas = createCanvas(image.width, image.height)
@@ -111,6 +122,10 @@ for (const presetId of presets) {
         page: index + 1,
         layout: page.layout,
         title: page.title ?? '',
+        fixture: manifestEntry.fixture,
+        render_path: manifestEntry.render_path,
+        review_status: manifestEntry.review_status,
+        review_notes: manifestEntry.review_notes,
         width: image.width,
         height: image.height,
         bytes: png.byteLength,
@@ -122,7 +137,7 @@ for (const presetId of presets) {
   }
 }
 
-console.table(rows.map((row) => ({ preset: row.preset, page: row.page, layout: row.layout, bytes: row.bytes, error: row.error })))
+console.table(rows.map((row) => ({ preset: row.preset, page: row.page, layout: row.layout, review: row.review_status, bytes: row.bytes, error: row.error })))
 if (rows.some((row) => row.error)) process.exit(1)
 
 const expected = presets.reduce((sum, id) => sum + pagesFor(id).length, 0)
@@ -134,11 +149,16 @@ if (rows.length !== expected) {
 const review = {
   generatedBy: 'benchmarks/style-samples.mjs',
   presets,
+  manifest: 'benchmarks/style-sample-manifest.json',
   pages: rows.map((row) => ({
     preset: row.preset,
     page: row.page,
     layout: row.layout,
     title: row.title,
+    fixture: row.fixture,
+    render_path: row.render_path,
+    review_status: row.review_status,
+    review_notes: row.review_notes,
     image: row.image,
     width: row.width,
     height: row.height,
@@ -164,6 +184,10 @@ const markdown = [
     `## ${row.preset} · p${row.page} (${row.layout}) — ${row.title}`,
     '',
     `![${row.preset} page ${row.page}](${row.image})`,
+    '',
+    `fixture: \`${row.fixture}\` · render_path: \`${row.render_path}\` · review_status: **${row.review_status}**`,
+    '',
+    `review_notes: ${row.review_notes}`,
     '',
   ]),
   '## Rubric',

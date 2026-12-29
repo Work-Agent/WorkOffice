@@ -70,6 +70,34 @@ export const ORG_CHART_MAX_DEPTH = 3
 export const ROADMAP_MIN_PHASES = 2
 export const ROADMAP_MAX_PHASES = 5
 export const ROADMAP_MAX_ITEMS = 4
+/** roadmap 可读性下限（字号自适应不得低于这些值；低于时由 fit 校验报错建议拆页）。 */
+export const ROADMAP_MIN_NAME_PT = 16
+export const ROADMAP_MIN_ITEM_PT = 12
+export const ROADMAP_MIN_PERIOD_PT = 12
+export const ROADMAP_CARD_TOP = 180
+export const ROADMAP_CARD_HEIGHT = 460
+
+export interface RoadmapMetrics {
+  gap: number
+  colWidth: number
+  pad: number
+  headerHeight: number
+  innerWidth: number
+  itemsHeight: number
+}
+
+/** roadmap 几何（Builder 与 fit 校验共用同一组数值，避免验证/渲染漂移）。 */
+export function roadmapMetrics(phaseCount: number): RoadmapMetrics {
+  const n = phaseCount
+  const contentWidth = 1120
+  const gap = n <= 2 ? 32 : n === 3 ? 24 : n === 4 ? 20 : 16
+  const colWidth = Math.floor((contentWidth - gap * (n - 1)) / n)
+  const pad = n >= 4 ? 16 : 24
+  const headerHeight = n >= 5 ? 104 : 112
+  const innerWidth = colWidth - pad * 2
+  const itemsHeight = ROADMAP_CARD_HEIGHT - pad * 2 - headerHeight - 20
+  return { gap, colWidth, pad, headerHeight, innerWidth, itemsHeight }
+}
 
 export interface ParameterizedLayoutGuide {
   layout: string
@@ -127,6 +155,9 @@ interface OrgValidationState {
   maxDepth: number
   deepPath: string | null
   omittedOptional: number
+  /** 递归栈：检测循环引用；seen：检测同一对象被多个父节点共享引用。 */
+  active: WeakSet<object>
+  seen: WeakSet<object>
 }
 
 function validateOrgNode(
@@ -137,13 +168,23 @@ function validateOrgNode(
   warnings: LayoutParamIssue[],
   state: OrgValidationState,
 ): void {
-  state.total += 1
-  if (depth > state.maxDepth) state.maxDepth = depth
-  if (depth > ORG_CHART_MAX_DEPTH && state.deepPath === null) state.deepPath = path
   if (!isRecord(raw)) {
     errors.push({ path, message: '需要对象 { name, role?, note?, children? }' })
     return
   }
+  if (state.active.has(raw)) {
+    errors.push({ path, message: '检测到循环引用（节点对象被祖先节点引用）' })
+    return
+  }
+  if (state.seen.has(raw)) {
+    errors.push({ path, message: '节点对象被重复引用（同一对象不能复用为多个节点）' })
+    return
+  }
+  state.active.add(raw)
+  state.seen.add(raw)
+  state.total += 1
+  if (depth > state.maxDepth) state.maxDepth = depth
+  if (depth > ORG_CHART_MAX_DEPTH && state.deepPath === null) state.deepPath = path
   for (const key of Object.keys(raw)) {
     if (!NODE_KEYS.has(key))
       warnings.push({ path: `${path}.${key}`, message: '未知字段（已忽略）' })
@@ -174,21 +215,88 @@ function validateOrgNode(
   }
 
   const children = raw['children']
-  if (children === undefined) return
+  if (children === undefined) {
+    state.active.delete(raw)
+    return
+  }
   if (children === null) {
     errors.push({ path: `${path}.children`, message: '需要数组（不要传 null）' })
+    state.active.delete(raw)
     return
   }
   if (!Array.isArray(children)) {
     errors.push({ path: `${path}.children`, message: '需要数组' })
+    state.active.delete(raw)
     return
   }
   for (const [index, child] of children.entries())
     validateOrgNode(child, `${path}.children[${index}]`, depth + 1, errors, warnings, state)
+  state.active.delete(raw)
 }
 
 const ROADMAP_ROOT_KEYS = new Set(['phases'])
 const ROADMAP_PHASE_KEYS = new Set(['name', 'period', 'items'])
+
+
+const FULLWIDTH_RE = /[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe4f\uff00-\uff60\uffe0-\uffe6]/u
+
+function roadmapTextUnits(text: string): number {
+  let units = 0
+  for (const ch of text) {
+    if (/\s/.test(ch)) units += 0.35
+    else if (FULLWIDTH_RE.test(ch)) units += 1
+    else units += 0.55
+  }
+  return Math.max(1, units)
+}
+
+function roadmapLines(text: string, widthPx: number, pt: number): number {
+  const glyphPx = pt * (96 / 72)
+  const perLine = Math.max(1, Math.floor(widthPx / glyphPx))
+  return Math.max(1, Math.ceil(roadmapTextUnits(text) / perLine))
+}
+
+/**
+ * 可读性下限校验：字号自适应只降到 ROADMAP_MIN_*_PT；若在最小字号下
+ * 列头或某阶段条目仍放不下，直接报错并建议拆页/缩短（不生成无法阅读的页面）。
+ * 这是确定性估算，与 Builder 共用 roadmapMetrics() 几何。
+ */
+function validateRoadmapFit(phases: RoadmapPhase[], errors: LayoutParamIssue[]): void {
+  const metrics = roadmapMetrics(phases.length)
+  const periodLineH = ROADMAP_MIN_PERIOD_PT * (96 / 72) * 1.1
+  const nameLineH = ROADMAP_MIN_NAME_PT * (96 / 72) * 1.08
+  const itemLineH = ROADMAP_MIN_ITEM_PT * (96 / 72) * 1.22
+  const itemSpace = Math.round(ROADMAP_MIN_ITEM_PT * 0.7)
+  for (const [phaseIndex, phase] of phases.entries()) {
+    const period = typeof phase.period === 'string' ? phase.period.trim() : ''
+    const name = typeof phase.name === 'string' ? phase.name.trim() : ''
+    const periodLines = period ? roadmapLines(period, metrics.innerWidth, ROADMAP_MIN_PERIOD_PT) : 0
+    const nameLines = roadmapLines(name, metrics.innerWidth, ROADMAP_MIN_NAME_PT)
+    const headerUsed =
+      (periodLines > 0 ? periodLines * periodLineH + 4 : 0) + nameLines * nameLineH
+    if (headerUsed > metrics.headerHeight + 4) {
+      errors.push({
+        path:
+          period && periodLines > nameLines
+            ? `params.phases[${phaseIndex}].period`
+            : `params.phases[${phaseIndex}].name`,
+        message: `roadmap 阶段列头文案过长：在最小字号 ${ROADMAP_MIN_NAME_PT}pt 下仍无法完整显示，建议拆页或缩短阶段名/period`,
+      })
+    }
+    let used = 0
+    for (const [itemIndex, rawItem] of phase.items.entries()) {
+      const text = typeof rawItem === 'string' ? rawItem.trim() : ''
+      const lines = roadmapLines(text, metrics.innerWidth, ROADMAP_MIN_ITEM_PT)
+      used += lines * itemLineH + (itemIndex < phase.items.length - 1 ? itemSpace : 0)
+      if (used > metrics.itemsHeight + 4) {
+        errors.push({
+          path: `params.phases[${phaseIndex}].items[${itemIndex}]`,
+          message: `roadmap 条目文案过长：在最小字号 ${ROADMAP_MIN_ITEM_PT}pt 下仍无法完整显示，建议拆页或缩短条目`,
+        })
+      }
+    }
+  }
+}
 
 function validateRoadmapParams(params: unknown): LayoutParamValidation {
   const errors: LayoutParamIssue[] = []
@@ -248,7 +356,8 @@ function validateRoadmapParams(params: unknown): LayoutParamValidation {
       errors.push({ path: `${phasePath}.period`, message: '需要字符串（可选字段不要传 null）' })
     else if (typeof period !== 'string')
       errors.push({ path: `${phasePath}.period`, message: '需要字符串' })
-    else if (!period.trim()) omittedPeriods += 1
+    else if (!period.trim())
+      errors.push({ path: `${phasePath}.period`, message: '不能为空（可选字段请直接省略）' })
 
     const items = rawPhase['items']
     if (items === undefined) {
@@ -281,6 +390,7 @@ function validateRoadmapParams(params: unknown): LayoutParamValidation {
     }
   }
 
+  if (errors.length === 0) validateRoadmapFit(phases as RoadmapPhase[], errors)
   if (errors.length === 0 && omittedPeriods > 0)
     notes.push(`roadmap 省略 ${omittedPeriods} 个阶段 period，列头仅显示阶段名`)
 
@@ -324,6 +434,8 @@ function validateOrgChartParams(params: unknown): LayoutParamValidation {
     maxDepth: 0,
     deepPath: null,
     omittedOptional: 0,
+    active: new WeakSet(),
+    seen: new WeakSet(),
   }
   for (const [index, node] of items.entries())
     validateOrgNode(node, `params.items[${index}]`, 1, errors, warnings, state)

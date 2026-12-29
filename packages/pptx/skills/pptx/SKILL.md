@@ -402,6 +402,8 @@ pptx_review({ ref, round: 1, verdicts: [
 }
 ```
 
+`name` / `period` / `items` 中已提供但为空字符串或纯空白都按非法内容报 error（可选字段请直接省略）。
+
 边界示例：2 个阶段、每阶段 1 项且省略 `period`：`{"params":{"phases":[{"name":"启动","items":["立项"]},{"name":"上线","items":["发布"]}]}}`（省略 period 会汇总为 notes，列头仅显示阶段名）；最大 5 阶段 × 每阶段 4 项。
 
 错误示例（会被 `check`/`create` 拒绝，不会生成缺内容的页面）：

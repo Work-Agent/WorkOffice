@@ -683,7 +683,7 @@ export interface ExpandedDeck {
   notes: string[]
 }
 
-// 固定版式历史容量（layers 里用 slice 截断的字段）：超出时 check/create 给 warning，
+// 固定版式历史容量（layouts 里均用 slice(0, N) 保留前 N 项/张图片；超出时 check/create 给 warning，
 // 明确告知会丢弃并指向参数化版式/拆页，避免 Agent 继续用会静默截断的旧写法。
 interface FixedLayoutCapacity {
   field: 'items' | 'images'
@@ -727,11 +727,12 @@ function fixedLayoutCapacityNote(page: DesignPage, layout: string, index: number
     count = images.length > 0 ? images.length : (page.productImages?.filter(Boolean).length ?? 0)
   }
   if (count <= cap.max) return null
+  const dropped = count - cap.max
   const label =
     cap.field === 'items'
-      ? `版式「${layout}」最多显示 ${cap.max} 项（当前 ${count} 项）`
-      : `版式「${layout}」最多显示 ${cap.max} 张图片（当前 ${count} 张）`
-  return `p${index}: warning ${label}，超出部分会被截断丢弃；${cap.hint}`
+      ? `版式「${layout}」容量上限 ${cap.max} 项（当前 ${count} 项）：保留前 ${cap.max} 项，丢弃 ${dropped} 项`
+      : `版式「${layout}」容量上限 ${cap.max} 张图片（当前 ${count} 张）：保留前 ${cap.max} 张，丢弃 ${dropped} 张`
+  return `p${index}: warning ${label}；${cap.hint}`
 }
 
 /** 高层页面 → 低层 spec。低层页面（自带 elements）原样透传。 */
