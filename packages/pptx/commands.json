@@ -107,6 +107,9 @@
         "audit": {
           "type": "boolean"
         },
+        "quality": {
+          "type": "boolean"
+        },
         "skeleton": {
           "type": "boolean"
         },

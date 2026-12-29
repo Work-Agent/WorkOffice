@@ -96,8 +96,12 @@ function actualPage(planPage) {
     return {
       ...base,
       kicker: planPage.keyMessage,
-      body: [...(planPage.evidence ?? []), planPage.takeaway],
-      title2: undefined,
+      items: [
+        {
+          title: (planPage.evidence ?? [])[0] ?? '',
+          note: planPage.takeaway ?? '',
+        },
+      ],
     }
   }
   if (planPage.pageRole === 'section') return { ...base, subtitle: planPage.brief }
@@ -242,6 +246,30 @@ test('P0-B2 check/create 集成：校验 plan、plan+pages 对账，非法拒绝
     assert.match(planLength, /页数 10 不符合长度契约（目标 11 页/)
     assert.doesNotMatch(planLength, /页数 1 不符合长度契约/)
 
+    const qualityOk = String(
+      await harness.run('check', {
+        ref: 'file:///plan-check.pptx',
+        plan: JSON.stringify(PLAN),
+        pages: JSON.stringify(ACTUAL),
+        style: 'corporate-light',
+        quality: true,
+      }),
+    )
+    assert.match(qualityOk, /整份 PPT 质量门禁：通过/)
+
+    const badQualityPages = JSON.parse(JSON.stringify(ACTUAL))
+    badQualityPages[2].title = '各大区营业额分析' // 与计划标题不一致
+    const qualityBad = String(
+      await harness.run('check', {
+        ref: 'file:///plan-check.pptx',
+        plan: JSON.stringify(PLAN),
+        pages: JSON.stringify(badQualityPages),
+        style: 'corporate-light',
+        quality: true,
+      }),
+    )
+    assert.match(qualityBad, /整份 PPT 质量门禁：未通过 · 阻断 \d+（DeckPlan 1/)
+
     const badPlan = JSON.parse(JSON.stringify(PLAN))
     badPlan.pages = badPlan.pages.filter((p) => p.id !== 's2')
     const badOut = String(await harness.run('check', { ref: 'file:///plan-check.pptx', plan: JSON.stringify(badPlan) }))
@@ -267,4 +295,42 @@ test('P0-B2 check/create 集成：校验 plan、plan+pages 对账，非法拒绝
   } finally {
     harness.stop()
   }
+})
+
+
+test('P1-A 内容与版式适配：密度/证据数超容量 error；plan+pages 版式超容量 error 并给丢弃数', () => {
+  const lowDensity = JSON.parse(JSON.stringify(PLAN))
+  const c1 = lowDensity.pages.find((p) => p.id === 'c1')
+  c1.layout = 'quote'
+  c1.contentDensity = 'high'
+  const r1 = lib.validateDeckPlan(lowDensity)
+  assert.ok(
+    r1.errors.some(
+      (e) => e.path === 'plan.pages[2].layout' && e.message.includes('内容密度 high 与低密度版式「quote」不匹配'),
+    ),
+    JSON.stringify(r1.errors),
+  )
+
+  const tooManyEvidence = JSON.parse(JSON.stringify(PLAN))
+  const c1b = tooManyEvidence.pages.find((p) => p.id === 'c1')
+  c1b.evidence = ['e1', 'e2', 'e3', 'e4', 'e5']
+  assert.ok(
+    lib.validateDeckPlan(tooManyEvidence).errors.some(
+      (e) => e.path === 'plan.pages[2].evidence' && e.message.includes('证据 5 项超出「three_column_cards」容量上限 4 项'),
+    ),
+  )
+
+  const pages = JSON.parse(JSON.stringify(ACTUAL))
+  const dataPage = pages.find((p) => p.planPageId === 'c1')
+  dataPage.items = Array.from({ length: 5 }, (_, i) => ({ title: `第 ${i + 1} 项证据`, note: '说明' }))
+  const fit = lib.checkPlanPages(PLAN, pages)
+  assert.ok(
+    fit.errors.some(
+      (e) =>
+        e.path === 'pages[2].items' &&
+        e.message.includes('容量上限 4 项（当前 5）') &&
+        e.message.includes('保留前 4 并丢弃 1'),
+    ),
+    JSON.stringify(fit.errors),
+  )
 })

@@ -76,6 +76,8 @@ export interface CheckParams {
   /** 长度契约：页数 / 时长 / auto */
   length?: unknown
   audit?: unknown
+  /** 整份 PPT 质量门禁（需要 plan + pages）：汇总计划/排版/版式适配/页面内容阻断 */
+  quality?: unknown
   skeleton?: unknown
   slide?: unknown
 }
@@ -106,6 +108,54 @@ function formatLengthFindings(findings: LengthFinding[], length: DeckLength): st
   return findings.map(
     (finding) => `${finding.level === 'error' ? 'error' : 'warning'}: ${finding.message}`,
   )
+}
+
+function qualityBlock(params: CheckParams): string[] {
+  if (params.plan === undefined || params.pages === undefined)
+    return ['整份 PPT 质量门禁：未通过 · 需要同时提供 plan 与 pages']
+  const pages = pagesOfInput(params.pages)
+  if (!pages) return ['整份 PPT 质量门禁：未通过 · pages 格式不合法']
+  const planValidation = checkPlanPages(params.plan, params.pages)
+  const planErrors = planValidation.errors.length
+  let typographyErrors = 0
+  for (const rawPage of pages) typographyErrors += typographyPageFindings(rawPage).length
+  const deck = expandDeck(pages, params.style)
+  const styleErrors = deck.validation.errors.length
+  const layoutErrors = deck.layoutErrors.length
+  let pageBlocking = 0
+  for (const expanded of deck.pages) {
+    const elements = Array.isArray(expanded['elements']) ? expanded['elements'] : []
+    const background =
+      typeof expanded['background'] === 'string' ? expanded['background'] : '#FFFFFF'
+    for (const finding of rubricFindings(elements as never[], background))
+      if (findingSeverity(finding) === 'blocking') pageBlocking += 1
+  }
+  const length = parseDeckLength(params.length)
+  const lengthErrors = length
+    ? checkDeckLength(pages.length, length).filter((f) => f.level === 'error').length
+    : 0
+  const total =
+    planErrors + typographyErrors + styleErrors + layoutErrors + pageBlocking + lengthErrors
+  const stats = planValidation.stats
+  if (total === 0)
+    return [
+      `整份 PPT 质量门禁：通过（议程覆盖 ${stats.agendaCoverage}%（${stats.coveredAgendaCount}/${stats.leafAgendaCount}） · ` +
+        `孤立页 ${stats.isolation}% · 阻断 0）`,
+    ]
+  const parts: string[] = []
+  if (planErrors) parts.push(`DeckPlan ${planErrors}`)
+  if (typographyErrors) parts.push(`排版格式 ${typographyErrors}`)
+  if (styleErrors) parts.push(`样式 ${styleErrors}`)
+  if (layoutErrors) parts.push(`版式参数 ${layoutErrors}`)
+  if (pageBlocking) parts.push(`页面内容 ${pageBlocking}`)
+  if (lengthErrors) parts.push(`长度 ${lengthErrors}`)
+  const lines = [
+    `整份 PPT 质量门禁：未通过 · 阻断 ${total}（${parts.join(' / ')}）`,
+    ...planValidation.errors.slice(0, 8).map((issue) => `plan ${issue.path}: ${issue.message}`),
+  ]
+  if (planValidation.errors.length > 8)
+    lines.push(`plan … 还有 ${planValidation.errors.length - 8} 条 DeckPlan 阻断`)
+  return lines
 }
 
 function planBlock(rawPlan: unknown, rawPages: unknown): string[] {
@@ -408,6 +458,7 @@ export async function runCheck(
   const needsOpened = wantsAudit || wantsSkeleton || (wantsLength && !hasOutline && !hasPlan && !hasPages)
 
   const blocks: string[] = []
+  if (params.quality === true) blocks.push(qualityBlock(params).join('\n'))
   if (wantsStyles) blocks.push(stylesBlock(params['style']))
   if (hasPlan) {
     blocks.push(planBlock(params.plan, params.pages).join('\n'))

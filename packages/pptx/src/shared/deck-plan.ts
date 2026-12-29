@@ -17,6 +17,7 @@
 
 import { LAYOUT_NAMES } from './layouts'
 import { normalizeTypography } from './typography'
+import { layoutFitIssues, planPageFitIssues } from './layout-fit'
 
 export type PlanPageRole =
   | 'cover'
@@ -388,6 +389,16 @@ export function validateDeckPlan(raw: unknown): DeckPlanValidation {
         err(`${path}.keyMessage`, '需要字符串')
       if (page['takeaway'] !== undefined && typeof page['takeaway'] !== 'string')
         err(`${path}.takeaway`, '需要字符串')
+      for (const issue of planPageFitIssues(
+        {
+          layout: typeof page['layout'] === 'string' ? page['layout'] : '',
+          pageRole: typeof role === 'string' ? role : undefined,
+          contentDensity: typeof page['contentDensity'] === 'string' ? page['contentDensity'] : undefined,
+          ...(Array.isArray(page['evidence']) ? { evidence: page['evidence'] } : {}),
+        },
+        path,
+      ))
+        err(issue.path, issue.message)
       pages.push(page)
     }
   }
@@ -576,6 +587,17 @@ export function checkPlanPages(rawPlan: unknown, rawPages: unknown): DeckPlanVal
       rawPage['agendaId'] !== planned.agendaId
     )
       err(`${path}.agendaId`, `与 DeckPlan「${planned.id}」agendaId 不一致（计划：${planned.agendaId}）`)
+    for (const issue of layoutFitIssues(
+      {
+        layout: typeof rawPage['layout'] === 'string' ? rawPage['layout'] : '',
+        contentDensity: planned.contentDensity,
+        ...(Array.isArray(rawPage['items']) ? { items: rawPage['items'] } : {}),
+        ...(Array.isArray(rawPage['images']) ? { images: rawPage['images'] } : {}),
+        ...(Array.isArray(rawPage['productImages']) ? { productImages: rawPage['productImages'] } : {}),
+      },
+      path,
+    ))
+      err(issue.path, issue.message)
     if (planned.pageRole === 'content' || planned.pageRole === 'data') {
       const haystack = normText(visibleTextOfPage(rawPage))
       const missing: string[] = []

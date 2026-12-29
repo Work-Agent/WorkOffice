@@ -9,7 +9,7 @@ description: 编辑与新建工作区里的 .pptx（PowerPoint 演示文稿）�
 | --- | --- |
 | `pptx.guide {ref, group?, op?}` | 命令目录：七组 op 名 → 组内 schema → 单条 schema。**改已有 deck 之前先调它** |
 | `pptx.read {ref, what, slide?, query?}` | 读：`context` / `outline` / `slides` / `slide` / `notes` / `comments` / `charts` / `tables` / `theme` / `audit` / `find` |
-| `pptx.check {ref, plan? \| outline? \| pages? \| styles? \| length? \| audit? \| skeleton?}` | 检查，不产字节：风格清单 / outline 校验 / pages 对账 / 长度契约 / 几何审计 / 版面骨架 |
+| `pptx.check {ref, plan? \| outline? \| pages? \| styles? \| length? \| audit? \| quality? \| skeleton?}` | 检查，不产字节：风格清单 / outline 校验 / pages 对账 / 长度契约 / 几何审计 / 版面骨架 |
 | `pptx.assets {ref, pages, style?}` | 素材计划：每页需要什么图、已有/缺失、有没有图注 |
 | `pptx.render {ref, slides?, scale?, out?}` | 页面已打开时，把页面渲染成 PNG（默认落 `.workstudio/tmp/pptx/<hash>/pNN.png`）；先看再修 |
 | `pptx.review {ref, verdicts, round?}` | 视觉评审回执，绑定当前 deck 版本 |
@@ -141,7 +141,9 @@ ws pptx/pptx insertImage file:///w/a.pptx --slide 1 --image "https://…/a.jpg" 
 - 议程可用 `parentId` 表达两级章节树（Part → 二级章节）；`pageBudget` 为 `{min,target,max}`：>max error、<min error、<target warning；章节页计入对应议程预算，cover/agenda/closing/appendix 不计入；用户指定页数仍以 `length` 为最高优先级；
 - `content`/`data` 页必填 `keyMessage`（不能只是标题复述）、`evidence`（至少 1 项）、`takeaway`、`brief`、`contentDensity`；
 - 实际页面必须通过 `planPageId` 与 `plan.pages[].id` 稳定对账（按顺序 1:1，页数/顺序/标题/type/layout/agendaId 一致）；实际页面可见文本必须包含该页的 `keyMessage`、全部 `evidence`、`takeaway`，只有标题没有论据/结论会报「内容未落实 DeckPlan」；
+- 内容与版式适配（P1-A）：`contentDensity:high` 配低密度版式、计划证据数或实际 items/images 超出所选版式容量 → 在 plan/plan+pages 检查中报 error 并给出保留/丢弃数与改版式/拆页建议（不再只 warning）；
 - 旧 `outline` 仍兼容（用于旧流程/导入），新流程以 DeckPlan 为规划源。
+- 最终整份质量门禁：`pptx_check({ plan, pages, style, quality: true })` 汇总 DeckPlan 覆盖、原始排版格式、样式/版式参数、页面内容阻断、长度契约；只有通过后才交付。
 
 ### 第 2 步：写 outline（一次）
 
