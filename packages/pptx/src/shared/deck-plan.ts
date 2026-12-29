@@ -564,9 +564,9 @@ export function checkPlanPages(rawPlan: unknown, rawPages: unknown): DeckPlanVal
     const expectedAt = plan.pages[index]?.id
     if (expectedAt !== planPageId)
       err(`${path}.planPageId`, `页面顺序与 DeckPlan 不一致（计划第 ${index + 1} 页应为「${String(expectedAt)}」）`)
-    if (typeof rawPage['title'] === 'string' && rawPage['title'].trim() !== planned.title.trim())
+    if (typeof rawPage['title'] !== 'string' || rawPage['title'].trim() !== planned.title.trim())
       err(`${path}.title`, `与 DeckPlan「${planned.id}」标题不一致（计划：${planned.title}）`)
-    if (typeof rawPage['type'] === 'string' && rawPage['type'].trim() !== planned.type)
+    if (typeof rawPage['type'] !== 'string' || rawPage['type'].trim() !== planned.type)
       err(`${path}.type`, `与 DeckPlan「${planned.id}」type 不一致（计划：${planned.type}）`)
     if (rawPage['layout'] !== planned.layout)
       err(`${path}.layout`, `与 DeckPlan「${planned.id}」layout 不一致（计划：${planned.layout}）`)
@@ -590,6 +590,9 @@ export function checkPlanPages(rawPlan: unknown, rawPages: unknown): DeckPlanVal
         err(path, `内容未落实 DeckPlan「${planned.id}」：缺少 ${missing.join('、')}`)
     }
   }
+  for (const planned of plan.pages)
+    if (!seenIds.has(planned.id))
+      err('pages', `缺少 DeckPlan 页面「${planned.id}」`)
   return { ...result, errors, warnings, ...(result.plan ? { plan: result.plan } : {}) }
 }
 

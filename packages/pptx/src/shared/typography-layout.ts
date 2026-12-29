@@ -11,8 +11,9 @@
 // 多行行距/视觉留白等观察项留给后续校准，不在首版冒充 blocking。
 
 import type { RenderSlide } from '@genoffice/pptx-render'
+import { normalizeTypography } from './typography'
 
-export type TypographyLayoutCode = 'title_orphan' | 'text_collision'
+export type TypographyLayoutCode = 'title_orphan' | 'text_collision' | 'typography_format'
 
 export interface TypographyLayoutFinding {
   code: TypographyLayoutCode
@@ -206,5 +207,59 @@ export function typographyLayoutFindings(
       }
     }
   }
+  return findings
+}
+
+
+/** 对已保存/正在编辑的 Slide elements 做排版格式检查（UI 直接编辑无法在 apply 拦截时的兜底）。 */
+export function typographySourceFindings(
+  elements: readonly unknown[],
+  idOf: (id: string) => string = (id) => id,
+): TypographyLayoutFinding[] {
+  const findings: TypographyLayoutFinding[] = []
+  const visit = (el: unknown): void => {
+    if (!el || typeof el !== 'object') return
+    const value = el as Record<string, unknown>
+    if (value['type'] === 'group' && Array.isArray(value['children'])) {
+      for (const child of value['children']) visit(child)
+      return
+    }
+    const text = value['text']
+    if (!text || typeof text !== 'object') return
+    const paragraphs = (text as { paragraphs?: unknown }).paragraphs
+    if (!Array.isArray(paragraphs)) return
+    const changes: Array<{ before: string; after: string }> = []
+    for (const paragraph of paragraphs) {
+      if (!paragraph || typeof paragraph !== 'object') continue
+      const runs = (paragraph as { runs?: unknown }).runs
+      if (!Array.isArray(runs)) continue
+      for (const run of runs) {
+        if (!run || typeof run !== 'object') continue
+        const raw = (run as { text?: unknown }).text
+        if (typeof raw !== 'string' || !raw) continue
+        const after = normalizeTypography(raw)
+        if (after !== raw) changes.push({ before: raw, after })
+      }
+    }
+    if (changes.length === 0) return
+    const offset = value['offset'] as { x?: number; y?: number; cx?: number; cy?: number } | undefined
+    const px = (v: unknown): number => (Number.isFinite(Number(v)) ? Number(v) / 9525 : 0)
+    const elId = String(value['id'] ?? 'el')
+    findings.push({
+      code: 'typography_format',
+      level: 'blocking',
+      el: idOf(elId),
+      message: `文本排版未规范化：${changes[0]!.before} → ${changes[0]!.after}${
+        changes.length > 1 ? `（共 ${changes.length} 处）` : ''
+      }`,
+      box: {
+        x: px(offset?.x),
+        y: px(offset?.y),
+        w: px(offset?.cx),
+        h: px(offset?.cy),
+      },
+    })
+  }
+  for (const el of elements) visit(el)
   return findings
 }

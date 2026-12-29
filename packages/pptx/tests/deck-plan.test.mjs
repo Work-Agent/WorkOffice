@@ -198,6 +198,13 @@ test('P0-B2 plan+pages 对账：稳定 planPageId、顺序/标题/layout 一致�
     JSON.stringify(thinResult.errors),
   )
 
+  const noTitle = JSON.parse(JSON.stringify(ACTUAL))
+  delete noTitle[2].title
+  assert.ok(lib.checkPlanPages(PLAN, noTitle).errors.some((e) => e.path === 'pages[2].title'))
+  const missingPlan = JSON.parse(JSON.stringify(ACTUAL))
+  missingPlan[2].planPageId = 'unknown-page'
+  assert.ok(lib.checkPlanPages(PLAN, missingPlan).errors.some((e) => e.message.includes('不存在 page id')))
+
   const short = JSON.parse(JSON.stringify(ACTUAL)).slice(0, -1)
   assert.ok(lib.checkPlanPages(PLAN, short).errors.some((e) => e.message.includes('实际页数 9 与 DeckPlan 计划页数 10 不一致')))
 })
@@ -224,6 +231,16 @@ test('P0-B2 check/create 集成：校验 plan、plan+pages 对账，非法拒绝
     )
     assert.match(planPages, /DeckPlan 检查通过/)
     assert.match(planPages, /pages 检查/)
+
+    const planLength = String(
+      await harness.run('check', {
+        ref: 'file:///plan-check.pptx',
+        plan: JSON.stringify(PLAN),
+        length: '11',
+      }),
+    )
+    assert.match(planLength, /页数 10 不符合长度契约（目标 11 页/)
+    assert.doesNotMatch(planLength, /页数 1 不符合长度契约/)
 
     const badPlan = JSON.parse(JSON.stringify(PLAN))
     badPlan.pages = badPlan.pages.filter((p) => p.id !== 's2')

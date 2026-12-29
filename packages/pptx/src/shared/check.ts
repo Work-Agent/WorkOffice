@@ -49,7 +49,7 @@ import {
 import { findingSeverity, rubricFindings } from './rubric'
 import { presetColors } from './styles'
 import { typographyPageFindings } from './typography'
-import { typographyLayoutFindings } from './typography-layout'
+import { typographyLayoutFindings, typographySourceFindings } from './typography-layout'
 import { stylesBlock } from './style-guide'
 import {
   extractLayoutSkeleton,
@@ -278,7 +278,11 @@ export function auditOpened(opened: OpenedPptx, only?: number): SlideAudit[] {
       rendered,
       (id) => ids.get(id) ?? id,
     ) as unknown as typeof vendorFindings
-    const findings = [...vendorFindings, ...typoFindings]
+    const sourceTypoFindings = typographySourceFindings(
+      slide.elements,
+      (id) => ids.get(id) ?? id,
+    ) as unknown as typeof vendorFindings
+    const findings = [...vendorFindings, ...sourceTypoFindings, ...typoFindings]
     out.push({ slide: index, id: slideId, findings })
   }
   return out
@@ -401,11 +405,22 @@ export async function runCheck(
   // 没给 outline/pages 就是想审现有文件；给了就默认只做对账（audit 显式要跑）。
   const wantsAudit =
     params.audit === true || (!hasOutline && !hasPlan && !hasPages && !wantsSkeleton && !wantsStyles && !wantsLength)
-  const needsOpened = wantsAudit || wantsSkeleton || (wantsLength && !hasOutline && !hasPages)
+  const needsOpened = wantsAudit || wantsSkeleton || (wantsLength && !hasOutline && !hasPlan && !hasPages)
 
   const blocks: string[] = []
   if (wantsStyles) blocks.push(stylesBlock(params['style']))
-  if (hasPlan) blocks.push(planBlock(params.plan, params.pages).join('\n'))
+  if (hasPlan) {
+    blocks.push(planBlock(params.plan, params.pages).join('\n'))
+    if (length && !hasPages) {
+      const planValidation = validateDeckPlan(params.plan)
+      blocks.push(
+        formatLengthFindings(
+          checkDeckLength(planValidation.stats.plannedPages, length),
+          length,
+        ).join('\n'),
+      )
+    }
+  }
   if (hasOutline) {
     const outline = outlineOf(params.outline)
     blocks.push(formatOutlineIssues(outline.issues, outline.outline.pages.length).join('\n'))
@@ -424,7 +439,7 @@ export async function runCheck(
 
   if (needsOpened) {
     const opened = await loadOpened()
-    if (wantsLength && !hasOutline && !hasPages && length)
+    if (wantsLength && !hasOutline && !hasPlan && !hasPages && length)
       blocks.push(
         formatLengthFindings(checkDeckLength(opened.deck.slides.length, length), length).join('\n'),
       )

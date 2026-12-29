@@ -11,7 +11,7 @@ const sharedDir = fileURLToPath(new URL('../src/shared', import.meta.url))
 const [bundle] = (
   await build({
     stdin: {
-      contents: "export { typographyLayoutFindings } from './typography-layout'",
+      contents: "export { typographyLayoutFindings, typographySourceFindings } from './typography-layout'",
       resolveDir: sharedDir,
       loader: 'ts',
     },
@@ -21,7 +21,7 @@ const [bundle] = (
     platform: 'neutral',
   })
 ).outputFiles
-const { typographyLayoutFindings } = await import(
+const { typographyLayoutFindings, typographySourceFindings } = await import(
   'data:text/javascript;base64,' + Buffer.from(bundle.text, 'utf8').toString('base64')
 )
 
@@ -175,4 +175,29 @@ test('P0-A2 check({audit}) 输出 blocking 文本几何发现', async () => {
   } finally {
     harness.stop()
   }
+})
+
+
+test('P0-A2 源文本格式检查：已保存/UI 编辑的未规范文本由 audit 兜底检测', () => {
+  const elements = [
+    {
+      id: 'el_1',
+      type: 'text',
+      offset: { x: 0, y: 0, cx: 1000000, cy: 500000 },
+      text: {
+        paragraphs: [{ runs: [{ text: '营收550.4万元' }, { text: '11,615 人' }] }],
+      },
+    },
+    {
+      id: 'el_2',
+      type: 'text',
+      offset: { x: 0, y: 0, cx: 1000000, cy: 500000 },
+      text: { paragraphs: [{ runs: [{ text: '第 1 季度' }] }] },
+    },
+  ]
+  const findings = typographySourceFindings(elements, (id) => id)
+  assert.equal(findings.length, 1)
+  assert.equal(findings[0].code, 'typography_format')
+  assert.equal(findings[0].el, 'el_1')
+  assert.match(findings[0].message, /营收550\.4万元 → 营收550\.4 万元/)
 })

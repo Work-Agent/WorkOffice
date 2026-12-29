@@ -1,6 +1,6 @@
 # PPTX 内容质量 P0 设计草案（Typography / DeckPlan）
 
-> 状态：**设计草案，待评审冻结；暂不改功能代码**。P3 保持冻结（最终加固提交 `e0d5148`）。
+> 状态：**P0 实施完成（待评审最终冻结）**；P3 保持冻结（最终加固提交 `e0d5148`）。
 > 目标：先补齐生成质量底层能力，不新增第 28 个版式，不扩展视觉参数；拆成独立任务、独立提交，
 > 每个任务都不改写 P1/P2/P3 历史与旧 48 组基线（如确需变更基线，单独说明并评审）。
 
@@ -240,3 +240,16 @@ interface DeckPlanV1 {
   - SKILL 已新增 DeckPlan 规划步骤与规则示例；
   - 测试 `tests/deck-plan.test.mjs`（schema/覆盖/孤立页/预算/内容完整性/顺序/plan-pages 对账/引擎集成）；
   - 说明：P0-B1/B2 当前合并在同一提交（因测试同时覆盖 schema 与集成），P0-B3 的 SKILL 已同步；P1-A/P1-B 继续暂缓。
+
+
+## 7. P0 收尾核对（实施后）
+
+- DeckPlan `check({plan, length})`：`length` 以计划页数为准校验（不再误读现有文件页数）；`needsOpened` 排除 plan-only。
+- plan↔pages 对账：实际页面缺 `title/type` 也报错；缺失计划页面显式报错；`planPageId` 必须唯一且顺序一致。
+- 审计格式兜底：`auditOpened` 对已保存/直接 UI 编辑的源文本执行 `typographySourceFindings`（`typography_format` blocking），补齐插件无法拦截 UI 输入的检测链路。
+- P0-A2 渲染几何：`title_orphan` / `text_collision` 基于实际字形墨迹 bbox；校准白名单与历史问题清单见 `docs/pptx-typography-layout-known-issues.md`。
+- 说明与限制（诚实）：
+  - 仓库没有原始「14 页真实业务案例」文件/数据；当前回归由 27×3 版式矩阵、10 预设样张、DeckPlan 反例测试（四议程缺章节/只有标题无证据/内容未落实等）与合成排版用例覆盖；真实案例可后续作为补充 fixture 加入；
+  - P0-B1/B2 合并在 `609b121` 提交（未拆成 B1/B2 两个 commit）；B3（SKILL）已同步；
+  - P1-A（内容与版式适配）/P1-B（整份 PPT 质量门禁）按评审要求暂缓；
+  - Telemetry 方案仍为草案（`docs/pptx-style-p3-agent-validation-plan.md`），不混入 P0。
