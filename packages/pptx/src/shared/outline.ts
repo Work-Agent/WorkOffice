@@ -23,6 +23,7 @@ export const CUSTOM_LAYOUTS: Readonly<Record<string, PageType>> = {
   before_after: 'content',
   data_table: 'data',
   org_chart: 'content',
+  roadmap: 'content',
 }
 
 /** 新 → 同类型内置版式；只用于 outline 校验。 */
@@ -35,6 +36,7 @@ const FALLBACK: Readonly<Record<string, string>> = {
   before_after: 'two_column_comparison',
   data_table: 'two_by_two_grid',
   org_chart: 'three_column_cards',
+  roadmap: 'timeline_horizontal',
 }
 
 export function isCustomLayout(name: string): boolean {

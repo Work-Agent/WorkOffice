@@ -14,7 +14,7 @@ import type {
   SpecText,
 } from '@genoffice/pipelines/slides/page-spec'
 import type { StyleSpec } from './style-spec'
-import type { LayoutParams, OrgChartNode, OrgChartParams } from './layout-params'
+import type { LayoutParams, OrgChartNode, OrgChartParams, RoadmapParams } from './layout-params'
 import { readableText } from './color'
 import { resolveFont } from './fonts'
 
@@ -1305,6 +1305,105 @@ function orgChart(page: DesignPage, preset: StyleSpec): SpecElement[] {
   return out
 }
 
+
+// ─── 参数化固定版式：roadmap（P3-C2） ────────────────────────────────
+//
+// 仅消费 page.params.phases（name/period/items），阶段列宽/卡片/列头/条目
+// 排版全部由这里按阶段数与画布计算；输出既有 SpecElement[]，与 org_chart 走同一
+// 条 styles/字体/颜色/渲染/审查管线（不另造通用布局引擎抽象）。
+
+function roadmap(page: DesignPage, preset: StyleSpec): SpecElement[] {
+  const params = page.params as RoadmapParams | undefined
+  const phases = params && Array.isArray(params.phases) ? params.phases : []
+  if (phases.length === 0) return titleAndBullets(page, preset)
+  const p = preset.palette
+  const out: SpecElement[] = heading(page, preset)
+  const n = phases.length
+  const top = 180
+  const cardH = 460
+  const gap = n <= 2 ? 32 : n === 3 ? 24 : n === 4 ? 20 : 16
+  const colW = Math.floor((W - gap * (n - 1)) / n)
+  const totalW = n * colW + gap * (n - 1)
+  const startX = M + Math.round((W - totalW) / 2)
+  const pad = n >= 4 ? 16 : 24
+  const headerH = n >= 5 ? 104 : 112
+  const innerW = colW - pad * 2
+  const ruleY = top + pad + headerH + 4
+  const itemsY = ruleY + 16
+  const itemsH = top + cardH - pad - itemsY
+
+  const nameSize =
+    colW >= 300
+      ? Math.max(22, preset.scale.h1 - 4)
+      : colW >= 240
+        ? Math.max(20, preset.scale.h2 + 2)
+        : preset.scale.h2
+  const itemSize =
+    colW >= 300
+      ? preset.scale.body
+      : colW >= 240
+        ? Math.max(13, preset.scale.body - 2)
+        : Math.max(12, preset.scale.body - 4)
+  const periodSize = Math.max(11, preset.scale.caption + 1)
+  const accentText = readableText(p.accent, p.card, p.inkOnLight, 4.5)
+
+  for (const [index, phase] of phases.entries()) {
+    const x = startX + index * (colW + gap)
+    out.push(
+      rect(x, top, colW, cardH, p.card, {
+        radius: preset.radius,
+        stroke: p.border,
+        widthPt: 1,
+      }),
+    )
+    const period = orgChartText(phase.period)
+    const name = orgChartText(phase.name) ?? ''
+    const headerParas: SpecParagraph[] = []
+    if (period)
+      headerParas.push(
+        para(period, {
+          sizePt: periodSize,
+          bold: true,
+          color: accentText,
+          font: preset.font.body,
+          lineSpacingPct: 110,
+          spaceAfterPt: 4,
+        }),
+      )
+    headerParas.push(
+      para(name, {
+        sizePt: nameSize,
+        bold: true,
+        color: p.inkOnLight,
+        font: preset.font.title,
+        lineSpacingPct: 108,
+      }),
+    )
+    out.push(text(x + pad, top + pad, innerW, headerH, headerParas, 'bottom'))
+    out.push(rect(x + pad, ruleY, Math.min(44, innerW), 3, p.accent))
+
+    const items = Array.isArray(phase.items) ? phase.items : []
+    const itemParas: SpecParagraph[] = items.map((raw, itemIndex) =>
+      para(typeof raw === 'string' ? raw.trim() : String(raw ?? ''), {
+        sizePt: itemSize,
+        color: p.inkOnLight,
+        font: preset.font.body,
+        bullet: true,
+        lineSpacingPct: 122,
+        ...(itemIndex < items.length - 1
+          ? { spaceAfterPt: Math.round(itemSize * 0.7) }
+          : {}),
+      }),
+    )
+    if (itemParas.length === 0)
+      itemParas.push(para(' ', { sizePt: itemSize, color: p.inkOnLight, font: preset.font.body }))
+    out.push(text(x + pad, itemsY, innerW, itemsH, itemParas, 'top'))
+  }
+
+  out.push(...footnote(page, preset))
+  return out
+}
+
 // ─── 注册表 ──────────────────────────────────────────────────────────
 
 type Builder = (page: DesignPage, preset: StyleSpec) => SpecElement[]
@@ -1336,6 +1435,7 @@ export const LAYOUTS: Readonly<Record<string, Builder>> = {
   closing_thank_you: closingThankYou,
   closing_cta: closingCta,
   org_chart: orgChart,
+  roadmap,
 }
 
 export const LAYOUT_NAMES = Object.keys(LAYOUTS)

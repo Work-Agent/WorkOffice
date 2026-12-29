@@ -317,7 +317,7 @@ pptx_review({ ref, round: 1, verdicts: [
 不要为了“让 diff 通过”而改页面；也不要因为“看起来没变”就跳过评审。
 版式由内容和结论决定，不要套固定“好页面样本”。
 
-## 版式库（26 种，`layout` 只能取这些）
+## 版式库（27 种，`layout` 只能取这些）
 
 | 版式 | 用在什么内容上 | 必需字段 |
 | --- | --- | --- |
@@ -334,6 +334,7 @@ pptx_review({ ref, round: 1, verdicts: [
 | `image_grid` | 2–4 张图 + 图注 | `images` 2–4 个，`items[].title` 作图注 |
 | `team_grid` | 团队页：首字母 + 姓名 + 角色 | `items` 2–4 项 |
 | `org_chart` | 组织架构 / 团队层级 / 汇报关系（三层层级 + 连接线） | `params.items`（单根、总节点 ≤12、深度 ≤3） |
+| `roadmap` | 项目路线 / 里程碑 / 多阶段交付计划 | `params.phases`（2–5 阶段，每阶段 1–4 项） |
 | `before_after` | 左右对比 + 中间箭头 | `items` 2 项 |
 | `kpi_cards_row` | 一排 KPI + 一句结论 | `items` 2–4 项，`body` 可选 |
 | `chart_with_insight` | 柱状图 + 右侧洞察；值必须可解析为数字 | `items` 2–4 项（`value` 为数字/百分比），`body` 可选；加 `nativeChart: true` 生成 PowerPoint 原生图表 |
@@ -381,6 +382,33 @@ pptx_review({ ref, round: 1, verdicts: [
 - 13 个节点或 4 层：`params.items: org_chart 节点总数 13 超出上限（≤12 节点），建议拆页或改用 three_column_cards`；
 - 2 个根节点：`params.items: org_chart 只支持 1 个根节点（当前 2 个）；请合并为单一根节点或拆页`；
 - 节点缺姓名：`params.items[2].name: 必填非空字符串`。
+
+**`roadmap`（项目路线图 / 里程碑）**
+
+适用：2–5 个阶段、每阶段 1–4 项交付物/要点的路线图、里程碑或实施计划；不适用：3–5 步单线流程（用 `timeline_horizontal`，注意它只保留前 5 步且不会报错）、并列要点（用 `three_column_cards`，≤4 项）、6 个阶段以上请拆页。`roadmap` 超限会报错，不会静默截断阶段或条目。
+
+```json
+{
+  "layout": "roadmap",
+  "type": "content",
+  "title": "实施路线图",
+  "params": {
+    "phases": [
+      { "name": "启动", "period": "2026 Q1", "items": ["需求调研", "架构设计", "试点团队"] },
+      { "name": "试点", "period": "2026 Q2", "items": ["核心功能", "A/B 验证", "反馈收集"] },
+      { "name": "推广", "period": "2026 Q3", "items": ["全量上线", "培训体系", "指标看板"] }
+    ]
+  }
+}
+```
+
+边界示例：2 个阶段、每阶段 1 项且省略 `period`：`{"params":{"phases":[{"name":"启动","items":["立项"]},{"name":"上线","items":["发布"]}]}}`（省略 period 会汇总为 notes，列头仅显示阶段名）；最大 5 阶段 × 每阶段 4 项。
+
+错误示例（会被 `check`/`create` 拒绝，不会生成缺内容的页面）：
+- 6 个阶段：`params.phases: roadmap 阶段数 6 超出上限（最多 5 个阶段），建议拆页或改用 timeline_horizontal`；
+- 某阶段 5 项：`params.phases[1].items: roadmap 阶段条目数 5 超出上限（每阶段 ≤4 项），建议拆页或合并条目`；
+- 空条目：`params.phases[0].items[1]: 不能为空`；
+- 未知字段：warning 并忽略（如 `params.phases[0].owner`）。
 
 **不写 `layout`** 时会按内容自动挑（首页封面 / 末页结尾 / 3 项→三栏 / 2 项→对比 / 1 个 value→大数字 / 图+正文→图文 / 其余→项目符号）。自动挑能跑，但**显式写版式更稳**，也才好让 outline 校验版式变化。
 

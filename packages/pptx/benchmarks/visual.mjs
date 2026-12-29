@@ -8,7 +8,10 @@
 
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { createHarness, loadEngine } from '../tests/harness.mjs'
-import { ORG_CHART_SAMPLE_PAGE } from '../tests/fixtures/layout-sample-pages.mjs'
+import {
+  ORG_CHART_SAMPLE_PAGE,
+  ROADMAP_SAMPLE_PAGE,
+} from '../tests/fixtures/layout-sample-pages.mjs'
 
 const seed = new Uint8Array(await readFile(new URL('../dist/seed.pptx', import.meta.url)))
 const contribution = await loadEngine()
@@ -26,6 +29,15 @@ const CASES = [
     pages: [
       { layout: 'cover_typography_hero', type: 'cover', title: '组织架构', subtitle: 'FY26 区域运营', kicker: 'ORG DESIGN' },
       ORG_CHART_SAMPLE_PAGE,
+      { layout: 'closing_thank_you', type: 'closing', title: '谢谢', subtitle: 'Q&A' },
+    ],
+  },
+  // P3-C2：参数化版式 roadmap 独立 golden（旧 case 与 org-chart 保持不变）
+  {
+    id: 'roadmap',
+    pages: [
+      { layout: 'cover_typography_hero', type: 'cover', title: '实施路线图', subtitle: 'FY26 交付计划', kicker: 'ROADMAP' },
+      ROADMAP_SAMPLE_PAGE,
       { layout: 'closing_thank_you', type: 'closing', title: '谢谢', subtitle: 'Q&A' },
     ],
   },

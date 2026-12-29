@@ -30,6 +30,7 @@ const STYLE_TESTS = [
   'tests/preset-samples.test.mjs',
   'tests/preset-coverage.test.mjs',
   'tests/org-chart.test.mjs',
+  'tests/roadmap.test.mjs',
   'tests/layout-params.test.mjs',
   'tests/art-direction.test.mjs',
   'tests/style-guide.test.mjs',

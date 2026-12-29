@@ -19,7 +19,10 @@ import {
   STYLE_SAMPLE_PAGES,
   STYLE_SAMPLE_PRESET_IDS,
 } from '../tests/fixtures/style-sample-pages.mjs'
-import { ORG_CHART_SAMPLE_PAGE } from '../tests/fixtures/layout-sample-pages.mjs'
+import {
+  ORG_CHART_SAMPLE_PAGE,
+  ROADMAP_SAMPLE_PAGE,
+} from '../tests/fixtures/layout-sample-pages.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const outRoot = new URL('./.render/style/', import.meta.url)
@@ -60,12 +63,14 @@ if (presets.length === 0) {
   console.error('没有匹配的预设 id')
   process.exit(1)
 }
-// P3：参数化版式样板（org_chart）在浅/深/强调 3 个代表预设下渲染 L4；
+// P3：参数化版式样板（org_chart / roadmap）在浅/深/强调 3 个代表预设下渲染 L4；
 // 其余预设仍只渲染 5 类基础样板。
 const PARAM_SAMPLE_PRESETS = new Set(['corporate-light', 'consulting-navy', 'bold-red'])
 const pagesFor = (presetId) => [
   ...STYLE_SAMPLE_PAGES,
-  ...(PARAM_SAMPLE_PRESETS.has(presetId) ? [ORG_CHART_SAMPLE_PAGE] : []),
+  ...(PARAM_SAMPLE_PRESETS.has(presetId)
+    ? [ORG_CHART_SAMPLE_PAGE, ROADMAP_SAMPLE_PAGE]
+    : []),
 ]
 
 const seed = new Uint8Array(await readFile(new URL('../dist/seed.pptx', import.meta.url)))
@@ -145,6 +150,7 @@ const review = {
     '卡片/线/块装饰是否克制，不抢内容',
     '是否有明显 AI 模板感 / 像换个颜色的同一套模板（尤其 corporate-light vs finance-clean）',
     'org_chart（p6）：三层层级/父子连接线是否清晰、节点文字是否可读、根节点强调是否克制',
+    'roadmap（p7）：阶段列宽/列头（阶段名 + period）/交付物条目是否对齐易读，长条目是否换行不溢出',
   ],
   note: '逐页看 PNG；只记录 blocking 与明确收益的 polish，不做像素 diff。',
 }

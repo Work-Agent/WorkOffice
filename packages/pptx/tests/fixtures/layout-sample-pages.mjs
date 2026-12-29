@@ -49,6 +49,19 @@ export const ORG_CHART_SAMPLE_PAGE = {
   },
 }
 
+export const ROADMAP_SAMPLE_PAGE = {
+  layout: 'roadmap',
+  type: 'content',
+  title: '实施路线图 Roadmap',
+  params: {
+    phases: [
+      { name: '启动', period: '2026 Q1', items: ['需求调研', '架构设计', '试点团队'] },
+      { name: '试点', period: '2026 Q2', items: ['核心功能', 'A/B 验证', '反馈收集'] },
+      { name: '推广', period: '2026 Q3', items: ['全量上线', '培训体系', '指标看板'] },
+    ],
+  },
+}
+
 export const LAYOUT_SAMPLE_PAGES = [
   {
     layout: 'cover_typography_hero',
@@ -251,6 +264,10 @@ export const LAYOUT_SAMPLE_PAGES = [
   {
     layout: 'org_chart',
     page: ORG_CHART_SAMPLE_PAGE,
+  },
+  {
+    layout: 'roadmap',
+    page: ROADMAP_SAMPLE_PAGE,
   },
 ]
 

@@ -1,6 +1,6 @@
 # PPTX 风格系统 P3 实施设计（修订稿 · 评审已通过，进入 P3-0）
 
-> 状态：**设计评审通过，O-P3-1..7 已冻结；P3-0 / P3-A / P3-B / P3-C1 已完成（P3-0 报告见 `docs/pptx-style-p3-0-inventory.md`）；下一步复核 C2 选择（roadmap vs pricing_table）后进入 P3-C2**
+> 状态：**设计评审通过，O-P3-1..7 已冻结；P3-0 / P3-A / P3-B / P3-C1 / P3-C2 已完成（P3-0 报告见 `docs/pptx-style-p3-0-inventory.md`）；下一步进入 P3-D 集成收尾（SKILL/docs 同步、check/outline 提示复核、完整回归、可选 designLanguage 样板评估）**
 > 前置：P0 冻结；P1 已提交 `1266324`；P2 已提交 `2510836`（P2-A–E）；S5-B（宿主 skill 子文件加载验证）仍为外部待验证事项。
 > 对应上游：`docs/pptx-style-optimization-plan.md` §10（P3 / T 分离）；`docs/pptx-style-p2-design.md` §8.3（O-P2-9）。
 
@@ -260,7 +260,7 @@ P3 新增版式不能只在 `LAYOUT_NAMES` 注册；必须让 Agent 知道何时
 | **P3-A TemplateGallery 清理** | 按 §3.3 移除死入口/对话框/菜单/桩 API/白名单；全仓 grep 确认；文档核对 | P3-0 | 无死入口；grep 无残留；`verify` + 全量测试 + page build 通过；独立提交 | **已完成（§8）** |
 | **P3-B 视觉回归基础设施** | `benchmarks/style-regression.mjs` + `npm run gate:style`（自动/完整模式）；覆盖矩阵；golden 更新规范；old 48 基线不变确认 | P3-0 | 自动门禁可重复运行；现有 48 哈希 + P1/P2 测试全绿；无静默基线变化；独立提交 | **已完成（§8.2）** |
 | **P3-C1 第一个参数化版式** | 按 P3-0 选定的第一个版式：schema 校验 + 参数化 Builder（输出既有 elements）+ 几何 + notes/错误定位 + L1–L4 样板/基线 + SKILL 示例 | P3-0 + P3-B | schema/边界/超限/长文案测试全过；L2 0 未解释发现；L3 0 溢出；L4 样张人工抽检；old 48 基线不变；独立提交 | **已完成（§8.3）** |
-| **P3-C2 第二个参数化版式** | 第一个模式稳定后再做第二个；验证抽象是否真正可复用；**不在第一个完成前抽象通用 `ParameterizedLayoutEngine`** | P3-C1 | 同上；若发现共同模式再决定是否抽取公共 builder 帮助函数；独立提交 |
+| **P3-C2 第二个参数化版式** | 第一个模式稳定后再做第二个；验证抽象是否真正可复用；**不在第一个完成前抽象通用 `ParameterizedLayoutEngine`** | P3-C1 | 同上；若发现共同模式再决定是否抽取公共 builder 帮助函数；独立提交 | **已完成（§8.4）** |
 | **P3-D 集成收尾** | SKILL/文档同步（新参数化版式用法与边界）；check/outline 提示；完整回归 + 旧基线复核；可选：designLanguage 3 方向样板评估（不引入 schema，评估 tokens 是否已能表达差异） | A–C | 全量门禁通过；文档与实现一致；P3 范围外未混入 |
 
 **提交节点**：P2 `2510836` 已独立提交；P3-A、P3-B、P3-C1、P3-C2、P3-D 各自形成独立可审查提交（便于独立回滚视觉退化）；T 实验独立分支/开关。
@@ -379,3 +379,33 @@ P3 新增版式不能只在 `LAYOUT_NAMES` 注册；必须让 Agent 知道何时
 **验收**：`npx tsc --noEmit`；全量测试 **207 pass**；`npm run gate:style`（97 项样式测试 + golden）通过；`npm run gate:style:full` 通过（53 张 L4）；`npm run verify`；`build --page-only`；旧 48 基线哈希不变。
 
 **提交**：独立提交（见 git 历史 P3-C1 commit）。
+
+
+### 8.4 P3-C2（`roadmap` 参数化固定版式，已完成）
+
+**C2 选择复核（开工前）**：仓库检索 `roadmap` / `pricing_table` 结果仍只有 P3-0 盘点与规划文档，**没有新增生产使用/失败记录（证据缺口如实保留）**。按 P3-0 证据：`roadmap` 在现有 best-effort 版式下出现 9 项静默丢 4 项（`timeline_horizontal` 只保留 5 项且无 warning），属于高影响「页面看起来正常但内容缺失」；`pricing_table` 用 `three_column_cards` 可保留全部 3 个方案文本（仅矩阵行列对齐与逐项对比语义丢失，无静默内容丢失）。因此**维持 C2 = `roadmap`**，`pricing_table` 继续作为后续候选（若未来真实记录显示方案比较场景更强则替换/排 C3）。
+
+**落点文件**
+
+- `packages/pptx/src/shared/layout-params.ts`：
+  - `RoadmapPhase` / `RoadmapParams` 类型，`LayoutParams` 并入联合类型；`PARAMETERIZED_LAYOUTS` 注册 `roadmap`；
+  - `validateRoadmapParams`：`phases` 必填数组、2–5 个阶段（<2 / >5 error，>5 建议拆页或改用 `timeline_horizontal`）；每阶段 `name` 必填非空、`period` 可选字符串、`items` 1–4 项且每项非空字符串（空项 error 路径 `params.phases[i].items[j]`，>4 error 建议拆页或合并）；未知字段 warning（根/阶段）；缺省 `period` 汇总为一条 notes（`roadmap 省略 N 个阶段 period，列头仅显示阶段名`）；错误带字段路径、不静默截断；
+  - `PARAMETERIZED_LAYOUT_GUIDES` 追加 roadmap 选型与限制（与 `timeline_horizontal` / `three_column_cards` 边界）。
+- `packages/pptx/src/shared/layouts.ts`：`roadmap` Builder（输出既有 `SpecElement[]`，不另建通用引擎抽象）：
+  - 按阶段数等分列宽（2–5 列，动态列间距/内边距）、固定卡片（`card` + `border` + `radius`）；
+  - 列头单 text 盒（`period` accent 可读色/回退 + 阶段名标题字体，底部对齐；缺 period 只显示阶段名）+ accent 分隔短线；
+  - 交付物单 text 盒（bullet 段落，按列宽自适应字号最低 12pt，换行不截断）；
+  - 复用 `heading`/`footnote`/`para`/`rect` 与 StyleSpec token，注册进 `LAYOUTS`（`LAYOUT_NAMES` 27 个）。
+- `packages/pptx/src/shared/outline.ts`：`CUSTOM_LAYOUTS` / `FALLBACK` 注册 `roadmap`（outline 规划映射 `timeline_horizontal`，原版式名还原；有完整 `params` 时走同一 `validateLayoutParams`）。
+- Agent 选择：`preset-guides.ts` 在 `corporate-light` / `consulting-navy` / `tech-dark` 的 `layoutPreferences` 加入 `roadmap`；`stylesBlock` 参数化指南含 roadmap；`skills/pptx/SKILL.md` 更新为 27 种版式，补充 roadmap 正常/边界/错误示例、适用/不适用与 `timeline_horizontal` / `three_column_cards` 选择对比。
+- 测试/基线：
+  - 新增 `packages/pptx/tests/roadmap.test.mjs`（7 用例）：schema 正常/边界/超限/空项/类型错误路径/未知字段/period 省略 notes/固定版式 params warning；L1 token 合规与内容完整；L2/L3 5 阶段 × 4 项长文案 + 2 阶段最小边界在 3 代表预设下 0 几何发现/0 溢出且长文案完整落盘；create/check/outline 共用校验；Agent 选择输出与 SKILL 检查。
+  - `tests/fixtures/layout-sample-pages.mjs` 追加 `ROADMAP_SAMPLE_PAGE`（3 阶段 × 3 项）→ `preset-coverage.test.mjs` 自动扩为 27 版式 × 3 预设。
+  - `benchmarks/style-samples.mjs`：3 代表预设各追加 roadmap 页（L4 共 56 张）；`benchmarks/visual.mjs` 新增独立 `roadmap` golden case（旧 3 个 golden 与 org-chart golden 内容保持不变，新增 `benchmarks/golden/roadmap.txt`）。
+  - 旧 6 预设 48 组 hash 基线未变；未修改旧版式允许项。
+
+**L4 人工/Agent 抽检记录（诚实标注）**：已查看 `.render/style/{corporate-light,consulting-navy,bold-red}/page-7.png`：3 列等宽、阶段名/period 层级清楚、交付物 bullet 对齐、period 强调色在深/强调预设下自动回退到可读墨色、无溢出/遮挡；卡片等高留白在 3 项内容时偏宽松但可接受（保证 5 阶段 × 4 项与跨预设一致）。仅作视觉抽检素材，不作为像素 diff 门禁。
+
+**验收**：`npx tsc --noEmit`；全量测试 **214 pass**（200 + 4 覆盖矩阵 + 7 org-chart + 7 roadmap 等）；`npm run gate:style`（104 项样式测试 + golden）通过；`npm run gate:style:full` 通过（56 张 L4）；`npm run verify`；`build --page-only`；旧 48 基线哈希不变。
+
+**提交**：独立提交（见 git 历史 P3-C2 commit）。
