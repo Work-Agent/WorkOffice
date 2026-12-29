@@ -9,6 +9,46 @@ export const TINY_IMAGE =
 
 const png = TINY_IMAGE
 
+export const ORG_CHART_SAMPLE_PAGE = {
+  layout: 'org_chart',
+  type: 'content',
+  title: '组织架构 Org chart',
+  params: {
+    items: [
+      {
+        name: '陈静',
+        role: '总经理',
+        note: '区域运营',
+        children: [
+          {
+            name: '李航',
+            role: '销售总监',
+            note: '华东 / 华南',
+            children: [
+              { name: '王敏', role: '华东经理' },
+              { name: '赵磊', role: '华南经理' },
+            ],
+          },
+          {
+            name: '周婷',
+            role: '运营总监',
+            note: '交付 / 客服',
+            children: [
+              { name: '孙博', role: '交付经理' },
+              { name: '吴倩', role: '客服经理' },
+            ],
+          },
+          {
+            name: '顾明',
+            role: '财务总监',
+            children: [{ name: '林悦', role: '财务经理' }],
+          },
+        ],
+      },
+    ],
+  },
+}
+
 export const LAYOUT_SAMPLE_PAGES = [
   {
     layout: 'cover_typography_hero',
@@ -207,6 +247,10 @@ export const LAYOUT_SAMPLE_PAGES = [
   {
     layout: 'closing_cta',
     page: { layout: 'closing_cta', type: 'closing', title: '开始行动 CTA', subtitle: 'Next step', items: [{ value: '立即开始' }] },
+  },
+  {
+    layout: 'org_chart',
+    page: ORG_CHART_SAMPLE_PAGE,
   },
 ]
 

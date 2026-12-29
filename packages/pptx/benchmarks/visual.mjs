@@ -8,6 +8,7 @@
 
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { createHarness, loadEngine } from '../tests/harness.mjs'
+import { ORG_CHART_SAMPLE_PAGE } from '../tests/fixtures/layout-sample-pages.mjs'
 
 const seed = new Uint8Array(await readFile(new URL('../dist/seed.pptx', import.meta.url)))
 const contribution = await loadEngine()
@@ -19,6 +20,15 @@ const CASES = [
   { id: 'pitch-8', length: 8 },
   { id: 'report-12', length: 12 },
   { id: 'training-24', length: 24 },
+  // P3-C1：参数化版式 org_chart 独立 golden（前三个 case 保持不变，证明旧版式输出未变）
+  {
+    id: 'org-chart',
+    pages: [
+      { layout: 'cover_typography_hero', type: 'cover', title: '组织架构', subtitle: 'FY26 区域运营', kicker: 'ORG DESIGN' },
+      ORG_CHART_SAMPLE_PAGE,
+      { layout: 'closing_thank_you', type: 'closing', title: '谢谢', subtitle: 'Q&A' },
+    ],
+  },
 ]
 
 const CONTENT = [
@@ -127,7 +137,7 @@ async function skeletonOf(pages) {
 const failures = []
 await mkdir(goldenDir, { recursive: true })
 for (const item of CASES) {
-  const pages = buildPages(item.length)
+  const pages = item.pages ?? buildPages(item.length)
   const actual = String(await skeletonOf(pages)).replace(/\r\n/g, '\n').trimEnd()
   const file = new URL(`${item.id}.txt`, goldenDir)
   if (update) {

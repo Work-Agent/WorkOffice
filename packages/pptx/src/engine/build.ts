@@ -150,6 +150,12 @@ export function parseDesignDeck(rawPages: unknown, styleInput?: unknown): Design
       .join('；')
     throw coded('command.invalid', `风格校验失败：${detail}`)
   }
+  if (expanded.layoutErrors.length > 0) {
+    const detail = expanded.layoutErrors
+      .map((issue) => `p${issue.page} ${issue.path}: ${issue.message}`)
+      .join('；')
+    throw coded('command.invalid', `版式参数校验失败：${detail}`)
+  }
   let parsed: ReturnType<typeof parseDeckSpec>
   try {
     parsed = parseDeckSpec(JSON.stringify({ pages: expanded.pages }), { localImages: true })

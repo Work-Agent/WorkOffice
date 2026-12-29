@@ -1,6 +1,6 @@
 # PPTX 风格系统 P3 实施设计（修订稿 · 评审已通过，进入 P3-0）
 
-> 状态：**设计评审通过，O-P3-1..7 已冻结；P3-0 / P3-A / P3-B 已完成（P3-0 报告见 `docs/pptx-style-p3-0-inventory.md`）；下一步按序进入 P3-C1（org_chart）**
+> 状态：**设计评审通过，O-P3-1..7 已冻结；P3-0 / P3-A / P3-B / P3-C1 已完成（P3-0 报告见 `docs/pptx-style-p3-0-inventory.md`）；下一步复核 C2 选择（roadmap vs pricing_table）后进入 P3-C2**
 > 前置：P0 冻结；P1 已提交 `1266324`；P2 已提交 `2510836`（P2-A–E）；S5-B（宿主 skill 子文件加载验证）仍为外部待验证事项。
 > 对应上游：`docs/pptx-style-optimization-plan.md` §10（P3 / T 分离）；`docs/pptx-style-p2-design.md` §8.3（O-P2-9）。
 
@@ -259,7 +259,7 @@ P3 新增版式不能只在 `LAYOUT_NAMES` 注册；必须让 Agent 知道何时
 | **P3-0 盘点与决策冻结** | 真实失败案例盘点（可复现实验 + 证据缺口说明）；首批 1–2 个版式确定；`params` 契约/schema/上限冻结；TemplateGallery 清理范围确认；视觉回归门禁方案冻结；不写功能代码 | 无 | 盘点报告（见 `docs/pptx-style-p3-0-inventory.md`）；证据/样例可审查；P3-0 结束条件全满足 | **已完成（§P3-0 报告）** |
 | **P3-A TemplateGallery 清理** | 按 §3.3 移除死入口/对话框/菜单/桩 API/白名单；全仓 grep 确认；文档核对 | P3-0 | 无死入口；grep 无残留；`verify` + 全量测试 + page build 通过；独立提交 | **已完成（§8）** |
 | **P3-B 视觉回归基础设施** | `benchmarks/style-regression.mjs` + `npm run gate:style`（自动/完整模式）；覆盖矩阵；golden 更新规范；old 48 基线不变确认 | P3-0 | 自动门禁可重复运行；现有 48 哈希 + P1/P2 测试全绿；无静默基线变化；独立提交 | **已完成（§8.2）** |
-| **P3-C1 第一个参数化版式** | 按 P3-0 选定的第一个版式：schema 校验 + 参数化 Builder（输出既有 elements）+ 几何 + notes/错误定位 + L1–L4 样板/基线 + SKILL 示例 | P3-0 + P3-B | schema/边界/超限/长文案测试全过；L2 0 未解释发现；L3 0 溢出；L4 样张人工抽检；old 48 基线不变；独立提交 |
+| **P3-C1 第一个参数化版式** | 按 P3-0 选定的第一个版式：schema 校验 + 参数化 Builder（输出既有 elements）+ 几何 + notes/错误定位 + L1–L4 样板/基线 + SKILL 示例 | P3-0 + P3-B | schema/边界/超限/长文案测试全过；L2 0 未解释发现；L3 0 溢出；L4 样张人工抽检；old 48 基线不变；独立提交 | **已完成（§8.3）** |
 | **P3-C2 第二个参数化版式** | 第一个模式稳定后再做第二个；验证抽象是否真正可复用；**不在第一个完成前抽象通用 `ParameterizedLayoutEngine`** | P3-C1 | 同上；若发现共同模式再决定是否抽取公共 builder 帮助函数；独立提交 |
 | **P3-D 集成收尾** | SKILL/文档同步（新参数化版式用法与边界）；check/outline 提示；完整回归 + 旧基线复核；可选：designLanguage 3 方向样板评估（不引入 schema，评估 tokens 是否已能表达差异） | A–C | 全量门禁通过；文档与实现一致；P3 范围外未混入 |
 
@@ -348,3 +348,34 @@ P3 新增版式不能只在 `LAYOUT_NAMES` 注册；必须让 Agent 知道何时
 - **验收**：`npx tsc --noEmit`、全量测试 **200 pass**（新增覆盖矩阵 4 项；旧 6 预设 48 组基线哈希全绿）、`npm run gate:style` 通过（90 tests + golden）、`npm run gate:style:full` 通过（生成 50 张 L4 样张并标注需人工抽检）、`npm run verify`、`build --page-only` 通过；无旧基线/旧允许项变更。
 
 **提交**：独立提交（见 git 历史 P3-B commit）。
+
+
+### 8.3 P3-C1（`org_chart` 参数化固定版式，已完成）
+
+**落点文件**
+
+- 新增 `packages/pptx/src/shared/layout-params.ts`：
+  - `OrgChartNode` / `OrgChartParams` / `LayoutParams` 类型；
+  - `validateLayoutParams(page)` 唯一校验入口（`expandDeck` / create / check / outline 共用）：`items` 必需且非空、单根（>1 根 error 建议合并或拆页）、总节点 ≤12、深度 ≤3、`name` 必填非空、`role`/`note` 可选字符串（`children?` 数组递归）、未知字段 warning（`params.*` / `params.items[i].<field>`）、错误带字段路径（`params.items[0].children[1].name` 等）；超限/非法**不展开页面、不静默截断**；
+  - 固定版式 / 未指定 layout 传 `params` → warning 并忽略（旧版式元素输出不变）；
+  - 可选字段省略不逐节点刷屏：汇总为一条 notes（`org_chart 省略 N 个可选字段（role/note），按紧凑布局呈现`）；
+  - `PARAMETERIZED_LAYOUT_GUIDES` + `parameterizedLayoutsGuide()`（Agent 选型与限制说明）。
+- `packages/pptx/src/shared/layouts.ts`：
+  - `DesignPage.params` 独立对象（不扩展 `items/body`，不接受坐标/几何参数）；
+  - `orgChart` Builder（输出既有 `SpecElement[]`，复用 `heading/footnote/rect/text/para` 与 StyleSpec token）：按层分行、按层节点数自动算盒宽/字号（窄盒降字号最低 10pt、不截断内容）、根节点 `accentSoft` + `accent` 描边、其余 `card` + `border`、层间正交连接线（`border` 细矩形）、单 text 放 name/role/note 多段避免卡片内文本框相叠；注册进 `LAYOUTS`（`LAYOUT_NAMES` 26 个）。
+- `packages/pptx/src/shared/design.ts`：`ExpandedDeck` 增加 `layoutErrors`；逐页调用 `validateLayoutParams`，warning/notes 写入 notes，error 收集到 `layoutErrors` 且该页 `elements: []`（不生成不完整页面）。
+- `packages/pptx/src/engine/build.ts`：`parseDesignDeck` 遇 `layoutErrors` 抛 `command.invalid`（`版式参数校验失败：p0 params.items: …`）。
+- `packages/pptx/src/shared/check.ts`：`pages` 检查逐页输出 `p{i} error: <path>: <message>`；合法页保持 `ok`；固定版式 params warning 经 notes 输出。
+- `packages/pptx/src/shared/outline.ts`：`CUSTOM_LAYOUTS` / `FALLBACK` 注册 `org_chart`；outline 版式名必须存在于 `LAYOUT_NAMES`（否则 error）；页面带完整 `params` 时执行同一 `validateLayoutParams`（缺失/超限/类型 error 带路径、未知字段 warning）；仅有版式规划（无 `params`）时只校验版式名，不要求内容参数。
+- Agent 选择：`preset-guides.ts` 在 `consulting-navy` / `corporate-light` / `government-formal` 的 `layoutPreferences` 加入 `org_chart`；`style-guide.ts` 的 `stylesBlock` 增加参数化版式指南（用途/参数形状/上限/与 `team_grid`/`three_column_cards` 的选择对比）；`skills/pptx/SKILL.md` 版式库更新为 26 种，补充 `org_chart` 正常/边界/错误示例、适用/不适用与选择对比。
+- 测试/基线：
+  - 新增 `packages/pptx/tests/org-chart.test.mjs`（7 用例）：schema 正常/边界/超限/类型错误路径/未知字段/固定版式 params warning；L1 token 合规与内容完整；L2/L3 12 节点边界、深度 3 长文案、最小节点在 3 代表预设下 0 几何发现/0 溢出且长文案完整落盘；create/check/outline 共用校验与错误路径；Agent 选择输出与 SKILL 检查。
+  - `tests/fixtures/layout-sample-pages.mjs` 追加 `ORG_CHART_SAMPLE_PAGE`（9 节点 3 层）→ `preset-coverage.test.mjs` 的 25 版式矩阵自动扩为 26 版式 × 3 预设。
+  - `benchmarks/style-samples.mjs`：在 `corporate-light` / `consulting-navy` / `bold-red` 3 个代表预设追加 org_chart 页（L4 共 53 张）；`benchmarks/visual.mjs` 新增独立 `org-chart` golden case（旧 3 个 golden 内容保持不变，新增 `benchmarks/golden/org-chart.txt`）。
+  - 旧 6 预设 48 组 hash 基线未变；未修改旧版式允许项。
+
+**L4 人工/Agent 抽检记录（诚实标注）**：已查看 `.render/style/{corporate-light,consulting-navy,bold-red}/page-6.png`（浅/深/强调 3 套）：三层层级与正交连接线阅读清晰，根节点强调块克制，卡片内姓名/角色/备注层级可读，无溢出/遮挡/明显拥挤；仅作视觉抽检素材，不作为像素 diff 门禁。仓库仍无生产 Agent 失败 telemetry（P3-0 声明的证据缺口不变）。
+
+**验收**：`npx tsc --noEmit`；全量测试 **207 pass**；`npm run gate:style`（97 项样式测试 + golden）通过；`npm run gate:style:full` 通过（53 张 L4）；`npm run verify`；`build --page-only`；旧 48 基线哈希不变。
+
+**提交**：独立提交（见 git 历史 P3-C1 commit）。

@@ -14,6 +14,7 @@ import type {
   SpecText,
 } from '@genoffice/pipelines/slides/page-spec'
 import type { StyleSpec } from './style-spec'
+import type { LayoutParams, OrgChartNode, OrgChartParams } from './layout-params'
 import { readableText } from './color'
 import { resolveFont } from './fonts'
 
@@ -87,6 +88,8 @@ export interface DesignPage {
     /** -1..1 */
     contrast?: number
   }
+  /** 参数化固定版式的语义内容参数（独立对象；schema 见 shared/layout-params.ts） */
+  params?: LayoutParams | Record<string, unknown>
   /** 低层直摆（和 layout 二选一） */
   elements?: SpecElement[]
 }
@@ -1121,6 +1124,187 @@ function closingCta(page: DesignPage, preset: StyleSpec): SpecElement[] {
   return out
 }
 
+
+// ─── 参数化固定版式：org_chart（P3-C1） ──────────────────────────────
+//
+// 仅消费 page.params 的语义树（name/role/note/children），坐标/列宽/层高/
+// 连接线全部由这里计算；输出既有 SpecElement[]（shape/text），走同一条
+// parseDeckSpec + buildDeckPptx 渲染管线。校验与错误路径见 shared/layout-params.ts。
+
+interface OrgChartEntry {
+  node: OrgChartNode
+  depth: number
+  parent: OrgChartEntry | null
+  children: OrgChartEntry[]
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
+function orgChartEntries(params: OrgChartParams): OrgChartEntry[][] {
+  const levels: OrgChartEntry[][] = []
+  const add = (node: OrgChartNode, depth: number, parent: OrgChartEntry | null): OrgChartEntry => {
+    const entry: OrgChartEntry = {
+      node,
+      depth,
+      parent,
+      children: [],
+      x: 0,
+      y: 0,
+      w: 0,
+      h: 0,
+    }
+    if (!levels[depth - 1]) levels[depth - 1] = []
+    levels[depth - 1]!.push(entry)
+    for (const child of node.children ?? []) entry.children.push(add(child, depth + 1, entry))
+    return entry
+  }
+  for (const root of params.items) add(root, 1, null)
+  return levels
+}
+
+function orgChartText(value: string | undefined): string | null {
+  if (typeof value !== 'string') return null
+  const trimmed = value.trim()
+  return trimmed ? trimmed : null
+}
+
+function orgChart(page: DesignPage, preset: StyleSpec): SpecElement[] {
+  const params = page.params as OrgChartParams | undefined
+  const roots = params && Array.isArray(params.items) ? params.items : []
+  if (roots.length === 0) return titleAndBullets(page, preset)
+  const p = preset.palette
+  const levels = orgChartEntries({ items: [roots[0]!] })
+  const depth = levels.length
+
+  // 几何（固定画布 1280×720）：标题区之上留给 heading；底部避开 footnote。
+  const areaTop = 168
+  const areaBottom = 640
+  const areaH = areaBottom - areaTop
+  const rowGap = depth >= 3 ? 28 : 38
+  const rowH =
+    depth >= 3
+      ? Math.floor((areaH - rowGap * 2) / 3)
+      : depth === 2
+        ? Math.min(164, Math.floor((areaH - rowGap) / 2))
+        : 132
+  const totalH = depth * rowH + (depth - 1) * rowGap
+  const startY = areaTop + Math.max(0, Math.round((areaH - totalH) / 2))
+
+  for (const [levelIndex, level] of levels.entries()) {
+    const n = level.length
+    const gap = n <= 3 ? 32 : n <= 5 ? 24 : 12
+    const rawW = Math.floor((W - gap * (n - 1)) / n)
+    const w = Math.max(76, Math.min(280, rawW))
+    const totalW = n * w + gap * (n - 1)
+    const startX = M + Math.round((W - totalW) / 2)
+    const y = startY + levelIndex * (rowH + rowGap)
+    for (const [index, entry] of level.entries()) {
+      entry.x = startX + index * (w + gap)
+      entry.y = y
+      entry.w = w
+      entry.h = rowH
+    }
+  }
+
+  const out: SpecElement[] = heading(page, preset)
+  const line = p.border
+
+  // 连接线：父节点底部 → 层间总线 → 每个子节点顶部（细矩形，均为调色板 token）。
+  for (const level of levels.slice(0, -1)) {
+    for (const parent of level) {
+      if (parent.children.length === 0) continue
+      const parentCx = Math.round(parent.x + parent.w / 2)
+      const parentBottom = parent.y + parent.h
+      const childTop = parent.children[0]!.y
+      const busY = Math.round((parentBottom + childTop) / 2)
+      out.push(rect(parentCx - 1, parentBottom, 2, Math.max(0, busY - parentBottom), line))
+      const centers = parent.children.map((child) => Math.round(child.x + child.w / 2))
+      const minCx = Math.min(parentCx, ...centers)
+      const maxCx = Math.max(parentCx, ...centers)
+      if (maxCx > minCx)
+        out.push(rect(minCx, busY - 1, maxCx - minCx + 2, 2, line))
+      for (const center of centers)
+        out.push(rect(center - 1, busY, 2, Math.max(0, childTop - busY), line))
+    }
+  }
+
+  // 节点卡片：根节点用 accentSoft + accent 描边突出；其余 card + border。
+  // 文本盒只放一个 text（name/role/note 多段），避免卡片内多个文本框相叠；
+  // 布局窄时按宽度降字号（最低 10pt），不改内容、不截断。
+  for (const level of levels) {
+    for (const entry of level) {
+      const { x, y, w, h } = entry
+      const isRoot = entry.depth === 1
+      out.push(
+        rect(x, y, w, h, isRoot ? p.accentSoft : p.card, {
+          radius: preset.radius,
+          stroke: isRoot ? p.accent : p.border,
+          widthPt: 1,
+        }),
+      )
+      const padX = w >= 140 ? 14 : w >= 100 ? 10 : 8
+      const padY = 10
+      const nameSize =
+        w >= 140
+          ? preset.scale.h2
+          : w >= 100
+            ? Math.max(12, preset.scale.body)
+            : Math.max(11, Math.min(14, preset.scale.body - 4))
+      const roleSize =
+        w >= 140
+          ? Math.max(10, preset.scale.body - 2)
+          : w >= 100
+            ? Math.max(10, preset.scale.body - 3)
+            : Math.max(10, preset.scale.caption)
+      const noteSize =
+        w >= 140
+          ? Math.max(10, preset.scale.caption + 1)
+          : Math.max(10, preset.scale.caption)
+      const name = orgChartText(entry.node.name) ?? ''
+      const role = orgChartText(entry.node.role)
+      const note = orgChartText(entry.node.note)
+      const paragraphs: SpecParagraph[] = [
+        para(name, {
+          sizePt: nameSize,
+          bold: true,
+          color: p.inkOnLight,
+          font: preset.font.title,
+          align: 'center',
+          lineSpacingPct: 108,
+          ...(role || note ? { spaceAfterPt: 2 } : {}),
+        }),
+      ]
+      if (role)
+        paragraphs.push(
+          para(role, {
+            sizePt: roleSize,
+            color: p.mutedOnLight,
+            font: preset.font.body,
+            align: 'center',
+            lineSpacingPct: 110,
+            ...(note ? { spaceAfterPt: 2 } : {}),
+          }),
+        )
+      if (note)
+        paragraphs.push(
+          para(note, {
+            sizePt: noteSize,
+            color: p.mutedOnLight,
+            font: preset.font.body,
+            align: 'center',
+            lineSpacingPct: 110,
+          }),
+        )
+      out.push(text(x + padX, y + padY, w - padX * 2, h - padY * 2, paragraphs, 'middle'))
+    }
+  }
+
+  out.push(...footnote(page, preset))
+  return out
+}
+
 // ─── 注册表 ──────────────────────────────────────────────────────────
 
 type Builder = (page: DesignPage, preset: StyleSpec) => SpecElement[]
@@ -1151,6 +1335,7 @@ export const LAYOUTS: Readonly<Record<string, Builder>> = {
   full_image_text_overlay: fullImageTextOverlay,
   closing_thank_you: closingThankYou,
   closing_cta: closingCta,
+  org_chart: orgChart,
 }
 
 export const LAYOUT_NAMES = Object.keys(LAYOUTS)

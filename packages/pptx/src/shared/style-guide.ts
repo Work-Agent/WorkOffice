@@ -12,6 +12,7 @@ import { artDirections } from './art-direction'
 import { guideOf, PRESET_GUIDES } from './preset-guides'
 import { presetsGuide, STYLE_PRESETS, findPreset, DEFAULT_PRESET, type StylePreset } from './styles'
 import { sceneRecommendations } from './art-direction'
+import { parameterizedLayoutsGuide } from './layout-params'
 import type { StyleScene } from './style-spec'
 
 const SCENE_LABEL: Record<StyleScene, string> = {
@@ -68,7 +69,7 @@ export function artDirectionsGuide(styleInput?: unknown): string {
 
 /** 把三块拼成 `check({styles:true})` 的完整输出。 */
 export function stylesBlock(styleInput?: unknown): string {
-  return [sceneGuide(), presetsGuide(), artDirectionsGuide(styleInput)].join('\n\n')
+  return [sceneGuide(), presetsGuide(), parameterizedLayoutsGuide(), artDirectionsGuide(styleInput)].join('\n\n')
 }
 
 /** 结构化摘要（给测试/后续接口用）：guide 与预设一一对应。 */

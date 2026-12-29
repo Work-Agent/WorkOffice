@@ -10,6 +10,7 @@
 import type { SpecElement } from '@genoffice/pipelines/slides/page-spec'
 import { buildLayoutElements, LAYOUT_NAMES, type DesignItem, type DesignPage } from './layouts'
 import { normalizeImageStyle } from './image-effects'
+import { validateLayoutParams, type PageLayoutIssue } from './layout-params'
 import type { BrandKit } from './brand'
 import { DEFAULT_PRESET, findPreset, presetColors, type StylePreset } from './styles'
 import { validateStyleSpec, type StyleSpec, type StyleValidation } from './style-spec'
@@ -671,6 +672,8 @@ export interface ExpandedDeck {
   fonts: ResolvedFonts | null
   /** 风格校验结果（errors 非空时 create 应拒绝） */
   validation: StyleValidation
+  /** 参数化版式 page.params 校验错误（create 拒绝 / check 逐页报错） */
+  layoutErrors: PageLayoutIssue[]
   /** Brand Kit：logo / 产品图已经随页面带给版式。 */
   brand?: BrandKit
   /** style.md 文本（没给预设时做调色板检查） */
@@ -686,6 +689,7 @@ export function expandDeck(rawPages: unknown[], styleInput: unknown): ExpandedDe
   const highLevel = pagesIn.some((page) => page && typeof page === 'object' && !Array.isArray(page.elements))
   const style = resolveStyle(styleInput, highLevel)
   const notes = [...style.notes]
+  const layoutErrors: PageLayoutIssue[] = []
   const pages: Array<Record<string, unknown>> = []
 
   for (const [index, rawPage] of pagesIn.entries()) {
@@ -737,6 +741,25 @@ export function expandDeck(rawPages: unknown[], styleInput: unknown): ExpandedDe
     const imageRatio =
       page.imageRatio && IMAGE_RATIOS.has(page.imageRatio) ? page.imageRatio : undefined
     const density = page.density && DENSITIES.has(page.density) ? page.density : undefined
+
+    // 参数化版式：schema 校验（check / create / outline 共用同一套）；错误带字段路径，不静默截断。
+    const paramCheck = validateLayoutParams({ layout: requested, params: page.params })
+    for (const issue of paramCheck.errors) layoutErrors.push({ ...issue, page: index })
+    for (const issue of paramCheck.warnings)
+      notes.push(`p${index}: warning ${issue.path}: ${issue.message}`)
+    for (const note of paramCheck.notes) notes.push(`p${index}: ${note}`)
+    if (paramCheck.errors.length > 0) {
+      pages.push({
+        ...pageWithBrand,
+        title: pageWithBrand.title,
+        type: pageWithBrand.type,
+        layout: requested,
+        background: page.background ?? backgroundFor(requested, preset),
+        elements: [],
+      })
+      continue
+    }
+
     const built = buildLayoutElements(
       { ...pageWithBrand, layout: requested, ...(imageRatio ? { imageRatio } : {}) },
       preset,
@@ -789,6 +812,7 @@ export function expandDeck(rawPages: unknown[], styleInput: unknown): ExpandedDe
     provenance: style.provenance,
     fonts: style.fonts,
     validation: style.validation,
+    layoutErrors,
     ...(style.brand ? { brand: style.brand } : {}),
     ...(style.markdown !== undefined ? { markdown: style.markdown } : {}),
     highLevel,

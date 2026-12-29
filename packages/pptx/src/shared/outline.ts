@@ -10,6 +10,8 @@ import {
   parseOutline,
   type PageType,
 } from '@genoffice/pipelines/slides/outline'
+import { LAYOUT_NAMES } from './layouts'
+import { validateLayoutParams } from './layout-params'
 
 /** 插件新增版式 → outline 页面类型。 */
 export const CUSTOM_LAYOUTS: Readonly<Record<string, PageType>> = {
@@ -20,6 +22,7 @@ export const CUSTOM_LAYOUTS: Readonly<Record<string, PageType>> = {
   team_grid: 'content',
   before_after: 'content',
   data_table: 'data',
+  org_chart: 'content',
 }
 
 /** 新 → 同类型内置版式；只用于 outline 校验。 */
@@ -31,6 +34,7 @@ const FALLBACK: Readonly<Record<string, string>> = {
   team_grid: 'three_column_cards',
   before_after: 'two_column_comparison',
   data_table: 'two_by_two_grid',
+  org_chart: 'three_column_cards',
 }
 
 export function isCustomLayout(name: string): boolean {
@@ -69,5 +73,31 @@ export function parseOutlineCompat(raw: string) {
       ? { ...page, layout: original }
       : page
   })
-  return { ...result, outline: { ...result.outline, pages: restored } }
+
+  // 插件层补充校验：版式名必须存在于 LAYOUT_NAMES；页面带完整 params 时执行与
+  // pages/create 同一套 Schema（仅规划信息、没有 params 时只校验版式名）。
+  const issues = [...result.issues]
+  for (const [index, raw] of pages.entries()) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue
+    const row = raw as Record<string, unknown>
+    const layout = typeof row['layout'] === 'string' ? row['layout'].trim() : ''
+    if (layout && !(LAYOUT_NAMES as readonly string[]).includes(layout))
+      issues.push({
+        page: index,
+        level: 'error',
+        message: `未知版式「${layout}」；可用：${LAYOUT_NAMES.join(' ')}`,
+      })
+    if (row['params'] !== undefined) {
+      const check = validateLayoutParams({ layout, params: row['params'] })
+      for (const issue of check.errors)
+        issues.push({ page: index, level: 'error', message: `${issue.path}: ${issue.message}` })
+      for (const issue of check.warnings)
+        issues.push({
+          page: index,
+          level: 'warning',
+          message: `${issue.path}: ${issue.message}`,
+        })
+    }
+  }
+  return { ...result, issues, outline: { ...result.outline, pages: restored } }
 }

@@ -143,6 +143,12 @@ function pagesBlock(raw: unknown, outlineRaw: unknown, styleInput: unknown): str
     lines.push(`error deck: ${rawPages.length} 份页面 spec 对 ${entries.length} 条 outline —— 页数必须一致`)
 
   for (const [index, rawPage] of rawPages.entries()) {
+    // 参数化版式 schema 错误：直接逐页报错（带字段路径），不展开/不静默截断。
+    const paramErrors = deck.layoutErrors.filter((issue) => issue.page === index)
+    if (paramErrors.length > 0) {
+      for (const issue of paramErrors) lines.push(`p${index} error: ${issue.path}: ${issue.message}`)
+      continue
+    }
     const parsed = parsePageSpecObject(rawPage, SPEC_CANVAS_W, SPEC_CANVAS_H, { localImages: true })
     if (!parsed.ok) {
       lines.push(`p${index} error: 丢弃 — ${parsed.error}`)

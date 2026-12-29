@@ -19,6 +19,7 @@ import {
   STYLE_SAMPLE_PAGES,
   STYLE_SAMPLE_PRESET_IDS,
 } from '../tests/fixtures/style-sample-pages.mjs'
+import { ORG_CHART_SAMPLE_PAGE } from '../tests/fixtures/layout-sample-pages.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const outRoot = new URL('./.render/style/', import.meta.url)
@@ -59,6 +60,13 @@ if (presets.length === 0) {
   console.error('没有匹配的预设 id')
   process.exit(1)
 }
+// P3：参数化版式样板（org_chart）在浅/深/强调 3 个代表预设下渲染 L4；
+// 其余预设仍只渲染 5 类基础样板。
+const PARAM_SAMPLE_PRESETS = new Set(['corporate-light', 'consulting-navy', 'bold-red'])
+const pagesFor = (presetId) => [
+  ...STYLE_SAMPLE_PAGES,
+  ...(PARAM_SAMPLE_PRESETS.has(presetId) ? [ORG_CHART_SAMPLE_PAGE] : []),
+]
 
 const seed = new Uint8Array(await readFile(new URL('../dist/seed.pptx', import.meta.url)))
 const engine = await loadEngine()
@@ -69,12 +77,13 @@ for (const presetId of presets) {
   const dir = new URL(`${presetId}/`, outRoot)
   await mkdir(dir, { recursive: true })
   const deckPath = fileURLToPath(new URL('deck.pptx', dir))
+  const pages = pagesFor(presetId)
   const harness = createHarness(engine, seed)
   const ref = `file:///style-samples/${presetId}.pptx`
   try {
     await harness.run('create', {
       ref,
-      pages: JSON.stringify(STYLE_SAMPLE_PAGES),
+      pages: JSON.stringify(pages),
       style: presetId,
     })
     await writeFile(deckPath, harness.files.get(ref))
@@ -83,7 +92,7 @@ for (const presetId of presets) {
   }
   const svgs = await renderPptx(deckPath)
   for (const [index, svg] of svgs.entries()) {
-    const page = STYLE_SAMPLE_PAGES[index]
+    const page = pages[index]
     const pngName = `page-${index + 1}.png`
     try {
       const image = await loadImage(`data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`)
@@ -111,7 +120,7 @@ for (const presetId of presets) {
 console.table(rows.map((row) => ({ preset: row.preset, page: row.page, layout: row.layout, bytes: row.bytes, error: row.error })))
 if (rows.some((row) => row.error)) process.exit(1)
 
-const expected = presets.length * STYLE_SAMPLE_PAGES.length
+const expected = presets.reduce((sum, id) => sum + pagesFor(id).length, 0)
 if (rows.length !== expected) {
   console.error(`样板页数量不对：期望 ${expected}，实际 ${rows.length}`)
   process.exit(1)
@@ -135,12 +144,13 @@ const review = {
     '数据页：柱子颜色区分度、标签可读性、原生图表是否协调',
     '卡片/线/块装饰是否克制，不抢内容',
     '是否有明显 AI 模板感 / 像换个颜色的同一套模板（尤其 corporate-light vs finance-clean）',
+    'org_chart（p6）：三层层级/父子连接线是否清晰、节点文字是否可读、根节点强调是否克制',
   ],
   note: '逐页看 PNG；只记录 blocking 与明确收益的 polish，不做像素 diff。',
 }
 await writeFile(new URL('review.json', outRoot), `${JSON.stringify(review, null, 2)}\n`, 'utf8')
 const markdown = [
-  '# PPTX P1 预设样板视觉评审包',
+  '# PPTX P1/P3 预设与参数化版式样板视觉评审包',
   '',
   `预设：${presets.join(' / ')}`,
   '',

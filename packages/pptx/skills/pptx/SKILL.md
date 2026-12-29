@@ -317,7 +317,7 @@ pptx_review({ ref, round: 1, verdicts: [
 不要为了“让 diff 通过”而改页面；也不要因为“看起来没变”就跳过评审。
 版式由内容和结论决定，不要套固定“好页面样本”。
 
-## 版式库（25 种，`layout` 只能取这些）
+## 版式库（26 种，`layout` 只能取这些）
 
 | 版式 | 用在什么内容上 | 必需字段 |
 | --- | --- | --- |
@@ -333,6 +333,7 @@ pptx_review({ ref, round: 1, verdicts: [
 | `quote` | 引用页：大引号 + 引文 + 出处 | `title`（引文），`subtitle`（出处） |
 | `image_grid` | 2–4 张图 + 图注 | `images` 2–4 个，`items[].title` 作图注 |
 | `team_grid` | 团队页：首字母 + 姓名 + 角色 | `items` 2–4 项 |
+| `org_chart` | 组织架构 / 团队层级 / 汇报关系（三层层级 + 连接线） | `params.items`（单根、总节点 ≤12、深度 ≤3） |
 | `before_after` | 左右对比 + 中间箭头 | `items` 2 项 |
 | `kpi_cards_row` | 一排 KPI + 一句结论 | `items` 2–4 项，`body` 可选 |
 | `chart_with_insight` | 柱状图 + 右侧洞察；值必须可解析为数字 | `items` 2–4 项（`value` 为数字/百分比），`body` 可选；加 `nativeChart: true` 生成 PowerPoint 原生图表 |
@@ -346,6 +347,40 @@ pptx_review({ ref, round: 1, verdicts: [
 | `title_and_bullets` | 纯项目符号页 | `body` |
 | `closing_thank_you` | 居中致谢 | `title`，建议 `subtitle` |
 | `closing_cta` | 结尾行动号召 + 按钮 | `title`，`items[0].value` 是按钮文字 |
+
+### 参数化版式（`page.params` 独立对象）
+
+参数化版式的语义内容写在 `page.params`（**不要**塞进 `items/body`，也不要写坐标）；校验在 `pptx_check({pages})`、`pptx_check({outline})`（带完整 params 时）与 `pptx_create` 共用：缺失/超限/类型错误 → **error 并带字段路径**（如 `params.items[0].children[0].name`），未知字段 → warning，**不会静默截断/丢弃**。给固定版式传 `params` 只会 warning 忽略。
+
+**`org_chart`（组织架构 / 汇报关系）**
+
+适用：3 层或 5 人以上、需要表达汇报关系与层级的组织架构/团队结构；不适用：≤4 人简单平铺（用 `team_grid`）、并列要点/成本项（用 `three_column_cards`）、超过 12 节点或 3 层（拆页）。注意 `three_column_cards` / `team_grid` 超过 4 项会静默截断——不要用它们装组织架构。
+
+```json
+{
+  "layout": "org_chart",
+  "type": "content",
+  "title": "区域运营组织架构",
+  "params": {
+    "items": [
+      {
+        "name": "陈静", "role": "总经理", "note": "区域运营",
+        "children": [
+          { "name": "李航", "role": "销售总监", "children": [{ "name": "王敏", "role": "华东经理" }, { "name": "赵磊", "role": "华南经理" }] },
+          { "name": "周婷", "role": "运营总监", "children": [{ "name": "孙博", "role": "交付经理" }, { "name": "吴倩", "role": "客服经理" }] }
+        ]
+      }
+    ]
+  }
+}
+```
+
+边界示例：最小 1 个根节点 `{"params":{"items":[{"name":"独任","role":"负责人"}]}}`；最大 12 节点 / 3 层（`role`/`note` 可省略，省略会汇总为一条 notes 并按紧凑布局呈现）。
+
+错误示例（会被 `check`/`create` 拒绝，不会生成缺内容的页面）：
+- 13 个节点或 4 层：`params.items: org_chart 节点总数 13 超出上限（≤12 节点），建议拆页或改用 three_column_cards`；
+- 2 个根节点：`params.items: org_chart 只支持 1 个根节点（当前 2 个）；请合并为单一根节点或拆页`；
+- 节点缺姓名：`params.items[2].name: 必填非空字符串`。
 
 **不写 `layout`** 时会按内容自动挑（首页封面 / 末页结尾 / 3 项→三栏 / 2 项→对比 / 1 个 value→大数字 / 图+正文→图文 / 其余→项目符号）。自动挑能跑，但**显式写版式更稳**，也才好让 outline 校验版式变化。
 

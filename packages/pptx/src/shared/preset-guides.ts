@@ -44,7 +44,7 @@ export const PRESET_GUIDES: readonly PresetGuide[] = [
     visualTraits: ['深色封面/章节', '高对比', '细线装饰', '中等圆角'],
     suitableFor: ['汇报', '复盘', '商业分析', '经营数据'],
     avoidFor: ['轻松培训', '浅色打印'],
-    layoutPreferences: ['cover_typography_hero', 'three_column_cards', 'kpi_cards_row', 'two_by_two_grid'],
+    layoutPreferences: ['cover_typography_hero', 'org_chart', 'three_column_cards', 'kpi_cards_row', 'two_by_two_grid'],
     alternatives: ['corporate-light', 'tech-dark', 'finance-clean'],
   },
   {
@@ -104,7 +104,7 @@ export const PRESET_GUIDES: readonly PresetGuide[] = [
     visualTraits: ['浅色底', '蓝色强调', '细线装饰', '清晰层级'],
     suitableFor: ['企业汇报', '对外提案', '品牌展示', '打印友好'],
     avoidFor: ['暗场投影', '沉浸式发布会'],
-    layoutPreferences: ['cover_typography_hero', 'three_column_cards', 'kpi_cards_row', 'two_column_comparison'],
+    layoutPreferences: ['cover_typography_hero', 'org_chart', 'three_column_cards', 'kpi_cards_row', 'two_column_comparison'],
     alternatives: ['consulting-navy', 'finance-clean', 'minimal-mono'],
   },
   {
@@ -134,7 +134,7 @@ export const PRESET_GUIDES: readonly PresetGuide[] = [
     visualTraits: ['米白底', '中国红', '方正低圆角', '细线装饰'],
     suitableFor: ['政务', '党建', '国企', '正式大会'],
     avoidFor: ['轻松团建', '创意发布'],
-    layoutPreferences: ['cover_typography_hero', 'title_and_bullets', 'two_column_comparison', 'kpi_cards_row'],
+    layoutPreferences: ['cover_typography_hero', 'org_chart', 'title_and_bullets', 'two_column_comparison', 'kpi_cards_row'],
     alternatives: ['consulting-navy', 'academic'],
   },
 ]
