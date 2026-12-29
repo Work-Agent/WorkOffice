@@ -1,6 +1,6 @@
 # PPTX 风格系统 P3 实施设计（修订稿 · 评审已通过，进入 P3-0）
 
-> 状态：**设计评审通过，O-P3-1..7 已冻结；P3-0 / P3-A / P3-B / P3-C1 / P3-C2 已完成（P3-0 报告见 `docs/pptx-style-p3-0-inventory.md`）；下一步进入 P3-D 集成收尾（SKILL/docs 同步、check/outline 提示复核、完整回归、可选 designLanguage 样板评估）**
+> 状态：**设计评审通过，O-P3-1..7 已冻结；P3-0 / P3-A / P3-B / P3-C1 / P3-C2 / P3-D 全部完成（P3-0 报告见 `docs/pptx-style-p3-0-inventory.md`）；T（OOXML Theme 输出）未混入 P3，仍在独立分支/开关**
 > 前置：P0 冻结；P1 已提交 `1266324`；P2 已提交 `2510836`（P2-A–E）；S5-B（宿主 skill 子文件加载验证）仍为外部待验证事项。
 > 对应上游：`docs/pptx-style-optimization-plan.md` §10（P3 / T 分离）；`docs/pptx-style-p2-design.md` §8.3（O-P2-9）。
 
@@ -261,7 +261,7 @@ P3 新增版式不能只在 `LAYOUT_NAMES` 注册；必须让 Agent 知道何时
 | **P3-B 视觉回归基础设施** | `benchmarks/style-regression.mjs` + `npm run gate:style`（自动/完整模式）；覆盖矩阵；golden 更新规范；old 48 基线不变确认 | P3-0 | 自动门禁可重复运行；现有 48 哈希 + P1/P2 测试全绿；无静默基线变化；独立提交 | **已完成（§8.2）** |
 | **P3-C1 第一个参数化版式** | 按 P3-0 选定的第一个版式：schema 校验 + 参数化 Builder（输出既有 elements）+ 几何 + notes/错误定位 + L1–L4 样板/基线 + SKILL 示例 | P3-0 + P3-B | schema/边界/超限/长文案测试全过；L2 0 未解释发现；L3 0 溢出；L4 样张人工抽检；old 48 基线不变；独立提交 | **已完成（§8.3）** |
 | **P3-C2 第二个参数化版式** | 第一个模式稳定后再做第二个；验证抽象是否真正可复用；**不在第一个完成前抽象通用 `ParameterizedLayoutEngine`** | P3-C1 | 同上；若发现共同模式再决定是否抽取公共 builder 帮助函数；独立提交 | **已完成（§8.4）** |
-| **P3-D 集成收尾** | SKILL/文档同步（新参数化版式用法与边界）；check/outline 提示；完整回归 + 旧基线复核；可选：designLanguage 3 方向样板评估（不引入 schema，评估 tokens 是否已能表达差异） | A–C | 全量门禁通过；文档与实现一致；P3 范围外未混入 |
+| **P3-D 集成收尾** | SKILL/文档同步（新参数化版式用法与边界）；check/outline 提示；完整回归 + 旧基线复核；可选：designLanguage 3 方向样板评估（不引入 schema，评估 tokens 是否已能表达差异） | A–C | 全量门禁通过；文档与实现一致；P3 范围外未混入 | **已完成（§8.5）** |
 
 **提交节点**：P2 `2510836` 已独立提交；P3-A、P3-B、P3-C1、P3-C2、P3-D 各自形成独立可审查提交（便于独立回滚视觉退化）；T 实验独立分支/开关。
 
@@ -409,3 +409,20 @@ P3 新增版式不能只在 `LAYOUT_NAMES` 注册；必须让 Agent 知道何时
 **验收**：`npx tsc --noEmit`；全量测试 **214 pass**（200 + 4 覆盖矩阵 + 7 org-chart + 7 roadmap 等）；`npm run gate:style`（104 项样式测试 + golden）通过；`npm run gate:style:full` 通过（56 张 L4）；`npm run verify`；`build --page-only`；旧 48 基线哈希不变。
 
 **提交**：独立提交（见 git 历史 P3-C2 commit）。
+
+
+### 8.5 P3-D（集成收尾，已完成）
+
+**收尾内容**
+
+- **旧版式容量警告（check/create 同源）**：`src/shared/design.ts` 新增 `FIXED_LAYOUT_CAPACITY` 与 `fixedLayoutCapacityNote()`；对 11 个用 `slice` 截断的固定版式（`three_column_cards` / `kpi_cards_row` / `chart_with_insight` / `two_column_comparison` / `two_by_two_grid` / `team_grid` / `before_after` / `timeline_horizontal` / `agenda` / `data_table` / `image_grid`）在 `items`/`images` 超出历史容量时写入 warning notes：
+  - 明确「最多显示 N 项/张（当前 M），超出部分会被截断丢弃」；
+  - 指向参数化版式或拆页（如 `team_grid`/`three_column_cards` 超 4 项 → 提示 `org_chart`；`timeline_horizontal` 超 5 步 → 提示 `roadmap`）；
+  - 旧版式元素输出与历史行为不变（仍按原 `slice` 渲染，只是不再静默）；参数化版式不受此提示影响。
+  - 新增 `tests/layout-capacity.test.mjs`（3 用例）：纯函数 notes/元素不变、参数化不误报、check/create 同源 warning。
+- **SKILL / docs 同步**：`skills/pptx/SKILL.md` 已更新至 27 种版式（`org_chart`、`roadmap` 的适用/不适用、正常/边界/错误示例、与 `team_grid`/`three_column_cards`/`timeline_horizontal` 的选择对比、超限不静默截断说明）；`stylesBlock` 参数化指南与 PresetGuide `layoutPreferences` 同源（`tests/org-chart.test.mjs` / `tests/roadmap.test.mjs` 覆盖）。
+- **check / outline 提示复核**：pages 错误带字段路径（`p{i} error: params...`）；outline 版式名必须存在（未知 → error）；outline 仅有规划信息只校验版式名，带完整 `params` 执行同一 Schema；固定版式传 `params` 只 warning 忽略；check/create notes 包含省略汇总/未知字段/超容量警告。
+- **designLanguage 样板评估（O-P3-6，仅评估不引入 schema）**：10 套预设 × 3 个 `artDirections` 的既有视觉签名（tone/density/decor + palette accent/bgContent + radius + titleFont + h1）已能稳定区分方向（`tests/art-direction.test.mjs` 断言任意两方向 ≥2 个可执行视觉字段不同），场景/视觉家族/差异说明已由 `STYLE_SCENES`、`PresetGuide.visualFamily/visualTraits/differences` 以非渲染 metadata 表达；新增 `designLanguage` 字段不会带来新的渲染语义，只会与这些元数据重复，**P3 不加入 schema**，保留为后续有真实跨版式评估需求时再议。
+- **完整回归与证据边界**：`npx tsc --noEmit`；全量测试 **217 pass**；`npm run gate:style`（107 项样式测试 + golden skeleton）通过；`npm run gate:style:full` 通过（56 张 L4 样张，PNG 仅人工/Agent 抽检不入门禁）；`npm run verify`；`build --page-only`；旧 6 预设 48 组 hash 基线不变；旧版式允许项未改；T 实验未混入任何 P3 提交。诚实说明：仓库仍没有生产 Agent 失败 telemetry，P3-0 证据缺口与后续补证方式保持有效；L4 视觉抽检为人工/Agent 抽样记录，不是统计结论。
+
+**提交**：独立提交（见 git 历史 P3-D commit）。

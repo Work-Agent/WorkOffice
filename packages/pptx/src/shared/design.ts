@@ -683,6 +683,57 @@ export interface ExpandedDeck {
   notes: string[]
 }
 
+// 固定版式历史容量（layers 里用 slice 截断的字段）：超出时 check/create 给 warning，
+// 明确告知会丢弃并指向参数化版式/拆页，避免 Agent 继续用会静默截断的旧写法。
+interface FixedLayoutCapacity {
+  field: 'items' | 'images'
+  max: number
+  hint: string
+}
+
+const FIXED_LAYOUT_CAPACITY: Readonly<Record<string, FixedLayoutCapacity>> = {
+  three_column_cards: {
+    field: 'items',
+    max: 4,
+    hint: '拆分页面或合并要点；组织架构/汇报关系请改用 org_chart',
+  },
+  kpi_cards_row: { field: 'items', max: 4, hint: '拆分页面或合并指标' },
+  chart_with_insight: { field: 'items', max: 4, hint: '拆分页面或只保留关键项' },
+  two_column_comparison: { field: 'items', max: 2, hint: '拆分页面或改用 three_column_cards' },
+  two_by_two_grid: { field: 'items', max: 4, hint: '拆分页面或合并要点' },
+  team_grid: {
+    field: 'items',
+    max: 4,
+    hint: '≤4 人的平铺团队用 team_grid；组织架构/汇报关系请改用 org_chart，更多成员请拆页',
+  },
+  before_after: { field: 'items', max: 2, hint: '拆分页面' },
+  timeline_horizontal: {
+    field: 'items',
+    max: 5,
+    hint: '多阶段路线图请改用 roadmap（2–5 阶段 × 每阶段 1–4 项）或拆页',
+  },
+  agenda: { field: 'items', max: 6, hint: '拆分页面或改用 roadmap' },
+  data_table: { field: 'items', max: 8, hint: '拆分页面或改用 roadmap/org_chart' },
+  image_grid: { field: 'images', max: 4, hint: '拆分页面或减少图片' },
+}
+
+function fixedLayoutCapacityNote(page: DesignPage, layout: string, index: number): string | null {
+  const cap = FIXED_LAYOUT_CAPACITY[layout]
+  if (!cap) return null
+  let count = 0
+  if (cap.field === 'items') count = Array.isArray(page.items) ? page.items.length : 0
+  else {
+    const images = Array.isArray(page.images) ? page.images.filter(Boolean) : []
+    count = images.length > 0 ? images.length : (page.productImages?.filter(Boolean).length ?? 0)
+  }
+  if (count <= cap.max) return null
+  const label =
+    cap.field === 'items'
+      ? `版式「${layout}」最多显示 ${cap.max} 项（当前 ${count} 项）`
+      : `版式「${layout}」最多显示 ${cap.max} 张图片（当前 ${count} 张）`
+  return `p${index}: warning ${label}，超出部分会被截断丢弃；${cap.hint}`
+}
+
 /** 高层页面 → 低层 spec。低层页面（自带 elements）原样透传。 */
 export function expandDeck(rawPages: unknown[], styleInput: unknown): ExpandedDeck {
   const pagesIn = rawPages as DesignPage[]
@@ -759,6 +810,8 @@ export function expandDeck(rawPages: unknown[], styleInput: unknown): ExpandedDe
       })
       continue
     }
+    const capacityWarning = fixedLayoutCapacityNote(pageWithBrand, requested, index)
+    if (capacityWarning) notes.push(capacityWarning)
 
     const built = buildLayoutElements(
       { ...pageWithBrand, layout: requested, ...(imageRatio ? { imageRatio } : {}) },

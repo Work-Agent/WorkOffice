@@ -325,7 +325,7 @@ interface StyleTemplate {
 | **P0** | 统一 `StyleSpec`（现有 6 预设数据化，行为不变）；`backgrounds`/`chart.series` 可选字段；校验（对比度/字号/布局名/hex）；字体诚实化（预设字体名改可落地组合 + 解析报告）；`style.md` 明确降级 | **已完成并冻结**（§13） |
 | **P1** | 预设 6 → 10 + `scenes`；PresetGuide；`artDirection` 基准→对比搭档映射 + 8 场景推荐；`check({styles:true})` 动态指南；`SKILL.md` 动态选型（S5-A） | **已完成**（`docs/pptx-style-p1-design.md`）；S5-B 待宿主验证 |
 | **P2** | `provenance` + `StyleOverride` 合并核心；Adapter 链 + DeckStyle；`styleFromTemplate`（C0 spike + 两阶段提取）；StyleTemplate 宿主设置闭环；集成收尾 | **已完成（P2-A–E）**（`docs/pptx-style-p2-design.md` §9–§14、`docs/pptx-style-p2-c0-report.md`） |
-| **P3** | 按真实失败案例补参数化固定版式（org_chart / process_steps / pricing_table / roadmap 中的子集）；视觉回归样板；移除 TemplateGallery 死入口；清理 style.md/legacy 残留 | 待实施 |
+| **P3** | 按真实失败案例补参数化固定版式（org_chart / roadmap）；视觉回归样板（gate:style + 覆盖矩阵 + L4）；移除 TemplateGallery 死入口；check/create 容量与参数提示；P3-D 收尾 | **已完成**（见 `docs/pptx-style-p3-design.md` §8；T 实验独立分支未混入） |
 | **T（独立实验）** | `ColorOutputMode: 'theme'`：Theme Adapter + 主题引用解析 + off-palette 支持；不阻塞 P0–P3 | 未实施（独立实验） |
 
 暂缓 / 取消：容器布局（取消）、全量自定义 StyleSpec 外露（暂缓）、字体目录（等 H2）、`designLanguage`（待样板验证）、skeleton pinning（暂缓）。
