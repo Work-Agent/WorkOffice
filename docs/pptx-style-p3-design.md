@@ -1,6 +1,6 @@
 # PPTX 风格系统 P3 实施设计（修订稿 · 评审已通过，进入 P3-0）
 
-> 状态：**设计评审通过，O-P3-1..7 已冻结；P3-0 / P3-A / P3-B / P3-C1 / P3-C2 / P3-D 全部完成；评审后核查加固完成（§8.6），P3 可冻结（P3-0 报告见 `docs/pptx-style-p3-0-inventory.md`）；T（OOXML Theme 输出）未混入 P3，仍在独立分支/开关**
+> 状态：**P3 已冻结（评审通过；最终加固提交 `e0d5148`，冻结归档见 `docs/pptx-style-p3-freeze.md`）；下一阶段方案见 `docs/pptx-style-p3-agent-validation-plan.md`（草案，待评审）**
 > 前置：P0 冻结；P1 已提交 `1266324`；P2 已提交 `2510836`（P2-A–E）；S5-B（宿主 skill 子文件加载验证）仍为外部待验证事项。
 > 对应上游：`docs/pptx-style-optimization-plan.md` §10（P3 / T 分离）；`docs/pptx-style-p2-design.md` §8.3（O-P2-9）。
 
