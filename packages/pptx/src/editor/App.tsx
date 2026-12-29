@@ -67,7 +67,6 @@ import {
   PropertiesDialog,
   ReadOnlyPrompt,
   RenameDialog,
-  TemplateGalleryDialog,
 } from './components/FileToolsDialogs'
 import {
   autocorrectExceptions,
@@ -793,7 +792,6 @@ export function App() {
   const [sharedEditNonce, setSharedEditNonce] = useState(0)
   const [renameOpen, setRenameOpen] = useState(false)
   const [propsDialog, setPropsDialog] = useState<DeckPropertiesInfo | null>(null)
-  const [templateGalleryOpen, setTemplateGalleryOpen] = useState(false)
   const [readOnly, setReadOnly] = useState(false)
   const [readOnlyRecommended, setReadOnlyRecommended] = useState(false)
   const [readOnlyPrompt, setReadOnlyPrompt] = useState(false)
@@ -4189,8 +4187,6 @@ export function App() {
     },
     openReplaceFonts: () => setReplaceFontsOpen(true),
     openThemeColors: () => setThemeColorsOpen(true),
-    saveAsTemplate: () => void fileActions.saveAsTemplate(() => ctxRef.current),
-    newFromTemplate: () => setTemplateGalleryOpen(true),
     moveFile: () =>
       void fileActions
         .afterSaves(() => window.slidesApi.moveFile())
@@ -6172,17 +6168,6 @@ export function App() {
             if (!Object.keys(changes).length) return
             void window.slidesApi.setProperties(changes).then((ok) => ok && setDirty(true))
           }}
-        />
-      )}
-      {templateGalleryOpen && (
-        <TemplateGalleryDialog
-          onClose={() => setTemplateGalleryOpen(false)}
-          onCreate={(name) =>
-            window.slidesApi.newFromTemplate(FIT_WIDTH, name).then((r) => (applyOpen(r), !!r))
-          }
-          onBrowse={() =>
-            window.slidesApi.newFromTemplate(FIT_WIDTH).then((r) => (applyOpen(r), !!r))
-          }
         />
       )}
       {readOnlyPrompt && (

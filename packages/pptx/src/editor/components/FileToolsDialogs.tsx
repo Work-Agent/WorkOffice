@@ -1,15 +1,14 @@
 /**
- * The dialogs of the File and Tools menus: Rename…, Properties, New from
- * Template…, the read-only question a file asks on opening, Set Proofing
- * Language…, AutoCorrect Options… and Translate….
+ * The dialogs of the File and Tools menus: Rename…, Properties, the read-only
+ * question a file asks on opening, Set Proofing Language…, AutoCorrect
+ * Options… and Translate….
  */
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import type {
   CustomPropertyKind,
   DeckPropertiesInfo,
   DeckPropertyChanges,
   FileMoveResult,
-  TemplateEntry,
 } from '../../shared/ipc'
 import {
   AUTOFORMAT_RULES,
@@ -420,93 +419,6 @@ export function PropertiesDialog({
   )
 }
 
-const templateTitle = (fileName: string) => fileName.replace(/\.[^.]+$/, '')
-
-/** File > New from Template…: the templates folder as a gallery, and a way to any other file */
-export function TemplateGalleryDialog({
-  onCreate,
-  onBrowse,
-  onClose,
-}: {
-  onCreate: (fileName: string) => Promise<boolean>
-  onBrowse: () => Promise<boolean>
-  onClose: () => void
-}) {
-  const { titleId, dialogProps } = useModalDialog(onClose)
-  const { t } = useI18n()
-  const [templates, setTemplates] = useState<TemplateEntry[] | null>(null)
-  const [picked, setPicked] = useState<string | null>(null)
-  const busy = useRef(false)
-  const run = async (start: () => Promise<boolean>) => {
-    if (busy.current) return
-    busy.current = true
-    const made = await start().catch(() => false)
-    busy.current = false
-    if (made) onClose()
-  }
-  useEffect(() => {
-    let live = true
-    void window.slidesApi
-      .listTemplates()
-      .catch((): TemplateEntry[] => [])
-      .then((list) => {
-        if (!live) return
-        setTemplates(list)
-        setPicked(list[0]?.name ?? null)
-      })
-    return () => {
-      live = false
-    }
-  }, [])
-  return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div
-        className="modal template-gallery-dlg"
-        {...dialogProps}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <h2 id={titleId}>{t('appTemplateGalleryTitle')}</h2>
-        <div className="template-gallery" role="listbox" aria-labelledby={titleId}>
-          {templates?.length === 0 && (
-            <p className="template-gallery-empty">{t('appTemplateGalleryEmpty')}</p>
-          )}
-          {templates?.map((entry) => (
-            <button
-              key={entry.name}
-              type="button"
-              role="option"
-              aria-selected={picked === entry.name}
-              className="template-tile"
-              data-template={entry.name}
-              data-tip={entry.name}
-              onClick={() => setPicked(entry.name)}
-              onDoubleClick={() => void run(() => onCreate(entry.name))}
-            >
-              <span className="template-thumb">
-                {entry.thumbnail && <img src={entry.thumbnail} alt="" />}
-              </span>
-              <span className="template-name">{templateTitle(entry.name)}</span>
-            </button>
-          ))}
-        </div>
-        <div className="modal-actions">
-          <button className="template-browse" onClick={() => void run(onBrowse)}>
-            {t('appTemplateGalleryBrowse')}
-          </button>
-          <button onClick={onClose}>{t('ribbonCancel')}</button>
-          <button
-            className="primary"
-            disabled={!picked}
-            onClick={() => picked && void run(() => onCreate(picked))}
-          >
-            {t('appTemplateGalleryCreate')}
-          </button>
-        </div>
-      </div>
-    </div>
-  )
-}
-
 /** what a file marked Always Open Read-Only asks when it is opened */
 export function ReadOnlyPrompt({
   name,
@@ -886,4 +798,4 @@ export function AutoCorrectDialog({
     </div>
   )
 }
-
+

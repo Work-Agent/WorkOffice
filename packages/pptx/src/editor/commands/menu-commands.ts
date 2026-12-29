@@ -109,8 +109,6 @@ export interface CommandHost {
   openSymbol: () => void
   openReplaceFonts: () => void
   openThemeColors: () => void
-  saveAsTemplate: () => void
-  newFromTemplate: () => void
   moveFile: () => void
   openRename: () => void
   toggleReadOnlyRecommended: () => void
@@ -258,8 +256,6 @@ export const MENU_HANDLERS: Record<CommandId, Handler> = {
   },
   save: (_ctx, host) => host.save(),
   'save-as': (_ctx, host) => host.saveAs(),
-  'save-as-template': onDeck((_ctx, host) => host.saveAsTemplate()),
-  'new-from-template': (_ctx, host) => host.newFromTemplate(),
   // a deck never saved has no file to move or rename
   'file-move': whenIdle((ctx, host) => {
     if (ctx.path) host.moveFile()

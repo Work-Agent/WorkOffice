@@ -17,9 +17,7 @@ export const COMMANDS = {
   // the path picked from Open Recent rides as the payload
   'open-recent': {},
   save: { menuKey: 'menuSave', accelerator: 'CmdOrCtrl+S' },
-  'new-from-template': { menuKey: 'menuNewFromTemplate', accelerator: { mac: 'Shift+Cmd+P' } },
   'save-as': { menuKey: 'menuSaveAs', accelerator: 'CmdOrCtrl+Shift+S' },
-  'save-as-template': { menuKey: 'menuSaveAsTemplate' },
   'name-with-ai': { menuKey: 'menuNameWithAi' },
   'export-pdf': { menuKey: 'menuExportPdf' },
   'export-images': { menuKey: 'menuExportImages' },

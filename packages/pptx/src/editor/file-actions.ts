@@ -113,26 +113,6 @@ export async function saveAs(getCtx: () => ActionCtx): Promise<void> {
   await saveAsWithName(getCtx, null)
 }
 
-/** File > Save as Template…: a .potx copy; the deck keeps its own file and its unsaved state */
-export async function saveAsTemplate(getCtx: () => ActionCtx): Promise<void> {
-  await runSerialized(async () => {
-    const ctx = getCtx()
-    await flushActiveEdit(ctx)
-    await ctx.flushNotes()
-    // the first slide becomes the preview picture of a template that carries none
-    const now = getCtx()
-    const preview = now.slides[0]
-      ? await renderSlidesToImageBase64([now.slides[0]], now.images, {
-          format: 'png',
-          pixelRatio: 0.5,
-        }).catch((): string[] => [])
-      : []
-    const r = await window.slidesApi.saveAsTemplate(exportBaseName(now), preview[0])
-    if (r.ok && r.path) ctx.setStatus(t('appStatusTemplateSaved', { path: r.path }))
-    else if (r.error) ctx.setStatus(t('appStatusSaveFailed', { error: r.error }))
-  })
-}
-
 /**
  * Ask the model to name this deck, on request, then open Save As with its
  * answer prefilled.

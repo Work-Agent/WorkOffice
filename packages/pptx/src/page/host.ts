@@ -5009,7 +5009,6 @@ export function installWorkStudioSlidesHost(options: HostOptions): SlidesHost {
   stubs.newBlank = async () => {
     throw new Error('newBlank：新建空白稿由插件的 create 命令负责，页面桥不做（见 docs/genoffice-optimization-plan.md §4.3.1）')
   }
-  stubs.newFromTemplate = deckOp('newFromTemplate')
   stubs.notesPageFrames = async () => null // 只读投影：页面桥暂未提供，返回空
   stubs.notesPageTexts = async () => [] // 只读投影：页面桥暂未提供，返回空
   stubs.onAiPanelPrefsChanged = async () => {
@@ -5134,9 +5133,6 @@ export function installWorkStudioSlidesHost(options: HostOptions): SlidesHost {
   }
   stubs.saveAs = async () => {
     throw new Error('saveAs：页面桥暂未实现（见 docs/genoffice-optimization-plan.md §4.3.1）')
-  }
-  stubs.saveAsTemplate = async () => {
-    throw new Error('saveAsTemplate：页面桥暂未实现（见 docs/genoffice-optimization-plan.md §4.3.1）')
   }
   stubs.savePicture = async () => {
     throw new Error('savePicture：页面桥暂未实现（见 docs/genoffice-optimization-plan.md §4.3.1）')

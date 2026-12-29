@@ -204,13 +204,6 @@ export interface OpenResult {
   defaultFont?: string
 }
 
-/** a file of the templates folder, as the New from Template gallery shows it */
-export interface TemplateEntry {
-  name: string
-  /** the preview picture the template carries, as a data URL */
-  thumbnail?: string
-}
-
 export interface DeckFileInfo {
   path: string
   sizeBytes: number
@@ -2844,14 +2837,6 @@ export interface SlidesApi {
   getThemePalette: (slideIndex: number) => Promise<ThemePaletteCell[][] | null>
   /** One undo step; null when nothing changed */
   setThemeColors: (op: SetThemeColorsOp) => Promise<RenderSlide[] | null>
-  /** Writes a copy of the deck as a .potx; the deck keeps its own file */
-  saveAsTemplate: (
-    defaultName: string,
-    previewPng?: string,
-  ) => Promise<{ ok: boolean; path?: string; error?: string }>
-  /** Opens a .potx as a new untitled deck in this window: one of the templates folder by name, else one the reader picks */
-  newFromTemplate: (fitWidthPx: number, fromGallery?: string) => Promise<OpenResult | null>
-  listTemplates: () => Promise<TemplateEntry[]>
   getProperties: () => Promise<DeckPropertiesInfo | null>
   /** One undo step; false when nothing changed */
   setProperties: (changes: DeckPropertyChanges) => Promise<boolean>
