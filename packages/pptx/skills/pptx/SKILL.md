@@ -488,6 +488,7 @@ pptx_review({ ref, round: 1, verdicts: [
 - 中英文在明确语言边界加空格：`AI技术` → `AI 技术`、`2025年度AI发展` → `2025 年度 AI 发展`；保护区（URL/email/路径/行内代码/产品编码）原样保留。
 - `pptx_create` / `pptx_apply` 会自动规范化文本并在 notes/回执写修改数量与示例；`pptx_check({pages})` 检查**原始输入**是否符合规范，未规范化报 `blocking` 且不自动修复（先改输入或让 create 规范化后复查）。
 - 直接编辑器 UI 内的手工输入插件无法拦截，由 `pptx_check` / 几何审计检测。
+- `pptx_check({audit:true})` 额外做实际文字区域检查（blocking）：标题孤字/孤立单位、实际文字碰撞（基于字形墨迹区域而非容器矩形）；既有旧版式问题登记在 `docs/pptx-typography-layout-known-issues.md`。
 
 ## 图片
 

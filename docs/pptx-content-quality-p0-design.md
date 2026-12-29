@@ -226,10 +226,15 @@ interface DeckPlanV1 {
   - `pptx.apply` 在 `normalizeOpsTypography` 中规范化 `paragraphs` runs 与 `setNotes`/`editSmartArtNode` 文本，回执写 notes；
   - `check({pages})` 对原始输入做 lint，未规范化输出 `blocking: <path>: 文本排版未规范化：before → after`（不自动修复）；
   - 测试：`tests/typography.test.mjs`（纯规则）、`tests/typography-integration.test.mjs`（apply/create/check）；
-  - **待下一提交**：标题孤字/数字粘连/实际文字碰撞的几何规则（需基于实际字体度量与实际文字区域，先在 27×3 样张与 56 张 L4 校准，避免误报和改旧基线）；`audit` 接入；P0-B DeckPlan 未开始。
+  - **P0-A2 几何检查（完成）**：新增 `src/shared/typography-layout.ts`（基于 RenderSlide 实际字形/基线/字号计算墨迹区域，而非容器矩形）：
+    - `title_orphan` blocking：大字号文本换行末行只剩 1 个 CJK 字或 1 个不可拆单位；
+    - `text_collision` blocking：不同元素实际字形墨迹区域相交（容器重叠但文字不重叠不误报，有测试锁定）；
+    - 接入 `auditOpened` / `pptx.check({audit:true})`，格式规范化仍由前置 check/create/apply 负责，不在渲染层对拆字行重复检查；
+    - 校准：27×3 + 10 预设样张仅命中已登记既有问题（见 `docs/pptx-typography-layout-known-issues.md`），新误报/新发现会导致 `tests/typography-layout.test.mjs` 失败；
+    - P0-B DeckPlan 已完成见下。
 
 
-- **P0-B1/B2（代码与测试已落，待评审合并/补充）**：
+- **P0-B1/B2/B3（已完成，提交 `609b121`；B1/B2 合并提交）**：
   - 新增 `src/shared/deck-plan.ts`：DeckPlan v1 schema（`v/goal/coreHook/agenda/pages`，`parentId` 章节树、`pageBudget {min,target,max}`、`pageRole`/`contentDensity`/`keyMessage/evidence/takeaway`）、`validateDeckPlan`、`checkPlanPages`、`formatDeckPlanReport`；
   - `check({plan})` / `check({plan, pages})` 与 `create({plan, pages})` 接入选修 plan 并强制校验；实际页强制 `planPageId` 稳定对账并校验 keyMessage/evidence/takeaway 已写入页面可见文本；旧 `outline` 未改；
   - SKILL 已新增 DeckPlan 规划步骤与规则示例；

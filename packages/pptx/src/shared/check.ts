@@ -49,6 +49,7 @@ import {
 import { findingSeverity, rubricFindings } from './rubric'
 import { presetColors } from './styles'
 import { typographyPageFindings } from './typography'
+import { typographyLayoutFindings } from './typography-layout'
 import { stylesBlock } from './style-guide'
 import {
   extractLayoutSkeleton,
@@ -259,7 +260,9 @@ export function auditOpened(opened: OpenedPptx, only?: number): SlideAudit[] {
       slideNo: index + 1,
     })
     const slideId = slideDurableId(slide)
-    const findings = auditSlideFindings(rendered, (id) => ids.get(id) ?? id, { pictureSize }).map(
+    const vendorFindings = auditSlideFindings(rendered, (id) => ids.get(id) ?? id, {
+      pictureSize,
+    }).map(
       (finding) =>
         finding.suggest
           ? {
@@ -271,6 +274,11 @@ export function auditOpened(opened: OpenedPptx, only?: number): SlideAudit[] {
             }
           : finding,
     )
+    const typoFindings = typographyLayoutFindings(
+      rendered,
+      (id) => ids.get(id) ?? id,
+    ) as unknown as typeof vendorFindings
+    const findings = [...vendorFindings, ...typoFindings]
     out.push({ slide: index, id: slideId, findings })
   }
   return out
@@ -280,7 +288,7 @@ export function formatAuditReport(report: SlideAudit[], totalPages: number): str
   const count = report.reduce((sum, page) => sum + page.findings.length, 0)
   const lines = [
     count === 0
-      ? `几何审计通过：${report.length}/${totalPages} 页，无越界 / 文字溢出 / 重叠 / 图片变形。`
+      ? `几何审计通过：${report.length}/${totalPages} 页，无越界 / 文字溢出 / 重叠 / 图片变形 / 文本排版阻断。`
       : `几何审计：${report.length}/${totalPages} 页，${count} 个问题。`,
   ]
   let hasOp = false
