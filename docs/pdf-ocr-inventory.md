@@ -282,3 +282,13 @@ pdf.read {what, ocr:true, ...}
 - 未将 Python Adapter 接入发布链路；
 - 未决定两套执行引擎是否合并；
 - 未提交 Git；三份文档等待评审后进入实现阶段。
+
+---
+
+## 10. 后续执行更新（2026-12-30）
+
+本清单为 OCR-004 ~ OCR-007 实施前的现状快照；后续已完成统一协议、Worker Session、Result Store、后台 Job、设置化 DPI/预处理、旧实现清理与桌面宿主验收：
+
+- 旧 viewer OCR / `ocrTexts` 写回 / 旧 `kind:'ocr'` worker 路径已清理（QA-03、FU-05），详见 `docs/pdf-ocr-qa-03-legacy-report.md` 与 `docs/pdf-ocr-followup-report.md`；
+- 当前架构与状态以 `docs/pdf-ocr-architecture-design.md`、`docs/pdf-ocr-followup-report.md`、`docs/pdf-ocr-qa-01-desktop-report.md`、`docs/pdf-ocr-quality-benchmark.md` 为准；
+- 原第 6/7 节的未接线与缺陷条目保留作历史基线，不再代表当前代码状态。

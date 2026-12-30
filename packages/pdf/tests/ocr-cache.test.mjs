@@ -513,3 +513,56 @@ test('cache can be disabled via settings (rollback path)', async () => {
     await rm(dir, { recursive: true, force: true })
   }
 })
+
+test('FU-04 real encrypted PDF fixture: password OCR succeeds, L1 only, no disk shard; wrong password rejected', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'pdf-ocr-cache-real-enc-'))
+  const previousCmd = process.env.WORKSTUDIO_PDF_OCR_CMD
+  const previousPreprocess = process.env.WORKSTUDIO_PDF_OCR_PREPROCESS
+  const previousAdaptive = process.env.WORKSTUDIO_PDF_OCR_ADAPTIVE_DPI
+  delete process.env.WORKSTUDIO_PDF_OCR_CMD
+  delete process.env.WORKSTUDIO_PDF_OCR_PREPROCESS
+  delete process.env.WORKSTUDIO_PDF_OCR_ADAPTIVE_DPI
+  try {
+    activate(dir)
+    const ref = new URL(
+      '../../../vendor/genoffice/apps/pdf/tests/fixtures/enc-r4-aes128.pdf',
+      import.meta.url,
+    ).href
+    const ctx = contextFor()
+    await assert.rejects(
+      engine.workstudio.commands['pdf.read'].run(
+        { ref, what: 'text', page: 1, password: 'wrong-password' },
+        ctx,
+      ),
+      /pdf\.encrypted|密码|password/i,
+    )
+    const text = await engine.workstudio.commands['pdf.read'].run(
+      { ref, what: 'text', page: 1, ocr: true, forceOcr: true, password: 's3cret' },
+      ctx,
+    )
+    assert.match(text, /Encrypted Edit Probe/)
+    assert.match(text, /Second paragraph for text comparison/)
+    const stats = await engine.workstudio.commands['pdf.ocrCacheStats'].run({}, ctx)
+    assert.equal(stats.memory.encrypted, 1)
+    assert.ok(stats.memory.entries >= 1)
+    assert.equal(stats.disk.entries, 0)
+    assert.equal(stats.disk.bytes, 0)
+    assert.equal(existsSync(join(dir, 'ocr-cache', 'shards')), false)
+    const cleared = await engine.workstudio.commands['pdf.ocrCacheClear'].run(
+      { scope: 'memory' },
+      ctx,
+    )
+    assert.ok(cleared.memoryRemoved >= 1)
+    const after = await engine.workstudio.commands['pdf.ocrCacheStats'].run({}, ctx)
+    assert.equal(after.memory.encrypted, 0)
+    assert.equal(after.disk.entries, 0)
+  } finally {
+    if (previousCmd === undefined) delete process.env.WORKSTUDIO_PDF_OCR_CMD
+    else process.env.WORKSTUDIO_PDF_OCR_CMD = previousCmd
+    if (previousPreprocess === undefined) delete process.env.WORKSTUDIO_PDF_OCR_PREPROCESS
+    else process.env.WORKSTUDIO_PDF_OCR_PREPROCESS = previousPreprocess
+    if (previousAdaptive === undefined) delete process.env.WORKSTUDIO_PDF_OCR_ADAPTIVE_DPI
+    else process.env.WORKSTUDIO_PDF_OCR_ADAPTIVE_DPI = previousAdaptive
+    await rm(dir, { recursive: true, force: true })
+  }
+})

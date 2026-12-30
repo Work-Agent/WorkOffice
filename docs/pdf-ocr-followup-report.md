@@ -59,7 +59,15 @@ c999971 refactor(pdf): remove legacy OCR viewer and ocrTexts write-back paths (Q
 - Job manifest 不持久化密码，状态 / 列表 / clone 均剥离密码（`ocr-reliability.test.mjs` 验证）；
 - 密码不进入缓存 key / 文件名 / 日志（现有 store/job 实现与测试覆盖）。
 
-建议桌面宿主发布前再人工检查一次缓存目录权限与真实加密 PDF 流程（列为 FU-01 桌面验收入口）。
+新增真实加密 PDF 端到端用例（`packages/pdf/tests/ocr-cache.test.mjs`）：
+
+- 使用 vendor 真实加密样本 `enc-r4-aes128.pdf`（密码 `s3cret`）；
+- 错误密码被拒绝（`pdf.encrypted`）；
+- 正确密码下 `pdf.read { ocr:true, forceOcr:true, password }` 走真实离线 tesseract-wasm 识别，返回 `Encrypted Edit Probe` / `Second paragraph for text comparison.`；
+- `ocrCacheStats`：`memory.encrypted=1`、`disk.entries=0`、`disk.bytes=0`，且 `ocr-cache/shards` 目录未创建；
+- `ocrCacheClear { scope:'memory' }` 后 `memory.encrypted=0` 且 disk 仍为 0。
+
+建议桌面宿主发布前再人工检查一次缓存目录权限与真实加密 PDF 的 UI 交互流程（列为 FU-01 桌面验收入口）。
 
 ---
 
@@ -108,7 +116,7 @@ c999971 refactor(pdf): remove legacy OCR viewer and ocrTexts write-back paths (Q
 ## 6. 验证
 
 ```bash
-pnpm --filter @workstudio/plugin-pdf test        # 220 tests / 220 pass
+pnpm --filter @workstudio/plugin-pdf test        # 221 tests / 221 pass
 pnpm --filter @workstudio/plugin-pdf typecheck
 pnpm --filter @workstudio/plugin-pdf verify
 pnpm --filter @workstudio/plugin-pdf build
