@@ -10,6 +10,7 @@
  */
 import type { ReactElement } from 'react'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
+import { AnnotationMode } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import type { PdfOcrLine } from '../shared/ipc'
 import { geomDispSize, pdfRectToCss, viewToPdf } from './annotations'
 import type { PageGeom } from './annotations'
@@ -24,6 +25,14 @@ export interface OcrWord {
   rect: [number, number, number, number]
   /** Render a space after this word so DOM copy keeps real word gaps */
   spaceAfter: boolean
+  /** Low-confidence word retained for manual verification */
+  needsReview?: boolean
+}
+
+export interface AutoOcrImage {
+  data: Uint8Array
+  width: number
+  height: number
 }
 
 export interface OcrPageData {
@@ -134,7 +143,7 @@ export function buildOcrPageData(lines: PdfOcrLine[], geom: PageGeom): OcrPageDa
   const items: PageEntry['items'] = []
   const words: OcrWord[] = []
   for (const line of lines) {
-    if (line.confidence < MIN_LINE_CONFIDENCE) continue
+    const low = typeof line.confidence === 'number' && line.confidence < MIN_LINE_CONFIDENCE
     const lw = lineWords(line)
     if (lw.length === 0) continue
     for (let i = 0; i < lw.length; i++) {
@@ -156,6 +165,7 @@ export function buildOcrPageData(lines: PdfOcrLine[], geom: PageGeom): OcrPageDa
         text: w.text,
         rect,
         spaceAfter: last ? !endsNoSpaceScript(w.text) : realSpace(w, lw[i + 1]!),
+        ...(low ? { needsReview: true } : {}),
       })
     }
     text += '\n'
@@ -170,23 +180,46 @@ export const isScannedText = (text: string): boolean => text.replace(/\s/g, '').
 
 export const isScannedEntry = (entry: PageEntry): boolean => isScannedText(entry.text)
 
-/** Render the page bitmap for recognition (display orientation, ~2k px long edge) */
+/** Render the page bitmap for recognition (display orientation, ~2k px long edge).
+    Returns raw PNG bytes (no base64 round-trip) and supports cancellation. */
 export async function renderPageForOcr(
   doc: PDFDocumentProxy,
   origIdx: number,
   geom: PageGeom,
-): Promise<string | null> {
+  signal?: AbortSignal,
+): Promise<AutoOcrImage | null> {
+  if (signal?.aborted) return null
   const disp = geomDispSize(geom)
   const scale = Math.min(4, Math.max(1.5, 2048 / Math.max(disp.width, disp.height, 1)))
   try {
     const page = await doc.getPage(origIdx + 1)
+    if (signal?.aborted) return null
     const viewport = page.getViewport({ scale, rotation: ((geom.rot % 360) + 360) % 360 })
     const canvas = document.createElement('canvas')
-    canvas.width = Math.floor(viewport.width)
-    canvas.height = Math.floor(viewport.height)
-    await page.render({ canvas, viewport }).promise
-    const png = canvas.toDataURL('image/png').split(',')[1]
-    return png && png.length > 0 ? png : null
+    canvas.width = Math.max(1, Math.floor(viewport.width))
+    canvas.height = Math.max(1, Math.floor(viewport.height))
+    const task = page.render({
+      canvas,
+      viewport,
+      annotationMode: AnnotationMode.DISABLE,
+      background: '#fff',
+    })
+    const onAbort = (): void => task.cancel()
+    signal?.addEventListener('abort', onAbort, { once: true })
+    try {
+      await task.promise
+      if (signal?.aborted) return null
+      const blob = await new Promise<Blob>((resolve, reject) => {
+        canvas.toBlob((value) => (value ? resolve(value) : reject(new Error('OCR raster unavailable'))), 'image/png')
+      })
+      if (signal?.aborted) return null
+      const data = new Uint8Array(await blob.arrayBuffer())
+      return data.byteLength > 0 ? { data, width: canvas.width, height: canvas.height } : null
+    } finally {
+      signal?.removeEventListener('abort', onAbort)
+      canvas.width = 0
+      canvas.height = 0
+    }
   } catch {
     return null
   }
@@ -234,15 +267,34 @@ export async function runAutoOcr(opts: {
   pending?: readonly number[]
   signal: AbortSignal
   limit?: number
+  /** Manual Recognize: force OCR on every page (skip classification filtering). */
+  force?: boolean
   geom: (origIdx: number) => PageGeom
-  render: (doc: PDFDocumentProxy, origIdx: number, geom: PageGeom) => Promise<string | null>
-  ocrPage: (png: string) => Promise<PdfOcrLine[] | null>
+  render: (
+    doc: PDFDocumentProxy,
+    origIdx: number,
+    geom: PageGeom,
+    signal?: AbortSignal,
+  ) => Promise<AutoOcrImage | null>
+  /** Result Store query before rendering / OCR (Compatible / Exact Hit skips both). */
+  loadCached?: (origIdx: number, geom: PageGeom) => Promise<OcrPageData | null>
+  /** Pass-scoped recognizer; returns null only when the OCR engine is unavailable. */
+  recognize?: (
+    image: AutoOcrImage,
+    geom: PageGeom,
+    origIdx: number,
+    signal: AbortSignal,
+  ) => Promise<OcrPageData | { data: OcrPageData } | null>
+  /** Legacy fallback (per-image host API); used when `recognize` is not supplied. */
+  ocrPage?: (png: string) => Promise<PdfOcrLine[] | null>
   onPage: (origIdx: number, data: OcrPageData) => void
   onProgress: (done: number, total: number) => void
 }): Promise<AutoOcrResult> {
   const limit = opts.limit ?? AUTO_OCR_PAGE_CAP
   const index = await opts.cache.get(opts.doc)
-  const scanned = index.map((entry, i) => (isScannedEntry(entry) ? i : -1)).filter((i) => i >= 0)
+  const scanned = opts.force === true
+    ? index.map((_, i) => i)
+    : index.map((entry, i) => (isScannedEntry(entry) ? i : -1)).filter((i) => i >= 0)
   // A continuation walks the queue it was handed as it stands. A first pass
   // builds one from the whole document, rotating so the pages after the reading
   // position come first; pages that rotation had already walked before the cap
@@ -277,23 +329,58 @@ export async function runAutoOcr(opts: {
     // one geometry snapshot for render and box conversion: a rotation between
     // the two awaits must not remap boxes through different axes
     const geom = opts.geom(queue[at]!)
-    const png = await opts.render(opts.doc, queue[at]!, geom)
+    if (opts.loadCached) {
+      let cached: OcrPageData | null = null
+      try {
+        cached = await opts.loadCached(queue[at]!, geom)
+      } catch {
+        cached = null
+      }
+      if (opts.signal.aborted) return finish('cancelled', done, attempted, null)
+      if (cached) {
+        opts.onPage(queue[at]!, cached)
+        done += 1
+        attempted += 1
+        continue
+      }
+    }
+    const image = await opts.render(opts.doc, queue[at]!, geom, opts.signal)
     // a cancel after the render must not pay for the engine call
     if (opts.signal.aborted) return finish('cancelled', done, attempted, null)
-    if (!png) {
+    if (!image) {
       attempted += 1
       continue // no bitmap; the next page may still render
     }
-    let lines: PdfOcrLine[] | null
-    try {
-      lines = await opts.ocrPage(png)
-    } catch {
-      attempted += 1
-      continue // this page failed; the rest may still recognize
+    let data: OcrPageData | null = null
+    if (opts.recognize) {
+      let result: OcrPageData | { data: OcrPageData } | null
+      try {
+        result = await opts.recognize(image, geom, queue[at]!, opts.signal)
+      } catch {
+        if (opts.signal.aborted) return finish('cancelled', done, attempted, null)
+        attempted += 1
+        continue // this page failed; the rest may still recognize
+      }
+      if (opts.signal.aborted) return finish('cancelled', done, attempted, null)
+      if (result === null) return finish('noEngine', done, attempted, null)
+      data = 'data' in result && result.data ? result.data : (result as OcrPageData)
+    } else if (opts.ocrPage) {
+      let binary = ''
+      for (let index = 0; index < image.data.length; index += 0x8000) {
+        binary += String.fromCharCode(...image.data.subarray(index, index + 0x8000))
+      }
+      let lines: PdfOcrLine[] | null
+      try {
+        lines = await opts.ocrPage(btoa(binary))
+      } catch {
+        if (opts.signal.aborted) return finish('cancelled', done, attempted, null)
+        attempted += 1
+        continue
+      }
+      if (opts.signal.aborted) return finish('cancelled', done, attempted, null)
+      if (lines === null) return finish('noEngine', done, attempted, null)
+      data = buildOcrPageData(lines, geom)
     }
-    if (lines === null) return finish('noEngine', done, attempted, null)
-    // an engine call already in flight is kept: the work is paid for
-    const data = buildOcrPageData(lines, geom)
     if (data) {
       opts.onPage(queue[at]!, data)
       done += 1

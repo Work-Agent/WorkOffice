@@ -1,13 +1,10 @@
-// ─── 文本抽取客户端：worker + 缓存 ──────────────────────────────────
-//
-// 每个请求起一个短命 worker（dist/text.js），完成即退出；超时 terminate。
-// 结构化版面 / 命中查找只回结果，不回整份文本；文本缓存按 ref + size:mtime，
-// 避免 read → find 连续调用重复解析。
-//
-// 错误映射用 worker 回传的结构化 { name, code }，不再用 message 正则猜密码。
-
-import { Worker } from 'node:worker_threads'
 import { messageOf, type PdfFile } from './ref'
+import { runWorker } from './text-worker'
+import {
+  ocrLayoutOf as ocrLayoutOfService,
+  ocrTextOf as ocrTextOfService,
+  ocrFindInPdf as ocrFindInPdfService,
+} from './ocr/service'
 import type {
   FindHit,
   PageLayout,
@@ -23,78 +20,9 @@ import type {
   TextTask,
 } from './text'
 
-const TIMEOUT_MS = 20_000
 const MAX_TEXT_PAGES = 2000
 const MAX_TEXT_CHARS = 200_000
 const PER_PAGE_CHARS = 20_000
-
-interface WorkerError {
-  name?: string
-  code?: number
-  message?: string
-}
-
-function errorOf(error: WorkerError | undefined): Error {
-  const name = error?.name ?? ''
-  const message = String(error?.message ?? 'PDF 文本抽取失败')
-  if (/PasswordException/.test(name)) {
-    // PDF.js PasswordResponses: 1 = NEED_PASSWORD, 2 = INCORRECT_PASSWORD
-    return new Error(
-      error?.code === 2
-        ? `pdf.wrong-password: ${message}`
-        : `pdf.encrypted: 需要打开密码（可在 pdf.read 带 password 重试）`,
-    )
-  }
-  if (/InvalidPDF|FormatError|XRefParse|UnknownErrorException/.test(name)) {
-    return new Error(`pdf.corrupt: ${message}`)
-  }
-  return new Error(`command.failed: ${message}`)
-}
-
-function runWorker<T>(task: TextTask, timeoutMs = TIMEOUT_MS): Promise<T> {
-  const deadline = task.kind === 'ocr' ? 30_000 + 5_000 * task.maxPages : timeoutMs
-  return new Promise<T>((resolve, reject) => {
-    let worker: Worker
-    try {
-      worker = new Worker(new URL('./text.js', import.meta.url), {
-        workerData: { task },
-      })
-    } catch (error) {
-      reject(new Error(`command.failed: 文本 worker 启动失败：${messageOf(error)}`))
-      return
-    }
-
-    let settled = false
-    const finish = (run: () => void): void => {
-      if (settled) return
-      settled = true
-      clearTimeout(timer)
-      void worker.terminate().catch(() => undefined)
-      run()
-    }
-    const timer = setTimeout(() => {
-      finish(() => reject(new Error('command.timeout: PDF 文本抽取超时')))
-    }, deadline)
-
-    worker.once(
-      'message',
-      (message: { ok?: boolean; result?: unknown; error?: WorkerError }) => {
-        finish(() => {
-          if (message?.ok === true) resolve(message.result as T)
-          else reject(errorOf(message?.error))
-        })
-      },
-    )
-    worker.once('error', (error) => {
-      finish(() => reject(new Error(`command.failed: PDF 文本 worker 失败：${messageOf(error)}`)))
-    })
-    worker.once('exit', (code) => {
-      if (code !== 0) {
-        finish(() => reject(new Error(`command.failed: PDF 文本 worker 退出：${code}`)))
-      }
-    })
-  })
-}
 
 export interface TextWindow {
   fromPage: number
@@ -196,36 +124,25 @@ export function ocrLayoutOf(
     docHash?: string
     langs?: string[]
     what?: 'blocks' | 'tables'
+    forceOcr?: boolean
+    retainLowConfidence?: boolean
   } = {},
 ): Promise<ExtractResult & { source?: 'ocr'; confidence?: number; warnings?: string[] }> {
-  return runWorker({
-    kind: 'ocr',
-    path: file.path,
-    what: 'layout',
-    page: window.page,
-    fromPage: window.fromPage,
-    maxPages: window.maxPages,
-    ...(options.password ? { password: options.password } : {}),
-    ...(options.docHash ? { docHash: options.docHash } : {}),
-    ...(options.langs ? { langs: options.langs } : {}),
-    ...(options.what ? { cursorWhat: options.what } : {}),
-  })
+  return ocrLayoutOfService(file, window, options)
 }
 
 export function ocrTextOf(
   file: PdfFile,
   page: number,
-  options: { password?: string; langs?: string[] } = {},
+  options: {
+    password?: string
+    docHash?: string
+    langs?: string[]
+    forceOcr?: boolean
+    retainLowConfidence?: boolean
+  } = {},
 ): Promise<TextResult> {
-  return runWorker({
-    kind: 'ocr',
-    path: file.path,
-    what: 'text',
-    page,
-    maxPages: 1,
-    ...(options.password ? { password: options.password } : {}),
-    ...(options.langs ? { langs: options.langs } : {}),
-  })
+  return ocrTextOfService(file, page, options)
 }
 
 export function ocrFindInPdf(
@@ -239,24 +156,15 @@ export function ocrFindInPdf(
     maxPerPage?: number
     limit: number
   },
-  options: { password?: string; langs?: string[] } = {},
+  options: {
+    password?: string
+    docHash?: string
+    langs?: string[]
+    forceOcr?: boolean
+    retainLowConfidence?: boolean
+  } = {},
 ): Promise<FindResult & { warnings?: string[] }> {
-  return runWorker({
-    kind: 'ocr',
-    path: file.path,
-    what: 'find',
-    page: window.page,
-    fromPage: window.fromPage,
-    maxPages: window.maxPages,
-    query: query.text,
-    findMode: query.mode,
-    caseSensitive: query.caseSensitive,
-    wholeWord: query.wholeWord,
-    maxPerPage: query.maxPerPage,
-    limit: query.limit,
-    ...(options.password ? { password: options.password } : {}),
-    ...(options.langs ? { langs: options.langs } : {}),
-  })
+  return ocrFindInPdfService(file, window, query, options)
 }
 
 export function outlineOf(file: PdfFile, password?: string): Promise<OutlineItem[]> {

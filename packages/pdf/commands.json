@@ -2,7 +2,7 @@
   "commands": [
     {
       "name": "pdf.read",
-      "summary": "读 PDF：context（元数据+textLayer）/ outline / pages / text / blocks / tables / forms / find。blocks/tables 默认 JSON（可 format:\"md\"）；find 返回命中与扫描覆盖；只读，不写盘。扫描件可用 ocr:true 进行离线 OCR，find 须指定 page 或 fromPage。找设备编号用 mode:field，query 填栏名，返回识别状态和可交给 open 的高亮位置。",
+      "summary": "读 PDF：context（元数据+textLayer）/ outline / pages / text / blocks / tables / forms / find。blocks/tables 默认 JSON（可 format:\"md\"）；find 返回命中与扫描覆盖；只读，不写盘。扫描件可用 ocr:true 按需离线 OCR；forceOcr:true 强制跳过文本层识别；find 须指定 page 或 fromPage。找设备编号用 mode:field，query 填栏名，返回识别状态和可交给 open 的高亮位置。",
       "args": {
         "ref": {
           "type": "string",
@@ -53,6 +53,9 @@
           ]
         },
         "ocr": {
+          "type": "boolean"
+        },
+        "forceOcr": {
           "type": "boolean"
         },
         "password": {
@@ -326,6 +329,104 @@
           "type": "boolean"
         },
         "dryRun": {
+          "type": "boolean"
+        }
+      }
+    },
+    {
+      "name": "pdf.ocrCacheGet",
+      "summary": "内部：OCR Result Store 查询（Exact / Compatible / Miss）。",
+      "args": {
+        "ref": {
+          "type": "string"
+        },
+        "query": {
+          "type": "string",
+          "required": true
+        }
+      }
+    },
+    {
+      "name": "pdf.ocrCachePut",
+      "summary": "内部：OCR Result Store 写入（Engine 校验文档指纹与加密策略）。",
+      "args": {
+        "ref": {
+          "type": "string",
+          "required": true
+        },
+        "result": {
+          "type": "string",
+          "required": true
+        }
+      }
+    },
+    {
+      "name": "pdf.ocrCacheStats",
+      "summary": "内部：OCR Result Store 统计（内存 / 磁盘 / 命中计数）。",
+      "args": {}
+    },
+    {
+      "name": "pdf.ocrCacheClear",
+      "summary": "内部：清理 OCR Result Store（memory / disk / all）。",
+      "args": {
+        "scope": {
+          "enum": [
+            "memory",
+            "disk",
+            "all"
+          ]
+        },
+        "documentFingerprint": {
+          "type": "string"
+        }
+      }
+    },
+    {
+      "name": "pdf.ocrJob",
+      "summary": "内部：全文 OCR 后台任务（start / status / list / pause / resume / cancel）；manifest 落 dataDir/ocr-jobs，结果逐页写入 Result Store，可断点恢复。",
+      "args": {
+        "ref": {
+          "type": "string"
+        },
+        "action": {
+          "enum": [
+            "start",
+            "status",
+            "list",
+            "pause",
+            "resume",
+            "cancel"
+          ],
+          "required": true
+        },
+        "jobId": {
+          "type": "string"
+        },
+        "maxPages": {
+          "type": "number"
+        },
+        "maxRuntimeMs": {
+          "type": "number"
+        },
+        "perPageTimeoutMs": {
+          "type": "number"
+        },
+        "maxCacheWriteBytes": {
+          "type": "number"
+        },
+        "maxMemoryBytes": {
+          "type": "number"
+        },
+        "password": {
+          "type": "string"
+        },
+        "langs": {
+          "type": "string"
+        },
+        "forceOcr": {
+          "type": "boolean"
+        },
+        "wait": {
           "type": "boolean"
         }
       }

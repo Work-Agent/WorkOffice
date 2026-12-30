@@ -27,6 +27,7 @@ import {
   type PDFImage,
   type PDFPage,
 } from 'pdf-lib'
+import type { OcrBakeLine } from './ocr-bake'
 import {
   normalizeRect,
   remapEditPages,
@@ -45,7 +46,6 @@ import type { PDFDocument as PdfDoc } from 'pdf-lib'
 import type { FormValue } from './edit-state'
 import { applyAttachmentOps, type AttachmentOps, type AttachmentReport } from './attachments'
 import { createFormFields, type FormDesignReport } from './form-design'
-import type { OcrBakeLine } from './ocr-bake'
 import { formatLength } from './measure'
 import type { DocMetadata } from './metadata'
 import {
@@ -106,6 +106,7 @@ export interface ApplyOptions {
   /** 字段名 → 值（只提交改动过的字段即可）。 */
   form?: Record<string, FormValue>
   flattenForms?: boolean
+  ocrTexts?: readonly OcrBakeLine[]
   /** 页操作（相对输入字节）；与 edits 同时使用时 edits 的页号按输入文档计。 */
   pageOps?: readonly PageOp[]
   /** `pageOps` 里 append 的来源文档字节。 */
@@ -113,7 +114,6 @@ export interface ApplyOptions {
   metadata?: DocMetadata
   bates?: BatesOptions
   attachments?: AttachmentOps
-  ocrTexts?: readonly OcrBakeLine[]
   rasterizeText?: RasterizeText
   now?: Date
 }
@@ -980,8 +980,8 @@ export async function applyPdfEdits(
     drawn: 0,
     forms: { filled: 0, skipped: 0, warnings: [] },
     bates: 0,
-    formDesign: { created: 0, warnings: [] },
     ocrText: 0,
+    formDesign: { created: 0, warnings: [] },
     attachments: { added: 0, removed: 0, warnings: [] },
     metadata: false,
     pageMap: {},

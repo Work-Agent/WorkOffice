@@ -1,68 +1,83 @@
 // ─── OCR 门控与「OCR → TextItem」转换 ───────────────────────────────
 //
-// OCR 行只贡献「文本 + 归一化框 + 置信度」，之后走与文本层完全相同的
-// shared/layout（行/段/表/页眉页脚），不为 OCR 写第二条排版路径。
+// 阈值与质量判定来自 shared/ocr-policy；本文件只保留 engine 侧适配。
 
 import type { RawTextItem } from '../../shared/text-types'
 import type { OcrBox, OcrPageResult } from './types'
+import { evaluateOcrQuality, type OcrGateOutcome } from '../../shared/ocr-policy'
+import type { OcrConfidence, OcrQuality } from '../../shared/ocr-contract'
 
 export interface OcrGate {
   accepted: boolean
   warnings: string[]
   confidence: number
   lines: OcrBox[]
+  /** 全部非空行（低置信度带 needsReview，不丢弃） */
+  allLines: Array<OcrBox & { needsReview?: boolean }>
+  qualityStatus: OcrQuality['status']
+  qualityWarnings: string[]
+  metrics: NonNullable<OcrQuality['metrics']>
+  confidenceMeta?: OcrConfidence
 }
 
-const MIN_CHARS = 8
-const MIN_AVG_CONFIDENCE = 0.55
-const MIN_LINE_CONFIDENCE = 0.3
-const MIN_PAPER_SHARE = 0.45
-const MIN_TEXT_COVERAGE = 0.004
-
-export function gateOcr(result: OcrPageResult): OcrGate {
-  const warnings: string[] = []
-  const lines = result.lines.filter((line) => {
-    const confidence = line.confidence ?? 1
-    if (confidence < MIN_LINE_CONFIDENCE) return false
-    return line.text.trim().length > 0
+export function gateOcr(
+  result: OcrPageResult,
+  options: { retainLowConfidence?: boolean } = {},
+): OcrGate {
+  const policyLines = result.lines
+    .filter((line) => line.text.trim().length > 0)
+    .map((line) => ({
+      text: line.text,
+      ...(line.confidence !== undefined ? { confidence: line.confidence } : {}),
+      box: line.box,
+    }))
+  const outcome: OcrGateOutcome<(typeof policyLines)[number]> = evaluateOcrQuality({
+    lines: policyLines,
+    ...(result.paperShare !== undefined ? { paperShare: result.paperShare } : {}),
+    hasConfidence: policyLines.some((line) => line.confidence !== undefined),
   })
-  const text = lines.map((line) => line.text).join('')
-  if (text.replace(/\s+/g, '').length < MIN_CHARS) {
-    warnings.push('ocr-rejected:too-few-chars')
+  const allLines = outcome.lines.map((line, index) => ({
+    text: line.text,
+    box: line.box ?? result.lines[index]?.box ?? [0, 0, 0, 0],
+    ...(line.confidence !== undefined ? { confidence: line.confidence } : {}),
+    ...(line.needsReview ? { needsReview: true } : {}),
+  })) as Array<OcrBox & { needsReview?: boolean }>
+  const chosen = options.retainLowConfidence === true
+    ? allLines
+    : outcome.usableLines.map((line) => ({
+        text: line.text,
+        box: line.box ?? [0, 0, 0, 0],
+        ...(line.confidence !== undefined ? { confidence: line.confidence } : {}),
+      })) as Array<OcrBox & { needsReview?: boolean }>
+  const confidence = outcome.metrics.weightedConfidence ?? outcome.confidence?.value ?? 0
+  return {
+    accepted: outcome.accepted,
+    warnings: outcome.warnings,
+    confidence,
+    lines: chosen,
+    allLines,
+    qualityStatus: outcome.qualityStatus,
+    qualityWarnings: outcome.warnings,
+    metrics: outcome.metrics,
+    ...(outcome.confidence ? { confidenceMeta: outcome.confidence } : {}),
   }
-  const confidence =
-    lines.length === 0
-      ? 0
-      : lines.reduce((sum, line) => sum + (line.confidence ?? 1) * line.text.length, 0) /
-        Math.max(1, lines.reduce((sum, line) => sum + line.text.length, 0))
-  if (result.paperShare !== undefined && result.paperShare < MIN_PAPER_SHARE) {
-    warnings.push('ocr-rejected:not-a-document')
-  } else if (result.paperShare === undefined && confidence < MIN_AVG_CONFIDENCE) {
-    warnings.push('ocr-rejected:low-confidence')
-  }
-  const coverage = lines.reduce((sum, line) => sum + line.box[2] * line.box[3], 0)
-  if (coverage < MIN_TEXT_COVERAGE) warnings.push('ocr-rejected:sparse')
-  if (warnings.some((warning) => warning.startsWith('ocr-rejected:'))) {
-    return { accepted: false, warnings, confidence, lines }
-  }
-  if (confidence < MIN_AVG_CONFIDENCE && result.paperShare === undefined) {
-    return { accepted: false, warnings: ['ocr-rejected:low-confidence'], confidence, lines }
-  }
-  return { accepted: true, warnings, confidence, lines }
 }
 
-/** OCR 行 → 与 PDF.js TextItem 同构的项（用户空间，y 向上）。 */
+/** OCR 行 → 与 PDF.js TextItem 同构的项（用户空间，y 向上；支持 CropBox 原点偏移）。 */
 export function ocrLinesToItems(
   lines: readonly OcrBox[],
   widthPt: number,
   heightPt: number,
+  offset: { x?: number; y?: number } = {},
 ): RawTextItem[] {
+  const ox = offset.x ?? 0
+  const oy = offset.y ?? 0
   return lines.map((line) => {
     const [nx, ny, nw, nh] = line.box
     const w = Math.max(0.1, nw * widthPt)
     const h = Math.max(0.1, nh * heightPt)
-    const x = nx * widthPt
-    const y = ny * heightPt
+    const x = ox + nx * widthPt
+    const y = oy + ny * heightPt
     return {
       str: line.text,
       transform: [w, 0, 0, h, x, y],

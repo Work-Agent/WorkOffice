@@ -59,6 +59,9 @@
         "ocr": {
           "type": "boolean"
         },
+        "forceOcr": {
+          "type": "boolean"
+        },
         "password": {
           "type": "string"
         },
@@ -314,6 +317,99 @@
           "type": "boolean"
         },
         "dryRun": {
+          "type": "boolean"
+        }
+      }
+    },
+    {
+      "name": "pdf.ocrCacheGet",
+      "args": {
+        "ref": {
+          "type": "string"
+        },
+        "query": {
+          "type": "string",
+          "required": true
+        }
+      }
+    },
+    {
+      "name": "pdf.ocrCachePut",
+      "args": {
+        "ref": {
+          "type": "string",
+          "required": true
+        },
+        "result": {
+          "type": "string",
+          "required": true
+        }
+      }
+    },
+    {
+      "name": "pdf.ocrCacheStats",
+      "args": {}
+    },
+    {
+      "name": "pdf.ocrCacheClear",
+      "args": {
+        "scope": {
+          "enum": [
+            "memory",
+            "disk",
+            "all"
+          ]
+        },
+        "documentFingerprint": {
+          "type": "string"
+        }
+      }
+    },
+    {
+      "name": "pdf.ocrJob",
+      "args": {
+        "ref": {
+          "type": "string"
+        },
+        "action": {
+          "enum": [
+            "start",
+            "status",
+            "list",
+            "pause",
+            "resume",
+            "cancel"
+          ],
+          "required": true
+        },
+        "jobId": {
+          "type": "string"
+        },
+        "maxPages": {
+          "type": "number"
+        },
+        "maxRuntimeMs": {
+          "type": "number"
+        },
+        "perPageTimeoutMs": {
+          "type": "number"
+        },
+        "maxCacheWriteBytes": {
+          "type": "number"
+        },
+        "maxMemoryBytes": {
+          "type": "number"
+        },
+        "password": {
+          "type": "string"
+        },
+        "langs": {
+          "type": "string"
+        },
+        "forceOcr": {
+          "type": "boolean"
+        },
+        "wait": {
           "type": "boolean"
         }
       }

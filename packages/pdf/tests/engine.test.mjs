@@ -101,6 +101,11 @@ test('engine exposes the read + apply SDK contract', () => {
     'pdf.imposePrint',
     'pdf.listPageImages',
     'pdf.load',
+    'pdf.ocrCacheClear',
+    'pdf.ocrCacheGet',
+    'pdf.ocrCachePut',
+    'pdf.ocrCacheStats',
+    'pdf.ocrJob',
     'pdf.pageImagePng',
     'pdf.pagePreview',
     'pdf.read',
@@ -111,7 +116,7 @@ test('engine exposes the read + apply SDK contract', () => {
   for (const name of ['pdf.read', 'pdf.convert', 'pdf.apply']) {
     assert.equal(commands[name].expose?.agent, true)
   }
-  for (const name of ['pdf.load', 'pdf.chunk', 'pdf.saveCopy', 'pdf.editText', 'pdf.editTextInserts', 'pdf.editImages', 'pdf.listPageImages', 'pdf.pageImagePng', 'pdf.pagePreview', 'pdf.shrink', 'pdf.blank', 'pdf.imposePrint', 'pdf.validateTextEdits', 'pdf.convertBytes']) {
+  for (const name of ['pdf.load', 'pdf.chunk', 'pdf.saveCopy', 'pdf.editText', 'pdf.editTextInserts', 'pdf.editImages', 'pdf.listPageImages', 'pdf.ocrCacheClear', 'pdf.ocrCacheGet', 'pdf.ocrCachePut', 'pdf.ocrCacheStats', 'pdf.ocrJob', 'pdf.pageImagePng', 'pdf.pagePreview', 'pdf.shrink', 'pdf.blank', 'pdf.imposePrint', 'pdf.validateTextEdits', 'pdf.convertBytes']) {
     assert.notEqual(commands[name].expose?.agent, true)
   }
   assert.ok(engine.workstudio.resources?.pdf)
@@ -332,8 +337,16 @@ process.stdin.on('end', () => {
     const context = await commands['pdf.read'].run({ ref, what: 'context' }, ctx)
     assert.match(context, /ocrAvailable=true/)
 
-    const text = await commands['pdf.read'].run(
+    // ocr:true allows OCR when needed but keeps a sufficient native text layer.
+    const native = await commands['pdf.read'].run(
       { ref, what: 'text', page: 1, ocr: true },
+      ctx,
+    )
+    assert.match(native, /Hello WorkStudio PDF text/)
+    assert.doesNotMatch(native, /ocr conf=/)
+
+    const text = await commands['pdf.read'].run(
+      { ref, what: 'text', page: 1, ocr: true, forceOcr: true },
       ctx,
     )
     assert.match(text, /ocr conf=0\.9/)
@@ -341,7 +354,7 @@ process.stdin.on('end', () => {
     assert.match(text, /Second optical line/)
 
     const blocks = await commands['pdf.read'].run(
-      { ref, what: 'blocks', page: 1, ocr: true },
+      { ref, what: 'blocks', page: 1, ocr: true, forceOcr: true },
       ctx,
     )
     assert.equal(blocks.pages[0].source, 'ocr')
@@ -349,7 +362,7 @@ process.stdin.on('end', () => {
     assert.ok(blocks.pages[0].blocks.some((block) => block.text.includes('Hello optical')))
 
     const found = await commands['pdf.read'].run(
-      { ref, what: 'find', page: 1, query: 'optical', ocr: true },
+      { ref, what: 'find', page: 1, query: 'optical', ocr: true, forceOcr: true },
       ctx,
     )
     assert.equal(found.hits.length, 2)

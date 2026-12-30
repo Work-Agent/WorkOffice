@@ -72,6 +72,26 @@ import {
 } from './text-client'
 import { ocrAvailability } from './ocr'
 import { hasOfflineOcr } from './ocr/assets'
+import { setOcrDistRoot } from './ocr/meta'
+import {
+  DEFAULT_OCR_CACHE_SETTINGS,
+  clearOcrCache,
+  configureOcrStore,
+  flushOcrStore,
+  statsOcrCache,
+  type OcrCacheSettings,
+} from './ocr/store'
+import { ocrCacheLookup, ocrCachePutForFile } from './ocr/service'
+import {
+  cancelOcrJob,
+  configureOcrJobs,
+  listOcrJobs,
+  pauseOcrJob,
+  resumeOcrJob,
+  shutdownOcrJobs,
+  startOcrJob,
+  statusOcrJob,
+} from './ocr/job'
 
 // ─── 状态 ───────────────────────────────────────────────────────────
 
@@ -210,6 +230,58 @@ async function hashOfRef(
 }
 
 const distRoot = new URL('./', import.meta.url)
+setOcrDistRoot(distRoot)
+
+function storeSettingsOf(value: PluginScope): Partial<OcrCacheSettings> {
+  let raw: unknown
+  try {
+    raw = value.settings.get<Record<string, unknown>>('ocr', {})
+  } catch {
+    raw = {}
+  }
+  const section =
+    raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {}
+  const cache =
+    section['cache'] && typeof section['cache'] === 'object'
+      ? (section['cache'] as Record<string, unknown>)
+      : section
+  const out: Partial<OcrCacheSettings> = {}
+  if (typeof cache['enabled'] === 'boolean') out.enabled = cache['enabled']
+  if (Number.isFinite(Number(cache['maxBytes']))) {
+    out.maxBytes = Math.max(0, Math.trunc(Number(cache['maxBytes'])))
+  }
+  if (Number.isFinite(Number(cache['maxEntryBytes']))) {
+    out.maxEntryBytes = Math.max(1024, Math.trunc(Number(cache['maxEntryBytes'])))
+  }
+  if (Number.isFinite(Number(cache['ttlDays']))) {
+    out.ttlMs = Math.max(0, Number(cache['ttlDays'])) * 24 * 60 * 60 * 1000
+  } else if (Number.isFinite(Number(cache['ttlMs']))) {
+    out.ttlMs = Math.max(0, Math.trunc(Number(cache['ttlMs'])))
+  }
+  if (Number.isFinite(Number(cache['memoryMaxBytes']))) {
+    out.memoryMaxBytes = Math.max(1024, Math.trunc(Number(cache['memoryMaxBytes'])))
+  }
+  return out
+}
+
+function parseJsonInput(value: unknown, label: string): unknown {
+  try {
+    return JSON.parse(strOf(value))
+  } catch {
+    fail('command.invalid', `${label} 必须是合法 JSON`)
+  }
+}
+
+function ocrRetainSetting(): boolean {
+  if (!scope) return false
+  try {
+    const raw = scope.settings.get<Record<string, unknown>>('ocr', {})
+    const section = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {}
+    return section['retainLowConfidence'] === true
+  } catch {
+    return false
+  }
+}
 
 function installedOcr() {
   return ocrAvailability(hasOfflineOcr(distRoot))
@@ -232,6 +304,8 @@ async function readPdf(input: Record<string, unknown>, ctx: PluginContext): Prom
   const file = await assertPdfFile(ref)
   const password = strOf(input['password']) || undefined
   const ocr = input['ocr'] === true
+  const forceOcr = input['forceOcr'] === true
+  const retainLowConfidence = ocrRetainSetting()
 
   switch (what) {
     case 'context': {
@@ -266,7 +340,7 @@ async function readPdf(input: Record<string, unknown>, ctx: PluginContext): Prom
       const chars = clampInt(input['limit'], 20_000, 1, 200_000)
       if (ocr) {
         requireOcr()
-        const result = await safely(() => ocrTextOf(file, page, { password }))
+        const result = await safely(() => ocrTextOf(file, page, { password, forceOcr, retainLowConfidence }))
         const found = result.pages[0]
         if (!found) return `(page ${page} not found; pages=${result.pageCount})`
         const conf = (result.confidence ?? 0).toFixed(2)
@@ -295,7 +369,7 @@ async function readPdf(input: Record<string, unknown>, ctx: PluginContext): Prom
             ocrLayoutOf(
               file,
               { ...(requested >= 1 ? { page: requested } : {}), fromPage, maxPages: limit },
-              { password, docHash, what },
+              { password, docHash, what, forceOcr, retainLowConfidence },
             ))
           : layoutOf(
               file,
@@ -335,7 +409,7 @@ async function readPdf(input: Record<string, unknown>, ctx: PluginContext): Prom
               maxPerPage: clampInt(input['maxPerPage'], 5, 1, 20),
               limit,
             },
-            { password },
+            { password, forceOcr, retainLowConfidence },
           ),
         )
         return result
@@ -604,7 +678,7 @@ const commands: Record<string, PluginCommand> = {
     summary:
       '读 PDF：context（元数据+textLayer）/ outline / pages / text / blocks / tables / forms / find。' +
       'blocks/tables 默认 JSON（可 format:"md"）；find 返回命中与扫描覆盖；只读，不写盘。' +
-      '扫描件可用 ocr:true 进行离线 OCR，find 须指定 page 或 fromPage。' +
+      '扫描件可用 ocr:true 按需离线 OCR；forceOcr:true 强制跳过文本层识别；find 须指定 page 或 fromPage。' +
       '找设备编号用 mode:field，query 填栏名，返回识别状态和可交给 open 的高亮位置。',
     args: {
       ref: { type: 'string', required: true },
@@ -620,6 +694,7 @@ const commands: Record<string, PluginCommand> = {
       maxPerPage: { type: 'number' },
       format: { enum: ['text', 'md', 'json'] },
       ocr: { type: 'boolean' },
+      forceOcr: { type: 'boolean' },
       password: { type: 'string' },
       limit: { type: 'number' },
       cursor: { type: 'string' },
@@ -949,6 +1024,152 @@ const commands: Record<string, PluginCommand> = {
     expose: { agent: true },
     run: (input, ctx) => applyPdf(input as Record<string, unknown>, ctx),
   },
+  'pdf.ocrCacheGet': {
+    summary: '内部：OCR Result Store 查询（Exact / Compatible / Miss）。',
+    args: { ref: { type: 'string' }, query: { type: 'string', required: true } },
+    expose: { agent: false },
+    run: async (input) => {
+      if (strOf(input['ref'])) refOf(input)
+      const query = parseJsonInput(input['query'], 'query') as Record<string, unknown>
+      if (!query || typeof query !== 'object') fail('command.invalid', 'query 必须是对象')
+      const identity = query['identity']
+      if (!identity || typeof identity !== 'object') {
+        fail('command.invalid', 'query.identity 缺失')
+      }
+      const requestedRaw = query['requested']
+      const requested =
+        requestedRaw && typeof requestedRaw === 'object'
+          ? (requestedRaw as { engine: never; render?: never })
+          : undefined
+      const requirementRaw = query['requirement']
+      const requirement =
+        requirementRaw && typeof requirementRaw === 'object' ? requirementRaw : undefined
+      const hit = await ocrCacheLookup({
+        identity: identity as never,
+        ...(requested ? { requested } : {}),
+        ...(requirement ? { requirement: requirement as never } : {}),
+      })
+      return {
+        hit: hit.mode,
+        ...(hit.result ? { result: JSON.stringify(hit.result) } : {}),
+      }
+    },
+  },
+  'pdf.ocrCachePut': {
+    summary: '内部：OCR Result Store 写入（Engine 校验文档指纹与加密策略）。',
+    args: { ref: { type: 'string', required: true }, result: { type: 'string', required: true } },
+    expose: { agent: false },
+    run: async (input) => {
+      const ref = refOf(input)
+      const file = await assertPdfFile(ref)
+      const result = parseJsonInput(input['result'], 'result') as {
+        schemaVersion?: number
+        identity?: { documentFingerprint?: string }
+        status?: string
+      }
+      if (!result || typeof result !== 'object' || !result.identity?.documentFingerprint) {
+        fail('command.invalid', 'result 缺少 identity')
+      }
+      return ocrCachePutForFile(file, result as never)
+    },
+  },
+  'pdf.ocrCacheStats': {
+    summary: '内部：OCR Result Store 统计（内存 / 磁盘 / 命中计数）。',
+    args: {},
+    expose: { agent: false },
+    run: async () => statsOcrCache(),
+  },
+  'pdf.ocrCacheClear': {
+    summary: '内部：清理 OCR Result Store（memory / disk / all）。',
+    args: {
+      scope: { enum: ['memory', 'disk', 'all'] },
+      documentFingerprint: { type: 'string' },
+    },
+    expose: { agent: false },
+    run: async (input) => {
+      const scope = strOf(input['scope'])
+      const normalized = scope === 'memory' || scope === 'disk' || scope === 'all' ? scope : 'all'
+      const fingerprint = strOf(input['documentFingerprint']) || undefined
+      return clearOcrCache({
+        scope: normalized,
+        ...(fingerprint ? { documentFingerprint: fingerprint } : {}),
+      })
+    },
+  },
+  'pdf.ocrJob': {
+    summary:
+      '内部：全文 OCR 后台任务（start / status / list / pause / resume / cancel）；' +
+      'manifest 落 dataDir/ocr-jobs，结果逐页写入 Result Store，可断点恢复。',
+    args: {
+      ref: { type: 'string' },
+      action: {
+        enum: ['start', 'status', 'list', 'pause', 'resume', 'cancel'],
+        required: true,
+      },
+      jobId: { type: 'string' },
+      maxPages: { type: 'number' },
+      maxRuntimeMs: { type: 'number' },
+      perPageTimeoutMs: { type: 'number' },
+      maxCacheWriteBytes: { type: 'number' },
+      maxMemoryBytes: { type: 'number' },
+      password: { type: 'string' },
+      langs: { type: 'string' },
+      forceOcr: { type: 'boolean' },
+      wait: { type: 'boolean' },
+    },
+    expose: { agent: false },
+    run: async (input) => {
+      const action = strOf(input['action'])
+      const jobId = strOf(input['jobId'])
+      const langsRaw = strOf(input['langs']).trim()
+      const langs = langsRaw ? langsRaw.split(/[,\s]+/).filter(Boolean) : undefined
+      if (action === 'list') return { jobs: await listOcrJobs() }
+      if (action === 'start') {
+        const ref = refOf(input)
+        const started = await startOcrJob({
+          ref,
+          ...(input['maxPages'] !== undefined ? { maxPages: Number(input['maxPages']) } : {}),
+          ...(input['maxRuntimeMs'] !== undefined ? { maxRuntimeMs: Number(input['maxRuntimeMs']) } : {}),
+          ...(input['perPageTimeoutMs'] !== undefined ? { perPageTimeoutMs: Number(input['perPageTimeoutMs']) } : {}),
+          ...(input['maxCacheWriteBytes'] !== undefined ? { maxCacheWriteBytes: Number(input['maxCacheWriteBytes']) } : {}),
+          ...(input['maxMemoryBytes'] !== undefined ? { maxMemoryBytes: Number(input['maxMemoryBytes']) } : {}),
+          ...(strOf(input['password']) ? { password: strOf(input['password']) } : {}),
+          ...(langs ? { langs } : {}),
+          ...(input['forceOcr'] === true ? { forceOcr: true } : {}),
+          ...(input['wait'] === true ? { wait: true } : {}),
+        })
+        const status = input['wait'] === true ? await statusOcrJob(started.jobId) : started
+        return { job: status ?? started }
+      }
+      if (!jobId) fail('command.invalid', '需要 jobId')
+      if (action === 'status') {
+        const job = await statusOcrJob(jobId)
+        if (!job) fail('command.not-found', `未找到 OCR 任务：${jobId}`)
+        return { job }
+      }
+      if (action === 'pause') {
+        const job = await pauseOcrJob(jobId)
+        if (!job) fail('command.not-found', `未找到 OCR 任务：${jobId}`)
+        return { job }
+      }
+      if (action === 'cancel') {
+        const job = await cancelOcrJob(jobId)
+        if (!job) fail('command.not-found', `未找到 OCR 任务：${jobId}`)
+        return { job }
+      }
+      if (action === 'resume') {
+        const job = await resumeOcrJob(jobId, {
+          ...(strOf(input['password']) ? { password: strOf(input['password']) } : {}),
+          ...(langs ? { langs } : {}),
+          ...(input['forceOcr'] === true ? { forceOcr: true } : {}),
+          ...(input['wait'] === true ? { wait: true } : {}),
+        })
+        if (!job) fail('command.not-found', `未找到 OCR 任务：${jobId}`)
+        return { job }
+      }
+      fail('command.invalid', `未知 OCR 任务动作：${action}`)
+    },
+  },
 }
 
 // ─── 贡献 ───────────────────────────────────────────────────────────
@@ -960,12 +1181,20 @@ export const workstudio = definePlugin({
   lifecycle: {
     activate(value: PluginScope): void {
       scope = value
-      value.log.info('pdf: 7 commands')
+      configureOcrStore({
+        dataDir: value.dataDir,
+        settings: storeSettingsOf(value),
+      })
+      configureOcrJobs({ dataDir: value.dataDir })
+      value.log.info('pdf: ready')
     },
     deactivate(): void {
       scope = null
       bytesCache.clear()
       invalidateText()
+      void shutdownOcrJobs().catch(() => undefined)
+      void clearOcrCache({ scope: 'memory' }).catch(() => undefined)
+      void flushOcrStore().catch(() => undefined)
     },
   },
 })

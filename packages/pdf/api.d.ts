@@ -17,5 +17,10 @@ export interface PluginApi {
     "pdf.blank": { input: Record<string, unknown>; output: unknown };
     "pdf.imposePrint": { input: Record<string, unknown>; output: unknown };
     "pdf.apply": { input: Record<string, unknown>; output: unknown };
+    "pdf.ocrCacheGet": { input: Record<string, unknown>; output: unknown };
+    "pdf.ocrCachePut": { input: Record<string, unknown>; output: unknown };
+    "pdf.ocrCacheStats": { input: Record<string, unknown>; output: unknown };
+    "pdf.ocrCacheClear": { input: Record<string, unknown>; output: unknown };
+    "pdf.ocrJob": { input: Record<string, unknown>; output: unknown };
   };
 }

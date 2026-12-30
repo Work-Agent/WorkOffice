@@ -24,6 +24,15 @@ import { normalizeSearchText, wholeWordAt } from '../../../../shared/search'
 import { foldRadicals } from '../shared/radicals'
 import { matchRects, searchPage } from '../shared/match'
 import { searchLocator } from '../shared/locator'
+import { findInEntry } from '../shared/find-entry'
+import { isScannedText, MIN_TEXT_CHARS } from '../shared/ocr-policy'
+import type {
+  OcrPageGeometry,
+  OcrPageResult,
+  OcrResultIdentity,
+  OcrBackend,
+} from '../shared/ocr-contract'
+import { engineMetaFor } from './ocr/meta'
 import type {
   ExtractResult,
   FindHit,
@@ -88,6 +97,41 @@ export interface ProbeResult {
   probed: number
 }
 
+export interface OcrInspectPage {
+  page: number
+  widthPt: number
+  heightPt: number
+  cropBox: [number, number, number, number]
+  rotate: number
+  userUnit: number
+  text: string
+  /** Present when native text is sufficient for text-layer output. */
+  entry?: ReturnType<typeof pageEntryOf>
+  layout?: PageLayout
+}
+
+export interface OcrInspectResult {
+  pageCount: number
+  targets: number[]
+  pages: OcrInspectPage[]
+}
+
+export interface OcrRecognizeTarget {
+  page: number
+  identity: OcrResultIdentity
+  geometry: OcrPageGeometry
+}
+
+export interface OcrRecognizePageOutcome {
+  page: number
+  result?: OcrPageResult
+  error?: string
+}
+
+export interface OcrRecognizeResult {
+  pages: OcrRecognizePageOutcome[]
+}
+
 export type TextTask =
   | {
       kind: 'text'
@@ -143,13 +187,30 @@ export type TextTask =
       maxPerPage?: number
       limit?: number
     }
+  | {
+      kind: 'ocrInspect'
+      path: string
+      pages?: number[]
+      page?: number
+      fromPage?: number
+      maxPages?: number
+      password?: string
+    }
+  | {
+      kind: 'ocrRecognize'
+      path: string
+      targets: OcrRecognizeTarget[]
+      languages: string[]
+      backend: OcrBackend
+      password?: string
+      retainLowConfidence?: boolean
+    }
   | { kind: 'outline'; path: string; password?: string }
   | { kind: 'pages'; path: string; limit: number; password?: string }
   | { kind: 'probe'; path: string; pages?: number; password?: string }
 
 const MAX_OUTLINE_NODES = 1500
 const MAX_OUTLINE_DEPTH = 16
-const MIN_TEXT_CHARS = 8
 const CONTEXT_BEFORE = 60
 const CONTEXT_AFTER = 120
 
@@ -439,92 +500,6 @@ async function findInTask(
   )
 }
 
-function findInEntry(
-  entry: ReturnType<typeof pageEntryOf>,
-  page: number,
-  query: string,
-  options: {
-    mode?: 'literal' | 'regex' | 'field'
-    caseSensitive?: boolean
-    wholeWord?: boolean
-    limit: number
-    source?: 'text-layer' | 'ocr'
-    confidence?: number
-  },
-): FindHit[] {
-  if (!query) return []
-  const hits: FindHit[] = []
-  const push = (start: number, end: number, rects: Rect[], field?: IdentifierField): void => {
-    const bbox = rects.length === 0 ? null : unionRect(rects)
-    hits.push({
-      page,
-      bbox,
-      bboxQuality: bbox ? (rects.length === 1 ? 'item' : 'approx') : null,
-      rects,
-      locator: searchLocator(page, rects),
-      before: entry.text.slice(Math.max(0, start - CONTEXT_BEFORE), start).replace(/\s+/g, ' '),
-      after: entry.text.slice(end, end + CONTEXT_AFTER).replace(/\s+/g, ' '),
-      match: entry.text.slice(start, end),
-      source: options.source ?? 'text-layer',
-      ...(options.confidence !== undefined ? { confidence: options.confidence } : {}),
-      ...(field ? { field } : {}),
-    })
-  }
-
-  if (options.mode === 'regex') {
-    let pattern: RegExp
-    try {
-      pattern = new RegExp(query, options.caseSensitive ? 'g' : 'gi')
-    } catch {
-      throw new Error('command.invalid: 正则表达式不合法')
-    }
-    for (const match of entry.text.matchAll(pattern)) {
-      if (hits.length >= options.limit) break
-      const start = match.index ?? 0
-      const text = match[0] ?? ''
-      if (!text) continue
-      const end = start + text.length
-      if (options.wholeWord && !wholeWordAt(entry.text, start, end)) continue
-      push(start, end, matchRects(entry, start, end))
-    }
-    return hits
-  }
-
-  const needle = normalizeSearchText(foldRadicals(query), options.caseSensitive)
-  for (const hit of searchPage(entry, needle, !!options.caseSensitive, !!options.wholeWord)) {
-    if (hits.length >= options.limit) break
-    if (options.mode === 'field') {
-      const lineStart = entry.text.lastIndexOf('\n', hit.start - 1) + 1
-      if (entry.text.slice(lineStart, hit.start).trim()) continue
-      const lineEnd = entry.text.indexOf('\n', hit.end)
-      const tail = entry.text.slice(hit.end, lineEnd === -1 ? undefined : lineEnd)
-      // Read only the first token on the label line. The next line may be another field.
-      const parts = /^\s*([:：])?[\s"'“”‘’]*([^\s"'“”‘’]+)?/u.exec(tail)
-      const token = parts?.[2] ?? ''
-      const value = normalizeSearchText(token, true)
-      if (parts && /\d/.test(value) && /^[A-Z0-9](?:[A-Z0-9._/-]*[A-Z0-9])?$/i.test(value)) {
-        const end = hit.end + parts[0].length
-        const start = end - token.length
-        push(start, end, matchRects(entry, start, end), { status: 'recognized', value })
-      } else if (parts?.[1] || !tail.trim()) {
-        push(hit.start, hit.end, hit.rects, { status: 'unrecognized', message: '未能识别，需人工核对' })
-      }
-      continue
-    }
-    push(hit.start, hit.end, hit.rects)
-  }
-  return hits
-}
-
-function unionRect(rects: readonly Rect[]): Rect {
-  return [
-    Math.min(...rects.map((rect) => rect[0])),
-    Math.min(...rects.map((rect) => rect[1])),
-    Math.max(...rects.map((rect) => rect[2])),
-    Math.max(...rects.map((rect) => rect[3])),
-  ]
-}
-
 async function probeTextLayer(
   path: string,
   options: { pages?: number; password?: string },
@@ -766,6 +741,168 @@ async function extractPages(path: string, limit: number, password?: string): Pro
   )
 }
 
+async function ocrInspectTask(task: Extract<TextTask, { kind: 'ocrInspect' }>): Promise<OcrInspectResult> {
+  return withDocument(task.path, async (doc) => {
+    const pageCount = doc.numPages
+    let targets: number[]
+    if (task.pages) {
+      targets = task.pages.filter((pageNo) => Number.isInteger(pageNo) && pageNo >= 1 && pageNo <= pageCount)
+    } else {
+      const start = Math.max(1, Math.trunc(task.page ?? task.fromPage ?? 1))
+      const maxPages = Math.max(1, Math.trunc(task.maxPages ?? 1))
+      const end = Math.min(pageCount, start + maxPages - 1)
+      targets = Array.from({ length: Math.max(0, end - start + 1) }, (_, i) => start + i)
+    }
+    const pages: OcrInspectPage[] = []
+    for (const pageNo of targets) {
+      const page = await doc.getPage(pageNo)
+      try {
+        const view = page.view as [number, number, number, number]
+        const [x1, y1, x2, y2] = view
+        const widthPt = Math.max(0, x2 - x1)
+        const heightPt = Math.max(0, y2 - y1)
+        const rotate = typeof page.rotate === 'number' ? page.rotate : 0
+        const userUnit =
+          typeof (page as unknown as { userUnit?: unknown }).userUnit === 'number'
+            ? Math.max(0.01, (page as unknown as { userUnit: number }).userUnit)
+            : 1
+        const content = await page.getTextContent()
+        const items = content.items as unknown as RawTextItem[]
+        const entry = pageEntryOf(items)
+        const out: OcrInspectPage = {
+          page: pageNo,
+          widthPt,
+          heightPt,
+          cropBox: view,
+          rotate,
+          userUnit,
+          text: entry.text,
+        }
+        if (!isScannedText(entry.text)) {
+          out.entry = entry
+          out.layout = buildPageLayout(entry, pageNo, widthPt, heightPt)
+        }
+        pages.push(out)
+      } finally {
+        page.cleanup()
+      }
+    }
+    return { pageCount, targets, pages }
+  }, task.password)
+}
+
+function resultFromOffline(
+  target: OcrRecognizeTarget,
+  recognized: unknown,
+  languages: string[],
+): OcrPageResult {
+  const rec = recognized as {
+    engine: string
+    engineVersion?: string
+    confidence: number
+    warnings: string[]
+    lines: OcrPageResult['lines']
+    pageConfidence?: OcrPageResult['pageConfidence']
+    quality?: OcrPageResult['quality']
+    status?: 'completed' | 'empty'
+    entry?: unknown
+  }
+  const meta = engineMetaFor('tesseract-wasm', languages, rec.engineVersion)
+  return {
+    schemaVersion: target.identity.schemaVersion,
+    identity: target.identity,
+    page: target.geometry,
+    status: rec.status ?? (rec.lines.length ? 'completed' : 'empty'),
+    source: 'ocr',
+    engine: meta.engine,
+    render: meta.render,
+    pageConfidence: rec.pageConfidence ?? { source: 'unavailable' },
+    quality: rec.quality ?? { status: 'needs-review', warnings: rec.warnings },
+    lines: rec.lines,
+    warnings: rec.warnings,
+    createdAt: Date.now(),
+    elapsedMs: 0,
+  }
+}
+
+async function ocrRecognizeTask(
+  task: Extract<TextTask, { kind: 'ocrRecognize' }>,
+): Promise<OcrRecognizeResult> {
+  const dist = new URL('./', import.meta.url)
+  const useOffline = task.backend === 'tesseract-wasm'
+  const bytes = useOffline ? await readFile(task.path) : undefined
+  let session: Awaited<ReturnType<typeof import('./ocr/offline').openOfflineOcr>> | undefined
+  const pages: OcrRecognizePageOutcome[] = []
+  try {
+    await withDocument(
+      task.path,
+      async (doc) => {
+        for (const target of task.targets) {
+          const started = Date.now()
+          const page = await doc.getPage(target.page)
+          try {
+            const view = page.view as [number, number, number, number]
+            const widthPt = Math.max(0, view[2] - view[0])
+            const heightPt = Math.max(0, view[3] - view[1])
+            if (useOffline) {
+              try {
+                session ??= await openOfflineOcr(dist, bytes!, task.password)
+                const recognized = session.recognize(target.page, widthPt, heightPt)
+                const result = resultFromOffline(target, recognized, task.languages)
+                result.elapsedMs = Date.now() - started
+                pages.push({ page: target.page, result })
+              } catch (error) {
+                pages.push({ page: target.page, error: messageOf(error) })
+              }
+              continue
+            }
+            try {
+              const ocr = await ocrPage({
+                pdfPath: task.path,
+                page: target.page,
+                widthPt,
+                heightPt,
+                pageView: target.geometry.cropBox,
+                langs: task.languages,
+                ...(task.password ? { password: task.password } : {}),
+              }, { retainLowConfidence: task.retainLowConfidence === true })
+              const meta =
+                task.backend === 'external'
+                  ? engineMetaFor('external', task.languages, ocr.engineVersion)
+                  : engineMetaFor('system-cli', task.languages, ocr.engineVersion)
+              const result: OcrPageResult = {
+                schemaVersion: target.identity.schemaVersion,
+                identity: target.identity,
+                page: target.geometry,
+                status: ocr.lines.length > 0 ? 'completed' : 'empty',
+                source: 'ocr',
+                engine: { ...meta.engine, id: ocr.engine === 'tesseract' ? meta.engine.id : meta.engine.id },
+                render: meta.render,
+                pageConfidence: ocr.pageConfidence,
+                quality: ocr.quality,
+                lines: ocr.lines,
+                warnings: ocr.warnings,
+                createdAt: Date.now(),
+                elapsedMs: Date.now() - started,
+              }
+              pages.push({ page: target.page, result })
+            } catch (error) {
+              pages.push({ page: target.page, error: messageOf(error) })
+            }
+          } finally {
+            page.cleanup()
+          }
+        }
+      },
+      task.password,
+      bytes,
+    )
+    return { pages }
+  } finally {
+    session?.close()
+  }
+}
+
 export async function handleTask(task: TextTask): Promise<unknown> {
   switch (task.kind) {
     case 'text':
@@ -783,6 +920,10 @@ export async function handleTask(task: TextTask): Promise<unknown> {
       return findInTask(task.path, task)
     case 'ocr':
       return ocrTask(task)
+    case 'ocrInspect':
+      return ocrInspectTask(task)
+    case 'ocrRecognize':
+      return ocrRecognizeTask(task)
     case 'outline':
       return extractOutline(task.path, task.password)
     case 'pages':

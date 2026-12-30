@@ -18,6 +18,15 @@ export interface PdfSettings {
   version: number
   /** 查看器语言：词典只有中 / 英。 */
   locale: LocaleChoice
+  /** OCR 派生缓存与识别策略（结果可重建，删除缓存不影响正确性）。 */
+  ocr: {
+    cache: {
+      enabled: boolean
+      ttlDays: number
+      maxBytes: number
+    }
+    retainLowConfidence: boolean
+  }
   view: {
     defaultZoom: DefaultZoom
     defaultSidebar: DefaultSidebar
@@ -35,6 +44,14 @@ export interface PdfSettings {
 export const DEFAULT_SETTINGS: PdfSettings = {
   version: SETTINGS_VERSION,
   locale: 'auto',
+  ocr: {
+    cache: {
+      enabled: true,
+      ttlDays: 30,
+      maxBytes: 128 * 1024 * 1024,
+    },
+    retainLowConfidence: false,
+  },
   view: {
     defaultZoom: 'fitWidth',
     defaultSidebar: 'none',
@@ -62,9 +79,31 @@ function section(value: unknown): Record<string, unknown> {
 export function normalizeSettings(raw: unknown): PdfSettings {
   const src = section(raw)
   const view = section(src['view'])
+  const ocr = section(src['ocr'])
+  const ocrCache = section(ocr['cache'])
+  const number = (value: unknown, fallback: number, min: number, max: number): number => {
+    const n = Number(value)
+    return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback
+  }
   return {
     version: SETTINGS_VERSION,
     locale: pick(src['locale'], ['auto', 'zh', 'en'] as const, DEFAULT_SETTINGS.locale),
+    ocr: {
+      cache: {
+        enabled: bool(ocrCache['enabled'], DEFAULT_SETTINGS.ocr.cache.enabled),
+        ttlDays: number(ocrCache['ttlDays'], DEFAULT_SETTINGS.ocr.cache.ttlDays, 0, 3650),
+        maxBytes: number(
+          ocrCache['maxBytes'],
+          DEFAULT_SETTINGS.ocr.cache.maxBytes,
+          0,
+          4 * 1024 * 1024 * 1024,
+        ),
+      },
+      retainLowConfidence: bool(
+        ocr['retainLowConfidence'],
+        DEFAULT_SETTINGS.ocr.retainLowConfidence,
+      ),
+    },
     view: {
       defaultZoom: pick(view['defaultZoom'], ['fitWidth', 'fitPage', 'actual'] as const, DEFAULT_SETTINGS.view.defaultZoom),
       defaultSidebar: pick(view['defaultSidebar'], ['none', 'thumbs', 'outline'] as const, DEFAULT_SETTINGS.view.defaultSidebar),
@@ -125,6 +164,7 @@ export const SETTINGS_GROUPS: readonly SettingsGroup[] = [
   { id: 'view', label: '打开方式', desc: '默认缩放与侧栏' },
   { id: 'save', label: '自动保存', desc: '按文件记住阅读状态' },
   { id: 'language', label: '语言', desc: '查看器界面语言' },
+  { id: 'ocr', label: 'OCR', desc: '识别缓存与质量策略' },
 ]
 
 export const SETTINGS_FIELDS: readonly SettingsField[] = [
@@ -197,5 +237,29 @@ export const SETTINGS_FIELDS: readonly SettingsField[] = [
     group: 'save',
     label: '自动保存阅读状态',
     hint: '记住每份文档的缩放、适配方式、侧栏、旋转与页码。页面的编辑只写入副本；助手 pdf.apply 可显式写回（带 baseHash 校验）。',
+  },
+  {
+    kind: 'boolean',
+    key: 'ocr.cache.enabled',
+    group: 'ocr',
+    label: '启用 OCR 结果缓存',
+    hint: '普通 PDF 的识别结果按内容指纹缓存；加密 PDF 默认不落盘',
+  },
+  {
+    kind: 'number',
+    key: 'ocr.cache.ttlDays',
+    group: 'ocr',
+    label: '缓存保留天数',
+    min: 0,
+    max: 3650,
+    step: 1,
+    unit: '天',
+  },
+  {
+    kind: 'boolean',
+    key: 'ocr.retainLowConfidence',
+    group: 'ocr',
+    label: '保留低置信度结果',
+    hint: '保留并标记 needsReview，供人工核对',
   },
 ]

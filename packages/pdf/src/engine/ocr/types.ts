@@ -21,6 +21,8 @@ export interface OcrBox {
 
 export interface OcrPageResult {
   engine: string
+  /** Optional engine version reported by a backend. */
+  version?: string
   lines: OcrBox[]
   /** ink/paper share 0–1, when the engine reports it */
   paperShare?: number
@@ -31,6 +33,8 @@ export interface OcrPageInput {
   page: number
   widthPt: number
   heightPt: number
+  /** Optional PDF.js page view box [x1,y1,x2,y2] for crop-origin conversion. */
+  pageView?: [number, number, number, number]
   langs: string[]
   password?: string
 }
