@@ -308,3 +308,153 @@ export const TYPO_NORMALIZED_PAGE = {
     { value: '9.2 万单', title: '订单', note: '第 1 季度' },
   ],
 }
+
+// ─── 质量回归基准：脱敏需求输入 + 四重点完整映射 ───────────────────────
+//
+// 需求输入是生成/验收 DeckPlan 的业务前置（脱敏自真实 14 页案例），
+// GOOD_PLAN / GOOD_PAGES 必须与它可追踪对账。
+
+export const REQUIREMENT_INPUT = {
+  title: '市场部年终汇报（脱敏案例）',
+  goal: '复盘 2025 年经营结果并给出 2026 年增长规划',
+  coreHook: '守住会员基本盘，提升渠道与促销效率',
+  audience: '市场部与经营管理层',
+  length: 14,
+  requiredPoints: REQUIRED_POINTS,
+  constraints: [
+    '四个重点均需独立章节入口且章节标题与目录一致',
+    '每个重点至少 1 张实质内容页（keyMessage/evidence/takeaway 完整）',
+    '数字与中文单位按排版规范留空格；数量使用千分位',
+    '图表标题不得重复页面标题；图表需说明系列/单位口径/时间范围',
+  ],
+}
+
+export const POINT_MAPPING = [
+  {
+    point: '年度成绩单',
+    agendaId: 'annual',
+    sectionPageId: 's01',
+    contentPageIds: ['c01', 'c02'],
+    expectedLayouts: ['kpi_cards_row', 'chart_with_insight'],
+  },
+  {
+    point: '会员增长',
+    agendaId: 'member',
+    sectionPageId: 's02',
+    contentPageIds: ['c03', 'c04'],
+    expectedLayouts: ['kpi_cards_row', 'data_table'],
+  },
+  {
+    point: '渠道、区域与促销',
+    agendaId: 'channel',
+    sectionPageId: 's03',
+    contentPageIds: ['c05', 'c06'],
+    expectedLayouts: ['kpi_cards_row', 'data_table'],
+  },
+  {
+    point: '2026 规划',
+    agendaId: 'next',
+    sectionPageId: 's04',
+    contentPageIds: ['c07'],
+    expectedLayouts: ['timeline_horizontal'],
+  },
+]
+
+// ─── 质量回归基准：四类已知问题正反样例 ───────────────────────────────
+
+// 1) 标题挤行 / 孤字：大字号标题在窄框内换行后末行只剩单字（create 后可复现）
+export const TITLE_SQUEEZE_PAGE = {
+  background: '#FFFFFF',
+  elements: [
+    {
+      type: 'text',
+      x: 100,
+      y: 100,
+      w: 120,
+      h: 320,
+      paragraphs: [
+        {
+          runs: [
+            {
+              text: '年度经营复盘与增长规划汇报总结展望工作',
+              sizePt: 30,
+              color: '#111111',
+            },
+          ],
+        },
+      ],
+    },
+  ],
+}
+
+// 2) 数字粘连：原始输入违反排版规范（check blocking；create 自动规范化）
+export const TYPO_GAP_RAW = {
+  title: '2025年度营收 550.4万元、订单 9.2万单、新增 11615人',
+  note: '第1季度占 44.9%',
+}
+export const TYPO_GAP_NORMALIZED = {
+  title: '2025 年度营收 550.4 万元、订单 9.2 万单、新增 11,615 人',
+  note: '第 1 季度占 44.9%',
+}
+
+// 3) 卡片内容不足：卡片页只有标题/版式，缺 keyMessage/evidence/takeaway（P0/P1 应阻断）
+const CARD_INSUFFICIENT_PLAN_PAGE = {
+  id: 'c01',
+  title: '全年营业额 550.4 万元，已完成订单 9.2 万单',
+  type: 'data',
+  pageRole: 'data',
+  agendaId: 'annual',
+  layout: 'three_column_cards',
+  brief: '卡片页内容不足：只有标题，缺关键信息/证据/结论',
+  contentDensity: 'medium',
+}
+export const CARD_INSUFFICIENT_PLAN = {
+  ...GOOD_PLAN,
+  pages: GOOD_PLAN.pages.map((page) =>
+    page.id === 'c01' ? CARD_INSUFFICIENT_PLAN_PAGE : page,
+  ),
+}
+export const CARD_INSUFFICIENT_PAGES = GOOD_PAGES.map((page) =>
+  page.planPageId === 'c01'
+    ? {
+        planPageId: 'c01',
+        title: CARD_INSUFFICIENT_PLAN_PAGE.title,
+        type: 'data',
+        layout: 'three_column_cards',
+        agendaId: 'annual',
+        items: [{ title: '全年营业额', note: '' }],
+      }
+    : page,
+)
+
+// 4) 图表标题重复：chartTitle 与页面标题相同（DeckPlan/plan+pages 应阻断）
+const CHART_DUP_PLAN_TITLE = GOOD_PLAN.pages.find((page) => page.id === 'c02').title
+export const CHART_DUPLICATE_TITLE_PLAN = {
+  ...GOOD_PLAN,
+  pages: GOOD_PLAN.pages.map((page) =>
+    page.id === 'c02' ? { ...page, chartTitle: page.title } : page,
+  ),
+}
+export const CHART_DUPLICATE_TITLE_PAGES = GOOD_PAGES.map((page) =>
+  page.planPageId === 'c02'
+    ? { ...page, nativeChart: true, chartTitle: CHART_DUP_PLAN_TITLE }
+    : page,
+)
+
+// 图表标题正确样例：显式 chartTitle 与页面标题不同；原生图表内部只写 chartTitle
+export const CHART_TITLE_OK_PAGE = {
+  layout: 'chart_with_insight',
+  type: 'data',
+  title: '7 月单月营业额 53.2 万元，为全年最高',
+  nativeChart: true,
+  chartTitle: '月度营业额走势',
+  items: [
+    { value: '53.2', title: '7 月', note: '单月最高' },
+    { value: '44.2', title: '8 月', note: '高位运行' },
+  ],
+  body: [
+    '7 月单月营业额 53.2 万元为全年最高',
+    'Q3 合计 150.3 万元，是全年唯一突破 150 万元的季度。',
+  ],
+  footnote: 'Q4 高位企稳，但仍高于上半年任一月份',
+}

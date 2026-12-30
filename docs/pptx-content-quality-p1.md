@@ -57,3 +57,8 @@
   - DeckPlan 校验：`chartTitle` 不能与页面标题重复；section 页标题必须与所属议程标题一致（目录/章节一致性）；实际页面 `chartTitle` 与计划一致；
   - `checkPlanPages` chart 页 warning：系列名称/数值可解析性不足、缺少单位/数据口径、缺少时间范围；warning 进入 `quality:true` 汇总；
 - `tests/p1-deepening.test.mjs` 覆盖上述预测/一致性/图表标题与 warning；本轮全量测试 **246 pass**、`gate:style` **136 项 + golden**、`verify`、page-only build 通过。
+
+
+## 质量回归基准（正式冻结依据）
+
+- 真实 14 页案例的脱敏需求输入、DeckPlan、pages、四重点完整映射及标题挤行/数字粘连/图表标题重复/卡片内容不足正反样例已固化，见 `docs/pptx-quality-regression-benchmark.md` 与 `tests/pptx-quality-benchmark.test.mjs`。

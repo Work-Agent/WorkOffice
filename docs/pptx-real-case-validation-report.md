@@ -46,12 +46,12 @@ fixture：`tests/fixtures/p0-real-case.mjs`（4 个议程、4 个章节入口、
 
 - **A 内容规划**：全链路测试 + 需求→议程→实际页追踪断言（`p0-real-case.test.mjs` test 1）；空标题/缺实质页/缺章节入口由 DeckPlan 校验阻断（test 2 / deck-plan 测试）。
 - **B 页面内容**：DeckPlan 内容完整性 + plan↔pages 内容落实 + P1-A 容量适配 error（`deck-plan.test.mjs`、`p0-real-case.test.mjs`）。
-- **C Typography/视觉质量**：排版规范 create/apply/check/audit；标题孤字/实际文字碰撞基于字形墨迹区域；图表标题重复/系列规范检查仍属 P1-B 后续深化（当前未实现自动图表标题去重校验；fixture 图表页保持标题与页面标题不重复）。
+- **C Typography/视觉质量**：排版规范 create/apply/check/audit；标题孤字/实际文字碰撞基于字形墨迹区域；P1 深化已实现图表标题重复校验（`chartTitle != title`，原生图表默认不写内部标题）、章节页标题与议程一致、图表系列/单位口径/时间范围 warning，并固化为 `tests/pptx-quality-benchmark.test.mjs` 回归样例。
 - **D 回归稳定性**：全量测试、旧 48 哈希、`gate:style`、`gate:style:full` 56 张样张均通过。
 
 ## 4. 证据边界（诚实声明）
 
 - 本轮验证的是**确定性插件链路与质量门禁**，不是「重新让 LLM Agent 生成一版完整 14 页」；Agent 是否稳定地先生成 DeckPlan 并正确填参数，改由真实案例与可复现的质量回归基准持续验证（见 `docs/pptx-quality-regression-benchmark.md`）。
 - 旧文件 `市场部年终汇报.pptx` 未纳入仓库 fixture（保留在 `D:/A_TEST`）；fixture 为脱敏后的 14 页重建，保留原业务重点与关键数字。
-- 图表标题与页面标题重复的自动检测、系列名称/单位/口径完整性检查尚未实现（列入 P1-B 深化，不阻塞 P0/P1 首版冻结）。
+- 图表标题与页面标题重复的自动检测、章节标题一致性、图表系列/单位口径/时间范围 warning 已在 P1 深化实现，并由 `docs/pptx-quality-regression-benchmark.md` 固化正反样例（系列/单位口径/时间范围目前为 warning 级）。
 - 验收中 `agenda` 版式 4 处 overlap warning 是既有布局问题（P3-B 矩阵已登记）；不计为新版本引入，也不作为新问题豁免依据。
