@@ -1,7 +1,7 @@
-# PDF OCR 后续任务执行报告（FU-03 / FU-04 / FU-05）
+# PDF OCR 后续任务执行报告（FU-01 / FU-03 ~ FU-09）
 
 > 分支：`feat/pdf-ocr-performance`
-> 本轮继续执行后续任务清单中可在代码/测试侧闭环的项目；FU-01 桌面宿主真机验收与 FU-06+ 待后续安排。
+> 分支：`feat/pdf-ocr-performance`。本报告记录 FU-01 桌面真机验收、FU-03 ~ FU-08 工程收口与 FU-09 评估结论；FU-06 的 UI 部分仍为后续项。
 
 ---
 
@@ -73,13 +73,15 @@ c999971 refactor(pdf): remove legacy OCR viewer and ocrTexts write-back paths (Q
 3. **`vendor/genoffice/apps/pdf/src/main/ocr.ts`（Phase D）**：
    - 仍为 upstream submodule 保留；本地构建入口（engine/index + engine/text + vite page）不引用；不修改 submodule；无需打包改动；
    - 已在 `docs/pdf-ocr-qa-03-legacy-report.md` 记录执行状态。
-4. **旧 OCR i18n 键**：旧 `OcrDialog` 删除后部分 `ocrHint` / `ocrRangeInvalid` 等词条无引用；不影响行为，留待统一 i18n 清理批次处理。
+4. **旧 OCR i18n 键（已清理）**：删除旧 `OcrDialog` 后无引用的 `ocr` / `ocrHint` / `ocrFirstPage` / `ocrLastPage` / `ocrRangeInvalid` / `ocrStart` / `ocrBake` / `ocrBakeQueued` / `ocrCancel` / `ocrProgress` / `ocrCancelled` / `ocrUnavailable` / `ocrResult` / `ocrFailedPages` 中英文词条（`src/viewer/i18n.ts`）；活动页面使用上游 `i18n/strings.ts` 的新 OCR 词条不受影响。
 
 ---
 
 ## 5. 其他后续项状态
 
-- **FU-01 桌面 WorkStudio 真实性能验收**：仍待执行（本环境可用 Chrome headless 基线已交付；桌面 Electron/真实 IPC/OS RSS 需在 WorkStudio 宿主中跑）。
+- **FU-01 桌面 WorkStudio 真实性能验收（已完成）**：
+  - 新增 `packages/pdf/scripts/qa/ocr-workstudio-desktop-bench.mjs`，在真实 WorkStudio 0.6.46 / Electron 44.7.0 宿主中跑通真实 IPC + 真实 Tesseract.js Worker + L2 磁盘 Store；
+  - 实测：自动 40 页 33,456 ms（40/40 accepted）、重启后缓存命中 40 页 709 ms（39 exact + 1 compatible，新增磁盘条目 0）、手动强制 100 页 84,317 ms（100/100 accepted，Renderer JS heap 峰值 54.2 MB）；详见 `docs/pdf-ocr-qa-01-desktop-report.md`。
 - **FU-06 Job 命令面 / 设置页 UI**：
   - ✅ 已实现 `ocr.job.*` 设置（`maxPages` / `maxRuntimeMs` / `perPageTimeoutMs` / `maxCacheWriteBytes` / `maxMemoryBytes`），Engine `configureOcrJobs` 读取为默认预算，单次 `pdf.ocrJob start` 可覆盖；设置页沿用 `SETTINGS_FIELDS` 自动渲染相关字段；
   - ⏳ 仍待：`pdf.ocrJob` 是否对助手暴露（当前 `expose.agent:false`）、页面进度 / 暂停 / 继续 UI、设置页缓存统计 / 清理按钮。
@@ -89,17 +91,21 @@ c999971 refactor(pdf): remove legacy OCR viewer and ocrTexts write-back paths (Q
   - 新增 `packages/pdf/tests/ocr-followup.test.mjs` 覆盖。
 - **FU-08 设置化 DPI / 预处理（部分完成）**：
   - ✅ 新增设置项 `ocr.adaptiveDpi` / `ocr.preprocess`（none / binarize），Engine 激活时注入 OCR render options，经 `ocrRecognize` worker 传入离线渲染与 `engineMetaFor`，写入 `render.preprocess` 与缓存 variant/configHash；环境变量仍兼容；
-  - ⏳ 仍待：页面侧（Tesseract.js）自适应尺度设置化、CJK/表格/低分辨率质量基准集与指标报告。
-- **FU-09 常驻 Worker 评估**：Chromium 实测 Worker 初始化约 300–480 ms（单 pass 仅一次），缓存命中 40 页耗时 743 ms；保持当前短生命周期 worker_thread / pass-scoped Web Worker 方案，待更大缓存未命中占比数据后再评估常驻化。
+  - ✅ 页面侧接入同一 `ocr.adaptiveDpi`：宿主 `geomInfo` 计算尺度并标记 `renderer-adaptive-2048`，`createOcrPass().scaleFor` 透传到 `renderPageForOcr`，实际渲染尺度与缓存 variant 元数据一致；
+  - ⏳ 仍待：CJK/表格/低分辨率质量基准集与指标报告。
+- **FU-09 常驻 Worker 评估**：Chromium 实测 Worker 初始化约 300–480 ms（单 pass 仅一次），缓存命中 40 页耗时 743 ms；桌面 WorkStudio 实测 40 页冷 33.5 s、100 页 84.3 s、重启缓存命中 0.71 s，单 pass 复用已消除逐页创建成本；保持当前短生命周期 worker_thread / pass-scoped Web Worker 方案，待更大缓存未命中占比数据后再评估常驻化。
 
 ---
 
 ## 6. 验证
 
 ```bash
-pnpm --filter @workstudio/plugin-pdf test
+pnpm --filter @workstudio/plugin-pdf test        # 218 tests / 218 pass
 pnpm --filter @workstudio/plugin-pdf typecheck
 pnpm --filter @workstudio/plugin-pdf verify
 pnpm --filter @workstudio/plugin-pdf build
 pnpm verify:readme
+pnpm --filter @workstudio/plugin-pdf qa:desktop -- --out <result.json>
 ```
+
+桌面脚本要求同级 WorkStudio 仓库已构建（`out/main/index.js`）且可启动 Electron；会在运行前同步当前构建插件到 `WorkStudio/out/plugins/pdf`。
