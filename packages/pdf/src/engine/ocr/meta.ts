@@ -12,17 +12,38 @@ import {
   type OcrRenderMeta,
 } from '../../shared/ocr-contract'
 
-function offlineAdaptive(): boolean {
-  return process.env['WORKSTUDIO_PDF_OCR_ADAPTIVE_DPI'] === '1'
+export interface OcrRenderOverrides {
+  adaptiveDpi?: boolean
+  preprocess?: 'none' | 'binarize' | string
 }
 
-function offlinePreprocess(): string {
-  if (offlineAdaptive()) return 'pdfium-gray-adaptive'
+let configuredRender: OcrRenderOverrides = {}
+
+export function configureOcrRenderOptions(options: OcrRenderOverrides): void {
+  configuredRender = { ...options }
+}
+
+export function currentOcrRenderOptions(): OcrRenderOverrides {
+  return { ...configuredRender }
+}
+
+function offlineAdaptive(overrides?: OcrRenderOverrides): boolean {
+  return (
+    overrides?.adaptiveDpi === true ||
+    configuredRender.adaptiveDpi === true ||
+    process.env['WORKSTUDIO_PDF_OCR_ADAPTIVE_DPI'] === '1'
+  )
+}
+
+function offlinePreprocess(overrides?: OcrRenderOverrides): string {
+  if (offlineAdaptive(overrides)) return 'pdfium-gray-adaptive'
+  const value = overrides?.preprocess ?? configuredRender.preprocess
+  if (value === 'binarize') return 'gray-binarize'
   const env = process.env['WORKSTUDIO_PDF_OCR_PREPROCESS']?.trim()
   return env === 'binarize' ? 'gray-binarize' : 'pdfium-gray'
 }
 
-export function renderMetaFor(backend: OcrBackend): OcrRenderMeta {
+export function renderMetaFor(backend: OcrBackend, overrides?: OcrRenderOverrides): OcrRenderMeta {
   if (backend === 'tesseract.js') {
     return { maxEdge: 4096, maxPixels: 5_000_000, preprocess: 'renderer-2048' }
   }
@@ -32,7 +53,7 @@ export function renderMetaFor(backend: OcrBackend): OcrRenderMeta {
       maxPixels: 5_000_000,
       maxEdge: 4096,
       grayscale: true,
-      preprocess: offlinePreprocess(),
+      preprocess: offlinePreprocess(overrides),
     }
   }
   if (backend === 'system-cli') {
@@ -45,9 +66,10 @@ export function engineMetaFor(
   backend: OcrBackend,
   languagesInput: readonly string[],
   version?: string,
+  overrides?: OcrRenderOverrides,
 ): { engine: OcrEngineMeta; render: OcrRenderMeta } {
   const languages = normalizeLanguages(languagesInput)
-  const render = renderMetaFor(backend)
+  const render = renderMetaFor(backend, overrides)
   let id: string = backend
   let configHash = ''
   if (backend === 'tesseract.js') {

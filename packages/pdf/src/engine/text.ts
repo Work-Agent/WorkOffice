@@ -30,7 +30,7 @@ import type {
   OcrResultIdentity,
   OcrBackend,
 } from '../shared/ocr-contract'
-import { engineMetaFor } from './ocr/meta'
+import { engineMetaFor, type OcrRenderOverrides } from './ocr/meta'
 import type {
   ExtractResult,
   FindHit,
@@ -184,6 +184,7 @@ export type TextTask =
       backend: OcrBackend
       password?: string
       retainLowConfidence?: boolean
+      renderOptions?: OcrRenderOverrides
     }
   | { kind: 'outline'; path: string; password?: string }
   | { kind: 'pages'; path: string; limit: number; password?: string }
@@ -643,6 +644,7 @@ function resultFromOffline(
   target: OcrRecognizeTarget,
   recognized: unknown,
   languages: string[],
+  renderOverrides?: OcrRenderOverrides,
 ): OcrPageResult {
   const rec = recognized as {
     engine: string
@@ -655,7 +657,7 @@ function resultFromOffline(
     status?: 'completed' | 'empty'
     entry?: unknown
   }
-  const meta = engineMetaFor('tesseract-wasm', languages, rec.engineVersion)
+  const meta = engineMetaFor('tesseract-wasm', languages, rec.engineVersion, renderOverrides)
   return {
     schemaVersion: target.identity.schemaVersion,
     identity: target.identity,
@@ -694,9 +696,9 @@ async function ocrRecognizeTask(
             const heightPt = Math.max(0, view[3] - view[1])
             if (useOffline) {
               try {
-                session ??= await openOfflineOcr(dist, bytes!, task.password)
+                session ??= await openOfflineOcr(dist, bytes!, task.password, task.renderOptions)
                 const recognized = session.recognize(target.page, widthPt, heightPt)
-                const result = resultFromOffline(target, recognized, task.languages)
+                const result = resultFromOffline(target, recognized, task.languages, task.renderOptions)
                 result.elapsedMs = Date.now() - started
                 pages.push({ page: target.page, result })
               } catch (error) {

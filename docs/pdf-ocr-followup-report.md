@@ -87,7 +87,9 @@ c999971 refactor(pdf): remove legacy OCR viewer and ocrTexts write-back paths (Q
   - `resources.pdf.read {searchIndex:true}` 在文本层投影之外合并 **已持久化** 的 OCR 结果（`cachedOcrSearchSegments`，只读 L2，不触发 OCR 执行），按页补齐无文本层页面并附带 positions；
   - 文档内容变化指纹变化后自然 Miss（已测试）；加密 PDF 按策略无 L2 明文结果，不会进入投影；
   - 新增 `packages/pdf/tests/ocr-followup.test.mjs` 覆盖。
-- **FU-08 设置化 DPI / 预处理**：仍为环境变量（`WORKSTUDIO_PDF_OCR_ADAPTIVE_DPI` / `WORKSTUDIO_PDF_OCR_PREPROCESS`）；设置化、表格/CJK 质量基准待做。
+- **FU-08 设置化 DPI / 预处理（部分完成）**：
+  - ✅ 新增设置项 `ocr.adaptiveDpi` / `ocr.preprocess`（none / binarize），Engine 激活时注入 OCR render options，经 `ocrRecognize` worker 传入离线渲染与 `engineMetaFor`，写入 `render.preprocess` 与缓存 variant/configHash；环境变量仍兼容；
+  - ⏳ 仍待：页面侧（Tesseract.js）自适应尺度设置化、CJK/表格/低分辨率质量基准集与指标报告。
 - **FU-09 常驻 Worker 评估**：Chromium 实测 Worker 初始化约 300–480 ms（单 pass 仅一次），缓存命中 40 页耗时 743 ms；保持当前短生命周期 worker_thread / pass-scoped Web Worker 方案，待更大缓存未命中占比数据后再评估常驻化。
 
 ---

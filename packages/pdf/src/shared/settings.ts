@@ -26,6 +26,10 @@ export interface PdfSettings {
       maxBytes: number
     }
     retainLowConfidence: boolean
+    /** Engine 离线 OCR 渲染尺度自适应（页面侧仍保持既有 ~2048px 参数） */
+    adaptiveDpi: boolean
+    /** Engine 离线 OCR 预处理：none / binarize */
+    preprocess: 'none' | 'binarize'
     job: {
       maxPages: number
       maxRuntimeMs: number
@@ -58,6 +62,8 @@ export const DEFAULT_SETTINGS: PdfSettings = {
       maxBytes: 128 * 1024 * 1024,
     },
     retainLowConfidence: false,
+    adaptiveDpi: false,
+    preprocess: 'none',
     job: {
       maxPages: 500,
       maxRuntimeMs: 30 * 60 * 1000,
@@ -127,6 +133,12 @@ export function normalizeSettings(raw: unknown): PdfSettings {
       retainLowConfidence: bool(
         ocr['retainLowConfidence'],
         DEFAULT_SETTINGS.ocr.retainLowConfidence,
+      ),
+      adaptiveDpi: bool(ocr['adaptiveDpi'], DEFAULT_SETTINGS.ocr.adaptiveDpi),
+      preprocess: pick(
+        ocr['preprocess'],
+        ['none', 'binarize'] as const,
+        DEFAULT_SETTINGS.ocr.preprocess,
       ),
       job: jobSection(ocr['job']),
     },
@@ -316,5 +328,22 @@ export const SETTINGS_FIELDS: readonly SettingsField[] = [
     max: 600000,
     step: 100,
     unit: 'ms',
+  },
+  {
+    kind: 'boolean',
+    key: 'ocr.adaptiveDpi',
+    group: 'ocr',
+    label: '自适应 OCR 渲染尺度',
+    hint: '仅 Engine 离线引擎；按页面尺寸调整光栅化尺度，结果会进入缓存 variant',
+  },
+  {
+    kind: 'select',
+    key: 'ocr.preprocess',
+    group: 'ocr',
+    label: 'OCR 图像预处理',
+    options: [
+      { value: 'none', label: '不处理（灰度）' },
+      { value: 'binarize', label: '二值化' },
+    ],
   },
 ]

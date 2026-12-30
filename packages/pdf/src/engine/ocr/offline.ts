@@ -7,6 +7,7 @@ import { ocrPageOf, type OcrResult } from '../../shared/ocr-text'
 import type { OcrConfidence, OcrLineResult, OcrQuality } from '../../shared/ocr-contract'
 import { offlineOcrAssets, OFFLINE_OCR } from './assets'
 import { selectOcrScale } from '../../shared/ocr-dpi'
+import type { OcrRenderOverrides } from './meta'
 import type { OcrPageLayout } from './index'
 
 const require = createRequire(import.meta.url)
@@ -35,13 +36,15 @@ type Pdfium = WrappedPdfiumModule & {
   pdfium: { HEAPU8: Uint8Array; HEAPF64: Float64Array }
 }
 
-function renderGray(pdf: Pdfium, page: number) {
+function renderGray(pdf: Pdfium, page: number, renderOptions?: OcrRenderOverrides) {
   const widthPt = pdf.FPDF_GetPageWidthF(page)
   const heightPt = pdf.FPDF_GetPageHeightF(page)
   if (!Number.isFinite(widthPt) || !Number.isFinite(heightPt) || widthPt <= 0 || heightPt <= 0) {
     throw new Error('PDF 页面的尺寸无效')
   }
-  const adaptive = process.env['WORKSTUDIO_PDF_OCR_ADAPTIVE_DPI'] === '1'
+  const adaptive =
+    renderOptions?.adaptiveDpi === true ||
+    process.env['WORKSTUDIO_PDF_OCR_ADAPTIVE_DPI'] === '1'
   const scale = adaptive
     ? selectOcrScale({
         widthPt,
@@ -67,7 +70,9 @@ function renderGray(pdf: Pdfium, page: number) {
     const header = Buffer.from(`P5\n${width} ${height}\n255\n`)
     const image = new Uint8Array(header.length + width * height)
     image.set(header)
-    const binarize = process.env['WORKSTUDIO_PDF_OCR_PREPROCESS']?.trim() === 'binarize'
+    const binarize =
+      renderOptions?.preprocess === 'binarize' ||
+      process.env['WORKSTUDIO_PDF_OCR_PREPROCESS']?.trim() === 'binarize'
     for (let y = 0; y < height; y++) {
       const row = start + y * stride
       const offset = header.length + y * width
@@ -110,7 +115,12 @@ function toPdfPoint(pdf: Pdfium, page: number, width: number, height: number) {
   }
 }
 
-export async function openOfflineOcr(dist: URL, bytes: Uint8Array, password?: string) {
+export async function openOfflineOcr(
+  dist: URL,
+  bytes: Uint8Array,
+  password?: string,
+  renderOptions?: OcrRenderOverrides,
+) {
   const assets = offlineOcrAssets(dist)
   const pdf = await init({
     wasmBinary: new Uint8Array(await readFile(assets.pdfium)).buffer,
@@ -150,7 +160,7 @@ export async function openOfflineOcr(dist: URL, bytes: Uint8Array, password?: st
         const page = pdf.FPDF_LoadPage(document, pageNo - 1)
         if (!page) throw new Error('无法加载 OCR 页')
         try {
-          const { image, width, height } = renderGray(pdf, page)
+          const { image, width, height } = renderGray(pdf, page, renderOptions)
           core.FS.writeFile('/input', image) // SetImageFile reads the encoded image from this path.
           try {
             if (tess.SetImageFile(1, 0) !== 0 || tess.Recognize(null) !== 0) {

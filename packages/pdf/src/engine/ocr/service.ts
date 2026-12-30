@@ -33,7 +33,7 @@ import {
 import { classifyPageText } from '../../shared/ocr-policy'
 import { resolveOcr } from './engine'
 import { hasOfflineOcr, OFFLINE_OCR } from './assets'
-import { engineMetaFor, ocrDistRoot } from './meta'
+import { currentOcrRenderOptions, engineMetaFor, ocrDistRoot } from './meta'
 import { runWorker } from '../text-worker'
 import type {
   FindResult,
@@ -121,7 +121,7 @@ function resolveBackend(inputLangs?: string[]): BackendInfo {
         : 'system-cli'
   const languages = languagesFor(backend, inputLangs)
   const version = knownVersions.get(backend)
-  const meta = engineMetaFor(backend, languages, version)
+  const meta = engineMetaFor(backend, languages, version, currentOcrRenderOptions())
   return { backend, languages, engine: meta.engine, render: meta.render }
 }
 
@@ -395,6 +395,7 @@ async function runOcrWindow(
           retainLowConfidence:
             options.retainLowConfidence ??
             process.env['WORKSTUDIO_PDF_OCR_RETAIN_LOW_CONFIDENCE'] === '1',
+          renderOptions: currentOcrRenderOptions(),
         },
         recognizeTimeoutMs,
       )

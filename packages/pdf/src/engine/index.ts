@@ -72,7 +72,7 @@ import {
 } from './text-client'
 import { ocrAvailability } from './ocr'
 import { hasOfflineOcr } from './ocr/assets'
-import { setOcrDistRoot } from './ocr/meta'
+import { configureOcrRenderOptions, setOcrDistRoot } from './ocr/meta'
 import {
   DEFAULT_OCR_CACHE_SETTINGS,
   clearOcrCache,
@@ -304,6 +304,19 @@ function jobSettingsOf(value: PluginScope): Partial<OcrJobBudgets> {
       if (Number.isFinite(n) && n > 0) out[key] = Math.trunc(n)
     }
     return out
+  } catch {
+    return {}
+  }
+}
+
+function ocrRenderSettingsOf(value: PluginScope): { adaptiveDpi?: boolean; preprocess?: 'none' | 'binarize' } {
+  try {
+    const raw = value.settings.get<Record<string, unknown>>('ocr', {})
+    const section = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {}
+    return {
+      adaptiveDpi: section['adaptiveDpi'] === true,
+      preprocess: section['preprocess'] === 'binarize' ? 'binarize' : 'none',
+    }
   } catch {
     return {}
   }
@@ -1212,6 +1225,7 @@ export const workstudio = definePlugin({
         settings: storeSettingsOf(value),
       })
       configureOcrJobs({ dataDir: value.dataDir, budgets: jobSettingsOf(value) })
+      configureOcrRenderOptions(ocrRenderSettingsOf(value))
       value.log.info('pdf: ready')
     },
     deactivate(): void {

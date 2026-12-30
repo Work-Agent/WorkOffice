@@ -209,3 +209,53 @@ process.stdin.on('end', () => {
     await rm(dir, { recursive: true, force: true })
   }
 })
+
+test('OCR-007 settings: engine offline render preprocess / adaptiveDpi flow into render metadata and cache variant', async () => {
+  const previous = process.env.WORKSTUDIO_PDF_OCR_CMD
+  const dir = await mkdtemp(join(tmpdir(), 'pdf-ocr-fu08-'))
+  try {
+    delete process.env.WORKSTUDIO_PDF_OCR_CMD
+    delete process.env.WORKSTUDIO_PDF_OCR_PREPROCESS
+    delete process.env.WORKSTUDIO_PDF_OCR_ADAPTIVE_DPI
+    const fixture = new URL('./fixtures/ocr-acceptance.pdf', import.meta.url)
+
+    async function preprocessOf(settings) {
+      activate(dir, settings)
+      const ctx = contextFor()
+      const text = await engine.workstudio.commands['pdf.read'].run(
+        { ref: fixture.href, what: 'text', page: 1, ocr: true, forceOcr: true },
+        ctx,
+      )
+      assert.match(text, /TL-410/)
+      const { readdir } = await import('node:fs/promises')
+      const found = []
+      const walk = async (root) => {
+        for (const entry of await readdir(root, { withFileTypes: true })) {
+          const full = join(root, entry.name)
+          if (entry.isDirectory()) await walk(full)
+          else if (entry.name.endsWith('.json') && entry.name !== 'index.json') found.push(full)
+        }
+      }
+      await walk(join(dir, 'ocr-cache', 'shards'))
+      const results = await Promise.all(
+        found.map(async (file) => JSON.parse(await readFile(file, 'utf8'))),
+      )
+      return results.map((result) => result.render?.preprocess).filter(Boolean)
+    }
+
+    const bin = await preprocessOf({ preprocess: 'binarize', adaptiveDpi: false })
+    assert.ok(bin.includes('gray-binarize'), `expected gray-binarize, got ${JSON.stringify(bin)}`)
+    await engine.workstudio.commands['pdf.ocrCacheClear'].run({ scope: 'all' }, contextFor())
+    const adaptive = await preprocessOf({ preprocess: 'none', adaptiveDpi: true })
+    assert.ok(
+      adaptive.includes('pdfium-gray-adaptive'),
+      `expected pdfium-gray-adaptive, got ${JSON.stringify(adaptive)}`,
+    )
+  } finally {
+    if (previous === undefined) delete process.env.WORKSTUDIO_PDF_OCR_CMD
+    else process.env.WORKSTUDIO_PDF_OCR_CMD = previous
+    delete process.env.WORKSTUDIO_PDF_OCR_PREPROCESS
+    delete process.env.WORKSTUDIO_PDF_OCR_ADAPTIVE_DPI
+    await rm(dir, { recursive: true, force: true })
+  }
+})
