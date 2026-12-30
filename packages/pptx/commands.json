@@ -110,6 +110,9 @@
         "quality": {
           "type": "boolean"
         },
+        "fit": {
+          "type": "boolean"
+        },
         "skeleton": {
           "type": "boolean"
         },

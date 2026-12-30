@@ -69,6 +69,8 @@ export interface DesignPage {
   productImages?: string[]
   /** chart_with_insight 用原生 PowerPoint 图表（由 create 后处理写入）。 */
   nativeChart?: boolean
+  /** 原生图表内部标题（可选；不要与页面标题重复；缺省不写内部标题） */
+  chartTitle?: string
   /** data_table 用原生 PowerPoint 表格（由 create 后处理写入）。 */
   nativeTable?: boolean
   /** 页级背景覆盖 */

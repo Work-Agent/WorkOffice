@@ -57,6 +57,7 @@ export interface PlanPage {
   brief: string
   contentDensity: PlanContentDensity
   image_queries?: string[]
+  chartTitle?: string
 }
 
 export interface DeckPlanV1 {
@@ -118,6 +119,7 @@ const PAGE_KEYS = new Set([
   'brief',
   'contentDensity',
   'image_queries',
+  'chartTitle',
 ])
 const PLAN_KEYS = new Set(['v', 'title', 'goal', 'coreHook', 'agenda', 'pages'])
 
@@ -385,6 +387,11 @@ export function validateDeckPlan(raw: unknown): DeckPlanValidation {
         if (!nonEmpty(page['takeaway'])) err(`${path}.takeaway`, '实质内容页必填：页面结论')
       } else if (page['evidence'] !== undefined && !Array.isArray(page['evidence']))
         err(`${path}.evidence`, '需要字符串数组')
+      if (page['chartTitle'] !== undefined) {
+        if (!nonEmpty(page['chartTitle'])) err(`${path}.chartTitle`, '需要非空字符串（或不传）')
+        else if (nonEmpty(page['title']) && normText(page['chartTitle']) === normText(page['title']))
+          err(`${path}.chartTitle`, '图表标题不能与页面标题重复（应说明指标或维度）')
+      }
       if (page['keyMessage'] !== undefined && typeof page['keyMessage'] !== 'string')
         err(`${path}.keyMessage`, '需要字符串')
       if (page['takeaway'] !== undefined && typeof page['takeaway'] !== 'string')
@@ -432,13 +439,31 @@ export function validateDeckPlan(raw: unknown): DeckPlanValidation {
   for (const leafId of leafIds) {
     const item = agendaById.get(leafId)
     const mapped = pages.filter((page) => page['agendaId'] === leafId)
-    const chapterEntry = mapped.some(
-      (page) =>
-        page['pageRole'] === 'section' ||
-        (nonEmpty(page['title']) &&
+    const sectionPages = mapped.filter((page) => page['pageRole'] === 'section')
+    const chapterEntry =
+      sectionPages.length > 0
+        ? sectionPages.some(
+            (page) =>
+              nonEmpty(page['title']) &&
+              nonEmpty(item?.['title']) &&
+              normText(page['title']) === normText(item['title']),
+          )
+        : mapped.some(
+            (page) =>
+              nonEmpty(page['title']) &&
+              nonEmpty(item?.['title']) &&
+              normText(page['title']) === normText(item['title']),
+          )
+    if (
+      sectionPages.length > 0 &&
+      !sectionPages.some(
+        (page) =>
+          nonEmpty(page['title']) &&
           nonEmpty(item?.['title']) &&
-          normText(page['title']) === normText(item['title'])),
+          normText(page['title']) === normText(item['title']),
+      )
     )
+      err('plan.agenda', `议程「${leafId}」的章节页标题与议程标题不一致（目录/章节必须一致）`)
     const substantive = mapped.some(
       (page) => page['pageRole'] === 'content' || page['pageRole'] === 'data',
     )
@@ -587,6 +612,39 @@ export function checkPlanPages(rawPlan: unknown, rawPages: unknown): DeckPlanVal
       rawPage['agendaId'] !== planned.agendaId
     )
       err(`${path}.agendaId`, `与 DeckPlan「${planned.id}」agendaId 不一致（计划：${planned.agendaId}）`)
+    if (planned.chartTitle !== undefined && rawPage['chartTitle'] !== planned.chartTitle)
+      err(`${path}.chartTitle`, `与 DeckPlan「${planned.id}」chartTitle 不一致（计划：${planned.chartTitle}）`)
+    if (typeof rawPage['chartTitle'] === 'string' && rawPage['chartTitle'].trim()) {
+      if (normText(rawPage['chartTitle']) === normText(planned.title))
+        err(`${path}.chartTitle`, '图表标题不能与页面标题重复（应说明指标或维度）')
+    }
+    if (planned.layout === 'chart_with_insight') {
+      const items = Array.isArray(rawPage['items']) ? rawPage['items'] : []
+      const numeric = (value: unknown): boolean => {
+        const cleaned = String(value ?? '').replace(/[,，%+\s]/g, '').replace(/^\+/, '')
+        return /^-?\d+(?:\.\d+)?/.test(cleaned)
+      }
+      const serializable = items.filter((item) => {
+        if (!item || typeof item !== 'object') return false
+        const row = item as Record<string, unknown>
+        return nonEmpty(row['title']) && numeric(row['value'] ?? row['title'])
+      })
+      if (items.length < 2 || serializable.length < items.length)
+        warnings.push({
+          path,
+          level: 'warning',
+          message: `图表页系列/类别名称或数值不完整（需要 ≥2 项且每项有标题与可解析数值；当前可用 ${serializable.length}/${items.length}）`,
+        })
+      const visible = normText(visibleTextOfPage(rawPage))
+      const planText = normText(
+        [planned.keyMessage ?? '', ...(planned.evidence ?? []), planned.takeaway ?? '', planned.brief].join(' '),
+      )
+      const combined = `${visible} ${planText}`
+      if (!/(?:%|％|万元|亿元|千元|元|万|亿|单|人|家|件|台|套|次|个|小时|分钟|天|单位|口径)/.test(combined))
+        warnings.push({ path, level: 'warning', message: '图表缺少单位/数据口径说明（建议在 evidence/body/footnote 标明）' })
+      if (!/(?:19|20)\d{2}|Q[1-4]|[一二三四]季度|\d+\s*月|年度|全年|季度|月度|周|日/.test(combined))
+        warnings.push({ path, level: 'warning', message: '图表缺少时间范围说明（建议在标题/evidence/body 标明）' })
+    }
     for (const issue of layoutFitIssues(
       {
         layout: typeof rawPage['layout'] === 'string' ? rawPage['layout'] : '',

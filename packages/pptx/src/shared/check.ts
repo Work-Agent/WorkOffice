@@ -29,6 +29,7 @@ import {
 import {
   buildRenderSlide,
   EMU_PER_PX_96,
+  HeuristicMetrics,
   imageSizeFromBytes,
   type RenderSlide,
 } from '@genoffice/pptx-render'
@@ -49,6 +50,7 @@ import {
 import { findingSeverity, rubricFindings } from './rubric'
 import { presetColors } from './styles'
 import { typographyPageFindings } from './typography'
+import { formatTextFitFindings, predictTextFit, type TextMeasure } from './text-fit'
 import { typographyLayoutFindings, typographySourceFindings } from './typography-layout'
 import { stylesBlock } from './style-guide'
 import {
@@ -78,6 +80,8 @@ export interface CheckParams {
   audit?: unknown
   /** 整份 PPT 质量门禁（需要 plan + pages）：汇总计划/排版/版式适配/页面内容阻断 */
   quality?: unknown
+  /** P1-A 文本容量预测（warning；不自动改写/缩小字号） */
+  fit?: unknown
   skeleton?: unknown
   slide?: unknown
 }
@@ -110,6 +114,25 @@ function formatLengthFindings(findings: LengthFinding[], length: DeckLength): st
   )
 }
 
+const TEXT_FIT_METRICS = new HeuristicMetrics()
+
+function textFitMeasure(): TextMeasure {
+  return (text, style) =>
+    TEXT_FIT_METRICS.measure(text, {
+      fontFamily: style.fontFamily ?? 'Arial',
+      fontSizePx: style.fontSizePx,
+      bold: Boolean(style.bold),
+      italic: false,
+    })
+}
+
+function textFitOf(params: CheckParams): ReturnType<typeof predictTextFit> {
+  const pages = params.pages === undefined ? null : pagesOfInput(params.pages)
+  if (!pages) return []
+  const deck = expandDeck(pages, params.style)
+  return predictTextFit(deck.pages, textFitMeasure())
+}
+
 function qualityBlock(params: CheckParams): string[] {
   if (params.plan === undefined || params.pages === undefined)
     return ['整份 PPT 质量门禁：未通过 · 需要同时提供 plan 与 pages']
@@ -134,14 +157,25 @@ function qualityBlock(params: CheckParams): string[] {
   const lengthErrors = length
     ? checkDeckLength(pages.length, length).filter((f) => f.level === 'error').length
     : 0
+  const fitWarnings = textFitOf(params)
+  const warningCount = planValidation.warnings.length + fitWarnings.length
   const total =
     planErrors + typographyErrors + styleErrors + layoutErrors + pageBlocking + lengthErrors
   const stats = planValidation.stats
-  if (total === 0)
-    return [
+  if (total === 0) {
+    const lines = [
       `整份 PPT 质量门禁：通过（议程覆盖 ${stats.agendaCoverage}%（${stats.coveredAgendaCount}/${stats.leafAgendaCount}） · ` +
-        `孤立页 ${stats.isolation}% · 阻断 0）`,
+        `孤立页 ${stats.isolation}% · 阻断 0 · 警告 ${warningCount}）`,
     ]
+    for (const issue of planValidation.warnings.slice(0, 6))
+      lines.push(`warning ${issue.path}: ${issue.message}`)
+    for (const f of fitWarnings.slice(0, 6))
+      lines.push(
+        `warning text_fit p${f.page} 文本[${f.element}]: 预计 ${f.currentLines} 行 / 可容纳约 ${f.capacityLines} 行，` +
+          `超出约 ${f.overflowPx}px；建议：${f.suggestion}`,
+      )
+    return lines
+  }
   const parts: string[] = []
   if (planErrors) parts.push(`DeckPlan ${planErrors}`)
   if (typographyErrors) parts.push(`排版格式 ${typographyErrors}`)
@@ -150,7 +184,7 @@ function qualityBlock(params: CheckParams): string[] {
   if (pageBlocking) parts.push(`页面内容 ${pageBlocking}`)
   if (lengthErrors) parts.push(`长度 ${lengthErrors}`)
   const lines = [
-    `整份 PPT 质量门禁：未通过 · 阻断 ${total}（${parts.join(' / ')}）`,
+    `整份 PPT 质量门禁：未通过 · 阻断 ${total}（${parts.join(' / ')}） · 警告 ${warningCount}`,
     ...planValidation.errors.slice(0, 8).map((issue) => `plan ${issue.path}: ${issue.message}`),
   ]
   if (planValidation.errors.length > 8)
@@ -460,6 +494,9 @@ export async function runCheck(
   const blocks: string[] = []
   if (params.quality === true) blocks.push(qualityBlock(params).join('\n'))
   if (wantsStyles) blocks.push(stylesBlock(params['style']))
+  if (params.fit === true && hasPages) {
+    blocks.push(formatTextFitFindings(textFitOf(params)).join('\n'))
+  }
   if (hasPlan) {
     blocks.push(planBlock(params.plan, params.pages).join('\n'))
     if (length && !hasPages) {

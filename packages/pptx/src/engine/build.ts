@@ -102,7 +102,10 @@ function nativeChartsOf(
     const colors = chartSeriesColors(pageStyle ?? deckStyle, 1)
     out.push({
       page: index,
-      ...(typeof page['title'] === 'string' ? { title: page['title'] } : {}),
+      // 图表内部标题只在显式提供 page.chartTitle 时写入；不再机械重复页面标题
+      ...(typeof page['chartTitle'] === 'string' && page['chartTitle'].trim()
+        ? { title: page['chartTitle'].trim() }
+        : {}),
       categories: items.map((item, i) => {
         const title = (item as Record<string, unknown>)['title']
         return typeof title === 'string' && title.trim() ? title : `${i + 1}`

@@ -43,3 +43,17 @@
 - 14 页脱敏 fixture 全链路通过（DeckPlan 覆盖 100% / 孤立页 0% / quality gate 通过 / create 14 页 / audit 无新增阻塞）；
 - 预期失败样例（缺章节、超预算、数字单位粘连）均被拦截；
 - 详细清单与证据边界见 `docs/pptx-real-case-validation-report.md`。
+
+
+## P1 深化首版（实施记录）
+
+- **P1-A 字体度量容量预测**：新增 `src/shared/text-fit.ts`：
+  - 使用渲染器 `HeuristicMetrics` 作为度量（可注入其它度量）；按元素文本框 w/h 与段落/字号/行距估算换行行数与内容高度；
+  - 超出文本框高度 >4px 时输出 `TextFitFinding`：`currentLines` / `capacityLines` / `overflowPx` / `overflowRatio` / `suggestion`（缩短标题、拆分内容、调整字号或更换现有版式），固定 `warning` 级别；
+  - **不修改元素/文案/字号**（不做自动排版引擎）；
+  - 接入 `pptx.check({ pages, style, fit: true })` 输出 `文本容量预测：…`；结果也计入 `quality:true` 的 warning 计数与明细。
+- **P1-B 图表规范与章节一致性**：
+  - 原生图表内部标题修复：`nativeChartsOf` 默认不再把 `page.title` 写成图表标题；仅显式 `page.chartTitle` 时写入（避免标题重复）；`DesignPage`/`PlanPage` 增加可选 `chartTitle`；
+  - DeckPlan 校验：`chartTitle` 不能与页面标题重复；section 页标题必须与所属议程标题一致（目录/章节一致性）；实际页面 `chartTitle` 与计划一致；
+  - `checkPlanPages` chart 页 warning：系列名称/数值可解析性不足、缺少单位/数据口径、缺少时间范围；warning 进入 `quality:true` 汇总；
+- `tests/p1-deepening.test.mjs` 覆盖上述预测/一致性/图表标题与 warning；本轮全量测试 **246 pass**、`gate:style` **136 项 + golden**、`verify`、page-only build 通过。

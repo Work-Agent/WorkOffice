@@ -143,7 +143,9 @@ ws pptx/pptx insertImage file:///w/a.pptx --slide 1 --image "https://…/a.jpg" 
 - 实际页面必须通过 `planPageId` 与 `plan.pages[].id` 稳定对账（按顺序 1:1，页数/顺序/标题/type/layout/agendaId 一致）；实际页面可见文本必须包含该页的 `keyMessage`、全部 `evidence`、`takeaway`，只有标题没有论据/结论会报「内容未落实 DeckPlan」；
 - 内容与版式适配（P1-A）：`contentDensity:high` 配低密度版式、计划证据数或实际 items/images 超出所选版式容量 → 在 plan/plan+pages 检查中报 error 并给出保留/丢弃数与改版式/拆页建议（不再只 warning）；
 - 旧 `outline` 仍兼容（用于旧流程/导入），新流程以 DeckPlan 为规划源。
-- 最终整份质量门禁：`pptx_check({ plan, pages, style, quality: true })` 汇总 DeckPlan 覆盖、原始排版格式、样式/版式参数、页面内容阻断、长度契约；只有通过后才交付。
+- 最终整份质量门禁：`pptx_check({ plan, pages, style, quality: true })` 汇总 DeckPlan 覆盖、原始排版格式、样式/版式参数、页面内容阻断、长度契约（并带 warning 计数/建议）；只有通过后才交付；
+- 文本容量预测：`pptx_check({ pages, style, fit: true })` 输出预计占用行数/可容纳行数/超出量与处理建议（warning，不自动改写/缩小字号）；
+- 图表规范：`nativeChart: true` 默认不写图表内部标题（避免与页面标题重复）；需要内部标题时显式给 `chartTitle`（不得与页面标题相同）；图表页建议在 evidence/body/footnote 说明系列名称、单位/数据口径与时间范围（缺失会在 plan+pages 中给 warning）。
 
 ### 第 2 步：写 outline（一次）
 

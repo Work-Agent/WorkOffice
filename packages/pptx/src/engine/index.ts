@@ -856,6 +856,7 @@ const commands: Record<string, PluginCommand> = {
       length: { type: 'string' },
       audit: { type: 'boolean' },
       quality: { type: 'boolean' },
+      fit: { type: 'boolean' },
       skeleton: { type: 'boolean' },
       slide: { type: 'number' },
       /** 交付前卡口：渲染 + 评审回执都得匹配当前字节 */
@@ -1782,7 +1783,7 @@ function checkParamsOf(input: Record<string, unknown>): CheckParams {
     const value = parseMaybeJson(input[key])
     if (value !== undefined) params[key] = value
   }
-  for (const key of ['styles', 'audit', 'quality', 'skeleton']) {
+  for (const key of ['styles', 'audit', 'quality', 'fit', 'skeleton']) {
     if (typeof input[key] === 'boolean') params[key] = input[key]
   }
   if (input['slide'] !== undefined) params['slide'] = input['slide']
