@@ -205,6 +205,6 @@
 
 - `recognizeImageBase64`（`viewer/ocr.ts`）：保留薄兼容包装；
 - `vendor/genoffice/apps/pdf/src/main/ocr.ts`：上游 submodule 内保留，不修改；本地运行链不使用；
-- `src/engine/text.ts` 旧 `kind:'ocr'` 兼容任务路径：暂保留，后续单独确认是否仍有测试/外部调用后再清理；
+- `src/engine/text.ts` 旧 `kind:'ocr'` 兼容任务路径：已在后续 FU-05 清理（详见 `docs/pdf-ocr-followup-report.md`）；
 - 其余旧 viewer 组件（非 OCR 专项）不在此批处理；如需继续清理，先补完整引用矩阵；
 - 验证：全量 PDF 测试、typecheck、verify、build、readme 检查通过（见 QA-03 执行后的门禁结果）。

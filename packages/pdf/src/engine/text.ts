@@ -17,8 +17,6 @@ import { getDocument, type PDFDocumentProxy } from 'pdfjs-dist/legacy/build/pdf.
 import { buildDocumentLayout, buildPageLayout } from '../shared/layout'
 import { pageEntryOf } from '../shared/layout/page-entry'
 import { ocrPage } from './ocr'
-import { hasOfflineOcr, OFFLINE_OCR } from './ocr/assets'
-import { resolveOcr } from './ocr/engine'
 import { openOfflineOcr } from './ocr/offline'
 import { normalizeSearchText, wholeWordAt } from '../../../../shared/search'
 import { foldRadicals } from '../shared/radicals'
@@ -168,24 +166,6 @@ export type TextTask =
       limit: number
       password?: string
       docHash?: string
-    }
-  | {
-      kind: 'ocr'
-      path: string
-      what: 'text' | 'layout' | 'find'
-      page?: number
-      fromPage?: number
-      maxPages: number
-      password?: string
-      docHash?: string
-      cursorWhat?: 'blocks' | 'tables'
-      langs?: string[]
-      query?: string
-      findMode?: 'literal' | 'regex' | 'field'
-      caseSensitive?: boolean
-      wholeWord?: boolean
-      maxPerPage?: number
-      limit?: number
     }
   | {
       kind: 'ocrInspect'
@@ -525,138 +505,6 @@ async function probeTextLayer(
   )
 }
 
-async function ocrTask(task: Extract<TextTask, { kind: 'ocr' }>): Promise<unknown> {
-  const dist = new URL('./', import.meta.url)
-  const useOffline = resolveOcr(hasOfflineOcr(dist)).availability.engine === OFFLINE_OCR
-  const bytes = useOffline ? await readFile(task.path) : undefined
-  let session: Awaited<ReturnType<typeof openOfflineOcr>> | undefined
-  const readPage = async (doc: PDFDocumentProxy, pageNo: number) => {
-    const page = await doc.getPage(pageNo)
-    try {
-      const [x1, y1, x2, y2] = page.view as [number, number, number, number]
-      const width = x2 - x1
-      const height = y2 - y1
-      if (!bytes) {
-        return ocrPage({ pdfPath: task.path, page: pageNo, widthPt: width, heightPt: height,
-          langs: task.langs ?? [], ...(task.password ? { password: task.password } : {}) })
-      }
-      const content = await page.getTextContent()
-      const entry = pageEntryOf(content.items as unknown as RawTextItem[])
-      if (entry.text.trim()) {
-        return { entry, layout: buildPageLayout(entry, pageNo, width, height), confidence: undefined, warnings: [] }
-      }
-      try {
-        session ??= await openOfflineOcr(dist, bytes, task.password)
-        return session.recognize(pageNo, width, height)
-      } catch (error) {
-        throw new Error(`pdf.ocr-failed: ${messageOf(error)}`)
-      }
-    } finally {
-      page.cleanup()
-    }
-  }
-  try {
-    return await withDocument(task.path, async (doc) => {
-      const pageCount = doc.numPages
-      const start = Math.max(1, Math.trunc(task.page ?? task.fromPage ?? 1))
-      const maxPages = Math.max(1, task.maxPages)
-      const end = Math.min(pageCount, start + maxPages - 1)
-      const targets = Array.from({ length: Math.max(0, end - start + 1) }, (_, i) => start + i)
-      const layouts: PageLayout[] = []
-      let confidence = 0
-      let confidenceWeight = 0
-      const warnings: string[] = []
-
-      if (task.what === 'text') {
-        if (targets.length !== 1) {
-          throw new Error('command.invalid: OCR text 只支持单页')
-        }
-        const pageNo = targets[0]!
-        const recognized = await readPage(doc, pageNo)
-        const text = recognized.entry.text.trim()
-        return {
-          pageCount,
-          pages: [{ page: pageNo, text }],
-          scanned: 1,
-          total: 1,
-          complete: true,
-          source: recognized.layout.source,
-          confidence: recognized.confidence,
-          ...(recognized.warnings.length > 0 ? { warning: recognized.warnings.join(',') } : {}),
-        }
-      }
-
-      const hits: FindHit[] = []
-      const hitLimit = task.limit ?? 10
-      const failedPages: number[] = []
-      for (const pageNo of targets) {
-        if (task.what === 'find' && hits.length >= hitLimit) break
-        let ocr
-        try {
-          ocr = await readPage(doc, pageNo)
-        } catch (error) {
-          if (task.what === 'find') {
-            failedPages.push(pageNo)
-            warnings.push(`ocr-failed:p${pageNo}`)
-            continue
-          }
-          throw error
-        }
-        if (ocr.confidence !== undefined) {
-          confidence += ocr.confidence
-          confidenceWeight += 1
-        }
-        layouts.push(ocr.layout)
-        warnings.push(...ocr.warnings)
-        if (task.what === 'find') {
-          hits.push(
-            ...findInEntry(ocr.entry, pageNo, task.query ?? '', {
-              mode: task.findMode,
-              caseSensitive: task.caseSensitive,
-              wholeWord: task.wholeWord,
-              limit: Math.min(task.maxPerPage ?? hitLimit, hitLimit - hits.length),
-              source: ocr.layout.source,
-              ...(ocr.confidence !== undefined ? { confidence: ocr.confidence } : {}),
-            }),
-          )
-        }
-      }
-
-      if (task.what === 'find') {
-        return {
-          pageCount,
-          hits,
-          scanned: layouts.length,
-          total: targets.length,
-          complete: end >= pageCount && layouts.length === targets.length && hits.length < hitLimit,
-          ...(failedPages.length ? { failedPages } : {}),
-          warnings,
-        }
-      }
-
-      const decorated = buildDocumentLayout(layouts)
-      const nextPage = targets.length > 0 ? targets[targets.length - 1]! + 1 : 1
-      const complete = end >= pageCount
-      return {
-        pageCount,
-        pages: decorated,
-        scanned: decorated.length,
-        total: targets.length,
-        complete,
-        ...(complete
-          ? {}
-          : { nextCursor: task.docHash ? `pdf:${task.docHash.slice(0, 12)}:${nextPage}:${task.cursorWhat ?? 'blocks'}` : undefined }),
-        ...(!complete ? { reason: 'limit' as const } : {}),
-        ...(warnings.length > 0 ? { warnings } : {}),
-        source: 'ocr',
-        ...(confidenceWeight > 0 ? { confidence: confidence / confidenceWeight } : {}),
-      } satisfies ExtractResult & { source: 'ocr'; confidence?: number }
-    }, task.password, bytes)
-  } finally {
-    session?.close()
-  }
-}
-
 async function pageOfDest(doc: PDFDocumentProxy, dest: unknown): Promise<number | null> {
   try {
     const target = typeof dest === 'string' ? await doc.getDestination(dest) : dest
@@ -918,8 +766,6 @@ export async function handleTask(task: TextTask): Promise<unknown> {
       })
     case 'find':
       return findInTask(task.path, task)
-    case 'ocr':
-      return ocrTask(task)
     case 'ocrInspect':
       return ocrInspectTask(task)
     case 'ocrRecognize':

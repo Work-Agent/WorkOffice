@@ -49,3 +49,14 @@ test('OCR-002/005: fork pass uses cached lookup before render, passes AbortSigna
   assert.match(app, /loadCached: \(origIdx, geom\) => ocrPass\.loadCached/)
   assert.match(app, /recognize: \(image, geom, origIdx, signal\) =>/)
 })
+
+test('FU-04 security: encrypted session clears engine L1 on dispose; store only allows L1 for encrypted PDFs', () => {
+  const host = read('src/viewer/genoffice/host.ts')
+  assert.match(host, /boot\.data\.encrypted === true/)
+  assert.match(host, /ocrCacheClear/)
+  assert.match(host, /scope: 'memory'/)
+  assert.match(host, /documentFingerprint: boot\.version/)
+  const store = read('src/engine/ocr/store.ts')
+  assert.match(store, /if \(encrypted\) return \{ stored: 'l1' \}/)
+  assert.match(store, /withStoreWriteLock/)
+})

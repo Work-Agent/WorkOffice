@@ -1,0 +1,98 @@
+# PDF OCR 后续任务执行报告（FU-03 / FU-04 / FU-05）
+
+> 分支：`feat/pdf-ocr-performance`
+> 本轮继续执行后续任务清单中可在代码/测试侧闭环的项目；FU-01 桌面宿主真机验收与 FU-06+ 待后续安排。
+
+---
+
+## 1. FU-02 提交拆分（已完成）
+
+当前提交序列：
+
+```text
+7285377 docs(pdf): add OCR architecture baseline, audit and unified design
+e0e650f feat(pdf): unify OCR protocol, worker session, result store, jobs and adaptive DPI
+840b694 test(pdf): add Chromium OCR performance benchmark and QA-01 report
+8880d0c test(pdf): add OCR cache/job boundary tests and fix resume consistency (QA-02)
+c999971 refactor(pdf): remove legacy OCR viewer and ocrTexts write-back paths (QA-03)
+```
+
+功能实现、QA-01 / QA-02 / QA-03 清理已分开提交；FU-03..FU-05 见本次后续提交。
+
+---
+
+## 2. FU-03 崩溃 / 故障 / 并发 / 预算边界
+
+新增测试：`packages/pdf/tests/ocr-reliability.test.mjs`（4 项，全部通过）。
+
+| 场景 | 测试动作 | 结果 |
+| --- | --- | --- |
+| 真实进程崩溃恢复 | 子进程运行 Job（chunk=2，3 页），首 chunk 提交后强杀；新进程 `resume` | 已完成页不重复 OCR（marker 恰好 1/2/3 各一次）；Job completed |
+| 磁盘写失败 | 用文件占位阻塞 `ocr-cache/shards`，L2 写入失败 | Job 仍完成（L1 可用、manifest 正常）；移除阻塞并清 L1 后 resume 通过 Store 校验自动补跑缺失页，L2 恢复 2 条 |
+| 密码不落 manifest | 带 `password` 启动 Job | manifest JSON 不含密码字段与明文 |
+| 单页超时预算 | 慢外部 OCR + `perPageTimeoutMs=120` | 约 1s 内失败，`pagesFailed[0].error` 为 timeout，未挂死 |
+| 跨进程缓存写入 | 两个子进程并发 `ocrCachePut` 各 3 条（不同 identity） | 新增跨进程 `.write.lock` 串行化 shard 索引更新；最终 disk.entries=6，无丢条目 |
+
+实现改动：
+
+- `src/engine/ocr/store.ts`：
+  - 新增 `withStoreWriteLock()`（`<dataDir>/ocr-cache/.write.lock`，`wx` 锁 + 超时清理），保护 L2 写入 / shard 索引持久化 / 清理；
+  - 锁内重新从磁盘加载 shard 索引，避免多进程覆盖丢条目；
+- `src/engine/ocr/job.ts`：支持 `WORKSTUDIO_PDF_OCR_JOB_CHUNK_SIZE` 环境变量（默认 20），用于崩溃恢复测试与更细粒度调度；
+- 既有 QA-02 修复（resume Store 校验 / 并发 resume 锁 / fileFacts 重新 stat）保留。
+
+仍未闭环（记录在案）：真实磁盘满 / 权限错误（当前以占位阻塞模拟写入失败）、`maxMemoryBytes` 未做硬限制、跨进程 Job resume 互斥（缓存已跨进程加锁）。
+
+---
+
+## 3. FU-04 加密与数据安全复核
+
+已确认并新增守卫测试（`packages/pdf/tests/ocr-session.test.mjs`）：
+
+- 页面宿主 `createOcrPass().dispose()` 在 `boot.data.encrypted === true` 时调用 `pdf.ocrCacheClear` 清理该文档指纹的 L1 内存缓存；
+- Result Store 在 `putOcrResult(result, { encrypted: true })` 时在落盘前返回 `stored: 'l1'`，不写 L2 / shard 目录（已有 `ocr-cache.test.mjs` 运行时验证）；
+- Job manifest 不持久化密码，状态 / 列表 / clone 均剥离密码（`ocr-reliability.test.mjs` 验证）；
+- 密码不进入缓存 key / 文件名 / 日志（现有 store/job 实现与测试覆盖）。
+
+建议桌面宿主发布前再人工检查一次缓存目录权限与真实加密 PDF 流程（列为 FU-01 桌面验收入口）。
+
+---
+
+## 4. FU-05 QA-03 阶段 D/E 清理决策
+
+本轮继续确认并完成可安全清理项：
+
+1. **旧 `kind:'ocr'` worker 任务路径（Phase E，已删除）**：
+   - 删除 `src/engine/text.ts` 中旧 `TextTask` 的 `kind:'ocr'` 分支、`ocrTask()` 函数与 switch 分支；
+   - 删除 `src/engine/text-worker.ts` 对应 deadline 分支；
+   - 当前 Engine OCR 统一走 `ocrInspect` + `ocrRecognize` → `ocr/service`，无旧调用；
+   - 相关导入（`hasOfflineOcr` / `OFFLINE_OCR` / `resolveOcr`）同步清理。
+2. **`recognizeImageBase64`（保留兼容导出）**：
+   - 无生产调用方（host 使用 `OcrWorkerSession`），保留为 `viewer/ocr.ts` 的一次性薄包装，供潜在旧调用 / 调试；`ocr-session.test.mjs` 已固定其为会话包装；
+   - 下一主版本可评估删除。
+3. **`vendor/genoffice/apps/pdf/src/main/ocr.ts`（Phase D）**：
+   - 仍为 upstream submodule 保留；本地构建入口（engine/index + engine/text + vite page）不引用；不修改 submodule；无需打包改动；
+   - 已在 `docs/pdf-ocr-qa-03-legacy-report.md` 记录执行状态。
+4. **旧 OCR i18n 键**：旧 `OcrDialog` 删除后部分 `ocrHint` / `ocrRangeInvalid` 等词条无引用；不影响行为，留待统一 i18n 清理批次处理。
+
+---
+
+## 5. 其他后续项状态
+
+- **FU-01 桌面 WorkStudio 真实性能验收**：仍待执行（本环境可用 Chrome headless 基线已交付；桌面 Electron/真实 IPC/OS RSS 需在 WorkStudio 宿主中跑）。
+- **FU-06 Job 命令面 / 设置页 UI**：`pdf.ocrJob` 仍为内部命令（`expose.agent:false`）；缓存设置已有 `ocr.cache.enabled/ttlDays` 与 `ocr.retainLowConfidence`，Job 预算设置页与任务 UI 待评审后实现。
+- **FU-07 Search 插件接入 OCR Store**：尚未实施（保持当前仅文本层索引，避免静默 OCR 大文档）。
+- **FU-08 设置化 DPI / 预处理**：当前为环境变量（`WORKSTUDIO_PDF_OCR_ADAPTIVE_DPI` / `WORKSTUDIO_PDF_OCR_PREPROCESS`），设置化与质量基准待做。
+- **FU-09 常驻 Worker 评估**：Chromium 实测 Worker 初始化约 300–480 ms（单 pass 仅一次），缓存命中 40 页耗时 743 ms；保持当前短生命周期 worker_thread / pass-scoped Web Worker 方案，待更大缓存未命中占比数据后再评估常驻化。
+
+---
+
+## 6. 验证
+
+```bash
+pnpm --filter @workstudio/plugin-pdf test
+pnpm --filter @workstudio/plugin-pdf typecheck
+pnpm --filter @workstudio/plugin-pdf verify
+pnpm --filter @workstudio/plugin-pdf build
+pnpm verify:readme
+```

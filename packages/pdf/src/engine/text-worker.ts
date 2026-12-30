@@ -40,7 +40,6 @@ export function textWorkerScriptUrl(): URL {
 
 function deadlineOf(task: TextTask): number {
   if (task.kind === 'ocrRecognize') return 30_000 + 5_000 * Math.max(1, task.targets.length)
-  if (task.kind === 'ocr') return 30_000 + 5_000 * task.maxPages
   if (task.kind === 'ocrInspect') return 30_000
   return TIMEOUT_MS
 }
