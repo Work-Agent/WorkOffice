@@ -39,6 +39,7 @@ const STYLE_TESTS = [
   'tests/typography-layout.test.mjs',
   'tests/p0-real-case.test.mjs',
   'tests/p1-deepening.test.mjs',
+  'tests/telemetry.test.mjs',
   'tests/layout-params.test.mjs',
   'tests/art-direction.test.mjs',
   'tests/style-guide.test.mjs',

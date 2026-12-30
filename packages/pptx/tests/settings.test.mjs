@@ -30,3 +30,17 @@ test('the settings page exposes the model field in its own group', () => {
 test('patchOf nests the model into a settings/set patch', () => {
   assert.deepEqual(patchOf('imageGen.model', 'flux-1.1-pro'), { imageGen: { model: 'flux-1.1-pro' } })
 })
+
+
+test('telemetry defaults off and is exposed as explicit opt-in field', () => {
+  assert.equal(DEFAULT_SETTINGS.telemetry.enabled, false)
+  assert.equal(normalizeSettings(undefined).telemetry.enabled, false)
+  assert.equal(normalizeSettings({ telemetry: { enabled: true } }).telemetry.enabled, true)
+  assert.equal(normalizeSettings({ telemetry: { enabled: 'yes' } }).telemetry.enabled, false)
+  const group = SETTINGS_GROUPS.find((item) => item.id === 'privacy')
+  assert.ok(group)
+  const field = SETTINGS_FIELDS.find((item) => item.key === 'telemetry.enabled')
+  assert.ok(field)
+  assert.equal(field.group, 'privacy')
+  assert.equal(field.kind, 'boolean')
+})

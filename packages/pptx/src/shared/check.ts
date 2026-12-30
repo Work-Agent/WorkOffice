@@ -192,6 +192,55 @@ function qualityBlock(params: CheckParams): string[] {
   return lines
 }
 
+export interface QualityTelemetrySummary {
+  blockingCount: number
+  warningCount: number
+  ruleKindCounts: Record<string, number>
+}
+
+/** 结构化质量门禁摘要（遥测旁路用；不含任何文案/路径）。 */
+export function qualityTelemetryOf(params: CheckParams): QualityTelemetrySummary | null {
+  if (params.plan === undefined || params.pages === undefined) return null
+  const pages = pagesOfInput(params.pages)
+  if (!pages) return null
+  const planValidation = checkPlanPages(params.plan, params.pages)
+  const planErrors = planValidation.errors.length
+  let typographyErrors = 0
+  for (const rawPage of pages) typographyErrors += typographyPageFindings(rawPage).length
+  const deck = expandDeck(pages, params.style)
+  const styleErrors = deck.validation.errors.length
+  const layoutErrors = deck.layoutErrors.length
+  let pageBlocking = 0
+  for (const expanded of deck.pages) {
+    const elements = Array.isArray(expanded['elements']) ? expanded['elements'] : []
+    const background =
+      typeof expanded['background'] === 'string' ? expanded['background'] : '#FFFFFF'
+    for (const finding of rubricFindings(elements as never[], background))
+      if (findingSeverity(finding) === 'blocking') pageBlocking += 1
+  }
+  const length = parseDeckLength(params.length)
+  const lengthErrors = length
+    ? checkDeckLength(pages.length, length).filter((f) => f.level === 'error').length
+    : 0
+  const fitWarnings = textFitOf(params)
+  const warningCount = planValidation.warnings.length + fitWarnings.length
+  const blockingCount =
+    planErrors + typographyErrors + styleErrors + layoutErrors + pageBlocking + lengthErrors
+  const ruleKindCounts: Record<string, number> = {}
+  if (planErrors > 0) ruleKindCounts['deckplan'] = planErrors
+  if (typographyErrors > 0) ruleKindCounts['typography'] = typographyErrors
+  if (styleErrors > 0) ruleKindCounts['style'] = styleErrors
+  if (layoutErrors > 0) ruleKindCounts['layout'] = layoutErrors
+  if (pageBlocking > 0) ruleKindCounts['page_content'] = pageBlocking
+  if (lengthErrors > 0) ruleKindCounts['length'] = lengthErrors
+  if (planValidation.warnings.length + fitWarnings.length > 0) {
+    ruleKindCounts['text_fit'] = fitWarnings.length
+    const otherWarnings = planValidation.warnings.length
+    if (otherWarnings > 0) ruleKindCounts['deckplan'] = (ruleKindCounts['deckplan'] ?? 0) + otherWarnings
+  }
+  return { blockingCount, warningCount, ruleKindCounts }
+}
+
 function planBlock(rawPlan: unknown, rawPages: unknown): string[] {
   const hasPages = rawPages !== undefined
   const validation = hasPages ? checkPlanPages(rawPlan, rawPages) : validateDeckPlan(rawPlan)

@@ -27,6 +27,10 @@ export interface PptxSettings {
     /** 图片生成模型 id（留空 = 未配置；由宿主/运行时按名字接入） */
     model: string
   }
+  telemetry: {
+    /** 匿名结构遥测（默认关闭，显式 opt-in；仅宿主可选接收，插件不自建网络） */
+    enabled: boolean
+  }
 }
 
 export const DEFAULT_SETTINGS: PptxSettings = {
@@ -35,6 +39,7 @@ export const DEFAULT_SETTINGS: PptxSettings = {
   autoSave: { on: false, intervalSec: 30 },
   newDocument: { size: '16:9' },
   imageGen: { model: '' },
+  telemetry: { enabled: false },
 }
 
 export const LOCALE_CHOICES: readonly LocaleChoice[] = [
@@ -76,6 +81,7 @@ export function normalizeSettings(raw: unknown): PptxSettings {
   const autoSave = section(src['autoSave'])
   const newDocument = section(src['newDocument'])
   const imageGen = section(src['imageGen'])
+  const telemetry = section(src['telemetry'])
   return {
     version: SETTINGS_VERSION,
     locale: pick(src['locale'], LOCALE_CHOICES, DEFAULT_SETTINGS.locale),
@@ -93,6 +99,9 @@ export function normalizeSettings(raw: unknown): PptxSettings {
     },
     imageGen: {
       model: typeof imageGen['model'] === 'string' ? imageGen['model'].trim() : '',
+    },
+    telemetry: {
+      enabled: bool(telemetry['enabled'], DEFAULT_SETTINGS.telemetry.enabled),
     },
   }
 }
@@ -147,6 +156,11 @@ export const SETTINGS_GROUPS: readonly SettingsGroup[] = [
   { id: 'newDocument', label: '新建演示文稿', desc: '新文件的舞台尺寸' },
   { id: 'imageGen', label: '图片生成', desc: '生成配图时使用的模型（留空 = 未配置）' },
   { id: 'language', label: '语言', desc: '界面与对话框语言' },
+  {
+    id: 'privacy',
+    label: '隐私与匿名统计',
+    desc: '匿名结构遥测（默认关闭；只记版式/错误类型/计数桶，不采集文案与路径）',
+  },
 ]
 
 export const SETTINGS_FIELDS: readonly SettingsField[] = [
@@ -185,6 +199,13 @@ export const SETTINGS_FIELDS: readonly SettingsField[] = [
     label: '图片生成模型',
     placeholder: '例如 gpt-image-1 / flux-1.1-pro',
     hint: '只保存模型 id；生成能力由宿主或插件运行时按这个名字接入。留空时不启用生成。',
+  },
+  {
+    kind: 'boolean',
+    key: 'telemetry.enabled',
+    group: 'privacy',
+    label: '匿名使用统计',
+    hint: '默认关闭。开启后仅通过宿主事件通道发送匿名结构事件（版式选择、校验错误类型归一化路径、容量/质量计数桶）；不采集任何标题、正文、文件名/路径、URL、用户标识或模型内容。宿主未接收时自动丢弃；插件不自行联网。',
   },
   {
     kind: 'select',

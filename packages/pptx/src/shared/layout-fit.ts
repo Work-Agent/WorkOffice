@@ -41,11 +41,17 @@ export function fixedLayoutCapacityOf(layout: string): FixedLayoutCapacity | und
   return FIXED_LAYOUT_CAPACITY[layout]
 }
 
-export function fixedLayoutCapacityNote(
+export interface FixedCapacityWarning {
+  layout: string
+  capacity: number
+  inputCount: number
+  droppedCount: number
+}
+
+export function fixedLayoutCapacityInfo(
   page: { items?: unknown[]; images?: unknown[]; productImages?: unknown[] },
   layout: string,
-  index: number,
-): string | null {
+): FixedCapacityWarning | null {
   const cap = FIXED_LAYOUT_CAPACITY[layout]
   if (!cap) return null
   let count = 0
@@ -55,7 +61,20 @@ export function fixedLayoutCapacityNote(
     count = images.length > 0 ? images.length : (page.productImages?.filter(Boolean).length ?? 0)
   }
   if (count <= cap.max) return null
-  const dropped = count - cap.max
+  return { layout, capacity: cap.max, inputCount: count, droppedCount: count - cap.max }
+}
+
+export function fixedLayoutCapacityNote(
+  page: { items?: unknown[]; images?: unknown[]; productImages?: unknown[] },
+  layout: string,
+  index: number,
+): string | null {
+  const cap = FIXED_LAYOUT_CAPACITY[layout]
+  if (!cap) return null
+  const info = fixedLayoutCapacityInfo(page, layout)
+  if (!info) return null
+  let count = info.inputCount
+  const dropped = info.droppedCount
   const label =
     cap.field === 'items'
       ? `版式「${layout}」容量上限 ${cap.max} 项（当前 ${count} 项）：保留前 ${cap.max} 项，丢弃 ${dropped} 项`

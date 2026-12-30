@@ -1,6 +1,6 @@
 # P3 生产 Agent 使用效果验证方案（设计草案 · 待评审冻结）
 
-> 状态：**草案，仅方案文档**。本文件不代表已实施 telemetry；经评审冻结后再交给 Agent 实施。
+> 状态：**采集协议 v1 已冻结并完成旁路实现（默认关闭，显式 opt-in）**；生产采集试点尚未开始。实施记录见 §10.1。
 > 前置：P3 已冻结（见 `docs/pptx-style-p3-freeze.md`，最终加固提交 `e0d5148`）。P3 测试证明的是 schema/Builder/回归正确性，**不能证明生产 Agent 会稳定选对版式并正确构造参数**。
 > 关联遗留项：`bold-red × before_after` 既有重叠为独立旧版式视觉修复 backlog（不阻塞本方案）；T（OOXML Theme 输出）为独立实验，不与本方案混做。
 
@@ -207,7 +207,7 @@
 
 ---
 
-## 10. 采集协议冻结候选（评审后补充；先冻结协议，不写代码）
+## 10. 采集协议 v1（已冻结）
 
 按评审意见，第一版不默认采集业务文案，`user_correction` 是否采集单独作为隐私/产品决策，**默认不纳入第一版**；事件模型调整为：
 
@@ -223,3 +223,45 @@
 
 公共约束：全部匿名结构；禁止任何业务文案（title/keyMessage/evidence/takeaway/agenda 标题内容/模板正文）、
 文件路径/URL、用户原始 ID、prompt/响应；错误路径只保留归一化模式；无 opt-in sink 时 no-op；实施排期保持后续独立任务，不混入 P0/P1。
+
+
+### 10.1 协议 v1 冻结与实施记录
+
+**冻结结论**
+
+- **默认关闭 / 显式 opt-in**：新增设置项 `telemetry.enabled`（默认 `false`），设置页「隐私与匿名统计」分组给出说明；关闭时所有采集点为严格 no-op。
+- **第一版不含 `user_correction`**：事件白名单不包含该事件，代码入口也不接受该事件名；后续需单独隐私/产品评审通过后再作为独立版本引入。
+- **传输通道**：不新增网络上报。开启后仅通过宿主事件通道 `scope.events.emit('telemetry', event)` 发送匿名结构事件；宿主未订阅/未转发时自然丢弃。无 sink 即 no-op；插件不自行联网。
+- **failure-safe**：collector 与宿主 emit 的异常全部吞掉，不阻断 `create/check/apply`，不改变任何输出、notes、渲染结果或基线。
+- **白名单清洗**：只保留协议表字段；`preset_id/layout/layout_source/page_role/error_type/from_layout/to_layout/reason/warning_kind` 为枚举/安全 token；计数统一映射计数桶（`0 / 1 / 2-5 / 6-10 / 11-20 / 21+`）；错误路径索引归一化为 `[*]`；禁止字段（标题/正文/证据/路径/URL/邮箱/用户 ID/错误文案等）即使传入也被丢弃。
+
+**代码落地**
+
+| 位置 | 实现 | 事件 |
+| --- | --- | --- |
+| `src/shared/telemetry.ts` | 事件白名单、sanitizer、错误分类/路径归一化、计数桶、collector、`DeckTelemetry` 结构 | 公共协议 |
+| `src/shared/settings.ts` | `telemetry.enabled` 默认 false + 设置页隐私分组 | opt-in 开关 |
+| `src/shared/layout-fit.ts` / `src/shared/design.ts` | 结构化旁路：版式选择/来源、容量告警计数、回退、参数校验错误（不解析 notes 文案） | `layout_selected` / `capacity_warning` / `layout_fallback` / `layout_validation_failed` |
+| `src/engine/build.ts` | `parseDesignDeck` 可选 `onTelemetry` 回调（在抛出前旁路发出，失败不影响主流程） | create 侧事件 |
+| `src/shared/check.ts` | `qualityTelemetryOf` 输出 blocking/warning 计数与按规则类别计数（不含文案） | `quality_gate_result` |
+| `src/engine/index.ts` | `pptx.create` 记录 plan/布局/容量/回退/校验失败；`pptx.check` 记录参数校验失败与质量门禁结果 | 全部 6 个 v1 事件 |
+
+**事件采集点（v1 实现）**
+
+- `deckplan_created`：`pptx.create` 接收 DeckPlan 并通过 plan+pages 校验时；字段 `agenda_count / page_count / parent_depth_bucket / preset_id`。
+- `layout_selected`：`pptx.create` 每页展开后记录（含 `elements` 低层页）；`layout_source=explicit/auto/fallback`。
+- `layout_validation_failed`：`pptx.check` / `pptx.create` 参数化版式 `params` 校验失败时；按版式聚合错误数量，路径归一化，错误类型枚举。
+- `capacity_warning`：`pptx.create` 固定版式超容量时；记录 cap/input/dropped 计数桶。
+- `layout_fallback`：`pptx.create` 未知版式或需要图片但缺图回退时；只记 from/to/reason 枚举。
+- `quality_gate_result`：`pptx.check({quality:true})` 时；记录 blocking/warning 计数桶与按规则类别计数。
+
+**测试**
+
+- `tests/telemetry.test.mjs`：白名单/禁止字段丢弃、`user_correction` 拒绝、路径归一化、错误类型枚举、计数桶、collector failure-safe、默认关闭完全 no-op、开启后事件键严格等于白名单且不含业务文案/文件名/路径。
+- `tests/settings.test.mjs`：`telemetry.enabled` 默认 false、非布尔回落 false、设置页字段存在。
+
+**尚未完成 / 不声称**
+
+- 尚未在生产或真实 Agent 任务中采集任何数据；上述测试是确定性单元/集成验证，不是生产 telemetry 结果，也不构成 Agent 使用效果证明。
+- 仍待宿主侧确认订阅 `telemetry` 事件并转发到其可控 sink；未确认前事件只存在于 `<pluginId>/events` 通道，不会被插件自行外发。
+- 4–8 周试点、隐私零违规每周检查、样本阈值与 go/no-go 分析尚未开始；试点启动前需产品/隐私最终确认 opt-in 文案与数据保留策略。
