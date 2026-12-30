@@ -114,6 +114,12 @@ c999971 refactor(pdf): remove legacy OCR viewer and ocrTexts write-back paths (Q
 - **FU-13 非 OCR 旧 viewer 清理（已完成首轮）**：
   - 删除 `src/viewer/components/*`、`src/viewer/edit/*`（保留 active 的 `rasterize.ts`）、`compare-source.ts`、`hand-pan.ts`、`i18n.ts`、`idle.ts`、`night-mode-pref.ts`、`page-rules.ts`、`print.ts`、`styles.css`、`tokens.css`、`useVisibleSet.ts` 等无活动入口的旧 viewer 文件；
   - 活动入口仅保留 `viewer/genoffice/*`、`viewer/ocr.ts`、`viewer/pdf-document.ts`、`viewer/edit/rasterize.ts` 及 build/shared 测试入口所需的 `geometry/search/page-cache/spread/heading-outline/keyNav/view-state` 等。
+- **FU-11 外部 OCR 协议扩展（已完成）**：
+  - 外部协议 stdout 新增可选 `version` / `modelVersion` / `render`（dpi/scale/maxEdge/maxPixels/grayscale/preprocess）字段，旧外部命令不返回这些字段完全兼容；
+  - `externalEngine` 校验并透传元数据，`ocrPage` / `text.ts` 将其合并进统一 `OcrEngineMeta` / `OcrRenderMeta`（进入缓存 variant / configHash 身份链）；Python adapter 输出 `render` 元数据；
+  - 新增 `ocr-followup.test.mjs` 用例覆盖；详细协议注释在 `src/engine/ocr/types.ts`。
+- **FU-10 加密 PDF 持久缓存（明确不做）**：
+  - 维持加密 PDF 仅 L1 会话内存、不落 L2 的策略；加密文档的明文 OCR 结果落盘需要密钥派生/加密存储方案与额外威胁模型评审，当前版本不做，避免引入明文泄漏面。
 - **FU-09 常驻 Worker 评估**：Chromium 实测 Worker 初始化约 300–480 ms（单 pass 仅一次），缓存命中 40 页耗时 743 ms；桌面 WorkStudio 实测 40 页冷 33.5 s、100 页 84.3 s、重启缓存命中 0.71 s，单 pass 复用已消除逐页创建成本；保持当前短生命周期 worker_thread / pass-scoped Web Worker 方案，待更大缓存未命中占比数据后再评估常驻化。
 
 ---
@@ -121,7 +127,7 @@ c999971 refactor(pdf): remove legacy OCR viewer and ocrTexts write-back paths (Q
 ## 6. 验证
 
 ```bash
-pnpm --filter @workstudio/plugin-pdf test        # 222 tests / 222 pass
+pnpm --filter @workstudio/plugin-pdf test        # 223 tests / 223 pass
 pnpm --filter @workstudio/plugin-pdf typecheck
 pnpm --filter @workstudio/plugin-pdf verify
 pnpm --filter @workstudio/plugin-pdf build

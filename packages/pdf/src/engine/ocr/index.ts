@@ -25,6 +25,8 @@ export interface OcrPageLayout {
   pageConfidence: OcrConfidence
   quality: OcrQuality
   engineVersion?: string
+  modelVersion?: string
+  render?: import('../../shared/ocr-contract').OcrRenderMeta
   status: 'completed' | 'empty'
 }
 
@@ -74,6 +76,8 @@ export async function ocrPage(
     return {
       engine: result.engine,
       ...(result.version ? { engineVersion: result.version } : {}),
+      ...(result.modelVersion ? { modelVersion: result.modelVersion } : {}),
+      ...(result.render ? { render: result.render } : {}),
       confidence: gate.confidence,
       warnings: gate.warnings,
       entry: { text: '', lower: '', items: [] },
@@ -103,6 +107,8 @@ export async function ocrPage(
   return {
     engine: result.engine,
     ...(result.version ? { engineVersion: result.version } : {}),
+    ...(result.modelVersion ? { modelVersion: result.modelVersion } : {}),
+    ...(result.render ? { render: result.render } : {}),
     confidence: gate.confidence,
     warnings: gate.warnings,
     entry: pageEntryOf(items),

@@ -286,3 +286,66 @@ test('settings normalization covers FU-08 adaptive DPI / preprocess and job budg
   assert.equal(bad.ocr.preprocess, 'none')
   assert.equal(bad.ocr.adaptiveDpi, false)
 })
+
+test('FU-11 external OCR protocol accepts optional version / modelVersion / render metadata', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'pdf-ocr-fu11-'))
+  const previous = process.env.WORKSTUDIO_PDF_OCR_CMD
+  try {
+    activate(dir)
+    const script = join(dir, 'external-meta.mjs')
+    await writeFile(
+      script,
+      `let input = ''
+process.stdin.setEncoding('utf8')
+process.stdin.on('data', (chunk) => { input += chunk })
+process.stdin.on('end', () => {
+  JSON.parse(input)
+  process.stdout.write(JSON.stringify({
+    engine: 'fake-external-meta',
+    version: 'ext-1.2.3',
+    modelVersion: 'ext-model-2026',
+    render: { dpi: 300, scale: 4, grayscale: true, preprocess: 'ext-custom' },
+    paperShare: 0.91,
+    lines: [
+      { text: '设备编号: TL-410', confidence: 0.93, box: [0.1, 0.8, 0.5, 0.05] },
+      { text: 'External protocol metadata', confidence: 0.92, box: [0.1, 0.7, 0.5, 0.05] },
+    ],
+  }))
+})
+`,
+    )
+    process.env.WORKSTUDIO_PDF_OCR_CMD = JSON.stringify([process.execPath, script])
+    const fixture = new URL('./fixtures/ocr-acceptance.pdf', import.meta.url)
+    const text = await engine.workstudio.commands['pdf.read'].run(
+      { ref: fixture.href, what: 'text', page: 1, ocr: true, forceOcr: true },
+      contextFor(),
+    )
+    assert.match(text, /TL-410/)
+    assert.match(text, /External protocol metadata/)
+    const { readdir } = await import('node:fs/promises')
+    const found = []
+    const walk = async (root) => {
+      for (const entry of await readdir(root, { withFileTypes: true })) {
+        const full = join(root, entry.name)
+        if (entry.isDirectory()) await walk(full)
+        else if (entry.name.endsWith('.json') && entry.name !== 'index.json') found.push(full)
+      }
+    }
+    await walk(join(dir, 'ocr-cache', 'shards'))
+    const results = await Promise.all(
+      found.map(async (file) => JSON.parse(await readFile(file, 'utf8'))),
+    )
+    const result = results.find((item) => item.engine?.backend === 'external')
+    assert.ok(result, 'external OCR result should be cached')
+    assert.equal(result.engine.version, 'ext-1.2.3')
+    assert.equal(result.engine.modelVersion, 'ext-model-2026')
+    assert.equal(result.render.dpi, 300)
+    assert.equal(result.render.scale, 4)
+    assert.equal(result.render.grayscale, true)
+    assert.equal(result.render.preprocess, 'ext-custom')
+  } finally {
+    if (previous === undefined) delete process.env.WORKSTUDIO_PDF_OCR_CMD
+    else process.env.WORKSTUDIO_PDF_OCR_CMD = previous
+    await rm(dir, { recursive: true, force: true })
+  }
+})

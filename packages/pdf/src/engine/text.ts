@@ -726,8 +726,11 @@ async function ocrRecognizeTask(
                 page: target.geometry,
                 status: ocr.lines.length > 0 ? 'completed' : 'empty',
                 source: 'ocr',
-                engine: { ...meta.engine, id: ocr.engine === 'tesseract' ? meta.engine.id : meta.engine.id },
-                render: meta.render,
+                engine: {
+                  ...meta.engine,
+                  ...(ocr.modelVersion ? { modelVersion: ocr.modelVersion } : {}),
+                },
+                render: ocr.render ? { ...meta.render, ...ocr.render } : meta.render,
                 pageConfidence: ocr.pageConfidence,
                 quality: ocr.quality,
                 lines: ocr.lines,

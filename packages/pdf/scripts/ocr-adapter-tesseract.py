@@ -10,7 +10,8 @@ traineddata licenses.
 
 Reads the WorkStudio PDF OCR protocol on stdin:
   {pdfPath, page, widthPt, heightPt, langs, password?}
-Writes {engine, lines:[{text, confidence, box:[x,y,w,h]}]} on stdout.
+Writes {engine, version?, modelVersion?, render?, lines:[{text, confidence, box:[x,y,w,h]}]} on stdout.
+Optional metadata fields are backward-compatible protocol extensions.
 box is normalized 0-1, bottom-left origin.
 
 Usage:
@@ -130,7 +131,15 @@ def main() -> int:
             raise SystemExit(proc.stderr.strip() or f"tesseract exit {proc.returncode}")
         lines = parse_tsv(proc.stdout, width, height)
 
-    json.dump({"engine": "tesseract+pymupdf", "lines": lines}, sys.stdout, ensure_ascii=False)
+    json.dump(
+        {
+            "engine": "tesseract+pymupdf",
+            "render": {"scale": 3, "dpi": 216, "preprocess": "pymupdf-matrix-3"},
+            "lines": lines,
+        },
+        sys.stdout,
+        ensure_ascii=False,
+    )
     return 0
 
 

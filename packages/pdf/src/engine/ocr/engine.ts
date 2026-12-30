@@ -124,16 +124,40 @@ function externalEngine(argv: string[]): OcrEngine {
       if (code !== 0) throw new Error(`外部 OCR 命令退出：${code}`)
       const parsed = JSON.parse(stdout) as Partial<OcrPageResult>
       if (!Array.isArray(parsed.lines)) throw new Error('外部 OCR 输出缺少 lines')
+      const extra = parsed as {
+        version?: unknown
+        modelVersion?: unknown
+        render?: unknown
+      }
+      const render = sanitizeExternalRender(extra.render)
       return {
         engine: typeof parsed.engine === 'string' ? parsed.engine : `external:${argv[0]}`,
-        ...(typeof (parsed as { version?: unknown }).version === 'string'
-          ? { version: (parsed as { version: string }).version }
-          : {}),
+        ...(typeof extra.version === 'string' ? { version: extra.version } : {}),
+        ...(typeof extra.modelVersion === 'string' ? { modelVersion: extra.modelVersion } : {}),
+        ...(render ? { render } : {}),
         lines: parsed.lines.filter(isLine),
         ...(typeof parsed.paperShare === 'number' ? { paperShare: parsed.paperShare } : {}),
       }
     },
   }
+}
+
+function sanitizeExternalRender(value: unknown): OcrPageResult['render'] | undefined {
+  if (!value || typeof value !== 'object') return undefined
+  const input = value as Record<string, unknown>
+  const render: NonNullable<OcrPageResult['render']> = {}
+  const numbers = ['dpi', 'scale', 'maxEdge', 'maxPixels'] as const
+  for (const key of numbers) {
+    const n = input[key]
+    if (typeof n === 'number' && Number.isFinite(n) && n >= 0) render[key] = n
+  }
+  for (const key of ['grayscale'] as const) {
+    if (typeof input[key] === 'boolean') render[key] = input[key] as boolean
+  }
+  if (typeof input['preprocess'] === 'string' && input['preprocess'].trim()) {
+    render.preprocess = input['preprocess'].trim().slice(0, 80)
+  }
+  return Object.keys(render).length > 0 ? render : undefined
 }
 
 function isLine(value: unknown): value is OcrBox {
