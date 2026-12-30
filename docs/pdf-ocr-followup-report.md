@@ -80,9 +80,14 @@ c999971 refactor(pdf): remove legacy OCR viewer and ocrTexts write-back paths (Q
 ## 5. 其他后续项状态
 
 - **FU-01 桌面 WorkStudio 真实性能验收**：仍待执行（本环境可用 Chrome headless 基线已交付；桌面 Electron/真实 IPC/OS RSS 需在 WorkStudio 宿主中跑）。
-- **FU-06 Job 命令面 / 设置页 UI**：`pdf.ocrJob` 仍为内部命令（`expose.agent:false`）；缓存设置已有 `ocr.cache.enabled/ttlDays` 与 `ocr.retainLowConfidence`，Job 预算设置页与任务 UI 待评审后实现。
-- **FU-07 Search 插件接入 OCR Store**：尚未实施（保持当前仅文本层索引，避免静默 OCR 大文档）。
-- **FU-08 设置化 DPI / 预处理**：当前为环境变量（`WORKSTUDIO_PDF_OCR_ADAPTIVE_DPI` / `WORKSTUDIO_PDF_OCR_PREPROCESS`），设置化与质量基准待做。
+- **FU-06 Job 命令面 / 设置页 UI**：
+  - ✅ 已实现 `ocr.job.*` 设置（`maxPages` / `maxRuntimeMs` / `perPageTimeoutMs` / `maxCacheWriteBytes` / `maxMemoryBytes`），Engine `configureOcrJobs` 读取为默认预算，单次 `pdf.ocrJob start` 可覆盖；设置页沿用 `SETTINGS_FIELDS` 自动渲染相关字段；
+  - ⏳ 仍待：`pdf.ocrJob` 是否对助手暴露（当前 `expose.agent:false`）、页面进度 / 暂停 / 继续 UI、设置页缓存统计 / 清理按钮。
+- **FU-07 Search 插件接入 OCR Store（已实现）**：
+  - `resources.pdf.read {searchIndex:true}` 在文本层投影之外合并 **已持久化** 的 OCR 结果（`cachedOcrSearchSegments`，只读 L2，不触发 OCR 执行），按页补齐无文本层页面并附带 positions；
+  - 文档内容变化指纹变化后自然 Miss（已测试）；加密 PDF 按策略无 L2 明文结果，不会进入投影；
+  - 新增 `packages/pdf/tests/ocr-followup.test.mjs` 覆盖。
+- **FU-08 设置化 DPI / 预处理**：仍为环境变量（`WORKSTUDIO_PDF_OCR_ADAPTIVE_DPI` / `WORKSTUDIO_PDF_OCR_PREPROCESS`）；设置化、表格/CJK 质量基准待做。
 - **FU-09 常驻 Worker 评估**：Chromium 实测 Worker 初始化约 300–480 ms（单 pass 仅一次），缓存命中 40 页耗时 743 ms；保持当前短生命周期 worker_thread / pass-scoped Web Worker 方案，待更大缓存未命中占比数据后再评估常驻化。
 
 ---

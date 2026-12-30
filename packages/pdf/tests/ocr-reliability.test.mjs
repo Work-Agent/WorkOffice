@@ -292,7 +292,7 @@ test('perPageTimeoutMs bounds a stuck OCR call and records timeout failure', asy
   const previous = process.env.WORKSTUDIO_PDF_OCR_CMD
   try {
     activate(dir)
-    process.env.WORKSTUDIO_PDF_OCR_CMD = await installFakeOcr(dir, 'timeout', { delayMs: 1500 })
+    process.env.WORKSTUDIO_PDF_OCR_CMD = await installFakeOcr(dir, 'timeout', { delayMs: 5000 })
     const ref = await makeBlankPdf(join(dir, 'slow.pdf'), 1)
     const startedAt = Date.now()
     const result = await engine.workstudio.commands['pdf.ocrJob'].run(
@@ -310,7 +310,7 @@ test('perPageTimeoutMs bounds a stuck OCR call and records timeout failure', asy
     assert.equal(result.job.status, 'failed')
     assert.ok(result.job.pagesFailed.length === 1)
     assert.match(result.job.pagesFailed[0].error, /timeout|超时/i)
-    assert.ok(elapsed < 1200, `timeout should fire quickly, took ${elapsed}ms`)
+    assert.ok(elapsed < 2500, `timeout should fire quickly (vs 5000ms engine delay), took ${elapsed}ms`)
   } finally {
     if (previous === undefined) delete process.env.WORKSTUDIO_PDF_OCR_CMD
     else process.env.WORKSTUDIO_PDF_OCR_CMD = previous

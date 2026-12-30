@@ -19,6 +19,7 @@ import {
   type PdfFile,
 } from './ref'
 import { findInPdf, windowText } from './text-client'
+import { cachedOcrSearchSegments } from './ocr/service'
 
 const MAX_GREP_HITS = 50
 const SNIPPET_BEFORE = 60
@@ -162,6 +163,27 @@ export const pdfResource: ResourceAdapter = {
         locator: 'pdf:page:' + page.page,
         positions: page.positions,
       }))
+      const coveredPages = new Set(
+        result.pages.filter((page) => page.text.trim()).map((page) => page.page),
+      )
+      try {
+        for (const cached of await cachedOcrSearchSegments(file)) {
+          if (coveredPages.has(cached.page)) continue
+          segments.push({
+            text: cached.text,
+            locator: 'pdf:page:' + cached.page,
+            positions: cached.positions as never,
+          })
+          coveredPages.add(cached.page)
+        }
+      } catch {
+        /* OCR 缓存不可用不影响文本层搜索投影 */
+      }
+      segments.sort((a, b) => {
+        const pa = Number(/^pdf:page:(\d+)$/.exec(a.locator)?.[1] ?? 0)
+        const pb = Number(/^pdf:page:(\d+)$/.exec(b.locator)?.[1] ?? 0)
+        return pa - pb
+      })
       return [{
         locator: 'pdf:doc', segments, partial: !result.complete,
         textlessPages: result.pages.length - segments.length,

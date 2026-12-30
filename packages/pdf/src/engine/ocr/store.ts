@@ -644,6 +644,23 @@ export async function statsOcrCache(): Promise<{
   }
 }
 
+/** Search 投影：按文档指纹列出已持久化的 OCR 结果（只读磁盘条目，加密文档按策略不在磁盘）。 */
+export async function listCachedOcrResultsForDocument(
+  documentFingerprint: string,
+): Promise<OcrPageResult[]> {
+  if (!state.settings.enabled || !state.dir) return []
+  const out: OcrPageResult[] = []
+  for (const shard of await allShardNames()) {
+    const map = await loadShard(shard)
+    for (const entry of [...map.values()]) {
+      if (entry.documentFingerprint !== documentFingerprint) continue
+      const result = await readDiskEntry(entry)
+      if (result) out.push(result)
+    }
+  }
+  return out
+}
+
 /** 测试 / 调试：直接按 resultKey 读取（用于断言存储内容）。 */
 export async function readStoredResult(resultKey: string): Promise<OcrPageResult | null> {
   const mem = state.memory.get(resultKey)

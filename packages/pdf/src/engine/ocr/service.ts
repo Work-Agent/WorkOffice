@@ -45,6 +45,7 @@ import type {
 } from '../text'
 import type { PdfFile } from '../ref'
 import {
+  listCachedOcrResultsForDocument,
   lookupOcrResult,
   putOcrResult,
   type OcrStoreHit,
@@ -620,6 +621,50 @@ export function resetOcrServiceForTests(): void {
   factsCache.clear()
   knownVersions.clear()
   inflightPages.clear()
+}
+
+export interface CachedOcrSearchSegment {
+  page: number
+  text: string
+  positions: Array<{ start: number; end: number; x: number; y: number; w: number; h: number; wholeBox?: boolean }>
+}
+
+/**
+ * FU-07：Search 插件投影用——只复用已持久化的 OCR 结果，不触发 OCR 执行。
+ * 同一页多个 variant 时优先 accepted / 高置信度。
+ */
+export async function cachedOcrSearchSegments(file: PdfFile): Promise<CachedOcrSearchSegment[]> {
+  const facts = await fileFacts(file)
+  const results = await listCachedOcrResultsForDocument(facts.hash)
+  const best = new Map<number, OcrPageResult>()
+  const rank = (result: OcrPageResult): number => {
+    const quality =
+      result.quality?.status === 'accepted'
+        ? 3
+        : result.quality?.status === 'low-confidence' || result.quality?.status === 'needs-review'
+          ? 2
+          : 0
+    return quality * 100 + (result.pageConfidence?.value ?? 0)
+  }
+  for (const result of results) {
+    if (result.status === 'failed' || result.quality?.status === 'rejected') continue
+    if (result.source !== 'ocr') continue
+    const page = result.identity.pageIndex + 1
+    const previous = best.get(page)
+    if (!previous || rank(result) > rank(previous)) best.set(page, result)
+  }
+  const out: CachedOcrSearchSegment[] = []
+  for (const [page, result] of [...best.entries()].sort((a, b) => a[0] - b[0])) {
+    const data = ocrResultToEntryData(result)
+    const text = data.text.trim()
+    if (!text) continue
+    out.push({
+      page,
+      text: data.text,
+      positions: data.items as CachedOcrSearchSegment['positions'],
+    })
+  }
+  return out
 }
 
 export async function ocrPagesCoverage(

@@ -26,6 +26,13 @@ export interface PdfSettings {
       maxBytes: number
     }
     retainLowConfidence: boolean
+    job: {
+      maxPages: number
+      maxRuntimeMs: number
+      perPageTimeoutMs: number
+      maxCacheWriteBytes: number
+      maxMemoryBytes: number
+    }
   }
   view: {
     defaultZoom: DefaultZoom
@@ -51,6 +58,13 @@ export const DEFAULT_SETTINGS: PdfSettings = {
       maxBytes: 128 * 1024 * 1024,
     },
     retainLowConfidence: false,
+    job: {
+      maxPages: 500,
+      maxRuntimeMs: 30 * 60 * 1000,
+      perPageTimeoutMs: 60_000,
+      maxCacheWriteBytes: 64 * 1024 * 1024,
+      maxMemoryBytes: 128 * 1024 * 1024,
+    },
   },
   view: {
     defaultZoom: 'fitWidth',
@@ -85,6 +99,17 @@ export function normalizeSettings(raw: unknown): PdfSettings {
     const n = Number(value)
     return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback
   }
+  const jobSection = (value: unknown): PdfSettings['ocr']['job'] => {
+    const job = section(value)
+    const d = DEFAULT_SETTINGS.ocr.job
+    return {
+      maxPages: Math.floor(number(job['maxPages'], d.maxPages, 1, 2000)),
+      maxRuntimeMs: Math.floor(number(job['maxRuntimeMs'], d.maxRuntimeMs, 1000, 24 * 60 * 60 * 1000)),
+      perPageTimeoutMs: Math.floor(number(job['perPageTimeoutMs'], d.perPageTimeoutMs, 100, 10 * 60 * 1000)),
+      maxCacheWriteBytes: Math.floor(number(job['maxCacheWriteBytes'], d.maxCacheWriteBytes, 0, 16 * 1024 * 1024 * 1024)),
+      maxMemoryBytes: Math.floor(number(job['maxMemoryBytes'], d.maxMemoryBytes, 1024, 16 * 1024 * 1024 * 1024)),
+    }
+  }
   return {
     version: SETTINGS_VERSION,
     locale: pick(src['locale'], ['auto', 'zh', 'en'] as const, DEFAULT_SETTINGS.locale),
@@ -103,6 +128,7 @@ export function normalizeSettings(raw: unknown): PdfSettings {
         ocr['retainLowConfidence'],
         DEFAULT_SETTINGS.ocr.retainLowConfidence,
       ),
+      job: jobSection(ocr['job']),
     },
     view: {
       defaultZoom: pick(view['defaultZoom'], ['fitWidth', 'fitPage', 'actual'] as const, DEFAULT_SETTINGS.view.defaultZoom),
@@ -261,5 +287,34 @@ export const SETTINGS_FIELDS: readonly SettingsField[] = [
     group: 'ocr',
     label: '保留低置信度结果',
     hint: '保留并标记 needsReview，供人工核对',
+  },
+  {
+    kind: 'number',
+    key: 'ocr.job.maxPages',
+    group: 'ocr',
+    label: '后台任务默认总页数',
+    min: 1,
+    max: 2000,
+    step: 1,
+  },
+  {
+    kind: 'number',
+    key: 'ocr.job.maxRuntimeMs',
+    group: 'ocr',
+    label: '后台任务默认总运行时间',
+    min: 1000,
+    max: 86400000,
+    step: 1000,
+    unit: 'ms',
+  },
+  {
+    kind: 'number',
+    key: 'ocr.job.perPageTimeoutMs',
+    group: 'ocr',
+    label: '后台任务单页超时',
+    min: 100,
+    max: 600000,
+    step: 100,
+    unit: 'ms',
   },
 ]

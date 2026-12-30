@@ -84,6 +84,7 @@ import {
 import { ocrCacheLookup, ocrCachePutForFile } from './ocr/service'
 import {
   cancelOcrJob,
+  type OcrJobBudgets,
   configureOcrJobs,
   listOcrJobs,
   pauseOcrJob,
@@ -280,6 +281,31 @@ function ocrRetainSetting(): boolean {
     return section['retainLowConfidence'] === true
   } catch {
     return false
+  }
+}
+
+function jobSettingsOf(value: PluginScope): Partial<OcrJobBudgets> {
+  try {
+    const raw = value.settings.get<Record<string, unknown>>('ocr', {})
+    const section = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {}
+    const job =
+      section['job'] && typeof section['job'] === 'object'
+        ? (section['job'] as Record<string, unknown>)
+        : section
+    const out: Partial<OcrJobBudgets> = {}
+    for (const key of [
+      'maxPages',
+      'maxRuntimeMs',
+      'perPageTimeoutMs',
+      'maxCacheWriteBytes',
+      'maxMemoryBytes',
+    ] as const) {
+      const n = Number(job[key])
+      if (Number.isFinite(n) && n > 0) out[key] = Math.trunc(n)
+    }
+    return out
+  } catch {
+    return {}
   }
 }
 
@@ -1185,7 +1211,7 @@ export const workstudio = definePlugin({
         dataDir: value.dataDir,
         settings: storeSettingsOf(value),
       })
-      configureOcrJobs({ dataDir: value.dataDir })
+      configureOcrJobs({ dataDir: value.dataDir, budgets: jobSettingsOf(value) })
       value.log.info('pdf: ready')
     },
     deactivate(): void {

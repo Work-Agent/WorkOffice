@@ -76,12 +76,24 @@ interface JobRuntime {
 const jobs = new Map<string, JobRuntime>()
 const resumeLocks = new Map<string, Promise<OcrJobManifest | null>>()
 let jobsDir = ''
+let defaultBudgets: OcrJobBudgets = { ...DEFAULT_OCR_JOB_BUDGETS }
 let chunkSize = Number(process.env['WORKSTUDIO_PDF_OCR_JOB_CHUNK_SIZE']) > 0
   ? Math.max(1, Math.trunc(Number(process.env['WORKSTUDIO_PDF_OCR_JOB_CHUNK_SIZE'])))
   : 20
 
-export function configureOcrJobs(input: { dataDir: string }): void {
+export function configureOcrJobs(input: {
+  dataDir: string
+  budgets?: Partial<OcrJobBudgets>
+}): void {
   jobsDir = join(input.dataDir, 'ocr-jobs')
+  defaultBudgets = {
+    ...DEFAULT_OCR_JOB_BUDGETS,
+    ...Object.fromEntries(
+      Object.entries(input.budgets ?? {}).filter(([, value]) =>
+        typeof value === 'number' && Number.isFinite(value) && value > 0,
+      ),
+    ),
+  } as OcrJobBudgets
 }
 
 export function configureOcrJobsForTests(input: { dataDir: string; chunkSize?: number }): void {
@@ -306,11 +318,11 @@ export async function startOcrJob(input: {
     ...(input.langs ? { langs: input.langs } : {}),
   })
   const budgets: OcrJobBudgets = {
-    maxPages: Math.min(2000, budgetNumber(input.maxPages, DEFAULT_OCR_JOB_BUDGETS.maxPages)),
-    maxRuntimeMs: budgetNumber(input.maxRuntimeMs, DEFAULT_OCR_JOB_BUDGETS.maxRuntimeMs),
-    perPageTimeoutMs: budgetNumber(input.perPageTimeoutMs, DEFAULT_OCR_JOB_BUDGETS.perPageTimeoutMs),
-    maxCacheWriteBytes: budgetNumber(input.maxCacheWriteBytes, DEFAULT_OCR_JOB_BUDGETS.maxCacheWriteBytes),
-    maxMemoryBytes: budgetNumber(input.maxMemoryBytes, DEFAULT_OCR_JOB_BUDGETS.maxMemoryBytes),
+    maxPages: Math.min(2000, budgetNumber(input.maxPages, defaultBudgets.maxPages)),
+    maxRuntimeMs: budgetNumber(input.maxRuntimeMs, defaultBudgets.maxRuntimeMs),
+    perPageTimeoutMs: budgetNumber(input.perPageTimeoutMs, defaultBudgets.perPageTimeoutMs),
+    maxCacheWriteBytes: budgetNumber(input.maxCacheWriteBytes, defaultBudgets.maxCacheWriteBytes),
+    maxMemoryBytes: budgetNumber(input.maxMemoryBytes, defaultBudgets.maxMemoryBytes),
   }
   const pageCount = Math.max(1, info.pageCount)
   const limit = Math.min(pageCount, budgets.maxPages)
