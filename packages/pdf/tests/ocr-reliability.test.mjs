@@ -431,3 +431,70 @@ test('maxMemoryBytes fails a job once observed JS heap growth exceeds the budget
     await rm(dir, { recursive: true, force: true })
   }
 })
+
+test('cross-process job resume serializes via lock file and does not duplicate OCR', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'pdf-ocr-reliability-resume-mp-'))
+  const previous = process.env.WORKSTUDIO_PDF_OCR_CMD
+  try {
+    const marker = join(dir, 'resume-mp.log')
+    process.env.WORKSTUDIO_PDF_OCR_CMD = await installFakeOcr(dir, 'resume-mp', {
+      delayMs: 80,
+      marker,
+    })
+    const ref = await makeBlankPdf(join(dir, 'scan.pdf'), 3)
+    activate(dir)
+    const started = await engine.workstudio.commands['pdf.ocrJob'].run(
+      { action: 'start', ref, maxPages: 3, wait: true },
+      contextFor(),
+    )
+    assert.equal(started.job.status, 'completed')
+    await engine.workstudio.commands['pdf.ocrCacheClear'].run({ scope: 'all' }, contextFor())
+    const manifestPath = join(dir, 'ocr-jobs', `${started.job.jobId}.json`)
+    const manifest = JSON.parse(await readFile(manifestPath, 'utf8'))
+    manifest.status = 'paused'
+    manifest.pagesDone = []
+    manifest.pagesFailed = []
+    manifest.pagesPending = [1, 2, 3]
+    await writeFile(manifestPath, JSON.stringify(manifest))
+    await rm(marker, { force: true })
+
+    const childScript = await writeChildScript(
+      dir,
+      'resume-mp.mjs',
+      `import { readFile } from 'node:fs/promises'
+const engine = await import(${JSON.stringify(enginePath)})
+const dataDir = process.env.QA_DATA_DIR
+engine.workstudio.lifecycle?.activate?.({
+  pluginId: 'pdf', dataDir, tempDir: dataDir,
+  settings: { get: (_k, f) => f, set: () => undefined, watch: () => () => undefined },
+  secrets: { availability: () => ({ available: false }), get: async () => null, set: async () => undefined },
+  credentials: {}, events: { emit: () => undefined },
+  files: { resolveInput: () => { throw new Error('no') }, resolveSave: () => { throw new Error('no') } },
+  log: { info: () => undefined, warn: () => undefined, error: () => undefined },
+})
+const response = await engine.workstudio.commands['pdf.ocrJob'].run(
+  { action: 'resume', jobId: process.env.QA_JOB_ID, wait: true },
+  { fs: { read: async (r) => new Uint8Array(await readFile(new URL(r))), write: async () => undefined }, access: {}, settings: { get: () => undefined, watch: () => () => undefined }, credentials: {}, changed: () => undefined, log: { info: () => undefined, warn: () => undefined, error: () => undefined } },
+)
+console.log(JSON.stringify(response.job))
+`,
+    )
+    const [first, second] = await Promise.all([
+      spawnChild(childScript, { QA_DATA_DIR: dir, QA_JOB_ID: started.job.jobId }),
+      spawnChild(childScript, { QA_DATA_DIR: dir, QA_JOB_ID: started.job.jobId }),
+    ])
+    assert.equal(first.code, 0, first.stderr)
+    assert.equal(second.code, 0, second.stderr)
+    const jobA = JSON.parse(first.stdout.trim().split(/\r?\n/).pop())
+    const jobB = JSON.parse(second.stdout.trim().split(/\r?\n/).pop())
+    assert.equal(jobA.status, 'completed')
+    assert.equal(jobB.status, 'completed')
+    const invoked = (await readFile(marker, 'utf8')).trim().split(/\r?\n/).filter(Boolean)
+    assert.deepEqual(invoked.slice().sort(), ['1', '2', '3'], 'each page must be OCRed once across processes')
+    assert.equal(existsSync(join(dir, 'ocr-jobs', `.${started.job.jobId}.resume.lock`)), false)
+  } finally {
+    if (previous === undefined) delete process.env.WORKSTUDIO_PDF_OCR_CMD
+    else process.env.WORKSTUDIO_PDF_OCR_CMD = previous
+    await rm(dir, { recursive: true, force: true })
+  }
+})

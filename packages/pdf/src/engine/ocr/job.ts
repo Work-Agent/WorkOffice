@@ -8,7 +8,7 @@
 //   - 预算：maxPages / maxRuntimeMs / perPageTimeoutMs / maxCacheWriteBytes / maxMemoryBytes
 //   - 后台并发固定 1；交互请求由主进程事件循环优先处理
 
-import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises'
+import { mkdir, open, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import type { OcrJobStatus } from '../../shared/ocr-contract'
@@ -485,6 +485,47 @@ async function verifyDonePages(
   return missing
 }
 
+/**
+ * 跨进程 resume 锁：多窗口 / 多进程共享 dataDir 时，同一个 jobId 的恢复必须串行；
+ * 锁内再读取最新 manifest，后到进程看到 completed 后只做 Store 校验、不重复 OCR。
+ */
+async function withJobResumeLock<T>(jobId: string, run: () => Promise<T>): Promise<T> {
+  if (!jobsDir) return run()
+  await mkdir(jobsDir, { recursive: true })
+  const lockPath = join(jobsDir, `.${jobId}.resume.lock`)
+  const started = Date.now()
+  let handle: Awaited<ReturnType<typeof open>> | undefined
+  for (;;) {
+    try {
+      handle = await open(lockPath, 'wx')
+      break
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException)?.code
+      if (code !== 'EEXIST') throw error
+      try {
+        const info = await stat(lockPath)
+        if (Date.now() - info.mtimeMs > 60_000) {
+          await rm(lockPath, { force: true })
+          continue
+        }
+      } catch {
+        continue
+      }
+      if (Date.now() - started > 30_000) {
+        throw new Error(`OCR job resume lock timeout: ${jobId}`)
+      }
+      await new Promise((resolve) => setTimeout(resolve, 25))
+    }
+  }
+  try {
+    await handle.writeFile(`${process.pid} ${Date.now()}\n`).catch(() => undefined)
+    return await run()
+  } finally {
+    await handle.close().catch(() => undefined)
+    await rm(lockPath, { force: true }).catch(() => undefined)
+  }
+}
+
 async function resumeOcrJobInner(
   jobId: string,
   options: { password?: string; wait?: boolean; langs?: string[]; forceOcr?: boolean } = {},
@@ -544,7 +585,7 @@ export async function resumeOcrJob(
   const previous = resumeLocks.get(jobId)
   const run = (previous ?? Promise.resolve(null))
     .catch(() => null)
-    .then(() => resumeOcrJobInner(jobId, options))
+    .then(() => withJobResumeLock(jobId, () => resumeOcrJobInner(jobId, options)))
   resumeLocks.set(jobId, run)
   try {
     const manifest = await run
