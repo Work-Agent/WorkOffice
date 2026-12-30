@@ -132,16 +132,8 @@ try {
   const xlsx = installed.find((item) => item.id === 'xlsx')
   assert.equal(xlsx?.stage, 'ready', 'xlsx 冷启动未 ready')
   assert.equal(xlsx?.version, pkgVersion)
-  // 渐进式技能：4 个技能目录都应被宿主装载并识别为同一插件。
-  const expectedSkills = [
-    'xlsx',
-    'xlsx-read',
-    'xlsx-write',
-    'xlsx-analysis',
-    'xlsx-analysis-advanced',
-    'xlsx-large-data',
-    'xlsx-recovery',
-  ]
+  // 渐进式技能：只装载一个 xlsx 主技能（任务知识在 references/ 按需读取）。
+  const expectedSkills = ['xlsx']
   let skillsResult = { ok: false, data: [] }
   for (let attempt = 0; attempt < 50; attempt += 1) {
     skillsResult = await session.shell.evaluate(() =>

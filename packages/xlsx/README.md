@@ -118,10 +118,12 @@ xlsx.apply → (有租约) 事件 → Univer 事务 → save → ack
 - 页面 live 优先：已打开页面且快照完整覆盖请求范围/整表（≤20000 格）时 `inspect/query/diagnose`、分析及高级 range 使用页面 live 数据（`source:'page'`、`live:'page'`），liveSnapshot 物化为同一 Relation 后走同一 QueryService/ResultProcessor；
   超限、懒加载页面仅加载预览窗口（`loadedRange` 不覆盖）、跨文件 sources、多 Sheet 未指定 sheet 或页面不支持时回退磁盘并显式带 `live-edits-not-included` / `live:'disk-fallback'`；
   普通 `range`/`find` 越出已加载范围或页面搜索不完整时同样回退磁盘，避免空白/假 0 命中。
-- 渐进式技能（`skills/`）：`xlsx` 主技能只保留全局边界/命令总表/令牌/路由；按需加载
-  `xlsx-read`（读取/格式/locate）、`xlsx-write`（create/apply/排序/公式/CSV 写入）、
-  `xlsx-analysis`（`xlsx.inspect` → `xlsx.query` → 按需 `xlsx.diagnose` 主流程，兼容 `xlsx.analyze`）、`xlsx-analysis-advanced`（只读 SQL/JOIN/GROUPING SETS/批量查询、pivot/多区域）、
-  `xlsx-large-data`（大表/分页/采样/缓存/限额）、`xlsx-recovery`（错误码/重试/降级）。
+- 渐进式技能（`skills/`）：只有 `xlsx` 是模型匹配入口，主 `SKILL.md` 保留任务路由/通用规则/提问建议/默认值；任务知识按需读取 `references/`：
+  `read-write.md`（读取/写入/格式/locate/排序/公式/CSV）、
+  `analysis.md`（`xlsx.inspect` → `xlsx.query` → 按需 `xlsx.diagnose` 主流程，兼容 `xlsx.analyze`）、
+  `analysis-advanced.md`（跨文件 JOIN/`GROUPING SETS`/批量查询、pivot/多区域）、
+  `large-data.md`（大表/分页/采样/缓存/限额）、`recovery.md`（错误码/重试/降级）；
+  `examples/` 保存读取/分析/转换的最小示例。旧的 6 个子技能目录已删除，统一收敛为单入口 `xlsx`。
 
 ## 页面与设置
 

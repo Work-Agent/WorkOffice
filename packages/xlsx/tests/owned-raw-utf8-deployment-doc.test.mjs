@@ -9,7 +9,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const repoRoot = join(root, '..', '..')
 const guidePath = join(repoRoot, 'docs/xlsx/xlsx-owned-raw-utf8-deployment-guide.md')
 const indexText = readFileSync(join(repoRoot, 'docs/xlsx/README.md'), 'utf8')
-const skillText = readFileSync(join(root, 'skills/xlsx-large-data/SKILL.md'), 'utf8')
+const skillText = readFileSync(join(root, 'skills/xlsx/references/large-data.md'), 'utf8')
 const guide = readFileSync(guidePath, 'utf8')
 
 function jsonBlocks(text) {

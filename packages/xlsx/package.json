@@ -39,13 +39,7 @@
       }
     ],
     "skills": [
-      "skills/xlsx",
-      "skills/xlsx-read",
-      "skills/xlsx-write",
-      "skills/xlsx-analysis",
-      "skills/xlsx-analysis-advanced",
-      "skills/xlsx-large-data",
-      "skills/xlsx-recovery"
+      "skills/xlsx"
     ]
   },
   "scripts": {

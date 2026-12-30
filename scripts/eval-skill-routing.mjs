@@ -64,10 +64,12 @@ function parseSkill(dir) {
   const name = text.match(/^---[\s\S]*?^name:\s*["']?([^\n"']+)/m)?.[1]?.trim()
   const description = text.match(/^---[\s\S]*?^description:\s*(.+)$/m)?.[1]?.trim() ?? ''
   if (!name || !description) throw new Error(`${dir} 缺少 name/description`)
-  return { name, description }
+  const disabled = /^disable-model-invocation:\s*true\s*$/m.test(text)
+  return { name, description, disabled }
 }
 
-const skills = skillDirs.map(parseSkill)
+// 与宿主一致：disable-model-invocation 的兼容别名不出现在技能匹配列表。
+const skills = skillDirs.map(parseSkill).filter((skill) => !skill.disabled)
 const knownNames = new Set(skills.map((skill) => skill.name))
 const casesAll = JSON.parse(readFileSync(casesPath, 'utf8'))
 const only = new Set(
@@ -95,7 +97,7 @@ const ROUTE_SYSTEM_PROMPT = [
   '下面列出当前插件可用的所有技能（name + description）。请根据用户请求判断：在执行任务前，你应当先读取哪些技能的 SKILL.md。',
   '规则：',
   '- 只输出严格 JSON：{"skills":["技能名1","技能名2"]}，不要输出解释、markdown 或其它字段。',
-  '- 按读取顺序排列，优先选择最具体的任务技能；全局入口 xlsx 只在确实需要通用规则时同时选中；最多选 3 个。',
+  '- 按读取顺序排列；只选择当前可用的匹配技能，不猜测不存在的旧技能别名。',
   '- 不要假设不存在的命令；仅根据 description 路由。',
   '',
   availableSkillsBlock,

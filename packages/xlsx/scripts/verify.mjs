@@ -428,17 +428,8 @@ check('wasm 产物', () => {
 
 check('渐进式技能', () => {
   const dirs = manifest.skills ?? []
-  assert.deepEqual(dirs, [
-    'skills/xlsx',
-    'skills/xlsx-read',
-    'skills/xlsx-write',
-    'skills/xlsx-analysis',
-    'skills/xlsx-analysis-advanced',
-    'skills/xlsx-large-data',
-    'skills/xlsx-recovery',
-  ])
+  assert.deepEqual(dirs, ['skills/xlsx'])
   const names = new Set()
-  const bodies = new Map()
   for (const dir of dirs) {
     const file = join(root, dir, 'SKILL.md')
     assert.ok(existsSync(file), `缺少 ${dir}/SKILL.md`)
@@ -446,36 +437,35 @@ check('渐进式技能', () => {
     const name = text.match(/^---[\s\S]*?^name:\s*["']?([^\n"']+)/m)?.[1]?.trim()
     const desc = text.match(/^---[\s\S]*?^description:\s*(.+)$/m)?.[1]?.trim() ?? ''
     assert.ok(name, `${dir}/SKILL.md 缺 name`)
-    assert.ok(desc && desc.length <= 1024, `${dir}/SKILL.md description 缺失或超过 1024 字符`)
+    assert.ok(desc && desc.length <= 200, `${dir}/SKILL.md description 缺失或超过 200 字符`)
     assert.equal(names.has(name), false, `技能重名：${name}`)
     names.add(name)
     assert.match(text, /^## 提问建议\s*$/m, `${dir}/SKILL.md 缺少「提问建议」节`)
-    bodies.set(name, text)
+    assert.equal(/^disable-model-invocation:\s*true\s*$/m.test(text), false, 'xlsx 主技能应可被模型匹配')
   }
-  const main = bodies.get('xlsx') ?? ''
-  for (const name of [
-    'xlsx-read',
-    'xlsx-write',
-    'xlsx-analysis',
-    'xlsx-analysis-advanced',
-    'xlsx-large-data',
-    'xlsx-recovery',
-  ])
-    assert.ok(main.includes(name), `主技能未提及按需加载 ${name}`)
-  for (const token of ['xlsx.analyze', 'xlsx.read', 'xlsx.inspect', 'xlsx.query', 'xlsx.diagnose', 'needsDiagnose', 'unrelatedWarnings'])
+  const mainPath = join(root, 'skills/xlsx/SKILL.md')
+  const main = readFileSync(mainPath, 'utf8')
+  assert.ok(main.split(/\r?\n/).length - 1 <= 120, '主技能超过 120 行')
+  for (const token of ['xlsx.analyze', 'xlsx.read', 'xlsx.inspect', 'xlsx.query', 'xlsx.diagnose', 'xlsx.guide', 'xlsx.create', 'xlsx.apply', 'needsDiagnose', 'unrelatedWarnings'])
     assert.ok(main.includes(token), `主技能缺少命令/规则 ${token}`)
-  for (const token of ['xlsx.locate', 'what', 'layout', 'format', 'find', 'range'])
-    assert.ok((bodies.get('xlsx-read') ?? '').includes(token), `xlsx-read 缺少关键字段 ${token}`)
-  for (const token of ['xlsx.guide', 'xlsx.create', 'xlsx.apply', 'dryRun', 'structureEpoch'])
-    assert.ok((bodies.get('xlsx-write') ?? '').includes(token), `xlsx-write 缺少关键字段 ${token}`)
-  for (const token of ['xlsx.analyze', 'xlsx.inspect', 'xlsx.query', 'xlsx.diagnose', 'schema', 'profile', 'aggregate', 'unitUnknown', 'overrides', 'nextCursor', 'needsDiagnose', 'unrelatedWarnings', 'affectedWarnings'])
-    assert.ok((bodies.get('xlsx-analysis') ?? '').includes(token), `xlsx-analysis 缺少关键字段 ${token}`)
+  const refs = Object.fromEntries(
+    ['read-write', 'analysis', 'analysis-advanced', 'large-data', 'recovery'].map((name) => [
+      name,
+      readFileSync(join(root, 'skills/xlsx/references', `${name}.md`), 'utf8'),
+    ]),
+  )
+  for (const name of Object.keys(refs))
+    assert.ok(main.includes(`references/${name}.md`), `主技能未路由 references/${name}.md`)
+  for (const token of ['xlsx.read', 'xlsx.locate', 'layout', 'format', 'find', 'range', 'xlsx.guide', 'xlsx.create', 'xlsx.apply', 'dryRun', 'structureEpoch'])
+    assert.ok(refs['read-write'].includes(token), `read-write.md 缺少 ${token}`)
+  for (const token of ['xlsx.analyze', 'xlsx.inspect', 'xlsx.query', 'xlsx.diagnose', 'schema', 'profile', 'aggregate', 'unitUnknown', 'overrides', 'nextCursor', 'needsDiagnose', 'unrelatedWarnings', 'affectedWarnings', 'coverage', 'lineage', 'live-edits-not-included', '20,000'])
+    assert.ok(refs['analysis'].includes(token), `analysis.md 缺少 ${token}`)
+  for (const token of ['joins', 'pivot', 'having', 'caseWhen', 'bucket', 'matrix', 'melted', 'key-value', 'repeated-cards', 'analysis.invalid-pivot', 'sources[].ref', '跨文件', 'xlsx.query', 'GROUPING SETS', 'queries'])
+    assert.ok(refs['analysis-advanced'].includes(token), `analysis-advanced.md 缺少 ${token}`)
+  for (const token of ['25,000,000', '1,048,576', 'maxRows', 'where', 'cursor', '20,000', 'exact', 'analysisCacheMaxBytes', 'command.too-large', 'xlsx.query', 'GROUPING SETS', 'fallback 不是峰值内存保护'])
+    assert.ok(refs['large-data'].includes(token), `large-data.md 缺少 ${token}`)
   for (const token of ['command.stale', 'command.timeout', 'command.too-large', 'live-edits-not-included', 'engine.duckdb-crashed', 'analysis.invalid-sql', 'analysis.query-failed', 'analysis.query-requires-flat-source', 'analysis.batch-too-many-queries', 'analysis.batch-budget-exceeded'])
-    assert.ok((bodies.get('xlsx-recovery') ?? '').includes(token), `xlsx-recovery 缺少关键错误码 ${token}`)
-  for (const token of ['joins', 'pivot', 'having', 'caseWhen', 'bucket', 'matrix', 'xlsx.query', 'GROUPING SETS', 'queries'])
-    assert.ok((bodies.get('xlsx-analysis-advanced') ?? '').includes(token), `xlsx-analysis-advanced 缺少 ${token}`)
-  for (const token of ['maxRows', 'where', 'cursor', '20,000', 'analysisCacheMaxBytes', 'xlsx.query', 'GROUPING SETS'])
-    assert.ok((bodies.get('xlsx-large-data') ?? '').includes(token), `xlsx-large-data 缺少 ${token}`)
+    assert.ok(refs['recovery'].includes(token), `recovery.md 缺少 ${token}`)
 })
 
 check('第三方许可与声明', () => {

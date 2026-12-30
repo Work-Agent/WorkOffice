@@ -1,125 +1,116 @@
 ---
 name: xlsx
-description: 读写工作区里的单个 .xlsx / .xlsm / .xltx / .csv 工作簿的技能总入口（10 个命令：xlsx.guide / xlsx.read / xlsx.inspect / xlsx.query / xlsx.diagnose / xlsx.analyze / xlsx.locate / xlsx.create / xlsx.apply / xlsx.page）。按任务渐进式加载：读表用 xlsx-read，写/排序/公式/新建用 xlsx-write，inspect→只读 SQL query→按需 diagnose 分析主链路用 xlsx-analysis，多文件 JOIN/pivot/结构化 spec 用 xlsx-analysis-advanced，大表分页/采样/性能用 xlsx-large-data，报错恢复用 xlsx-recovery。禁止用 write/edit 改 .xlsx。
+description: 处理单个 Excel 工作簿的读取、写入、数据分析、大文件与恢复；按任务读取 references 下的任务知识。适用于 .xlsx/.xlsm/.xltx/.csv/.tsv；禁止用 write/edit 改表格，PDF/Word/PPT 不在本技能范围。
+version: 2.0.0
+tags:
+  - xlsx
+  - spreadsheet
+  - data-analysis
+capabilities: [xlsx.guide, xlsx.read, xlsx.inspect, xlsx.query, xlsx.diagnose, xlsx.analyze, xlsx.locate, xlsx.create, xlsx.apply]
 ---
 
-## 渐进式加载（先读这里）
+# Excel 工作簿处理
 
-本技能只放**全局边界、真实命令总表、令牌规则与路由**；具体命令细节和特殊执行策略按需读取同目录兄弟技能（在 `available_skills` 找到对应 `<location>`，用 `read` 读取其 `SKILL.md`；不要一次全部加载）：
+## 何时使用 / 何时不用
 
-| 任务 | 加载技能 | 内容 |
-| --- | --- | --- |
-| 读表、看结构/范围、查值、公式、查找、格式、版式、隐藏行列、`xlsx.locate` | `xlsx-read` | 读取类命令规范与返回字段 |
-| 新建工作簿、`xlsx.apply` 写入、排序、公式写回、CSV 写入限制 | `xlsx-write` | 写入类命令、令牌与回滚 |
-| 分析主链路：`xlsx.inspect` → 只读 SQL `xlsx.query` → 按需 `xlsx.diagnose`；旧 `schema`/`profile`/`aggregate` 兼容 | `xlsx-analysis` | 三层分析流程、查询级 quality、口径确认与按需诊断 |
-| 跨 Sheet / 跨文件 JOIN、多 CSV 星型模型、pivot、日期分桶、多区域规范化视图、复杂 spec | `xlsx-analysis-advanced` | 高级分析配方与语义 |
-| 大工作簿、百万行/千万格、分页 `range`、采样/exact、缓存预算、页面 live 回退 | `xlsx-large-data` | 大表查询策略与限额 |
-| 任意错误码、超时、stale、页面不可用、降级、重试与恢复 | `xlsx-recovery` | 诊断与恢复决策表 |
+- 使用：读取、修改、新建或分析单个 Excel 工作簿；多阶段任务（如读取 → 分析 → 写新工作簿）统一由本技能组织；大文件、截断、降级或错误恢复也由本技能路由到对应参考。
+- 不使用：PDF、Word、PowerPoint 等非电子表格文档；目录批量转换或跨文件写入；用户已给出完整命令参数且无需判断的机械调用。
+- 禁止用 `write` / `edit` 修改 `.xlsx`；所有写入走 `xlsx.create` 或 `xlsx.apply`。
 
-路由规则：
+## 工作流
 
-- 简单读/写先看本技能总表即可；按任务读取一个主能力技能；
-- 执行中发现大表、复杂分析或错误时，再按需加载对应**策略技能**；
-- **分析汇总禁止用 `range` 抽样估算**：常规路径用 `xlsx.inspect` 拿结构 → 生成只读 SELECT/WITH SQL 调 `xlsx.query`；结构化 `xlsx.analyze` 保留兼容/高级 spec。SQL 只能只读查询，不支持 DDL/DML/多语句；
-- 多文件（如 4 个独立 CSV 星型模型）用 `xlsx.inspect` / `xlsx.query` 的 `sources`（或 `xlsx.analyze` 的 `spec.sources[].ref` + `joins`）一次建模，不要逐表 `read` 明细；
-- 本插件只有一个文件范围：写操作只落当前 `ref`；分析可只读引用其它工作簿/CSV 作为 `sources`。
+1. 识别文件 ref 与用户目标，判断是否为大文件或多阶段任务，并按「任务路由」读取当前阶段所需参考；复杂任务可组合多份参考，不一次加载全部。
+2. 按参考中的工作流与命令选择执行；先 `ws --help xlsx` 核对命令，不猜未知命令或参数。
+3. 分析走硬规则链路：`xlsx.inspect` → 必要时确认口径 → 只读 SQL `xlsx.query` → 检查 `data.quality`（`affectedWarnings` / `needsDiagnose`）→ 仅按需 `xlsx.diagnose`；`unrelatedWarnings` 不追查。
+4. 写前先 `xlsx.guide` 查 op，取基线令牌后提交 `xlsx.apply`；新建用 `xlsx.create`；完成后复读/检查回执并如实汇报降级、采样或截断。
 
-## 分析主流程（硬规则）
+## 任务路由
 
-常规分析只走三步，不要先做整表 `profile` 或拆分 `range`：
+| 任务 | 读取资源 |
+| --- | --- |
+| 查看工作表/单元格/结构/公式/格式/版式，查找与 `xlsx.locate`；修改变更/新建/排序/写报告 | `references/read-write.md` |
+| SQL 查询、汇总、分组、画像、异常排查、结构化 `xlsx.analyze` | `references/analysis.md` |
+| 跨文件 JOIN、pivot、日期分桶、多区域非平表、复杂 spec | `references/analysis.md` + `references/analysis-advanced.md` |
+| 大文件、百万行/千万格、分页 `range`、采样/exact、缓存与超时 | `references/analysis.md` + `references/large-data.md` |
+| 文件损坏、结构异常、错误码、页面不可用、降级与重试决策 | `references/recovery.md` |
 
-```text
-xlsx.inspect（全部表/列/预览质量；多文件传 sources）
-  → Agent 理解字段语义 + 必要时确认口径
-  → xlsx.query（只读 SQL；用 inspect 的 relation 与列 id c0/c1…）
-  → 检查 data.quality：affectedWarnings / skippedRows / needsDiagnose
-       ├─ complete=true 且 needsDiagnose=false → 直接汇报，停止分析
-       ├─ affectedWarnings 含语义提示（如单位）→ 在汇报中说明，不追 profile
-       └─ needsDiagnose=true 或用户要求定位 → 仅对 affectedIssues/cols 调 xlsx.diagnose 一次
-```
+- 常规分析禁止用 `range` 抽样估算全量；`xlsx.analyze` 的 `schema/profile/aggregate` 是兼容/高级路径，非必要不优先；多文件只读分析用 `xlsx.inspect` / `xlsx.query` 的 `sources`（或 `xlsx.analyze` 的 `sources[].ref` + `joins`），写入只落当前 `ref`。
 
-- 查询结果的 `quality.unrelatedWarnings` 与当前 SQL 无关，**不得**因此再调 `profile`、`find` 或二分 `range`；
-- 只有用户明确要求分布/空值/去重画像，或需要非平表/复杂结构化 spec 时，才使用兼容的 `xlsx.analyze`；
-- 不要用 `range` 抽样估算全量；一次 SQL 可用 `GROUPING SETS` 或 `xlsx.query({ queries: [...] })` 合并多个分组/指标。
+## 命令选择
 
-## 范围
-
-- 只处理**单个表格文件**：`.xlsx` / `.xlsm` / `.xltx` / `.csv` / `.tsv`；不支持目录、批量转换、跨文件写入；
-- 旧版 `.xls/.xlsb/.ods/.ots` 首次读/打开时由引擎转成同目录 `.xlsx` 副本，原文件不改；
-- 加密工作簿只读；保存 / 另存 / `apply` 一律拒绝；
-- **禁止用 `write` / `edit` 改 `.xlsx`**；所有写入走 `xlsx.create` 或 `xlsx.apply`。
-
-### `.csv` 通用约束
-
-- 单表 + 值：`xlsx.read` / `xlsx.analyze` 可用；`xlsx.apply` 只接受 cells 组值类 op 与行列增删，格式/合并/对象/多表整批被拒（`command.unsupported`），需要格式请另存/新建 `.xlsx`；
-- 保存按源方言写回（分隔符 / 行尾 / BOM），不要自己拼 CSV 文本；`xlsx.create` 可建单表 `.csv`。
-
-## 助手命令（10 条）
-
-| 命令 | 用途 | 详细规范 |
-| --- | --- | --- |
-| `xlsx.guide({ ref })` | 查四组 op 目录与 schema；写前必调 | `xlsx-write` |
-| `xlsx.read({ ref, what })` | 读原始内容：`context/sheets/range/formulas/find/audit/layout/format`（兼容保留旧分析 what） | `xlsx-read` |
-| `xlsx.inspect({ ref, sheet?, range? })` | **分析先调**：一次返回全部 Sheet/relation、表头、数据区、列 id/类型/角色/单位、预览质量计数与确认项；多文件可传 `sources` | `xlsx-analysis` |
-| `xlsx.query({ ref, sql, limit?, sources? })` | **分析主执行**：只读 SELECT/WITH SQL（单条；表名=inspect relation，列名=列 id `c*`），返回查询级 `quality`；可传 `queries` 批量；禁止 DDL/DML/多语句 | `xlsx-analysis` |
-| `xlsx.diagnose({ ref, sheet?, range?, cols?, issue?, limit? })` | **按需诊断**：只定位 `quality.affectedIssues` 指向列的异常单元格，不做整表 profile | `xlsx-analysis` |
-| `xlsx.analyze({ ref, what, sheet?, range?, cols?, cursor?, spec? })` | 兼容/高级结构化分析：`what=schema/profile/aggregate`；`spec` 支持 overrides/joins/sources[].ref/pivot/median；非必要不优先 | `xlsx-analysis-advanced` |
-| `xlsx.locate({ ref, locator })` | 在已打开页面定位查找/错误/画像 locator | `xlsx-read` |
-| `xlsx.create({ ref, sheets? \| rows? \| csv? })` | 新建文件（ref 必须不存在） | `xlsx-write` |
-| `xlsx.apply({ ref, commands, baseHash?, docRev?, structureEpoch?, dryRun? })` | 按序执行一批 op（≤200），一条被拒=整批回滚 | `xlsx-write` |
-| `xlsx.page` | 页面内部通道；助手不要直接调用 | 内部 |
-
-`bash` 写法：`ws xlsx/xlsx <action> <ref> --arg value`，对象/数组用 JSON 字符串。例如：
-
-```text
-ws xlsx/xlsx read file:///w/a.xlsx --what range --sheet 数据 --range A1:F20
-ws xlsx/xlsx inspect file:///w/a.xlsx --sheet 数据
-ws xlsx/xlsx query file:///w/a.xlsx --sql 'SELECT "c0" AS region, SUM("c1") AS total FROM "数据" GROUP BY "c0" ORDER BY total DESC'
-ws xlsx/xlsx diagnose file:///w/a.xlsx --sheet 数据 --cols c1
-ws xlsx/xlsx analyze file:///w/a.xlsx --what aggregate --sheet 数据 --spec '{"groupBy":[{"col":"c0","as":"region"}],"measures":[{"col":"c1","op":"sum","as":"total"}]}'
-ws xlsx/xlsx apply file:///w/a.xlsx --commands '[{"op":"set_cell","sheet":"数据","address":"B2","value":9}]'
-```
-
-宿主把命令挂成工具时可能是 `xlsx_read` / `xlsx_analyze` 形式；同一命令的不同调用路径。
-
-## 令牌与写前基线（全局规则）
-
-- 读命令（`xlsx.read` / `xlsx.analyze`）结果首行是固定令牌：`hash=… size=…`；有页面时还有 `docRev` / `structureEpoch`；
-- 写批里含 A1 坐标 / 结构类命令要 `structureEpoch`，内容型命令（fill/copy/sort/find）要 `docRev`；从**最近一次**读结果首行取；
-- 写成功回执带新令牌；文件变化/旧令牌报 `command.stale` / `command.stale-index`，重读后再写；
-- `xlsx.apply` 在页面打开时走页面事务，无页面时走引擎网关；`objects` 组需要页面打开（否则 `command.page-unavailable`）。
+- 先 `ws --help xlsx` 核对；未列出的命令不要猜；只按任务目标选命令。
+- 读取/定位：`ws xlsx/xlsx read <ref> --what <what>`、`ws xlsx/xlsx locate <ref> --locator <locator>`；写入：`ws xlsx/xlsx guide <ref>` → `ws xlsx/xlsx apply <ref> --commands '[...]'`；新建用 `ws xlsx/xlsx create <ref>`。
+- 分析：`ws xlsx/xlsx inspect <ref>` → `ws xlsx/xlsx query <ref> --sql 'SELECT ...'` → 按需 `ws xlsx/xlsx diagnose <ref> --cols <c*>`；兼容结构化分析用 `ws xlsx/xlsx analyze <ref> --what schema|profile|aggregate`。
 
 ## 提问建议
 
-### 1. 判断规则
+### 判断规则
 
-- 用户已经明确给出 sheet / range / 行列 / 口径 / 输出目标时，不要提问，直接执行。
-- 只有「必须确认」表里的信息缺失，且不同取值会改变命令结果时才问。
-- 先尝试用 `xlsx.inspect` / `xlsx.read` / `layout` 自己确认；一次任务最多一张提问卡，最多 4 题，每题 2–6 个选项。
-- 用户「跳过 / 帮我决定」= 采用「默认值」表，并在回复里说明采用了哪些默认口径。
+- 用户已给出 sheet / range / 列 / 筛选 / 分组 / 单位口径 / 输出目标，或 `inspect` 的 `questions` 为空时，不提问直接执行。
+- 仅当缺失信息会改变命令入参或结果时问：`needsConfirmation` / blocking `confirmations`、多区域或视图歧义、`unitUnknown` 或单位混用、要求「全部/完整」但结果 `sampled`/`truncated`/未读完、写入/覆盖目标不明确、高级 spec 的 JOIN 键或 pivot 维度不明确。
+- 先尝试 `inspect` / `read` / `layout` / `query.quality` / `profile` 自行确认；一次最多 4 题、每题 2–6 个选项，`option.value` 用稳定英文标识；用户跳过采用默认值并在回复说明。
 
-### 2. 必须确认
+### 必须确认
 
-| 何时问 | 题干 | 选项示例 | 缺失时的后果 |
+| 何时问 | 题干 | 选项（value → 展示 → 说明） | 缺失时的后果 |
 | --- | --- | --- | --- |
-| `inspect`（或兼容 `schema`）返回 `needsConfirmation=true`、blocking `confirmations`，或表头/汇总行/数据区不确定且用户未指定口径 | 这份表按哪个区域/表头口径分析？ | 采用识别结果 / 把首行当表头 / 排除汇总行 / 指定区域 | 汇总可能重复计数或错列 |
-| 多区域表有多个同样可信的候选区域，用户未说分析哪块 | 要分析哪个区域？ | `primaryRegionId` / 其他区域 id / 指定 sheet+range | 可能分析到无关块 |
-| 数值列 `unitUnknown=true` 或单位混用，而用户要求 `sum/avg/median` | 该列单位和口径怎么处理？ | 按原单位求和 / 标记为不可聚合 / 提供单位换算口径 | 分析被 `analysis.unit-unknown` 拒绝或口径错误 |
-| 用户要求「全部/完整」但结果 `truncated` / `sampled` / 分页未读完 | 是否继续读完剩余页/精确计算？ | 继续读完 / 先按当前样本给结论 | 不能声称完整 |
+| 表头/汇总行/数据区不确定（`confirmations`） | 采用哪个表头/汇总行口径？ | `recognized` → 采用识别结果 · `header_rows` → 指定表头行 · `exclude_summary` → 排除汇总行 · `override` → overrides 修正 | 错列或重复计数 |
+| 多区域/视图未指定或有歧义 | 读取/分析哪个区域或视图？ | `primary` → 主区域默认视图 · `region` → 指定区域 id/range · `sheet_range` → 指定 sheet+range · `view` → 规范化视图（如 melted） | 范围或口径不同 |
+| 数值列 `unitUnknown` 或单位混用且要做 `sum/avg/median` | 该列单位/口径如何确认？ | `as_is` → 按原单位确认可聚合 · `describe_only` → 只描述不聚合 · `convert` → 提供单位换算 | `analysis.unit-unknown` 或量纲错误 |
+| 用户要求「全部/完整」但结果采样/截断/未读完 | 继续读完/精确算还是先按当前结果？ | `next_page` → 继续读完下一页（按 nextCursor） · `exact` → 改用 exact（受预算约束） · `current` → 先按当前样本并标注覆盖度 | 不能声称完整 |
+| 写入/覆盖目标或高级口径不明确 | 采用哪个目标/口径？ | `current` → 当前工作簿/位置 · `new_sheet` → 新建工作表 · `new_file` → 新建工作簿 · `custom_keys` → 指定 JOIN 键/连接 · `truncate` → pivot 按上限截断 | 写错位置、结果膨胀或列不完整 |
 
-### 3. 默认值（用户跳过 / 没提及时用）
+### 默认值
 
-| 入参 | 默认值 | 理由 |
+| 参数 | 默认值 | 说明 |
 | --- | --- | --- |
-| 表头与汇总行 | 采用 `inspect`（或兼容 `schema`）识别的 `headerRows` 与 `excludedRows`（默认排除汇总行） | 避免把合计当明细 |
-| 多区域选择 | `schema.primaryRegionId` | 主区域优先 flat 且面积最大 |
-| 公式值 | 使用文件缓存值，不重算并标注缓存风险 | 引擎不保证重算 |
-| 区域/视图 | 区域默认视图（flat→flat，matrix→melted 等） | 规范化后再聚合 |
-| 单位不清 | 按原值报告并注明未确认，不自行换算 | 防量纲错误 |
-| 分页/采样 | 按返回的 `coverage` / `nextCursor` 如实汇报 | 不把样本当全量 |
+| 表头与汇总行 | `inspect`/`schema` 识别的 `headerRows` / `excludedRows`（默认排除汇总行） | 防重复计数 |
+| 区域与视图 | `primaryRegionId` + 默认视图（matrix→melted 等） | 主区域优先 flat |
+| 公式值 | 文件缓存值，不重算 | 汇报标注缓存风险 |
+| 单位缺失 | 按原值报告并注明未确认，不自行换算 | 防量纲错误 |
+| 采样/分页 | 按 `coverage` / `nextCursor` 如实汇报 | 不把样本或截断当全量 |
 
-### 4. 不要问
+### 不要问
 
-- 能从 `inspect` / `context` / `sheets` / `layout` / `query.quality` / `grep` 得到的信息；
-- 用户已经给出的区域、列、筛选条件、分组、度量或输出目标；
-- 只是为了让回答更保险、但不改变命令参数的问题。
+- 能从 `xlsx.inspect` / `xlsx.read` / `layout` / `query.quality` / `schema` 直接读到的信息。
+- 用户已经明确给出的区域、列、筛选、分组、度量、单位或输出目标。
+- 只影响观感或不改变命令入参的问题。
+
+## 默认值
+
+| 参数 | 默认值 | 使用说明 |
+| --- | --- | --- |
+| 表头与汇总行 | `inspect`/`schema` 识别的 `headerRows` / `excludedRows`（默认排除汇总行） | 缺参、跳过或委托时采用 |
+| 区域与视图 | `primaryRegionId` + 默认视图（flat→flat，matrix→melted 等） | 多区域未指定时采用 |
+| 公式值与单位 | 公式用文件缓存值不重算；单位缺失按原值报告不换算 | 结果中注明缓存/单位风险 |
+| 采样/分页/读取 | 按 `coverage` / `nextCursor` 汇报；sheet 默认首张有数据的表，range 从 A1 起；大表 >50,000 行采样 256 行并标注 sampled | 大表分页见 `references/large-data.md` |
+| JOIN/pivot/写入/页面回退 | JOIN 默认 `inner`；pivot 上限默认 200；写报告新建工作簿/说明表；>20,000 格用磁盘并带 `live-edits-not-included` | 显式要求再改，不把磁盘结果说成页面数据 |
+
+采用默认值时须在回复中说明采用了哪些默认口径。
+
+## 异常与恢复
+
+| 失败形态 | 处置 |
+| --- | --- |
+| `command.stale` / `command.stale-index` / `command.page-unavailable` | 令牌过期重读取新基线，不重放旧写批；页面未打开先让用户打开，`objects` 组不能绕过 |
+| `command.too-large` / `command.timeout` / `engine.duckdb-crashed` | 缩小范围/列/行/limit 或改分页/聚合采样；崩溃由服务层重建重试一次，仍失败则缩小规模并报告错误码 |
+| `analysis.unit-unknown` / `analysis.not-numeric` / `analysis.not-aggregatable` | 用 `overrides.columns` 提供 `unit`/`aggregatable` 或换列/换 op；不要绕过硬算 |
+| `analysis.invalid-sql` / `analysis.query-failed` / `analysis.query-requires-flat-source` | 改写只读单条 SELECT/WITH；按 `inspect` relation/列 id 修正；非 flat 用规范化视图或 flat 源 |
+| `live-edits-not-included` / `truncated=true` / `complete=false` / `nextCursor` | 说明结果基于磁盘或未读完；按 cursor 续读或缩小范围，不得声称全部/完整 |
+
+完整错误码与重试/降级策略见 `references/recovery.md`。
+
+## 边界与禁止
+
+- 只处理单个表格文件：`.xlsx` / `.xlsm` / `.xltx` / `.csv` / `.tsv`；旧版 `.xls/.xlsb/.ods/.ots` 首次读/打开时转为同目录 `.xlsx` 副本；加密工作簿只读。
+- 禁止用 `write` / `edit` 改 `.xlsx`；写入走 `xlsx.create` 或 `xlsx.apply`；一批 ≤200 条，一条被拒整批回滚。
+- CSV 为单表 + 值：`xlsx.apply` 只接受 cells 值类 op 与行列增删；格式/合并/对象/多表整批被拒（`command.unsupported`），需要格式请另存/新建 `.xlsx`。
+- SQL 只允许只读单条 `SELECT/WITH`，禁止 DDL/DML/ATTACH/COPY/PRAGMA/SET/多语句/文件表函数；不编造数据或命令名；降级、采样、截断、跳过错误值必须如实声明；参考文件只提供知识与策略，不授予命令权限。
+
+## 参考资源
+
+- `references/read-write.md`：读取（`layout` / `format` / `find` / `range` / `xlsx.locate`）与写入（`xlsx.guide` / `xlsx.create` / `xlsx.apply`、令牌、排序、CSV）时读取。
+- `references/analysis.md`：`xlsx.inspect` → `xlsx.query` → 按需 `xlsx.diagnose`、兼容 `xlsx.analyze`、overrides 与采样时读取；普通分析不足时继续读 `references/analysis-advanced.md`。
+- `references/large-data.md`：大文件、分页 `range`、采样/exact、缓存预算、页面 live 回退与超时时读取。
+- `references/recovery.md`：遇到错误码、异常、结构损坏、截断/降级或不确定是否重试时读取。
+- `examples/read-workbook.md` / `examples/analyze-workbook.md` / `examples/transform-workbook.md`：读取、分析、写入与新建报告示例。
