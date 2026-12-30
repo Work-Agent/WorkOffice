@@ -34,10 +34,10 @@
 2. **真实业务案例 fixture**：已基于 `D:/A_TEST/市场部年终汇报.pptx`（14 页）脱敏固化 `tests/fixtures/p0-real-case.mjs` + 预期失败样例（缺章节/超预算/数字单位粘连），验收报告见 `docs/pptx-real-case-validation-report.md`。原旧文件保留在 `D:/A_TEST`，不再把「缺真实 fixture」列为遗留。
 3. **P0-B1/B2 提交合并**：评审拍板**有条件接受**（同一功能契约允许合并，保留逻辑边界与独立测试组）：`tests/deck-plan.test.mjs` 保留 DeckPlan 自身完整性 / plan-pages 对账独立用例，`tests/p0-real-case.test.mjs` 保留真实需求覆盖率追踪用例（四重点→议程→章节/内容页）。
 4. **P1-B quality 门禁策略**：评审拍板三阶段——当前 `quality:true` 显式可选 → 稳定期正式交付流程默认启用 → 强制期 `deliver` 强制执行；强制的是交付门禁，不强制所有内部编辑；结果分 blocking/warning/info（规范化记录等非阻断），避免为过门禁做不合理内容删减。
-5. **Telemetry**：P3 验证方案仍为草案，未实施；不混入 P0。
+5. **真实案例验证**：真实 14 页案例已固化并验收；生产使用效果评估不再作为本冻结范围。
 
 ## 5. 后续建议顺序
 
 1. 评审 P0 实现与历史问题清单，冻结 P0；
 2. 再决定是否启动 P1-A（基于 DeckPlan 内容密度/数据维度与版式容量适配）与 P1-B（统一内容质量门禁）；
-3. 生产 Agent 使用效果验证（telemetry）与 T 实验保持独立工作项，不混入 P1。
+3. 真实业务案例与 PPTX 质量回归基准建设、T 实验保持独立工作项，不混入 P1。

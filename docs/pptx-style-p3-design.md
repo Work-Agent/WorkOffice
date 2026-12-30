@@ -115,7 +115,7 @@ type LayoutParams =
 1. 失败案例来源与原始样例（含可复现脚本/输入）；
 2. 现有 25 个版式为什么无法满足（能力矩阵/容量上限/内容丢失）；
 3. 使用低层 `elements` 是否能合理解决（需要手写元素/坐标工作量、可靠性/audit 风险）；
-4. 失败频率、影响程度、复现情况（无生产 telemetry 时应明确证据缺口与补证方案）；
+4. 失败频率、影响程度、复现情况（无生产使用数据时应明确证据缺口与后续真实案例补证方案）；
 5. 候选版式优先级与不做的理由。
 
 ### 1.5 统一内容降级协议（冻结）
@@ -267,7 +267,7 @@ P3 新增版式不能只在 `LAYOUT_NAMES` 注册；必须让 Agent 知道何时
 
 **P3-0 结束条件（全部满足才进入 P3-C）**：
 
-1. 真实失败案例有证据（可复现样例 + 失败频率/影响/复现说明；无生产 telemetry 时明确缺口与后续补证方式）；
+1. 真实失败案例有证据（可复现样例 + 失败频率/影响/复现说明；无生产使用数据时明确缺口与后续真实案例补证方式）；
 2. 首批 1–2 个版式确定（含优先级与不做理由）；
 3. `params` 接口与各候选 schema/上限/降级协议冻结；
 4. TemplateGallery 清理范围确认（调用链 grep 结果）；
@@ -282,7 +282,7 @@ P3 新增版式不能只在 `LAYOUT_NAMES` 注册；必须让 Agent 知道何时
 - **视觉回归负担**：覆盖矩阵抽样（不全排列），L4 只抽检不像素 diff。
 - **清理回归**：P3-A 单独小提交；i18n shards / host-surface 白名单 / 类型生成全套门禁。
 - **跨阶段边界**：不改 P0–P2 冻结语义；O-P2-9 保持不开放。
-- **证据缺口**：仓库内没有生产级 Agent 失败 telemetry 时，P3-0 必须如实说明，并以可复现实验 + 案例入口（后续真实任务反馈）补证，不假装统计结论。
+- **证据缺口**：仓库内没有生产级 Agent 失败记录/使用统计时，P3-0 必须如实说明，并以可复现实验 + 后续真实案例补证，不假装统计结论。
 
 ---
 
@@ -374,7 +374,7 @@ P3 新增版式不能只在 `LAYOUT_NAMES` 注册；必须让 Agent 知道何时
   - `benchmarks/style-samples.mjs`：在 `corporate-light` / `consulting-navy` / `bold-red` 3 个代表预设追加 org_chart 页（L4 共 53 张）；`benchmarks/visual.mjs` 新增独立 `org-chart` golden case（旧 3 个 golden 内容保持不变，新增 `benchmarks/golden/org-chart.txt`）。
   - 旧 6 预设 48 组 hash 基线未变；未修改旧版式允许项。
 
-**L4 人工/Agent 抽检记录（诚实标注）**：已查看 `.render/style/{corporate-light,consulting-navy,bold-red}/page-6.png`（浅/深/强调 3 套）：三层层级与正交连接线阅读清晰，根节点强调块克制，卡片内姓名/角色/备注层级可读，无溢出/遮挡/明显拥挤；仅作视觉抽检素材，不作为像素 diff 门禁。仓库仍无生产 Agent 失败 telemetry（P3-0 声明的证据缺口不变）。
+**L4 人工/Agent 抽检记录（诚实标注）**：已查看 `.render/style/{corporate-light,consulting-navy,bold-red}/page-6.png`（浅/深/强调 3 套）：三层层级与正交连接线阅读清晰，根节点强调块克制，卡片内姓名/角色/备注层级可读，无溢出/遮挡/明显拥挤；仅作视觉抽检素材，不作为像素 diff 门禁。仓库仍无生产 Agent 失败记录/使用统计（P3-0 声明的证据缺口不变）。
 
 **验收**：`npx tsc --noEmit`；全量测试 **207 pass**；`npm run gate:style`（97 项样式测试 + golden）通过；`npm run gate:style:full` 通过（53 张 L4）；`npm run verify`；`build --page-only`；旧 48 基线哈希不变。
 
@@ -423,7 +423,7 @@ P3 新增版式不能只在 `LAYOUT_NAMES` 注册；必须让 Agent 知道何时
 - **SKILL / docs 同步**：`skills/pptx/SKILL.md` 已更新至 27 种版式（`org_chart`、`roadmap` 的适用/不适用、正常/边界/错误示例、与 `team_grid`/`three_column_cards`/`timeline_horizontal` 的选择对比、超限不静默截断说明）；`stylesBlock` 参数化指南与 PresetGuide `layoutPreferences` 同源（`tests/org-chart.test.mjs` / `tests/roadmap.test.mjs` 覆盖）。
 - **check / outline 提示复核**：pages 错误带字段路径（`p{i} error: params...`）；outline 版式名必须存在（未知 → error）；outline 仅有规划信息只校验版式名，带完整 `params` 执行同一 Schema；固定版式传 `params` 只 warning 忽略；check/create notes 包含省略汇总/未知字段/超容量警告。
 - **designLanguage 样板评估（O-P3-6，仅评估不引入 schema）**：10 套预设 × 3 个 `artDirections` 的既有视觉签名（tone/density/decor + palette accent/bgContent + radius + titleFont + h1）已能稳定区分方向（`tests/art-direction.test.mjs` 断言任意两方向 ≥2 个可执行视觉字段不同），场景/视觉家族/差异说明已由 `STYLE_SCENES`、`PresetGuide.visualFamily/visualTraits/differences` 以非渲染 metadata 表达；新增 `designLanguage` 字段不会带来新的渲染语义，只会与这些元数据重复，**P3 不加入 schema**，保留为后续有真实跨版式评估需求时再议。
-- **完整回归与证据边界**：`npx tsc --noEmit`；全量测试 **217 pass**；`npm run gate:style`（107 项样式测试 + golden skeleton）通过；`npm run gate:style:full` 通过（56 张 L4 样张，PNG 仅人工/Agent 抽检不入门禁）；`npm run verify`；`build --page-only`；旧 6 预设 48 组 hash 基线不变；旧版式允许项未改；T 实验未混入任何 P3 提交。诚实说明：仓库仍没有生产 Agent 失败 telemetry，P3-0 证据缺口与后续补证方式保持有效；L4 视觉抽检为人工/Agent 抽样记录，不是统计结论。
+- **完整回归与证据边界**：`npx tsc --noEmit`；全量测试 **217 pass**；`npm run gate:style`（107 项样式测试 + golden skeleton）通过；`npm run gate:style:full` 通过（56 张 L4 样张，PNG 仅人工/Agent 抽检不入门禁）；`npm run verify`；`build --page-only`；旧 6 预设 48 组 hash 基线不变；旧版式允许项未改；T 实验未混入任何 P3 提交。诚实说明：仓库仍没有生产 Agent 失败记录/使用统计，P3-0 证据缺口与后续补证方式保持有效；L4 视觉抽检为人工/Agent 抽样记录，不是统计结论。
 
 **提交**：独立提交（见 git 历史 P3-D commit）。
 
@@ -473,17 +473,12 @@ P3 新增版式不能只在 `LAYOUT_NAMES` 注册；必须让 Agent 知道何时
 - `benchmarks/style-samples.mjs` 渲染时读取清单并写入 `review.json` / `review.md`；清单缺少条目直接失败（防止新增第 28 个版式/样板漏登记）。`tests/style-sample-manifest.test.mjs` 校验 56 条组合、路径、fixture、状态值、无重复/无遗漏。
 - 状态如实标注：6 张 `org_chart` / `roadmap` 参数化样板为 `reviewed-pass`（P3 已人工查看并记录观察）；既有 50 张 P1 预设样张标为 `pending`（本轮 P3 未逐张重新人工抽检，不伪称已抽检），后续可按清单补抽检并更新状态。
 
-**6. 生产 telemetry 后续独立工作项（不判定 P3 未完成）**
+**6. 真实业务案例与质量回归基准（后续独立工作项，不判定 P3 未完成）**
 
-仓库内仍无生产 Agent 使用 telemetry；当前测试/基线只证明实现正确性、已知失败案例覆盖、参数化边界与已知样板视觉质量，不能证明真实生产中 Agent 版式选择已改善。作为后续独立工作项，最少采集（不采集完整业务文案，仅结构/错误类型/匿名统计）：
+仓库内仍无生产 Agent 使用统计；当前测试/基线只证明实现正确性、已知失败案例覆盖、参数化边界与已知样板视觉质量，不能证明真实生产中 Agent 版式选择已改善。后续不再建设任何采集/上报体系，改为以脱敏真实业务案例 + 可复现质量回归基准验证（见 `docs/pptx-quality-regression-benchmark.md`）：
 
-| 指标 | 用途 |
-| --- | --- |
-| layout selection | Agent 选了什么版式（固定/参数化/低层 elements 比例） |
-| validation failure | 哪些参数/路径导致失败（如 params.items...） |
-| capacity warning | 哪些旧版式发生容量问题、丢弃数量 |
-| content loss risk | 是否存在静默/显式内容丢失风险 |
-| fallback usage | 是否退回旧版式/低层 elements |
-| user correction | 用户是否手动调整或重新生成 |
+- 固化需求输入、DeckPlan、最终 pages 与重点→章节/内容页映射；
+- 固化标题挤行、数字粘连、图表标题重复、卡片内容不足等正反样例；
+- 每次 P0/P1 改动跑完整确定性回归与 quality gate。
 
 **最终门禁（加固提交后重新执行）**：`npx tsc --noEmit`；全量测试 **224 pass**；`npm run gate:style`（114 项样式测试 + golden skeleton）通过；`npm run gate:style:full` 通过（56 张 L4，清单校验通过）；`npm run verify`；`build --page-only`；旧 48 基线哈希不变；P1/P2 提交未改写，P3 提交未混入 T 实验；工作区干净。

@@ -51,7 +51,7 @@ fixture：`tests/fixtures/p0-real-case.mjs`（4 个议程、4 个章节入口、
 
 ## 4. 证据边界（诚实声明）
 
-- 本轮验证的是**确定性插件链路与质量门禁**，不是「重新让 LLM Agent 生成一版完整 14 页」；Agent 是否稳定地先生成 DeckPlan 并正确填参数仍需生产 telemetry 验证（见 P3 验证方案）。
+- 本轮验证的是**确定性插件链路与质量门禁**，不是「重新让 LLM Agent 生成一版完整 14 页」；Agent 是否稳定地先生成 DeckPlan 并正确填参数，改由真实案例与可复现的质量回归基准持续验证（见 `docs/pptx-quality-regression-benchmark.md`）。
 - 旧文件 `市场部年终汇报.pptx` 未纳入仓库 fixture（保留在 `D:/A_TEST`）；fixture 为脱敏后的 14 页重建，保留原业务重点与关键数字。
 - 图表标题与页面标题重复的自动检测、系列名称/单位/口径完整性检查尚未实现（列入 P1-B 深化，不阻塞 P0/P1 首版冻结）。
 - 验收中 `agenda` 版式 4 处 overlap warning 是既有布局问题（P3-B 矩阵已登记）；不计为新版本引入，也不作为新问题豁免依据。

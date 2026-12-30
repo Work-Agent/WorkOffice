@@ -28,7 +28,7 @@
 
 - P1-A 首版基于固定容量表 + DeckPlan 内容密度/证据数/items/images 计数，**不做自动替换版式**（只报错与建议）；文本长度级版式容量（按实际字体度量预估）留待后续迭代校准。
 - P1-B `quality` 为可选显式参数；旧 `outline`/pages 流程不强制。
-- 生产 Agent telemetry 与 T（OOXML Theme）仍为独立工作项，不混入本阶段。
+- 真实业务案例与 PPTX 质量回归基准建设、T（OOXML Theme）仍为独立工作项，不混入本阶段。
 
 
 ## 评审拍板（冻结）

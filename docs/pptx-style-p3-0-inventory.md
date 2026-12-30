@@ -13,7 +13,7 @@
 | --- | --- |
 | 首批参数化版式 | **P3-C1 = `org_chart`**；**P3-C2 = `roadmap`（暂定，见证据缺口复核条件）**；`pricing_table` 为 C2 的指定替换候选；`process_steps` 后置 |
 | 不做四个的原因 | 证据显示 `org_chart` / `roadmap` 已出现**静默内容丢弃**；`process_steps` 的 3–5 步有 `timeline_horizontal` 正常覆盖（失败集中在 >5 步或 agenda 变体）；`pricing_table` 语义缺口大但文本可被卡片/表格兜住，且低层元素成本最高（≈33 元素） |
-| 证据缺口（诚实声明） | 仓库内**没有生产级 Agent 失败 telemetry**；本报告证据 = ①现有 25 版式的 `slice` 容量/能力事实（代码审查）②可复现实验（4 场景 × best-effort 现有版式，记录静默丢失/审计发现）③P1/P2 计划中已记录的缺口方向。**C2 开工前应结合真实使用/失败记录复核一次**（若 `pricing_table` 证据更强则替换 C2；C1 `org_chart` 证据充分无需等待） |
+| 证据缺口（诚实声明） | 仓库内**没有生产级 Agent 失败记录/使用统计**；本报告证据 = ①现有 25 版式的 `slice` 容量/能力事实（代码审查）②可复现实验（4 场景 × best-effort 现有版式，记录静默丢失/审计发现）③P1/P2 计划中已记录的缺口方向。**C2 开工前应结合真实案例/失败记录复核一次**（若 `pricing_table` 证据更强则替换 C2；C1 `org_chart` 证据充分无需等待） |
 | `params` 接口 | 冻结为 `DesignPage.params` 独立对象（`shared/layout-params.ts` schema 校验，`check`/`create`/`outline`（有完整参数时）共用；未知字段 warning、缺失/超限/非法枚举 error 带路径、不允许静默截断/丢弃；固定版式传 `params` → warning 忽略） |
 | C1 `org_chart` schema | 冻结（见 §4.1）：嵌套树 `params.items[{ name, role?, note?, children? }]`，根 1 个、总节点 ≤12、深度 ≤3；超限 error 建议拆页；不静默隐藏子节点 |
 | C2 `roadmap` schema | 冻结（见 §4.2）：`params.phases[{ name, period?, items: string[] }]`，2–5 阶段、每阶段 1–4 项；超限 error；不截断 |
@@ -77,11 +77,11 @@
 - **影响程度（中）**：`process_steps` 在 6 步时静默丢 1 步；改用 `agenda` 虽不丢内容但每条说明与标题重叠（6 条 overlap warning）；3–5 步用 `timeline_horizontal` 正常。
 - **影响程度（中-语义）**：`pricing_table` 文本多数能兜住，但 4 列矩阵无法表达、行对齐丢失；`two_column_comparison` 直接丢第 3 方案。
 - **复现性**：全部结果由固定样本脚本确定性复现（相同输入 → 相同 missing/audit 结果）；无随机因素。
-- **频率证据缺口（诚实声明）**：当前仓库没有生产 Agent 失败日志/telemetry，无法给出真实出现频率统计。现有证据是「场景代表性 × 能力缺口严重度 × 可复现失败」。
-- **补证计划（不新增 telemetry 代码，先靠流程采集）**：
+- **频率证据缺口（诚实声明）**：当前仓库没有生产 Agent 失败日志/使用统计，无法给出真实出现频率统计。现有证据是「场景代表性 × 能力缺口严重度 × 可复现失败」。
+- **补证计划（不新增采集代码，先靠真实案例整理）**：
   1. P3-C1 前不阻塞（`org_chart` 的证据已足够：零层级支持 + 5/9 静默丢失）；
   2. **P3-C2 开工前复核**：收集真实任务中的版式失败记录（review verdicts / `check` audit 警告 / Agent 反馈 / 人工整理样例），若 `pricing_table` 或 `process_steps` 的实际需求与失败高于 `roadmap`，按 O-P3-1 决策规则替换 C2；
-  3. 记录方式：在 P3-C2 决策记录里列明样本来源与数量；若仍无外部数据，按本报告证据暂定 `roadmap` 并标注“无生产 telemetry 的暂定”。
+  3. 记录方式：在 P3-C2 决策记录里列明样本来源与数量；若仍无外部数据，按本报告证据暂定 `roadmap` 并标注“无生产使用数据的暂定”。
 
 ---
 

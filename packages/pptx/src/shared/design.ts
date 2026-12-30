@@ -12,8 +12,7 @@ import { buildLayoutElements, LAYOUT_NAMES, type DesignItem, type DesignPage } f
 import { normalizeImageStyle } from './image-effects'
 import { validateLayoutParams, type PageLayoutIssue } from './layout-params'
 import { normalizeElementsTypography, summarizeTypographyChanges } from './typography'
-import { fixedLayoutCapacityInfo, fixedLayoutCapacityNote } from './layout-fit'
-import { emptyDeckTelemetry, type DeckTelemetry } from './telemetry'
+import { fixedLayoutCapacityNote } from './layout-fit'
 import type { BrandKit } from './brand'
 import { DEFAULT_PRESET, findPreset, presetColors, type StylePreset } from './styles'
 import { validateStyleSpec, type StyleSpec, type StyleValidation } from './style-spec'
@@ -684,18 +683,6 @@ export interface ExpandedDeck {
   /** 有页面走了高层版式 */
   highLevel: boolean
   notes: string[]
-  /** 只读结构遥测旁路（版式选择/容量/回退/参数校验错误；不含业务文案） */
-  telemetry: DeckTelemetry
-}
-
-function telemetryRole(page: DesignPage, layout: string): string {
-  const type = typeof page.type === 'string' ? page.type : ''
-  if (type === 'cover' || layout.startsWith('cover_')) return 'cover'
-  if (type === 'closing' || layout.startsWith('closing_')) return 'closing'
-  if (layout === 'section_divider') return 'section'
-  if (layout === 'agenda') return 'agenda'
-  if (type === 'data') return 'data'
-  return 'content'
 }
 
 /** 高层页面 → 低层 spec。低层页面（自带 elements）原样透传。 */
@@ -706,16 +693,13 @@ export function expandDeck(rawPages: unknown[], styleInput: unknown): ExpandedDe
   const notes = [...style.notes]
   const layoutErrors: PageLayoutIssue[] = []
   const pages: Array<Record<string, unknown>> = []
-  const telemetry = emptyDeckTelemetry()
 
   for (const [index, rawPage] of pagesIn.entries()) {
     const page = (rawPage && typeof rawPage === 'object' ? rawPage : {}) as DesignPage
     if (Array.isArray(page.elements)) {
-      telemetry.layouts.push({ layout: 'elements', source: 'explicit', pageRole: telemetryRole(page, 'elements') })
       pages.push({ ...page, elements: page.elements })
       continue
     }
-    const source: 'explicit' | 'auto' = page.layout === undefined ? 'auto' : 'explicit'
     const requested = page.layout ?? autoLayout(page, index, pagesIn.length)
     const pageWithBrand: DesignPage = {
       ...page,
@@ -729,7 +713,6 @@ export function expandDeck(rawPages: unknown[], styleInput: unknown): ExpandedDe
       notes.push(`p${index}: 未知预设「${String(page.style)}」，按整份风格「${style.spec?.id ?? '无'}」摆`)
     if (!basePreset) {
       notes.push(`p${index}: 没有可用预设，无法展开版式 ${requested}`)
-      telemetry.layouts.push({ layout: requested, source, pageRole: telemetryRole(page, requested) })
       pages.push({ ...page, elements: [] })
       continue
     }
@@ -763,15 +746,11 @@ export function expandDeck(rawPages: unknown[], styleInput: unknown): ExpandedDe
 
     // 参数化版式：schema 校验（check / create / outline 共用同一套）；错误带字段路径，不静默截断。
     const paramCheck = validateLayoutParams({ layout: requested, params: page.params })
-    for (const issue of paramCheck.errors) {
-      layoutErrors.push({ ...issue, page: index })
-      telemetry.layoutValidationErrors.push({ layout: requested, path: issue.path, message: issue.message })
-    }
+    for (const issue of paramCheck.errors) layoutErrors.push({ ...issue, page: index })
     for (const issue of paramCheck.warnings)
       notes.push(`p${index}: warning ${issue.path}: ${issue.message}`)
     for (const note of paramCheck.notes) notes.push(`p${index}: ${note}`)
     if (paramCheck.errors.length > 0) {
-      telemetry.layouts.push({ layout: requested, source, pageRole: telemetryRole(page, requested) })
       pages.push({
         ...pageWithBrand,
         title: pageWithBrand.title,
@@ -784,15 +763,6 @@ export function expandDeck(rawPages: unknown[], styleInput: unknown): ExpandedDe
     }
     const capacityWarning = fixedLayoutCapacityNote(pageWithBrand, requested, index)
     if (capacityWarning) notes.push(capacityWarning)
-    const capacityInfo = fixedLayoutCapacityInfo(pageWithBrand, requested)
-    if (capacityInfo)
-      telemetry.capacityWarnings.push({
-        layout: capacityInfo.layout,
-        warningKind: 'capacity',
-        capacity: capacityInfo.capacity,
-        inputCount: capacityInfo.inputCount,
-        droppedCount: capacityInfo.droppedCount,
-      })
 
     const built = buildLayoutElements(
       { ...pageWithBrand, layout: requested, ...(imageRatio ? { imageRatio } : {}) },
@@ -803,16 +773,6 @@ export function expandDeck(rawPages: unknown[], styleInput: unknown): ExpandedDe
       notes.push(
         `p${index}: 未知版式「${requested}」，按「${fallbackLayout}」摆。可用：${LAYOUT_NAMES.join(' ')}`,
       )
-      telemetry.layouts.push({
-        layout: fallbackLayout,
-        source: 'fallback',
-        pageRole: telemetryRole(page, fallbackLayout),
-      })
-      telemetry.fallbacks.push({
-        fromLayout: requested,
-        toLayout: fallbackLayout,
-        reason: 'unknown_layout',
-      })
       const retry = buildLayoutElements({ ...pageWithBrand, layout: fallbackLayout }, preset)
       pages.push({
         ...pageWithBrand,
@@ -834,17 +794,6 @@ export function expandDeck(rawPages: unknown[], styleInput: unknown): ExpandedDe
       notes.push(
         `p${index}: 版式「${built.fallback}」需要图片但没给 image，已改用「${built.layout}」`,
       )
-    telemetry.layouts.push({
-      layout: built.layout,
-      source: built.fallback ? 'fallback' : source,
-      pageRole: telemetryRole(page, built.layout),
-    })
-    if (built.fallback)
-      telemetry.fallbacks.push({
-        fromLayout: built.fallback,
-        toLayout: built.layout,
-        reason: 'missing_image',
-      })
     pages.push({
       ...pageWithBrand,
       title: pageWithBrand.title,
@@ -885,7 +834,6 @@ export function expandDeck(rawPages: unknown[], styleInput: unknown): ExpandedDe
     ...(style.markdown !== undefined ? { markdown: style.markdown } : {}),
     highLevel,
     notes,
-    telemetry,
   }
 }
 

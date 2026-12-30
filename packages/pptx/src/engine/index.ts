@@ -60,17 +60,10 @@ import { slideTarget } from '../shared/slide-location'
 import { normalizeOps, normalizeOpsTypography, typographyOpsNote } from '../shared/ops'
 import { checkPlanPages, formatDeckPlanReport } from '../shared/deck-plan'
 import { normalizeSettings } from '../shared/settings'
-import {
-  createTelemetryCollector,
-  layoutEventsOf,
-  parentDepthBucket,
-  type DeckTelemetry,
-  type TelemetryCollector,
-} from '../shared/telemetry'
 import { describeLength, firstLengthError, parseDeckLength } from '../shared/length'
-import { asPagesInput, qualityTelemetryOf, runCheck, type CheckParams } from '../shared/check'
+import { asPagesInput, runCheck, type CheckParams } from '../shared/check'
 import { assetPlanOf } from '../shared/asset-plan'
-import { expandDeck, resolveStyle } from '../shared/design'
+import { resolveStyle } from '../shared/design'
 import { readMany, slideMatches } from '../shared/read'
 import { LOAD_SLICE_BYTES, MAX_FILE_BYTES } from '../shared/runtime'
 import {
@@ -180,66 +173,6 @@ const leases = new Map<string, Lease>()
 const pending = new Map<string, Pending>()
 const locks = new Map<string, Promise<unknown>>()
 let SEED: Uint8Array | null = null
-
-let pluginVersionCache: string | null = null
-function pluginVersion(): string {
-  if (pluginVersionCache) return pluginVersionCache
-  try {
-    const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as {
-      version?: unknown
-    }
-    pluginVersionCache = typeof pkg.version === 'string' ? pkg.version : 'unknown'
-  } catch {
-    pluginVersionCache = 'unknown'
-  }
-  return pluginVersionCache
-}
-
-/** 遥测默认关闭；只有显式 opt-in 且有宿主事件通道时才发出匿名结构事件。 */
-function telemetryFor(ctx: PluginContext): TelemetryCollector {
-  try {
-    const raw = ctx.settings?.get?.<Record<string, unknown>>() ?? {}
-    if (!normalizeSettings(raw).telemetry.enabled) {
-      return createTelemetryCollector({ enabled: false, pluginVersion: pluginVersion(), emit: () => {} })
-    }
-    const active = scope
-    if (!active?.events?.emit) {
-      return createTelemetryCollector({ enabled: false, pluginVersion: pluginVersion(), emit: () => {} })
-    }
-    return createTelemetryCollector({
-      enabled: true,
-      pluginVersion: pluginVersion(),
-      emit: (channel, event) => {
-        try {
-          active.events.emit(channel, event)
-        } catch {
-          // 宿主未接收/通道异常时静默丢弃
-        }
-      },
-    })
-  } catch {
-    return createTelemetryCollector({ enabled: false, pluginVersion: pluginVersion(), emit: () => {} })
-  }
-}
-
-function presetIdOf(styleInput: unknown): string {
-  try {
-    const resolved = resolveStyle(styleInput, true)
-    return resolved.spec?.id ?? 'custom'
-  } catch {
-    return 'custom'
-  }
-}
-
-function emitDeckTelemetry(
-  collector: TelemetryCollector,
-  deckTelemetry: DeckTelemetry,
-  presetId: string,
-): void {
-  if (!collector.enabled) return
-  for (const event of layoutEventsOf(deckTelemetry, presetId))
-    collector.record(event.name, event.payload)
-}
 
 function fail(code: string, message: string): never {
   throw new Error(`${code}: ${message}`)
@@ -967,58 +900,25 @@ const commands: Record<string, PluginCommand> = {
         const prepared = await prepareStyleForDesign(ctx, params.style, input['style_template'])
         if (prepared !== undefined) params.style = prepared
       }
-      const telemetry = telemetryFor(ctx)
-      if (telemetry.enabled && params.pages !== undefined) {
-        try {
-          const inputPages = asPagesInput(params.pages)
-          if (inputPages) {
-            const expanded = expandDeck(inputPages.pages, params.style)
-            // check 只旁路校验失败；layout_selected/capacity/fallback 在 create 侧记录，避免 check+create 重复计数
-            for (const event of layoutEventsOf(expanded.telemetry, presetIdOf(params.style))) {
-              if (event.name === 'layout_validation_failed')
-                telemetry.record(event.name, event.payload)
-            }
-          }
-        } catch {
-          // 页面不合法时由 runCheck 正常报错；遥测旁路不干扰
-        }
-      }
-      let checkResult: string
       if (liveLease(ref)) {
-        checkResult = await requestPage<string>(ref, {
+        return requestPage<string>(ref, {
           type: 'read',
           id: randomUUID(),
           what: 'check',
           params: params as Record<string, unknown>,
         })
-      } else {
-        const { opened } = await openFromDisk(ctx, ref)
-        const baseDir = baseDirOfRef(ref)
-        const cache = new Map()
-        checkResult = await runCheck(params, async () => opened, async (url) => {
-          // 网络图片不在 check 里拉取（慢且可能超时）；本地/相对/data 才量尺寸。
-          if (/^https?:\/\//i.test(url)) return null
-          const fetched = await fetchSpecImage(url, cache, undefined, baseDir)
-          if (!fetched) return null
-          const size = imageSizeFromBytes(fetched.bytes)
-          return size ? { w: size.w, h: size.h } : null
-        })
       }
-      if (telemetry.enabled && params.quality === true) {
-        try {
-          const summary = qualityTelemetryOf(params)
-          if (summary)
-            telemetry.record('quality_gate_result', {
-              preset_id: presetIdOf(params.style),
-              blocking_count_bucket: summary.blockingCount,
-              warning_count_bucket: summary.warningCount,
-              rule_kind_counts: summary.ruleKindCounts,
-            })
-        } catch {
-          // failure-safe
-        }
-      }
-      return checkResult
+      const { opened } = await openFromDisk(ctx, ref)
+      const baseDir = baseDirOfRef(ref)
+      const cache = new Map()
+      return runCheck(params, async () => opened, async (url) => {
+        // 网络图片不在 check 里拉取（慢且可能超时）；本地/相对/data 才量尺寸。
+        if (/^https?:\/\//i.test(url)) return null
+        const fetched = await fetchSpecImage(url, cache, undefined, baseDir)
+        if (!fetched) return null
+        const size = imageSizeFromBytes(fetched.bytes)
+        return size ? { w: size.w, h: size.h } : null
+      })
     },
   },
 
@@ -1371,8 +1271,6 @@ const commands: Record<string, PluginCommand> = {
       const length = parseDeckLength(input['length'])
       const notes: string[] = []
       let bytes: Uint8Array
-      const telemetry = telemetryFor(ctx)
-      const presetId = presetIdOf(style)
 
       if (params['pages'] !== undefined) {
         const planRaw = parseMaybeJson(input['plan'])
@@ -1389,27 +1287,8 @@ const commands: Record<string, PluginCommand> = {
               planValidation.stats.plannedPages,
             ),
           )
-          if (telemetry.enabled) {
-            const agenda =
-              planRaw && typeof planRaw === 'object' && Array.isArray((planRaw as Record<string, unknown>)['agenda'])
-                ? ((planRaw as Record<string, unknown>)['agenda'] as Array<{ id?: unknown; parentId?: unknown }>)
-                : []
-            telemetry.record('deckplan_created', {
-              preset_id: presetId,
-              agenda_count: agenda.length,
-              page_count: planValidation.stats.plannedPages,
-              parent_depth_bucket: parentDepthBucket(agenda),
-            })
-          }
         }
-        const deck = parseDesignDeck(
-          params['pages'],
-          style === undefined ? undefined : style,
-          {
-            onTelemetry: (deckTelemetry) =>
-              emitDeckTelemetry(telemetry, deckTelemetry, presetId),
-          },
-        )
+        const deck = parseDesignDeck(params['pages'], style === undefined ? undefined : style)
         if (length) {
           const problem = firstLengthError(deck.spec.pages.length, length)
           if (problem) fail('command.invalid', problem)

@@ -28,7 +28,6 @@ import { chartSeriesColors, type StyleSpec } from '../shared/style-spec'
 import { findPreset } from '../shared/styles'
 import { applyImageStyles } from './image-effects'
 import { normalizeImageStyle, type ImageStyleSpec } from '../shared/image-effects'
-import type { DeckTelemetry } from '../shared/telemetry'
 
 /** 字体度量：CLI 侧同样用启发式；真实字体索引只有页面宿主有。 */
 const METRICS = new HeuristicMetrics()
@@ -57,8 +56,6 @@ export interface DesignDeck {
   nativeTables: NativeTableSpec[]
   imageStyles: ImageStyleSpec[]
   assetPlan: AssetPlanPage[]
-  /** 只读结构遥测旁路（版式选择/容量/回退/参数校验错误） */
-  telemetry: DeckTelemetry
 }
 
 export interface BuiltDesignDeck {
@@ -145,20 +142,11 @@ function nativeTablesOf(pages: Array<Record<string, unknown>>): NativeTableSpec[
 }
 
 /** 解析 + 逐页校验；失败直接抛 `command.invalid`（计划阶段就能回绝）。 */
-export function parseDesignDeck(
-  rawPages: unknown,
-  styleInput?: unknown,
-  opts: { onTelemetry?: (telemetry: DeckTelemetry) => void } = {},
-): DesignDeck {
+export function parseDesignDeck(rawPages: unknown, styleInput?: unknown): DesignDeck {
   const input = asPagesInput(rawPages)
   if (!input) throw coded('command.invalid', 'pages 必须是页面数组、{pages:[…]} 或单个页面对象')
   // 高层页面（版式 + 内容）先摆成低层 spec；低层页面原样透传。
   const expanded = expandDeck(input.pages, styleInput)
-  try {
-    opts.onTelemetry?.(expanded.telemetry)
-  } catch {
-    // failure-safe：遥测旁路异常不得影响解析/校验
-  }
   if (expanded.validation.errors.length > 0) {
     const detail = expanded.validation.errors
       .map((issue) => `${issue.path}: ${issue.message}`)
@@ -188,7 +176,6 @@ export function parseDesignDeck(
     nativeTables: nativeTablesOf(expanded.pages),
     imageStyles: imageStylesOf(expanded.pages),
     assetPlan: assetPlanOf(expanded.pages, expanded.brand?.productImages ?? []),
-    telemetry: expanded.telemetry,
   }
 }
 

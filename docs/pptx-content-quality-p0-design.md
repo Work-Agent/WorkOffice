@@ -252,4 +252,4 @@ interface DeckPlanV1 {
   - 仓库没有原始「14 页真实业务案例」文件/数据；当前回归由 27×3 版式矩阵、10 预设样张、DeckPlan 反例测试（四议程缺章节/只有标题无证据/内容未落实等）与合成排版用例覆盖；真实案例可后续作为补充 fixture 加入；
   - P0-B1/B2 合并在 `609b121` 提交（未拆成 B1/B2 两个 commit）；B3（SKILL）已同步；
   - P1-A（内容与版式适配）/P1-B（整份 PPT 质量门禁）按评审要求暂缓；
-  - Telemetry 方案仍为草案（`docs/pptx-style-p3-agent-validation-plan.md`），不混入 P0。
+  - 真实业务案例与质量回归基准作为独立后续工作项，不混入 P0。

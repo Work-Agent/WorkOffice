@@ -18,7 +18,7 @@
 | P3-C1 | `ad10fba` | `org_chart` 参数化固定版式（schema/Builder/check/create/outline/Agent 指南/测试/L4） |
 | P3-C2 | `2842cef` | `roadmap` 参数化固定版式（C2 证据复核、schema/Builder/测试/L4/golden） |
 | P3-D | `e25aa12` | 旧版式容量警告、文档/SKILL 收尾、designLanguage 仅评估不引入 schema |
-| P3 最终加固 | `e0d5148` | 评审核查加固：树循环/重复引用、几何回归、roadmap 内容守恒/字号下限/fit、容量精确 keep/drop 测试、27×3 深度覆盖、56 条样张清单、telemetry backlog 记录 |
+| P3 最终加固 | `e0d5148` | 评审核查加固：树循环/重复引用、几何回归、roadmap 内容守恒/字号下限/fit、容量精确 keep/drop 测试、27×3 深度覆盖、56 条样张清单、真实案例回归 backlog 记录 |
 
 **历史约束**：`1266324`（P1）与 `2510836`（P2）未被改写；`ad10fba`、`2842cef`、`e25aa12` 保留独立可回滚价值；`e0d5148` 为 P3 最终加固提交；P3 提交未混入 T（OOXML Theme 输出）实验；工作区在冻结时为干净状态。
 
@@ -38,7 +38,7 @@
 | 覆盖矩阵 | 27 版式 × 3 代表预设（L1 字体/颜色/背景/图表适用性 + L2/L3 几何审计）；非图表版式 `chartSeries = N/A` |
 | L4 样张清单 | `packages/pptx/benchmarks/style-sample-manifest.json`（56 条：50 基础 + 6 参数化；6 条 `reviewed-pass`，50 条如实 `pending`） |
 | T 实验隔离 | P3 提交无 Theme/OOXML Theme 改动；T 仍在独立分支/开关 |
-| 生产 Agent telemetry | **无生产 telemetry（证据缺口如实保留）**；后续独立工作项见 `docs/pptx-style-p3-agent-validation-plan.md` |
+| 生产 Agent 使用统计 | **无生产使用统计（证据缺口如实保留）**；后续改为真实业务案例与质量回归基准，见 `docs/pptx-quality-regression-benchmark.md` |
 
 完整实现记录、命令与偏差说明见 `docs/pptx-style-p3-design.md` §8.1–§8.6；P3-0 缺口盘点见 `docs/pptx-style-p3-0-inventory.md`。
 
@@ -73,17 +73,17 @@
   3. 检查其他预设（尤其大 `scale.number` 预设）是否存在同类问题；
   4. 修复后单独审查旧 48 组哈希及允许项变化，独立提交与评审。
 
-### 4.2 生产 Agent 使用效果缺少 telemetry（下一阶段优先项）
+### 4.2 真实业务案例与质量回归基准（下一阶段工作项）
 
 - 当前 P3 测试与基线证明的是实现正确性、已知失败案例覆盖、参数化边界与已知样板视觉质量，**不能证明真实生产中 Agent 版式选择已改善**。
-- 已立项为独立后续工作项，待评审方案见 `docs/pptx-style-p3-agent-validation-plan.md`（草案，尚未冻结/实施）。
+- 不再建设任何采集/上报/试点体系；后续以真实业务案例与可复现质量回归基准验证（见 `docs/pptx-quality-regression-benchmark.md`）。
 
 ---
 
 ## 5. 冻结规则（后续变更必须遵守）
 
 1. 不在 P3 冻结后继续追加「只为提高测试覆盖数字」的改动；P3 后续如需修复，必须对应明确缺陷/证据并独立提交。
-2. 不再新增参数化版式（含 `pricing_table`/`process_steps`），直到生产 Agent 使用效果验证给出真实内容表达缺口证据（见验证方案）。
+2. 不再新增参数化版式（含 `pricing_table`/`process_steps`），直到真实业务案例与质量回归基准给出可复现的内容表达缺口证据（见 `docs/pptx-quality-regression-benchmark.md`）。
 3. `e0d5148` 作为 P3 最终加固提交保留；不重写 P1/P2/P3 既有提交历史。
 4. T（OOXML Theme 输出）保持独立分支/开关，不影响 explicit HEX 主线。
 5. 未来新增第 28 个版式或调整样张时，必须同步更新覆盖矩阵、golden 策略、SKILL/指南与 `style-sample-manifest.json`；`review_status` 只能按实际抽检结果更新（不得把 `pending` 伪标为 `reviewed-pass`）。
