@@ -24,6 +24,7 @@ import {
   type OcrPageResult,
 } from '../../shared/ocr-contract'
 import { evaluateOcrQuality } from '../../shared/ocr-policy'
+import { selectOcrScale } from '../../shared/ocr-dpi'
 import { OCR_LANGUAGES } from '../../shared/ocr-text'
 import { foldCase } from '../../shared/text-fold'
 import { loadPdf } from '../pdf-document'
@@ -131,7 +132,10 @@ function geomInfo(geom: HostGeom): {
   const heightPt = geom.ph / unit
   const x0 = geom.x0 ?? 0
   const y0 = geom.y0 ?? 0
-  const scale = Math.round(Math.min(4, Math.max(1.5, 2048 / Math.max(geom.pw, geom.ph, 1))) * 1000) / 1000
+  const adaptive = currentSettings().ocr.adaptiveDpi === true
+  const scale = adaptive
+    ? selectOcrScale({ widthPt, heightPt, adaptive: true })
+    : Math.round(Math.min(4, Math.max(1.5, 2048 / Math.max(geom.pw, geom.ph, 1))) * 1000) / 1000
   return {
     geometry: normalizePageGeometry({
       widthPt,
@@ -145,7 +149,7 @@ function geomInfo(geom: HostGeom): {
       maxEdge: 4096,
       maxPixels: 5_000_000,
       grayscale: false,
-      preprocess: 'renderer-2048',
+      preprocess: adaptive ? 'renderer-adaptive-2048' : 'renderer-2048',
     },
   }
 }
@@ -543,6 +547,7 @@ export function createPdfHost(boot: PdfBoot): AnyApi {
         return response.data
       }
       return {
+        scaleFor: (geom: HostGeom) => geomInfo(geom).render.scale,
         loadCached: async (origIdx: number, geom: HostGeom) => {
           try {
             const info = geomInfo(geom)

@@ -26,7 +26,7 @@ export interface PdfSettings {
       maxBytes: number
     }
     retainLowConfidence: boolean
-    /** Engine 离线 OCR 渲染尺度自适应（页面侧仍保持既有 ~2048px 参数） */
+    /** OCR 渲染尺度自适应（页面侧与 Engine 离线引擎共用设置） */
     adaptiveDpi: boolean
     /** Engine 离线 OCR 预处理：none / binarize */
     preprocess: 'none' | 'binarize'
@@ -334,7 +334,7 @@ export const SETTINGS_FIELDS: readonly SettingsField[] = [
     key: 'ocr.adaptiveDpi',
     group: 'ocr',
     label: '自适应 OCR 渲染尺度',
-    hint: '仅 Engine 离线引擎；按页面尺寸调整光栅化尺度，结果会进入缓存 variant',
+    hint: '按页面尺寸调整渲染尺度；页面侧与 Engine 离线引擎都会把实际 render 元数据写入缓存 variant',
   },
   {
     kind: 'select',

@@ -2669,6 +2669,7 @@ export default function App() {
               signal: AbortSignal,
             ) => Promise<OcrPageData | null>
             dispose?: () => void
+            scaleFor?: (geom: unknown) => number
           }
         }
       ).createOcrPass?.()
@@ -2684,7 +2685,14 @@ export default function App() {
             ...(force ? { force: true } : {}),
             signal: controller.signal,
             geom: (origIdx) => pageGeomRef.current(origIdx),
-            render: renderPageForOcr,
+            render: (renderDoc, renderOrigIdx, renderGeom, renderSignal) =>
+              renderPageForOcr(
+                renderDoc,
+                renderOrigIdx,
+                renderGeom,
+                renderSignal,
+                ocrPass?.scaleFor?.(renderGeom),
+              ),
             ...(ocrPass
               ? {
                   loadCached: (origIdx, geom) => ocrPass.loadCached(origIdx, geom),

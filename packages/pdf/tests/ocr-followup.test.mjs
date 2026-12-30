@@ -13,6 +13,7 @@ import {
   normalizePageGeometry,
   sha256Hex,
 } from '../dist/shared/ocr-contract.mjs'
+import { normalizeSettings } from '../dist/shared/settings.mjs'
 
 const engine = await import(new URL(`../dist/engine.js?followup=${Date.now()}`, import.meta.url))
 
@@ -258,4 +259,30 @@ test('OCR-007 settings: engine offline render preprocess / adaptiveDpi flow into
     delete process.env.WORKSTUDIO_PDF_OCR_ADAPTIVE_DPI
     await rm(dir, { recursive: true, force: true })
   }
+})
+
+test('settings normalization covers FU-08 adaptive DPI / preprocess and job budgets', () => {
+  const defaults = normalizeSettings({})
+  assert.equal(defaults.ocr.adaptiveDpi, false)
+  assert.equal(defaults.ocr.preprocess, 'none')
+  assert.equal(defaults.ocr.job.maxPages, 500)
+  const custom = normalizeSettings({
+    ocr: {
+      adaptiveDpi: true,
+      preprocess: 'binarize',
+      job: { maxPages: 12, maxRuntimeMs: 60000, perPageTimeoutMs: 2500 },
+    },
+  })
+  assert.equal(custom.ocr.adaptiveDpi, true)
+  assert.equal(custom.ocr.preprocess, 'binarize')
+  assert.deepEqual(custom.ocr.job, {
+    maxPages: 12,
+    maxRuntimeMs: 60000,
+    perPageTimeoutMs: 2500,
+    maxCacheWriteBytes: defaults.ocr.job.maxCacheWriteBytes,
+    maxMemoryBytes: defaults.ocr.job.maxMemoryBytes,
+  })
+  const bad = normalizeSettings({ ocr: { preprocess: 'weird', adaptiveDpi: 'yes' } })
+  assert.equal(bad.ocr.preprocess, 'none')
+  assert.equal(bad.ocr.adaptiveDpi, false)
 })

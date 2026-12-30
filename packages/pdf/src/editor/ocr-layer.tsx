@@ -187,10 +187,14 @@ export async function renderPageForOcr(
   origIdx: number,
   geom: PageGeom,
   signal?: AbortSignal,
+  scaleOverride?: number,
 ): Promise<AutoOcrImage | null> {
   if (signal?.aborted) return null
   const disp = geomDispSize(geom)
-  const scale = Math.min(4, Math.max(1.5, 2048 / Math.max(disp.width, disp.height, 1)))
+  const scale =
+    typeof scaleOverride === 'number' && Number.isFinite(scaleOverride) && scaleOverride > 0
+      ? Math.round(Math.min(4, Math.max(0.25, scaleOverride)) * 1000) / 1000
+      : Math.min(4, Math.max(1.5, 2048 / Math.max(disp.width, disp.height, 1)))
   try {
     const page = await doc.getPage(origIdx + 1)
     if (signal?.aborted) return null

@@ -211,6 +211,7 @@ async function buildShared() {
     'ocr-policy': 'src/shared/ocr-policy.ts',
     'ocr-text-rules': 'src/shared/ocr-text-rules.ts',
     'ocr-dpi': 'src/shared/ocr-dpi.ts',
+    settings: 'src/shared/settings.ts',
     'find-entry': 'src/shared/find-entry.ts',
     'page-cache': 'src/viewer/page-cache.ts',
     spread: 'src/viewer/spread.ts',
