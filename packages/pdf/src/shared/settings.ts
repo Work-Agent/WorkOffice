@@ -334,13 +334,14 @@ export const SETTINGS_FIELDS: readonly SettingsField[] = [
     key: 'ocr.adaptiveDpi',
     group: 'ocr',
     label: '自适应 OCR 渲染尺度',
-    hint: '按页面尺寸调整渲染尺度；页面侧与 Engine 离线引擎都会把实际 render 元数据写入缓存 variant',
+    hint: '按页面尺寸调整渲染尺度；页面侧与 Engine 离线引擎都会把实际 render 元数据写入缓存 variant。对模糊低清样本可能改变识别结果，建议按文档试验后启用',
   },
   {
     kind: 'select',
     key: 'ocr.preprocess',
     group: 'ocr',
     label: 'OCR 图像预处理',
+    hint: '默认不处理；二值化在模糊扫描件基准中可能降低字段识别率，建议按文档试验后启用',
     options: [
       { value: 'none', label: '不处理（灰度）' },
       { value: 'binarize', label: '二值化' },

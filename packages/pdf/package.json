@@ -43,7 +43,8 @@
     "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true});require('node:fs').rmSync('commands.json',{force:true});require('node:fs').rmSync('api.json',{force:true});require('node:fs').rmSync('api.d.ts',{force:true});require('node:fs').rmSync('build',{recursive:true,force:true})\"",
     "ocr:smoke": "node scripts/ocr-smoke.mjs",
     "qa:chromium": "node scripts/qa/ocr-chromium-bench.mjs",
-    "qa:desktop": "node scripts/qa/ocr-workstudio-desktop-bench.mjs"
+    "qa:desktop": "node scripts/qa/ocr-workstudio-desktop-bench.mjs",
+    "qa:quality": "node scripts/qa/ocr-quality-bench.mjs"
   },
   "dependencies": {
     "pdf-lib": "^1.17.1",

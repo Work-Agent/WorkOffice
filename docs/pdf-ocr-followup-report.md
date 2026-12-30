@@ -82,17 +82,19 @@ c999971 refactor(pdf): remove legacy OCR viewer and ocrTexts write-back paths (Q
 - **FU-01 桌面 WorkStudio 真实性能验收（已完成）**：
   - 新增 `packages/pdf/scripts/qa/ocr-workstudio-desktop-bench.mjs`，在真实 WorkStudio 0.6.46 / Electron 44.7.0 宿主中跑通真实 IPC + 真实 Tesseract.js Worker + L2 磁盘 Store；
   - 实测：自动 40 页 33,456 ms（40/40 accepted）、重启后缓存命中 40 页 709 ms（39 exact + 1 compatible，新增磁盘条目 0）、手动强制 100 页 84,317 ms（100/100 accepted，Renderer JS heap 峰值 54.2 MB）；详见 `docs/pdf-ocr-qa-01-desktop-report.md`。
-- **FU-06 Job 命令面 / 设置页 UI**：
+- **FU-06 Job 命令面 / 设置页 UI（部分完成）**：
   - ✅ 已实现 `ocr.job.*` 设置（`maxPages` / `maxRuntimeMs` / `perPageTimeoutMs` / `maxCacheWriteBytes` / `maxMemoryBytes`），Engine `configureOcrJobs` 读取为默认预算，单次 `pdf.ocrJob start` 可覆盖；设置页沿用 `SETTINGS_FIELDS` 自动渲染相关字段；
-  - ⏳ 仍待：`pdf.ocrJob` 是否对助手暴露（当前 `expose.agent:false`）、页面进度 / 暂停 / 继续 UI、设置页缓存统计 / 清理按钮。
+  - ✅ 设置页新增「OCR 结果缓存」面板：实时统计（内存/磁盘条目与体积、shards、exact/compatible/miss 命中）与「刷新 / 清理内存 / 清理磁盘」操作；已在真实 WorkStudio 0.6.46 设置页验证渲染与 `pdf.ocrCacheStats` 调用；
+  - ✅ 决策：`pdf.ocrJob` 保持 `expose.agent:false`（后台长任务/写缓存操作不对助手隐式暴露；助手侧使用 `pdf.read` / 自动 pass）；
+  - ⏳ 仍待：页面侧 Job 进度 / 暂停 / 继续 UI（自动 pass 已有 Stop / Continue toast；后台 `pdf.ocrJob` 暂无独立面板）。
 - **FU-07 Search 插件接入 OCR Store（已实现）**：
   - `resources.pdf.read {searchIndex:true}` 在文本层投影之外合并 **已持久化** 的 OCR 结果（`cachedOcrSearchSegments`，只读 L2，不触发 OCR 执行），按页补齐无文本层页面并附带 positions；
   - 文档内容变化指纹变化后自然 Miss（已测试）；加密 PDF 按策略无 L2 明文结果，不会进入投影；
   - 新增 `packages/pdf/tests/ocr-followup.test.mjs` 覆盖。
-- **FU-08 设置化 DPI / 预处理（部分完成）**：
+- **FU-08 设置化 DPI / 预处理（已完成）**：
   - ✅ 新增设置项 `ocr.adaptiveDpi` / `ocr.preprocess`（none / binarize），Engine 激活时注入 OCR render options，经 `ocrRecognize` worker 传入离线渲染与 `engineMetaFor`，写入 `render.preprocess` 与缓存 variant/configHash；环境变量仍兼容；
   - ✅ 页面侧接入同一 `ocr.adaptiveDpi`：宿主 `geomInfo` 计算尺度并标记 `renderer-adaptive-2048`，`createOcrPass().scaleFor` 透传到 `renderPageForOcr`，实际渲染尺度与缓存 variant 元数据一致；
-  - ⏳ 仍待：CJK/表格/低分辨率质量基准集与指标报告。
+  - ✅ 新增 `packages/pdf/scripts/qa/ocr-quality-bench.mjs` 与质量基准报告 `docs/pdf-ocr-quality-benchmark.md`：CJK 表单 3/3、拉丁表格 9/9（三种设置一致）；模糊低清样本仅默认设置保持 `BK-716` 识别，`binarize` / `adaptiveDpi` 出现字段识别回退，因此保持默认关闭并在设置提示中标注。
 - **FU-09 常驻 Worker 评估**：Chromium 实测 Worker 初始化约 300–480 ms（单 pass 仅一次），缓存命中 40 页耗时 743 ms；桌面 WorkStudio 实测 40 页冷 33.5 s、100 页 84.3 s、重启缓存命中 0.71 s，单 pass 复用已消除逐页创建成本；保持当前短生命周期 worker_thread / pass-scoped Web Worker 方案，待更大缓存未命中占比数据后再评估常驻化。
 
 ---
