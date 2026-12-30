@@ -43,9 +43,10 @@ c999971 refactor(pdf): remove legacy OCR viewer and ocrTexts write-back paths (Q
 
 补充闭环：
 
-- `maxMemoryBytes` 已加入 Job 运行期检查：记录相对于 Job 启动基线的 JS heap 增量峰值（`usage.memoryBytes`，best-effort），超过预算即 `failed: memory-budget-exceeded`；新增 `ocr-reliability.test.mjs` 用例覆盖。
+- `maxMemoryBytes` 已加入 Job 运行期检查：记录相对于 Job 启动基线的 JS heap 增量峰值（`usage.memoryBytes`，best-effort），超过预算即 `failed: memory-budget-exceeded`；新增 `ocr-reliability.test.mjs` 用例覆盖；
+- 跨进程 Job resume 互斥：新增 `ocr-jobs/.<jobId>.resume.lock` 锁文件（`wx` + 超时清理 + 30s 等待上限），锁内重新加载最新 manifest；两进程并发 resume 同一 paused Job 时只执行一次 OCR，另一进程等待后走 Store 校验并返回 completed；新增 `ocr-reliability.test.mjs` 用例覆盖。
 
-仍未闭环（记录在案）：真实磁盘满 / OS 权限错误（当前以占位阻塞模拟写入失败）、跨进程 Job resume 互斥（缓存已跨进程加锁）；`maxMemoryBytes` 为 JS heap 增量近似而非操作系统级硬隔离。
+仍未闭环（记录在案）：真实磁盘满 / OS 权限错误（当前以占位阻塞模拟写入失败）；`maxMemoryBytes` 为 JS heap 增量近似而非操作系统级硬隔离。
 
 ---
 
@@ -90,7 +91,8 @@ c999971 refactor(pdf): remove legacy OCR viewer and ocrTexts write-back paths (Q
   - ✅ 已实现 `ocr.job.*` 设置（`maxPages` / `maxRuntimeMs` / `perPageTimeoutMs` / `maxCacheWriteBytes` / `maxMemoryBytes`），Engine `configureOcrJobs` 读取为默认预算，单次 `pdf.ocrJob start` 可覆盖；设置页沿用 `SETTINGS_FIELDS` 自动渲染相关字段；
   - ✅ 设置页新增「OCR 结果缓存」面板：实时统计（内存/磁盘条目与体积、shards、exact/compatible/miss 命中）与「刷新 / 清理内存 / 清理磁盘」操作；已在真实 WorkStudio 0.6.46 设置页验证渲染与 `pdf.ocrCacheStats` 调用；
   - ✅ 决策：`pdf.ocrJob` 保持 `expose.agent:false`（后台长任务/写缓存操作不对助手隐式暴露；助手侧使用 `pdf.read` / 自动 pass）；
-  - ⏳ 仍待：页面侧 Job 进度 / 暂停 / 继续 UI（自动 pass 已有 Stop / Continue toast；后台 `pdf.ocrJob` 暂无独立面板）。
+  - ✅ 设置页新增「OCR 后台任务」面板：列出最近 Job（状态、完成页/总页、错误原因），支持刷新 / 暂停 / 继续 / 取消，每 3s 自动刷新；已在真实 WorkStudio 0.6.46 设置页用真实离线 OCR 完成 1 页 Job 验证；
+  - 自动 pass 保留 Stop / Continue toast；FU-06 可闭环。
 - **FU-07 Search 插件接入 OCR Store（已实现）**：
   - `resources.pdf.read {searchIndex:true}` 在文本层投影之外合并 **已持久化** 的 OCR 结果（`cachedOcrSearchSegments`，只读 L2，不触发 OCR 执行），按页补齐无文本层页面并附带 positions；
   - 文档内容变化指纹变化后自然 Miss（已测试）；加密 PDF 按策略无 L2 明文结果，不会进入投影；
@@ -106,7 +108,7 @@ c999971 refactor(pdf): remove legacy OCR viewer and ocrTexts write-back paths (Q
 ## 6. 验证
 
 ```bash
-pnpm --filter @workstudio/plugin-pdf test        # 219 tests / 219 pass
+pnpm --filter @workstudio/plugin-pdf test        # 220 tests / 220 pass
 pnpm --filter @workstudio/plugin-pdf typecheck
 pnpm --filter @workstudio/plugin-pdf verify
 pnpm --filter @workstudio/plugin-pdf build
