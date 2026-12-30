@@ -15,8 +15,8 @@
 
 | 编号 | 预设 / 版式 | 规则 | 观察 | 状态 |
 | --- | --- | --- | --- | --- |
-| HIST-TYPO-1 | `bold-red` / `before_after` | `text_collision` | value「3 天 / 2 小时」与 note 实际字形区域垂直重叠约 7px（旧 P3 覆盖矩阵已登记的 `bold-red × before_after` 既有 overlap 问题的文字级表现） | 保留，独立修复 backlog；不改旧几何/旧基线 |
-| HIST-TYPO-2 | `tech-dark` / `editorial-warm` / `bold-red` / `finance-clean` × `two_column_comparison` | `title_orphan` | value 徽标盒宽 150px 容纳不下大字号「2 小时」，末行只剩「时」（如 tech-dark 64px 字号） | 保留，独立修复 backlog；不改旧几何/旧基线 |
+| HIST-TYPO-1 | `bold-red` / `before_after` | `text_collision` | value「3 天 / 2 小时」与 note 实际字形区域垂直重叠约 7px（旧 P3 覆盖矩阵已登记的 `bold-red × before_after` 既有 overlap 问题的文字级表现） | **已修复**（value 盒高按 number 字号估算行高，note 下移；44pt 等小数字保持旧位置；旧 48 基线不变） |
+| HIST-TYPO-2 | `tech-dark` / `editorial-warm` / `bold-red` / `finance-clean` × `two_column_comparison` | `title_orphan` | value 徽标盒宽 150px 容纳不下大字号「2 小时」，末行只剩「时」（如 tech-dark 64px 字号） | **已修复**（徽标宽度按文本在 150–280 自适应、超宽仅对徽标值降字号；无 value 基线页面不变） |
 
 ## 使用规则（冻结）
 
@@ -28,8 +28,8 @@
 
 | 编号 | 复现输入 | 预期/现状 | 修复状态 |
 | --- | --- | --- | --- |
-| HIST-TYPO-1 | `style: bold-red` + 版式 `before_after`，items: `之前: 3 天 / 手工汇总`、`之后: 2 小时 / 自动汇总` | `text_collision` blocking：value 与 note 实际字形区域重叠约 7px | 未修复（独立旧版式修复任务；P3 覆盖矩阵已有框级 overlap 记录） |
-| HIST-TYPO-2 | `style: tech-dark / editorial-warm / bold-red / finance-clean` + 版式 `two_column_comparison`，value `2 小时`（大字号预设） | `title_orphan` blocking：value 换行末行只剩「时」 | 未修复（独立旧版式修复任务） |
+| HIST-TYPO-1 | `style: bold-red` + 版式 `before_after`，items: `之前: 3 天 / 手工汇总`、`之后: 2 小时 / 自动汇总` | `text_collision` blocking：value 与 note 实际字形区域重叠约 7px | **已修复**；复测无 finding，旧 48 基线 hash 不变 |
+| HIST-TYPO-2 | `style: tech-dark / editorial-warm / bold-red / finance-clean` + 版式 `two_column_comparison`，value `2 小时`（大字号预设） | `title_orphan` blocking：value 换行末行只剩「时」 | **已修复**；复测无 finding，旧 48 基线 hash 不变；旧框级 overlap 允许项随之移除 |
 
 ## 后续修复任务（独立立项）
 

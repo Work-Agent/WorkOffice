@@ -232,11 +232,9 @@ test('L1：引擎产物 OOXML — 背景色 / 字体 / 原生图表系列色写�
 })
 
 // 人工确认过的既有固定版式几何行为（不是因为新增预设临时放宽）：
-// - two_column_comparison：大数字盒（value）与说明盒（note）在部分字号组合下轻微相交（overlap / warning），
-//   属于 P0 之前既有 layout 几何，记录待 P3 版式打磨；P1 不改版式几何。
-const ALLOWED_FINDINGS = [
-  { layout: 'two_column_comparison', code: 'overlap', level: 'warning' },
-]
+// 旧的 two_column_comparison value/note 轻微重叠已由独立旧版式修复解决
+// （docs/pptx-old-layout-typography-fixes.md），当前无允许项。
+const ALLOWED_FINDINGS = []
 
 function isAllowed(layout, finding) {
   return ALLOWED_FINDINGS.some(

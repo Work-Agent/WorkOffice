@@ -231,18 +231,13 @@ const contribution = await loadEngine()
 
 test('P3-B L2/L3 覆盖矩阵：27 个固定版式 × 浅/深/强调 3 预设无越界/未解释重叠/文本溢出', async () => {
   // 允许项：只记录既有、人工确认的固定版式行为（不得为新版式放宽）
-  // - two_column_comparison：大数字/标题盒与说明盒在部分字号组合下轻微相交（既有）
   // - agenda：整行标题盒（W-82）与右侧说明盒（M+460 起）按语义分区摆放，
   //   文本本身不重叠，但盒几何相交（既有布局结构，人工确认）
   // - quote：装饰性大引号字形盒与引文标题盒相邻重叠（既有布局结构，人工确认）
-  // - before_after：在 bold-red（number 60pt）等大数字预设下，既有 value 盒高 70
-  //   按 60pt 行高渲染约 96px，与下方 note 盒相交 16px（旧版式+旧预设既有行为，
-  //   P3 不修改旧版式几何；已在 27×3 深度覆盖中观察到并记录，旧基线/旧允许项未改）
+  // - before_after / two_column_comparison 的旧 overlap 已通过独立旧版式修复解决，不再允许
   const ALLOWED = [
-    { layout: 'two_column_comparison', code: 'overlap', level: 'warning' },
     { layout: 'agenda', code: 'overlap', level: 'warning' },
     { layout: 'quote', code: 'overlap', level: 'warning' },
-    { layout: 'before_after', code: 'overlap', level: 'warning' },
   ]
   const { openPptx, buildRenderSlide, EMU_PER_PX_96, auditSlideFindings } = await vendorOps()
   for (const presetId of COVERAGE_PRESETS) {

@@ -121,14 +121,9 @@ test('P0-A2 文本几何：基于实际文字区域的碰撞与标题孤字（�
 })
 
 test('P0-A2 校准：27 版式×3 预设与 10 预设样张的新增几何发现仅命中已登记历史问题', async () => {
-  // 已登记既有版式历史问题（不修改旧几何/旧基线；单独记录于 docs/pptx-typography-layout-known-issues.md）
-  const KNOWN = new Set([
-    'bold-red:before_after:text_collision',
-    'tech-dark:two_column_comparison:title_orphan',
-    'editorial-warm:two_column_comparison:title_orphan',
-    'bold-red:two_column_comparison:title_orphan',
-    'finance-clean:two_column_comparison:title_orphan',
-  ])
+  // 既有历史问题已通过独立旧版式修复解决（见 docs/pptx-typography-layout-known-issues.md）；
+  // 当前校准基准为空：任何新命中都必须先校准或修复，不得加允许项掩盖。
+  const KNOWN = new Set([])
   const observed = new Set()
   for (const preset of COVERAGE_PRESETS) {
     const findings = await createAndInspect(
@@ -156,19 +151,24 @@ test('P0-A2 校准：27 版式×3 预设与 10 预设样张的新增几何发现
 test('P0-A2 check({audit}) 输出 blocking 文本几何发现', async () => {
   const harness = createHarness(contribution, seed)
   try {
+    // 合成窄框长标题触发孤字（旧版式历史孤字已修复，不再依赖旧版式复现）
     const page = {
-      layout: 'two_column_comparison',
-      type: 'content',
-      title: '改造前后对比',
-      items: [
-        { title: '之前', value: '3 天', note: '手工汇总' },
-        { title: '之后', value: '2 小时', note: '自动汇总' },
+      background: '#FFFFFF',
+      elements: [
+        {
+          type: 'text',
+          x: 100,
+          y: 100,
+          w: 72,
+          h: 240,
+          paragraphs: [{ runs: [{ text: '一二三四五六七八九十一', sizePt: 30, color: '#000000' }] }],
+        },
       ],
     }
     await harness.run('create', {
       ref: 'file:///typo-audit.pptx',
       pages: JSON.stringify([page]),
-      style: 'tech-dark',
+      style: 'corporate-light',
     })
     const audit = String(await harness.run('check', { ref: 'file:///typo-audit.pptx', audit: true }))
     assert.match(audit, /blocking title_orphan: 标题孤字\/孤立单位/)

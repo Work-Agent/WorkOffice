@@ -550,8 +550,29 @@ function twoColumnComparison(page: DesignPage, preset: StyleSpec): SpecElement[]
     const fill = i === 0 ? p.card : p.accentSoft
     const border = i === 0 ? p.border : p.accentSoft
     out.push(rect(x, y, w, h, fill, { radius: preset.radius, stroke: border, widthPt: 1 }))
-    // 关键值做成右上角徽标：卡片下半部分整块留给论据，长文案长高也撞不到它。
-    const badgeW = item.value ? 150 : 0
+    // 关键值做成右上角徽标：卡片下半部分整块留给论据。
+    // 旧版式修复：徽标宽度不再固定 150（大字号预设下「2 小时」会末行孤字）；
+    // 按文本估算宽度在 150–280 之间自适应，超宽时仅对徽标值降字号（不缩正文、
+    // 不删文案、不影响无 value 的旧基线页面）。
+    const baseValuePt = Math.max(12, preset.scale.number - 8)
+    const valueUnits = item.value
+      ? [...item.value].reduce((sum, ch) => {
+          if (/\s/.test(ch)) return sum + 0.35
+          if (/[\u2e80-\u9fff\uff00-\uffef]/.test(ch)) return sum + 1
+          return sum + 0.55
+        }, 0)
+      : 0
+    const maxBadgeW = Math.max(150, Math.min(280, w - 64 - 200))
+    const valuePt =
+      item.value && valueUnits > 0
+        ? Math.min(baseValuePt, Math.max(14, Math.floor((maxBadgeW * 72) / (96 * valueUnits))))
+        : baseValuePt
+    const badgeW = item.value
+      ? Math.max(
+          150,
+          Math.min(maxBadgeW, Math.ceil(valueUnits * valuePt * (96 / 72)) + 8),
+        )
+      : 0
     out.push(
       text(x + 32, y + 24, w - 64 - badgeW, 44, [
         para(item.title ?? '', { sizePt: preset.scale.h2 + 2, bold: true, color: p.inkOnLight }),
@@ -561,7 +582,7 @@ function twoColumnComparison(page: DesignPage, preset: StyleSpec): SpecElement[]
       out.push(
         text(x + w - 32 - badgeW, y + 12, badgeW, 64, [
           para(item.value, {
-            sizePt: preset.scale.number - 8,
+            sizePt: valuePt,
             bold: true,
             color: readableText(p.accent, i === 0 ? p.card : p.accentSoft, p.inkOnLight),
             align: 'right',
@@ -930,9 +951,13 @@ function beforeAfter(page: DesignPage, preset: StyleSpec): SpecElement[] {
         para(item.title ?? '', { sizePt: preset.scale.h2, bold: true, color: p.inkOnLight }),
       ]),
     )
-    if (item.value)
+    // 旧版式修复：value 盒高随 number 字号估算行高（≥70，60pt→96px），note 下移 10px；
+    // 44pt 等小数字保持原位置（旧视觉不变），不删内容/不缩字号。
+    const valueH = Math.max(70, Math.round(preset.scale.number * (96 / 72) * 1.2))
+    let noteY = y + 158
+    if (item.value) {
       out.push(
-        text(x + 28, y + 78, w - 56, 70, [
+        text(x + 28, y + 78, w - 56, valueH, [
           para(item.value, {
             sizePt: preset.scale.number,
             bold: true,
@@ -940,9 +965,11 @@ function beforeAfter(page: DesignPage, preset: StyleSpec): SpecElement[] {
           }),
         ]),
       )
+      noteY = y + 78 + valueH + 10
+    }
     if (item.note)
       out.push(
-        text(x + 28, y + 158, w - 56, h - 182, [
+        text(x + 28, noteY, w - 56, Math.max(48, y + h - 24 - noteY), [
           para(item.note, { sizePt: preset.scale.body - 1, color: p.mutedOnLight, lineSpacingPct: 135 }),
         ]),
       )
