@@ -18,6 +18,19 @@
 | HIST-TYPO-1 | `bold-red` / `before_after` | `text_collision` | value「3 天 / 2 小时」与 note 实际字形区域垂直重叠约 7px（旧 P3 覆盖矩阵已登记的 `bold-red × before_after` 既有 overlap 问题的文字级表现） | 保留，独立修复 backlog；不改旧几何/旧基线 |
 | HIST-TYPO-2 | `tech-dark` / `editorial-warm` / `bold-red` / `finance-clean` × `two_column_comparison` | `title_orphan` | value 徽标盒宽 150px 容纳不下大字号「2 小时」，末行只剩「时」（如 tech-dark 64px 字号） | 保留，独立修复 backlog；不改旧几何/旧基线 |
 
+## 使用规则（冻结）
+
+- 历史问题**不是新版本质量标准的豁免理由**；新问题必须正常触发检查，不能因为旧版式存在类似问题而放宽规则。
+- 上述两个问题只允许命中对应 `preset:layout:code` 组合（测试白名单精确匹配）；任何新组合/新规则命中都会使 `tests/typography-layout.test.mjs` 校准失败。
+- 修复时继续遵守：不静默删除内容、不通过缩小所有版式字号规避、不随意调整旧版式允许项。
+
+## 复现输入、预期与修复状态
+
+| 编号 | 复现输入 | 预期/现状 | 修复状态 |
+| --- | --- | --- | --- |
+| HIST-TYPO-1 | `style: bold-red` + 版式 `before_after`，items: `之前: 3 天 / 手工汇总`、`之后: 2 小时 / 自动汇总` | `text_collision` blocking：value 与 note 实际字形区域重叠约 7px | 未修复（独立旧版式修复任务；P3 覆盖矩阵已有框级 overlap 记录） |
+| HIST-TYPO-2 | `style: tech-dark / editorial-warm / bold-red / finance-clean` + 版式 `two_column_comparison`，value `2 小时`（大字号预设） | `title_orphan` blocking：value 换行末行只剩「时」 | 未修复（独立旧版式修复任务） |
+
 ## 后续修复任务（独立立项）
 
 1. 先核对实际字体度量、value 徽标盒宽与字号策略；优先调整 `two_column_comparison` 的

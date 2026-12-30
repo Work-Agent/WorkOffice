@@ -1,6 +1,6 @@
 # PPTX 内容质量 P1（P1-A 内容与版式适配 / P1-B 整份质量门禁）实施记录
 
-> 状态：**首版实施完成，待评审**。前置 P0 已归档（`docs/pptx-content-quality-p0-freeze.md`）。
+> 状态：**首版实施完成并随 P0 一并冻结**（真实 14 页案例验收通过，见 `docs/pptx-real-case-validation-report.md`）。前置 P0 已归档（`docs/pptx-content-quality-p0-freeze.md`）。
 
 ## P1-A：内容与版式适配
 
@@ -29,3 +29,17 @@
 - P1-A 首版基于固定容量表 + DeckPlan 内容密度/证据数/items/images 计数，**不做自动替换版式**（只报错与建议）；文本长度级版式容量（按实际字体度量预估）留待后续迭代校准。
 - P1-B `quality` 为可选显式参数；旧 `outline`/pages 流程不强制。
 - 生产 Agent telemetry 与 T（OOXML Theme）仍为独立工作项，不混入本阶段。
+
+
+## 评审拍板（冻结）
+
+- **quality 三阶段**：当前保持 `quality:true` 显式可选；稳定期在 Agent 正式 PPT 交付流程中默认启用；强制期由 `deliver` 强制阻断。强制对象是交付门禁，不是所有内部编辑操作。
+- **严重级别**：blocking = 内容缺失/计划对账失败/实际文字碰撞等必须修复；warning = 容量风险、潜在孤字、非关键建议；info = 规范化记录/非阻断提示。继续避免把所有发现设成 blocking 导致 Agent 为过门禁删内容。
+- **P1-B 深化优先级**（暂缓至真实使用证据）：图表标题与页面核心结论一致性 → 系列名称/单位/时间范围/口径完整性 → 章节标题与实际页面内容一致性 → quality 与 deliver 衔接；与 P3 `gate:style` 保持职责分层。
+- **P1-A 深化边界**（暂缓）：先做字体度量与文本行数容量预测（预计行数/可容纳行数/超出程度/处理建议），定位为容量预测而非自动排版引擎；不改写核心内容、不静默缩字号。
+
+## 真实案例验收
+
+- 14 页脱敏 fixture 全链路通过（DeckPlan 覆盖 100% / 孤立页 0% / quality gate 通过 / create 14 页 / audit 无新增阻塞）；
+- 预期失败样例（缺章节、超预算、数字单位粘连）均被拦截；
+- 详细清单与证据边界见 `docs/pptx-real-case-validation-report.md`。

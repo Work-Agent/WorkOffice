@@ -1,6 +1,6 @@
 # PPTX 内容质量 P0 实施归档（Typography / DeckPlan）
 
-> 状态：**实施完成，待评审冻结**。P3 保持冻结（`e0d5148`）；本阶段不新增版式、不改旧 48 基线/旧允许项。
+> 状态：**已冻结**（真实 14 页案例验收通过，见 `docs/pptx-real-case-validation-report.md`；提交链见下）。P3 保持冻结（`e0d5148`）；本阶段不新增版式、不改旧 48 基线/旧允许项。
 
 ## 1. 提交节点
 
@@ -11,6 +11,8 @@
 | P0-A2 | `f309da4` | create/apply/check 接入：expandDeck 规范化+notes、apply 文本 op 规范化+回执 notes、check 原始输入 blocking 不自动修复 |
 | P0-A2 几何 | `a8b9060` | `typography-layout.ts` 实际字形墨迹区域：title_orphan / text_collision blocking、源文本格式兜底、既有历史问题清单与校准测试（最终收尾提交见 git 历史） |
 | P0-B1/B2/B3 | `609b121` | DeckPlan v1 schema、议程树/预算/覆盖/内容完整性、plan↔pages 稳定 planPageId 对账、check/create 集成、SKILL 规划流程 |
+| P1-A/P1-B | `3f204a2` | 内容与版式适配 + 整份 quality gate |
+| 真实案例验收/fixture | 本轮提交 | `tests/fixtures/p0-real-case.mjs`、`tests/p0-real-case.test.mjs`、`docs/pptx-real-case-validation-report.md` |
 
 ## 2. 已实现能力
 
@@ -20,18 +22,18 @@
 ## 3. 验收证据
 
 - `npx tsc --noEmit` 通过
-- 全量测试 **237 pass**（含旧 48 组 hash 基线）
-- `npm run gate:style`：127 项 + golden
-- `npm run gate:style:full`：127 项 + golden + 56 张 L4
+- 全量测试 **242 pass**（含旧 48 组 hash 基线 + 真实案例 fixture 4 项）
+- `npm run gate:style`：132 项 + golden
+- `npm run gate:style:full`：132 项 + golden + 56 张 L4
 - `npm run verify`、`build --page-only` 通过
 - 校准：27 版式 × 3 预设 + 10 预设样张，文本几何仅命中已登记历史问题（`docs/pptx-typography-layout-known-issues.md`），不修改旧几何/旧基线
 
-## 4. 明确遗留（不阻塞 P0 验收）
+## 4. 明确遗留（不阻塞 P0 冻结）
 
-1. **历史旧版式文本几何问题**：`bold-red × before_after` 文字碰撞；`two_column_comparison` 大字号 value 在 4 个预设下末行孤立「时」——保留记录，独立旧版式修复任务处理。
-2. **真实业务案例 fixture**：仓库没有原始 14 页案例文件/数据；当前以 27×3 矩阵、10 预设样张、DeckPlan 反例和合成排版测试覆盖；后续可补真实匿名 fixture。
-3. **P0-B1/B2 提交合并**：`609b121` 同时包含 schema 与集成；如需严格分提交可后续拆（不重写冻结前历史）。
-4. **P1-A（内容与版式适配）/P1-B（整份 PPT 质量门禁）**：按评审要求暂缓，待 P0 冻结后另立项。
+1. **历史旧版式文本几何问题**：`bold-red × before_after` 文字碰撞；`two_column_comparison` 大字号 value 在 4 个预设下末行孤立「时」——评审拍板**接受保留在历史问题清单**；明确边界：历史问题不是新版本豁免理由、新增问题正常触发、分别保留复现输入与状态（见 `docs/pptx-typography-layout-known-issues.md`）；不静默删内容、不缩小所有版式字号、不随意调整旧允许项，独立旧版式修复任务处理。
+2. **真实业务案例 fixture**：已基于 `D:/A_TEST/市场部年终汇报.pptx`（14 页）脱敏固化 `tests/fixtures/p0-real-case.mjs` + 预期失败样例（缺章节/超预算/数字单位粘连），验收报告见 `docs/pptx-real-case-validation-report.md`。原旧文件保留在 `D:/A_TEST`，不再把「缺真实 fixture」列为遗留。
+3. **P0-B1/B2 提交合并**：评审拍板**有条件接受**（同一功能契约允许合并，保留逻辑边界与独立测试组）：`tests/deck-plan.test.mjs` 保留 DeckPlan 自身完整性 / plan-pages 对账独立用例，`tests/p0-real-case.test.mjs` 保留真实需求覆盖率追踪用例（四重点→议程→章节/内容页）。
+4. **P1-B quality 门禁策略**：评审拍板三阶段——当前 `quality:true` 显式可选 → 稳定期正式交付流程默认启用 → 强制期 `deliver` 强制执行；强制的是交付门禁，不强制所有内部编辑；结果分 blocking/warning/info（规范化记录等非阻断），避免为过门禁做不合理内容删减。
 5. **Telemetry**：P3 验证方案仍为草案，未实施；不混入 P0。
 
 ## 5. 后续建议顺序

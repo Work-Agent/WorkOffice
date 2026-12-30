@@ -37,6 +37,7 @@ const STYLE_TESTS = [
   'tests/typography-integration.test.mjs',
   'tests/deck-plan.test.mjs',
   'tests/typography-layout.test.mjs',
+  'tests/p0-real-case.test.mjs',
   'tests/layout-params.test.mjs',
   'tests/art-direction.test.mjs',
   'tests/style-guide.test.mjs',

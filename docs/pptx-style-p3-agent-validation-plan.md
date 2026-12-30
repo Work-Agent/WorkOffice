@@ -203,3 +203,23 @@
 5. **`user_correction` 可得性**：若宿主无法提供结构化编辑事件，是否接受标记 `not_instrumented`（而非强行实现或省略该指标）？
 6. **保留期与匿名化**：原始结构化事件 90 天、匿名 ID 轮换、索引归一化路径、聚合小样本 <5 用户不展示——是否需要更严格？
 7. **人工评审组织**：每版式 20 页分层抽样 + 双人 rubric（争议复核）——资源与流程是否接受？
+
+
+---
+
+## 10. 采集协议冻结候选（评审后补充；先冻结协议，不写代码）
+
+按评审意见，第一版不默认采集业务文案，`user_correction` 是否采集单独作为隐私/产品决策，**默认不纳入第一版**；事件模型调整为：
+
+| 事件 | 允许字段（白名单，枚举/计数/归一化路径） |
+| --- | --- |
+| `deckplan_created` | plugin_version、schema_version、preset_id、agenda_count、page_count、parent_depth_bucket |
+| `layout_selected` | plugin_version、schema_version、preset_id、layout、layout_source（explicit/auto/fallback）、page_role |
+| `layout_validation_failed` | plugin_version、schema_version、layout、error_type、error_path_pattern（索引归一为 `[*]`）、error_count_bucket |
+| `capacity_warning` | plugin_version、schema_version、preset_id、layout、warning_kind（capacity/density/evidence）、capacity、input_count_bucket、dropped_count_bucket |
+| `layout_fallback` | plugin_version、schema_version、from_layout、to_layout（含 `elements`）、reason 枚举 |
+| `quality_gate_result` | plugin_version、schema_version、preset_id、blocking_count_bucket、warning_count_bucket、rule_kind_counts（按规则类别计数，不含文案） |
+| `user_correction`（可选，默认关闭） | 仅在单独隐私/产品评审通过后启用；只记 correction_type 枚举与 from/to layout，不采集输入和修改后文本 |
+
+公共约束：全部匿名结构；禁止任何业务文案（title/keyMessage/evidence/takeaway/agenda 标题内容/模板正文）、
+文件路径/URL、用户原始 ID、prompt/响应；错误路径只保留归一化模式；无 opt-in sink 时 no-op；实施排期保持后续独立任务，不混入 P0/P1。
