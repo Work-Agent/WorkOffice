@@ -15,6 +15,7 @@ import type { OcrJobStatus } from '../../shared/ocr-contract'
 import { assertPdfFile, type PdfFile } from '../ref'
 import {
   currentOcrBackendSignature,
+  ocrPagesCoverage,
   ocrDocumentInfoForJob,
   ocrFileFactsForJob,
   ocrPagesBatchForJob,
@@ -73,6 +74,7 @@ interface JobRuntime {
 }
 
 const jobs = new Map<string, JobRuntime>()
+const resumeLocks = new Map<string, Promise<OcrJobManifest | null>>()
 let jobsDir = ''
 let chunkSize = 20
 
@@ -425,7 +427,37 @@ export async function cancelOcrJob(jobId: string): Promise<OcrJobManifest | null
   return cloneManifest(manifest)
 }
 
-export async function resumeOcrJob(
+async function verifyDonePages(
+  manifest: OcrJobManifest,
+  file: PdfFile,
+  runtime: JobRuntime,
+): Promise<number[]> {
+  if (manifest.pagesDone.length === 0) return []
+  const options: OcrServiceOptions = {
+    ...(runtime.password ? { password: runtime.password } : {}),
+    ...(manifest.options.langs ? { langs: manifest.options.langs } : {}),
+    ...(manifest.options.forceOcr ? { forceOcr: true } : {}),
+    ...(manifest.options.retainLowConfidence ? { retainLowConfidence: true } : {}),
+  }
+  const missing: number[] = []
+  for (let offset = 0; offset < manifest.pagesDone.length; offset += chunkSize) {
+    const batch = manifest.pagesDone.slice(offset, offset + chunkSize)
+    try {
+      const coverage = await ocrPagesCoverage(file, batch, options)
+      missing.push(...coverage.missing)
+    } catch {
+      missing.push(...batch)
+    }
+  }
+  if (missing.length > 0) {
+    const missingSet = new Set(missing)
+    manifest.pagesDone = manifest.pagesDone.filter((page) => !missingSet.has(page))
+    manifest.pagesPending = pendingFrom(manifest)
+  }
+  return missing
+}
+
+async function resumeOcrJobInner(
   jobId: string,
   options: { password?: string; wait?: boolean; langs?: string[]; forceOcr?: boolean } = {},
 ): Promise<OcrJobManifest | null> {
@@ -437,7 +469,6 @@ export async function resumeOcrJob(
     jobs.set(jobId, runtime)
   }
   const manifest = runtime.manifest
-  if (manifest.status === 'completed') return cloneManifest(manifest)
   if (runtime.promise) await runtime.promise.catch(() => undefined)
   const file = await assertPdfFile(manifest.ref)
   const facts = await ocrFileFactsForJob(file)
@@ -447,7 +478,6 @@ export async function resumeOcrJob(
     await persistManifest(manifest)
     return cloneManifest(manifest)
   }
-  // 恢复密码：内存 runtime 保留；从磁盘恢复时由调用方提供
   if (!runtime.password && options.password) {
     runtime.password = options.password
   }
@@ -458,6 +488,16 @@ export async function resumeOcrJob(
     await persistManifest(manifest)
     return cloneManifest(manifest)
   }
+  // 恢复前用 Result Store / 文本层实际状态校正 manifest.pagesDone，不只相信 manifest
+  const missing = await verifyDonePages(manifest, file, runtime)
+  if (manifest.status === 'completed' && missing.length === 0) {
+    return cloneManifest(manifest)
+  }
+  if (manifest.status === 'completed' && missing.length > 0) {
+    manifest.status = 'failed'
+    manifest.error = 'pages-incomplete'
+    manifest.reason = 'store-verification-missing'
+  }
   manifest.pagesPending = pendingFrom(manifest)
   manifest.status = 'queued'
   manifest.error = undefined
@@ -467,6 +507,30 @@ export async function resumeOcrJob(
   runtime.promise = runJob(runtime, file).finally(() => undefined)
   if (options.wait === true) await runtime.promise
   return cloneManifest(manifest)
+}
+
+export async function resumeOcrJob(
+  jobId: string,
+  options: { password?: string; wait?: boolean; langs?: string[]; forceOcr?: boolean } = {},
+): Promise<OcrJobManifest | null> {
+  const previous = resumeLocks.get(jobId)
+  const run = (previous ?? Promise.resolve(null))
+    .catch(() => null)
+    .then(() => resumeOcrJobInner(jobId, options))
+  resumeLocks.set(jobId, run)
+  try {
+    const manifest = await run
+    if (options.wait === true && manifest && manifest.status !== 'completed') {
+      const runtime = jobs.get(jobId)
+      if (runtime?.promise) {
+        await runtime.promise.catch(() => undefined)
+        return cloneManifest(runtime.manifest)
+      }
+    }
+    return manifest
+  } finally {
+    if (resumeLocks.get(jobId) === run) resumeLocks.delete(jobId)
+  }
 }
 
 export async function shutdownOcrJobs(): Promise<void> {

@@ -8,7 +8,7 @@
 //   - 同 identity 并发请求 in-flight 去重
 
 import { createHash } from 'node:crypto'
-import { readFile } from 'node:fs/promises'
+import { readFile, stat } from 'node:fs/promises'
 import { probePdfMeta } from '../../shared/pdf-meta'
 import type { RawTextItem, ExtractResult, FindHit, PageLayout } from '../../shared/text-types'
 import type { PageEntry } from '../../shared/vendor'
@@ -68,7 +68,10 @@ const factsCache = new Map<string, FileFacts>()
 const knownVersions = new Map<string, string>()
 
 async function fileFacts(file: PdfFile): Promise<FileFacts> {
-  const key = `${file.size}:${file.mtimeMs}`
+  const info = await stat(file.path).catch(() => null)
+  const size = info?.size ?? file.size
+  const mtimeMs = info?.mtimeMs ?? file.mtimeMs
+  const key = `${size}:${mtimeMs}`
   const cached = factsCache.get(file.path)
   if (cached && cached.key === key) return cached
   const bytes = await readFile(file.path)
@@ -617,6 +620,65 @@ export function resetOcrServiceForTests(): void {
   factsCache.clear()
   knownVersions.clear()
   inflightPages.clear()
+}
+
+export async function ocrPagesCoverage(
+  file: PdfFile,
+  pages: number[],
+  options: OcrServiceOptions = {},
+): Promise<{ covered: number[]; missing: number[] }> {
+  if (pages.length === 0) return { covered: [], missing: [] }
+  const facts = await fileFacts(file)
+  const backend = resolveBackend(options.langs)
+  const inspect = await runWorker<OcrInspectResult>({
+    kind: 'ocrInspect',
+    path: file.path,
+    pages,
+    ...(options.password ? { password: options.password } : {}),
+  })
+  const byPage = new Map(inspect.pages.map((page) => [page.page, page]))
+  const covered: number[] = []
+  const missing: number[] = []
+  const requirement: OcrQualityRequirement = {
+    acceptLowConfidence: true,
+    acceptNeedsReview: true,
+  }
+  for (const pageNo of pages) {
+    const page = byPage.get(pageNo)
+    if (!page) {
+      missing.push(pageNo)
+      continue
+    }
+    const geometry = normalizePageGeometry({
+      widthPt: page.widthPt,
+      heightPt: page.heightPt,
+      rotate: page.rotate,
+      cropBox: page.cropBox,
+      userUnit: page.userUnit,
+    })
+    const decision = classifyPageText(page.text, {
+      pageIndex: pageNo - 1,
+      forceOcr: options.forceOcr === true,
+    })
+    if (decision.decision === 'use-text-layer' || decision.decision === 'skip-blank') {
+      covered.push(pageNo)
+      continue
+    }
+    const identity = buildOcrIdentity({
+      documentFingerprint: facts.hash,
+      pageIndex: pageNo - 1,
+      page: geometry,
+      languages: backend.languages,
+    })
+    const hit = await lookupOcrResult({
+      identity,
+      requested: { engine: backend.engine, render: backend.render },
+      requirement,
+    })
+    if (hit.result) covered.push(pageNo)
+    else missing.push(pageNo)
+  }
+  return { covered, missing }
 }
 
 export async function ocrPagesBatchForJob(
