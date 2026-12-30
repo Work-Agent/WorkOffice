@@ -48,7 +48,11 @@ c999971 refactor(pdf): remove legacy OCR viewer and ocrTexts write-back paths (Q
 
 - 初始 manifest 写入失败清理：`startOcrJob` 在 `persistManifest` 失败时移除内存 runtime 并抛错，不留下不可恢复僵尸任务；新增占位 `ocr-jobs` 文件模拟存储不可写 → 失败 → 恢复后成功 start 的用例。
 
-仍未闭环（记录在案）：真实磁盘满 / OS 权限 ACL 故障注入（当前以文件占位阻塞目录模拟）；`maxMemoryBytes` 为 JS heap 增量近似而非操作系统级硬隔离。
+- Windows ACL 真实权限故障注入：新增 `ocr-reliability.test.mjs` 用例（`icacls /deny *S-1-1-0:(OI)(CI)(W)`）：
+  - `ocr-cache/shards` 拒绝写 → Job 正常完成且仅 L1（disk 0）；恢复 ACL + 清 L1 后 resume 自动补齐 L2 2 条；
+  - `ocr-jobs` 拒绝写 → start 抛出 EPERM/EACCES；恢复 ACL 后 start 正常完成。
+
+仍未闭环（记录在案）：真实磁盘满（ENOSPC）需借助虚拟盘/配额环境，当前仍以写失败/目录占位模拟；`maxMemoryBytes` 为 JS heap 增量近似而非操作系统级硬隔离。
 
 ---
 
@@ -127,7 +131,7 @@ c999971 refactor(pdf): remove legacy OCR viewer and ocrTexts write-back paths (Q
 ## 6. 验证
 
 ```bash
-pnpm --filter @workstudio/plugin-pdf test        # 223 tests / 223 pass
+pnpm --filter @workstudio/plugin-pdf test        # 224 tests / 224 pass
 pnpm --filter @workstudio/plugin-pdf typecheck
 pnpm --filter @workstudio/plugin-pdf verify
 pnpm --filter @workstudio/plugin-pdf build

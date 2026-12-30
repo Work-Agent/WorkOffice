@@ -1,7 +1,7 @@
 // FU-03 补充：真实崩溃恢复、磁盘写失败、密码不落 manifest、per-page 超时、
 // 跨进程并发写缓存。
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -536,6 +536,72 @@ test('manifest write failure: start rejects cleanly and a later start succeeds a
     const list = await engine.workstudio.commands['pdf.ocrJob'].run({ action: 'list' }, contextFor())
     assert.equal(list.jobs.length, 1)
   } finally {
+    if (previous === undefined) delete process.env.WORKSTUDIO_PDF_OCR_CMD
+    else process.env.WORKSTUDIO_PDF_OCR_CMD = previous
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('Windows ACL permission failure on cache shards: graceful L1-only run, repair after ACL restore', async (t) => {
+  if (process.platform !== 'win32') {
+    t.skip('Windows ACL fault injection')
+    return
+  }
+  const dir = await mkdtemp(join(tmpdir(), 'pdf-ocr-reliability-acl-'))
+  const previous = process.env.WORKSTUDIO_PDF_OCR_CMD
+  const shardsDir = join(dir, 'ocr-cache', 'shards')
+  const icacls = (args) => spawnSync('icacls', args, { encoding: 'utf8', windowsHide: true })
+  try {
+    await mkdir(shardsDir, { recursive: true })
+    const denied = icacls([shardsDir, '/deny', '*S-1-1-0:(OI)(CI)(W)'])
+    if (denied.status !== 0) {
+      t.skip(`icacls deny unavailable: ${denied.stderr || denied.stdout}`)
+      return
+    }
+    activate(dir)
+    process.env.WORKSTUDIO_PDF_OCR_CMD = await installFakeOcr(dir, 'acl')
+    const ref = await makeBlankPdf(join(dir, 'scan.pdf'), 2)
+    const ctx = contextFor()
+    const started = await engine.workstudio.commands['pdf.ocrJob'].run(
+      { action: 'start', ref, maxPages: 2, wait: true },
+      ctx,
+    )
+    assert.equal(started.job.status, 'completed')
+    let stats = await engine.workstudio.commands['pdf.ocrCacheStats'].run({}, ctx)
+    assert.equal(stats.disk.entries, 0)
+    assert.ok(stats.memory.entries >= 2)
+
+    const restored = icacls([shardsDir, '/remove:d', '*S-1-1-0'])
+    assert.equal(restored.status, 0, restored.stderr || restored.stdout)
+    await engine.workstudio.commands['pdf.ocrCacheClear'].run({ scope: 'memory' }, ctx)
+    const resumed = await engine.workstudio.commands['pdf.ocrJob'].run(
+      { action: 'resume', jobId: started.job.jobId, wait: true },
+      ctx,
+    )
+    assert.equal(resumed.job.status, 'completed')
+    stats = await engine.workstudio.commands['pdf.ocrCacheStats'].run({}, ctx)
+    assert.equal(stats.disk.entries, 2)
+
+    // manifest directory ACL deny → start rejects; restore → succeeds
+    const jobsDir = join(dir, 'ocr-jobs')
+    const deniedJobs = icacls([jobsDir, '/deny', '*S-1-1-0:(OI)(CI)(W)'])
+    assert.equal(deniedJobs.status, 0, deniedJobs.stderr || deniedJobs.stdout)
+    await assert.rejects(
+      engine.workstudio.commands['pdf.ocrJob'].run(
+        { action: 'start', ref, maxPages: 1, wait: true },
+        ctx,
+      ),
+      /EACCES|EPERM|permission|拒绝访问|operation not permitted/i,
+    )
+    icacls([jobsDir, '/remove:d', '*S-1-1-0'])
+    const afterJobs = await engine.workstudio.commands['pdf.ocrJob'].run(
+      { action: 'start', ref, maxPages: 1, wait: true },
+      ctx,
+    )
+    assert.equal(afterJobs.job.status, 'completed')
+  } finally {
+    icacls([shardsDir, '/remove:d', '*S-1-1-0'])
+    icacls([join(dir, 'ocr-jobs'), '/remove:d', '*S-1-1-0'])
     if (previous === undefined) delete process.env.WORKSTUDIO_PDF_OCR_CMD
     else process.env.WORKSTUDIO_PDF_OCR_CMD = previous
     await rm(dir, { recursive: true, force: true })
