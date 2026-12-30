@@ -421,8 +421,7 @@ export function createPdfHost(boot: PdfBoot): AnyApi {
           mapped.attachments ||
           mapped.metadata ||
           mapped.pageOps ||
-          mapped.formWidgetEdits ||
-          mapped.ocrTexts
+          mapped.formWidgetEdits
         ) {
           const { applyPdfEdits } = await import('../../shared/edit/edit-apply')
           const result = await applyPdfEdits(workingBytes, {
@@ -436,7 +435,6 @@ export function createPdfHost(boot: PdfBoot): AnyApi {
             ...(mapped.formWidgetEdits
               ? { formWidgetEdits: mapped.formWidgetEdits }
               : {}),
-            ...(mapped.ocrTexts ? { ocrTexts: mapped.ocrTexts } : {}),
             rasterizeText,
             now: new Date(),
           })

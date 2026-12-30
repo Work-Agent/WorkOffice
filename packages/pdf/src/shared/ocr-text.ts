@@ -2,7 +2,6 @@ import type { Block, PageLayout, Rect } from './text-types'
 import type { PageEntry } from './vendor'
 import { wordSeparator } from './ocr-text-rules'
 
-export const MAX_OCR_PAGES = 20
 export const OCR_LANGUAGES = ['chi_sim', 'eng']
 
 interface PixelBox {
@@ -79,14 +78,6 @@ export interface OcrPage {
   pageConfidence?: number
   /** Tesseract engine version. */
   engineVersion?: string
-}
-
-export function parseOcrRange(first: string, last: string, pageCount: number): number[] | null {
-  const from = Number(first)
-  const to = Number(last)
-  if (!/^\d+$/.test(first.trim()) || !/^\d+$/.test(last.trim())) return null
-  if (from < 1 || to > pageCount || to < from || to - from + 1 > MAX_OCR_PAGES) return null
-  return Array.from({ length: to - from + 1 }, (_, index) => from + index)
 }
 
 /** Tesseract confidence is 0–100; normalize to 0–1. */

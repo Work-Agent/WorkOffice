@@ -27,7 +27,6 @@ import {
   type PDFImage,
   type PDFPage,
 } from 'pdf-lib'
-import type { OcrBakeLine } from './ocr-bake'
 import {
   normalizeRect,
   remapEditPages,
@@ -106,7 +105,6 @@ export interface ApplyOptions {
   /** 字段名 → 值（只提交改动过的字段即可）。 */
   form?: Record<string, FormValue>
   flattenForms?: boolean
-  ocrTexts?: readonly OcrBakeLine[]
   /** 页操作（相对输入字节）；与 edits 同时使用时 edits 的页号按输入文档计。 */
   pageOps?: readonly PageOp[]
   /** `pageOps` 里 append 的来源文档字节。 */
@@ -125,7 +123,6 @@ export interface ApplyReport {
   forms: FillReport
   bates: number
   formDesign: FormDesignReport
-  ocrText: number
   attachments: AttachmentReport
   metadata: boolean
   pageMap: Record<number, number | null>
@@ -980,7 +977,6 @@ export async function applyPdfEdits(
     drawn: 0,
     forms: { filled: 0, skipped: 0, warnings: [] },
     bates: 0,
-    ocrText: 0,
     formDesign: { created: 0, warnings: [] },
     attachments: { added: 0, removed: 0, warnings: [] },
     metadata: false,
@@ -1048,40 +1044,6 @@ export async function applyPdfEdits(
     const design = createFormFields(doc, formFields)
     report.formDesign = design
     report.warnings.push(...design.warnings)
-  }
-
-  if (options.ocrTexts && options.ocrTexts.length > 0) {
-    let drawn = 0
-    let skipped = 0
-    for (const line of options.ocrTexts) {
-      if (line.page < 1 || line.page > doc.getPageCount()) continue
-      const page = doc.getPage(line.page - 1)
-      const ctx: DrawContext = {
-        doc,
-        page,
-        geom: pageGeomOf(page),
-        font,
-        bold,
-        ...(options.rasterizeText ? { rasterize: options.rasterizeText } : {}),
-        report,
-        noteRefs,
-      }
-      if (!isEncodable(font, line.text)) {
-        skipped += 1
-        continue
-      }
-      const box = displayRectOf(ctx.geom, line.rect)
-      const size = Math.max(4, Math.min(line.fontSize, Math.max(4, box.height)))
-      drawUprightLine(ctx, box.left, box.top + Math.min(box.height, size), line.text, {
-        color: [0, 0, 0],
-        opacity: 0,
-        strokeWidth: 1,
-        fontSize: size,
-      }, { size, opacity: 0 })
-      drawn += 1
-    }
-    report.ocrText = drawn
-    if (skipped > 0) report.warnings.push(`ocr: ${skipped} non-Latin lines skipped`)
   }
 
   const sorted = edits
