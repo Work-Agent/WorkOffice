@@ -40,6 +40,7 @@ const STYLE_TESTS = [
   'tests/p0-real-case.test.mjs',
   'tests/p1-deepening.test.mjs',
   'tests/pptx-quality-benchmark.test.mjs',
+  'tests/skill-contract.test.mjs',
   'tests/layout-params.test.mjs',
   'tests/art-direction.test.mjs',
   'tests/style-guide.test.mjs',

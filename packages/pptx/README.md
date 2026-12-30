@@ -120,7 +120,7 @@ benchmarks/visual.mjs    版面骨架 smoke（可选；golden 在 benchmarks/gol
 tests/*.test.mjs         引擎 / 页面接缝 / 素材 / 渲染 / 打印等测试
 tests/harness.mjs        内存 fs + 假页面
 assets/seed.pptx         create 的空白模板
-skills/pptx/             SKILL.md / design.md / spec.md
+skills/pptx/             SKILL.md / references/ / examples/
 ```
 
 ## 构建 / 测试

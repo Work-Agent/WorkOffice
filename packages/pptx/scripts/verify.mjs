@@ -40,6 +40,18 @@ if (!(ws.claims ?? []).some((claim) => (claim.priority ?? 0) >= 100)) warn('clai
 for (const skill of ws.skills ?? []) {
   const info = await stat(join(root, skill)).catch(() => null)
   if (!info?.isDirectory()) fail(`skills 目录不存在：${skill}`)
+  const skillMd = join(root, skill, 'SKILL.md')
+  const file = await stat(skillMd).catch(() => null)
+  if (!file?.isFile()) {
+    fail(`SKILL.md 不存在：${skill}`)
+    continue
+  }
+  const text = await readFile(skillMd, 'utf8')
+  const lineCount = text.trimEnd().split(/\r?\n/).length
+  if (lineCount > 150) fail(`SKILL.md 超过 150 行硬上限（${lineCount} 行）：${skill}`)
+  if (!/^---\r?\nname:\s*\S+[\s\S]*?\r?\n---\r?\n/.test(text))
+    fail(`SKILL.md 缺少 frontmatter/name：${skill}`)
+  if (!text.includes('## 提问建议')) fail(`SKILL.md 缺少 ## 提问建议：${skill}`)
 }
 
 // ─── 产物 ───────────────────────────────────────────────────────────

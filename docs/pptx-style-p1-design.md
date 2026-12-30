@@ -276,7 +276,7 @@ skills/pptx/
 
 **宿主能力前置确认（O-P1-4）**：
 
-- 当前仓库只有 `skills/pptx/{SKILL.md,design.md,spec.md}`；`package.json` 声明 `skills: ["skills/pptx"]`，`scripts/verify.mjs` 只验证目录存在。**尚未确认宿主是否会把子文件/子目录暴露给 Agent 读取**。
+- 技能目录现为 `skills/pptx/{SKILL.md,references/,examples/}`（`design.md`/`spec.md` 已移入 `references/`）；`package.json` 声明 `skills: ["skills/pptx"]`，`scripts/verify.mjs` 现同时校验 SKILL frontmatter/行数/提问建议；宿主对 `references/`/`examples/` 子文件读取能力仍需外部宿主环境验证（S5-B）。
 - 设计兜底：即使宿主只加载 `SKILL.md`，也不影响 P1 可用性——
   - 可执行的选型信息通过 `pptx.check({styles:true})` 输出（这是 P1-C 的核心，不依赖宿主读子文件）；
   - `references/*.md` 只作为仓库内可维护文档与人工/支持读取的增强。
@@ -287,7 +287,7 @@ skills/pptx/
 - 第 1 步场景表改为「先按 scene 找 → 再从 `check styles` 输出核对」，不再在 SKILL 里硬编码 6 套静态表；
 - 明确 `layouts` 是 advisory（不是限制）；
 - 明确艺术方向步骤：从 `check styles` 的场景推荐 + 3 方向规则派生，不自己编。
-- 不做：技能全文重写、i18n 键改动（skills 无 i18n；`check-i18n` 不涉及）、删除 genoffice `design.md`/`spec.md`。
+- 不做：技能全文重写、i18n 键改动（skills 无 i18n；`check-i18n` 不涉及）、删除 genoffice `design.md`/`spec.md`（后续优化已移入 `references/`，未删除）。
 
 ---
 

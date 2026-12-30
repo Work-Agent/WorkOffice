@@ -1,8 +1,4 @@
-> **本插件用法**：`pptx_create({ pages, style })` 里每页可以直接写「版式 + 内容」
-> （`{layout, type, title, kicker, subtitle, items, body, footnote, image}`），坐标由引擎按版式算；
-> 也可以给 `{background, elements:[…]}` 直接摆 px 元素。本文档是设计流程与规则的全文参考
-> （原为 genoffice CLI 的 `guide slides design`），其中 `genoffice …` 命令行在你的环境里不存在，
-> 对应动作换成 `pptx_check` / `pptx_create` / `pptx_apply`。
+> **本插件用法**：本文档是设计流程全文领域参考；命令统一用 `ws pptx/pptx ...`（先 `ws --help pptx` 核对参数），高层 pages/版式见 `../SKILL.md` 与 `./layouts.md`，低层字段见 `./spec.md`。
 
 # Designing a deck from a spec
 
@@ -13,16 +9,16 @@ Files of one deck, in a folder of their own (`deck/`):
 | Stage         | File                                                         | Check                                                                                                                      |
 | ------------- | ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
 | 1 style sheet | `deck/style.md`                                              | read it back before every page                                                                                             |
-| 2 outline     | `deck/outline.json`                                          | `genoffice slides check deck/outline.json --json`                                                                          |
-| 3 pages       | `deck/pages/01.json`, `02.json`, … one file per outline page | `genoffice slides check deck/pages/NN.json --json` after writing each (also against the outline entry and the style sheet) |
-| 4 build       | `deck/deck.pptx`                                             | `genoffice create --type pptx --spec deck/pages --outline deck/outline.json --out deck/deck.pptx --json`                   |
-| 5 QC          | `deck/shots/*.png`                                           | `genoffice slides render`, `genoffice slides audit`, `genoffice slides replace`                                            |
+| 2 outline     | `deck/outline.json`                                          | `ws pptx/pptx check <ref> --outline '<outline JSON>'` |
+| 3 pages       | `deck/pages/01.json`, `02.json`, … one file per outline page | `ws pptx/pptx check <ref> --pages '<page JSON>' --outline '<outline JSON>'` after writing each |
+| 4 build       | `deck/deck.pptx`                                             | `ws pptx/pptx create <ref> --pages '<pages JSON>' --style <preset>` |
+| 5 QC          | `deck/shots/*.png`                                           | `ws pptx/pptx render <ref>` / `check --audit true` / `apply` |
 
 Never put more than one page in a file, and never write a page before its outline entry exists: the build refuses to run until every outline page has its file, and a page written in one focused step with the style sheet and its brief in front of you is what keeps a 20-page deck consistent. Keep the three files together: `slides check`, `create --spec` and `slides replace` look for `outline.json` and `style.md` beside the page files and one folder up, check every page against its outline entry (file `NN.json` is entry `pages[N-1]`) and against the style sheet's colors, and say so in `detail.notes` when either file is missing.
 
 ## 0. Check what the machine can do
 
-Run `genoffice capabilities --json` once. It reads GenOffice's own settings and reports, without a network call, whether web search, image search, image generation and media analysis are configured (a Genspark login with cloud tools on, or a key the user entered in Settings). Only when a feature is configured may the deck use it; when nothing is configured, work from the material you have and use typography, color blocks and shapes instead of photos. Never ask the user to configure a key just for a deck.
+先确认宿主可用的能力（图片检索/生成/媒体分析）。只有配置了的能力才能用于该 deck；没有配置时使用现有材料，改用排版、色块和形状，不要求用户为了做 deck 配置 key。
 
 ## 1. Style sheet first (one per deck)
 
@@ -58,17 +54,17 @@ Write `deck/outline.json`:
 }
 ```
 
-Then `genoffice slides check deck/outline.json --json`: errors (unknown layout, a content layout repeated back to back, placeholder copy, missing core hook) exit 1 and must be fixed in the file; warnings are advice. Rules the check enforces and the ones it cannot:
+然后运行 `ws pptx/pptx check <ref> --outline '<outline JSON>'`：未知版式、连续两页同版式、占位文案、缺 core_hook 等会直接报 error；warning 是建议。检查规则与限制：
 
 - A core hook for the whole deck: one sentence with tension, a number or a counter-intuitive contrast.
 - Content pages in one deck must not repeat the same layout variant back to back, and the deck should use at least three different variants.
 - Pick the variant from the content: three parallel points → `three_column_cards`; one key number → `hero_big_number`; comparison → `two_column_comparison` or `two_by_two_grid`; a sequence → `timeline_horizontal`; metrics → `kpi_cards_row`.
-- No placeholders ("XX%", "lorem"): every figure and name comes from the material you have. With web search configured, look up the facts and figures the brief needs before writing pages (`genoffice search "<query>" --json`). Without material and without search, tell the user which figures are illustrative; never present invented numbers as facts.
-- Photos: with image search configured, give each photo slot an English query for a concrete scene ("harbor cranes at dawn", not "logistics") and fetch candidates with `genoffice search --images "<query>" --max 6 --json`; put a result's `imageUrl` straight into the page's image element (the builder downloads it), and keep its `sourceUrl` (the page the picture came from) for the closing page's credits: the `imageUrl` is often a search-provider proxy that says nothing about origin or license. Give the image box roughly the picture's aspect ratio; a portrait shot squeezed into a flat strip is center-cropped to a sliver and reported by `slides check`. With image generation configured, `genoffice image "<prompt>" --aspect 16:9 --out assets/p3.jpg` makes a photo or illustration in the deck's palette. With neither, plan pages that need no photo.
+- No placeholders ("XX%", "lorem"): every figure and name comes from the material you have. With web search configured, look up the facts and figures the brief needs before writing pages （用宿主 `web_search`/`browser_extract` 等检索工具）. Without material and without search, tell the user which figures are illustrative; never present invented numbers as facts.
+- Photos: with image search configured, give each photo slot an English query for a concrete scene ("harbor cranes at dawn", not "logistics") and 用宿主 `web_image_search` / `browser_extract` 获取候选; put a result's `imageUrl` straight into the page's image element (the builder downloads it), and keep its `sourceUrl` (the page the picture came from) for the closing page's credits: the `imageUrl` is often a search-provider proxy that says nothing about origin or license. Give the image box roughly the picture's aspect ratio; a portrait shot squeezed into a flat strip is center-cropped to a sliver and reported by `slides check`. 若宿主配置了图像生成，可生成与 deck 配色一致的图片放本地路径。 With neither, plan pages that need no photo.
 
 ## 3. Write each page spec, one file at a time
 
-For page N: re-read `deck/style.md` and the page's outline entry, resolve its `image_queries` to files or URLs, write `deck/pages/NN.json` (two-digit, one page object, see `genoffice guide slides spec`) echoing the entry's `title`, `type` and `layout` at the top of the object, and run `genoffice slides check deck/pages/NN.json --json`. It builds that page alone and returns dropped elements, unreadable images and the geometry audit (out of bounds, text taller than its box, overlaps), then checks the page against outline entry N (`detail.outline.findings`: an echoed field that disagrees or placeholder copy is an error and exits 1; a title missing from the page text or a planned photo without an image element is a warning) and against the style sheet (`detail.style.offPalette`). Fix the file until `audit`, `findings` and `offPalette` are empty, then move to page N+1. Do not batch pages: one page per step, checked, is the whole point.
+For page N: re-read `deck/style.md` and the page's outline entry, resolve its `image_queries` to files or URLs, write `deck/pages/NN.json` (one page object, 字段见 `./spec.md`) echoing the entry's `title`, `type` and `layout` at the top of the object, 并运行 `ws pptx/pptx check <ref> --pages '<page JSON>' --outline '<outline JSON>'`。 It builds that page alone and returns dropped elements, unreadable images and the geometry audit (out of bounds, text taller than its box, overlaps), then checks the page against outline entry N (`detail.outline.findings`: an echoed field that disagrees or placeholder copy is an error and exits 1; a title missing from the page text or a planned photo without an image element is a warning) and against the style sheet (`detail.style.offPalette`). Fix the file until `audit`, `findings` and `offPalette` are empty, then move to page N+1. Do not batch pages: one page per step, checked, is the whole point.
 
 Canvas is 1280 × 720 px, origin top-left, integers only; nothing may cross the edges. Elements paint in array order: background and decor shapes first, then images, text last.
 
@@ -99,9 +95,9 @@ Canvas is 1280 × 720 px, origin top-left, integers only; nothing may cross the 
 
 ## 5. Build, look, audit, fix
 
-1. `genoffice create --type pptx --spec deck/pages --outline deck/outline.json --out deck/deck.pptx --json` (`--outline` may be left out when the file sits beside the folder). Page files are taken in name order; the build refuses to run while an outline page has no file or a page file disagrees with its entry. Read `detail.issues`, `detail.imageFailures`, `detail.outline.findings` and `detail.style.offPalette`: each names the page file.
-2. `genoffice slides render deck/deck.pptx --out deck/shots --json` and look at every PNG (needs GenOffice installed). Check overflow, collisions, contrast, crop, hierarchy, whitespace.
-3. `genoffice slides audit deck/deck.pptx --json` for the geometry findings the eye misses. Element ids in the findings are the ones `genoffice slides read` and `genoffice slides apply` use.
-4. Fix a page in its spec file and put it back with `genoffice slides replace deck/deck.pptx --slide <n> --spec deck/pages/NN.json --json` (slide n is page file n+1; the page is checked against outline entry n first); the other slides are untouched. Small nudges can also go through `genoffice slides apply` ops (`setTransform`, `setText`, `setTextStyle`, `setFill` …). At most two fix rounds; then report what remains.
+1. `ws pptx/pptx create <ref> --pages '<pages JSON>' --style <preset>`：按页顺序生成；有 error 时拒绝生成。检查命令输出的 issues / 素材缺失 / outline findings / 调色板提示，逐页修正。
+2. `ws pptx/pptx render <ref>` 后看每张 PNG（至少封面/正文/数据/结尾），检查溢出、碰撞、对比度、裁切、层级与留白。
+3. `ws pptx/pptx check <ref> --audit true` 查几何发现；finding 里的元素 id 与 `read`/`apply` 使用的一致。
+4. 按页对象重写/重建该页，或用 `ws pptx/pptx apply <ref> --commands '[...]'` 做小修（`setTransform`、`setText`、`setFill` 等；先 `guide` 取 schema）；改完重新 render+audit+review。最多两轮，然后报告剩余问题。
 
 Only fix objective defects and restrained polish: keep the copy, facts, palette and composition. Do not redesign a page that is already clean.

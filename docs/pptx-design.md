@@ -150,7 +150,7 @@ scripts/{build,gen-commands,gen-op-catalog,gen-seed,verify,sync-upstream,audit-u
 benchmarks/{run,quality,large-deck,render,visual}.mjs
 tests/*.test.mjs            13 个：引擎 / 页面接缝 / 尺寸 / 视频时间线 / 打印 / 设置 / 主版 / 图片效果 / …
 assets/seed.pptx            create 的空白模板（16:9 一页）
-skills/pptx/{SKILL.md,design.md,spec.md}
+skills/pptx/{SKILL.md,references/,examples/}
 ```
 
 产物：

@@ -1,23 +1,21 @@
-> **本插件用法**：`pages` 每页首选高层写法「版式 + 内容」（见 SKILL.md 的版式库表），
-> 本文档是全字段参考（原为 genoffice CLI 的 `guide slides spec`）。`genoffice …` 命令行换成
-> `pptx_check({pages, outline, style})` / `pptx_create({pages, style})`。
+> **本插件用法**：本文档是全字段领域参考；高层 pages 写法见 `../SKILL.md` 与 `./layouts.md`；命令统一用 `ws pptx/pptx check/create/apply ...`（先 `ws --help pptx` 核对参数）。
 
-# Deck spec for `genoffice create --type pptx --spec`
+# Deck spec 字段参考
 
-The designed-deck path (`genoffice guide slides design`) keeps one page per file:
+The designed-deck path keeps one page object per page:
 
 ```
 deck/pages/01.json   { "title": "The 40% squeeze", "type": "cover", "layout": "cover_typography_hero", "background": "#0E1A2B", "elements": [ ... ] }
 deck/pages/02.json   { "title": "Where the margin went", "type": "content", "layout": "three_column_cards", "background": "#FFFFFF", "elements": [ ... ] }
 ```
 
-`title`, `type` and `layout` echo the page's outline entry; the builder ignores them, the checks compare them. `genoffice slides check deck/pages/01.json` builds and audits one file, then checks it against `outline.json` and `style.md` (looked up beside the file and one folder up, or `--outline <file>`): file `NN.json` is outline entry `pages[N-1]`; an echoed field that disagrees or placeholder copy exits 1, a missing title or a planned photo without an image is a warning, and colors the style sheet does not name are listed in `detail.style.offPalette`. `genoffice create --type pptx --spec deck/pages [--outline deck/outline.json] --out deck.pptx` takes every `*.json` in the folder in name order (`01`, `02`, … `10`), one slide each, runs the same checks on every file and refuses to build when the page count differs from the outline or a page disagrees with its entry. `genoffice slides replace deck.pptx --slide n --spec deck/pages/NN.json` rebuilds slide n from its file after checking it against entry n.
+`title`, `type` and `layout` echo the page's outline entry; the builder ignores them, checks compare them. `ws pptx/pptx check <ref> --pages '<page JSON>' --outline '<outline JSON>'` builds and audits one page then checks against the outline/style; echoed mismatch or placeholder copy is an error, missing title or planned photo without image is warning, off-palette colors are listed. `ws pptx/pptx create <ref> --pages '<pages JSON>' --style <preset>` takes pages in order and refuses to build when pages/outline disagree. Use `apply` with structure ops to replace a rebuilt page.
 
 `--spec` also accepts one file holding the whole deck, `{ "pages": [ {...}, {...} ] }`, a bare array of pages, or a single page object. Up to 60 pages. Every page becomes one 16:9 slide; the canvas is **1280 × 720 px**, origin top-left, all `x` `y` `w` `h` integers in px. Elements paint in array order (first = bottom). Colors are `#RRGGBB` or `#RRGGBBAA` (`AA` alpha, `00` transparent).
 
 ## Outline
 
-`deck/outline.json` is the plan the pages are written from; `genoffice slides check` validates it:
+`deck/outline.json` is the plan the pages are written from; `ws pptx/pptx check <ref> --outline '<outline JSON>'` validates it:
 
 ```json
 {
@@ -105,7 +103,7 @@ Run fields: `text` (required), `sizePt` (6 to 160), `bold`, `italic`, `color`, `
 { "type": "image", "url": "./assets/hero.jpg", "x": 660, "y": 80, "w": 540, "h": 560 }
 ```
 
-`url` is a local file path (absolute, or relative to the current directory and then to the spec file's folder), a `data:` URL, or an `http(s)` URL that genoffice downloads. The image is center-cropped to fill its box (object-fit: cover), so give the box roughly the picture's aspect ratio: a box that keeps less than half of the picture (a portrait product shot in a flat strip) lands but is reported as a warning. Up to 8 images per page. An image that cannot be read is dropped and listed in `detail.imageFailures`.
+`url` is a local file path (absolute, or relative to the current directory and then to the spec file's folder), a `data:` URL, or an `http(s)` URL that the plugin downloads. The image is center-cropped to fill its box (object-fit: cover), so give the box roughly the picture's aspect ratio: a box that keeps less than half of the picture (a portrait product shot in a flat strip) lands but is reported as a warning. Up to 8 images per page. An image that cannot be read is dropped and listed in `detail.imageFailures`.
 
 ## Validation
 
@@ -113,4 +111,4 @@ Elements missing numeric geometry, lying fully outside the canvas, or of an unkn
 
 ## After building
 
-Elements get durable ids (`e_*`) and slides `s_<n>`; `genoffice slides read deck.pptx --json` lists them for follow-up `genoffice slides apply` ops. `genoffice slides audit` reports out-of-bounds, text overflow and overlap per slide with the same ids; `genoffice slides render` writes one PNG per slide for visual review; `genoffice slides replace --slide n --spec <page.json>` swaps one slide for a rebuilt page (its element ids are new).
+Elements get durable ids (`e_*`) and slides `s_<n>`; `ws pptx/pptx read <ref> --what slides` lists them for follow-up `ws pptx/pptx apply <ref> --commands ...` ops. `check --audit true` reports out-of-bounds/overflow/overlap; `render <ref>` writes one PNG per slide for visual review; rebuilding a page swaps it via structure ops (element ids are new).
