@@ -230,7 +230,20 @@ async function writeFileAtomic(path: string, text: string): Promise<void> {
   await writeFile(tmp, text, { encoding: 'utf8', flag: 'wx' })
   try {
     await mkdir(join(path, '..'), { recursive: true })
-    await rename(tmp, path)
+    let lastError: unknown
+    for (let attempt = 0; attempt < 6; attempt++) {
+      try {
+        await rename(tmp, path)
+        lastError = undefined
+        break
+      } catch (error) {
+        lastError = error
+        const code = (error as NodeJS.ErrnoException)?.code
+        if (code !== 'EPERM' && code !== 'EACCES' && code !== 'EBUSY') break
+        await sleep(25 * (attempt + 1))
+      }
+    }
+    if (lastError) throw lastError
   } catch (error) {
     await rm(tmp, { force: true }).catch(() => undefined)
     throw error
