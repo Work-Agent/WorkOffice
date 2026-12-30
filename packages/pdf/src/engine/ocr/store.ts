@@ -8,7 +8,7 @@
 //     * 兼容命中保留原始 engine/render/provenance，不改写来源
 //     * 索引与数据不一致可按 shard 重建；同一 key 写入由单写者队列协调
 
-import { mkdir, readFile, readdir, rename, rm, stat, unlink, writeFile } from 'node:fs/promises'
+import { mkdir, open, readFile, readdir, rename, rm, stat, unlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import {
@@ -128,6 +128,48 @@ function entryPath(entry: Pick<OcrCacheIndexEntry, 'identityKey' | 'variantKey' 
 
 function byteSizeOf(text: string): number {
   return new TextEncoder().encode(text).byteLength
+}
+
+async function sleep(ms: number): Promise<void> {
+  await new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+/**
+ * 跨进程写锁：同一 dataDir 被多窗口 / 多进程共享时，L2 写入 + shard 索引更新
+ * + 清理必须串行；读路径只读原子写入的文件，不需要锁。
+ */
+async function withStoreWriteLock<T>(run: () => Promise<T>): Promise<T> {
+  if (!state.dir) return run()
+  await mkdir(state.dir, { recursive: true })
+  const lockPath = join(state.dir, '.write.lock')
+  const started = Date.now()
+  let handle: Awaited<ReturnType<typeof open>> | null = null
+  while (!handle) {
+    try {
+      handle = await open(lockPath, 'wx')
+      break
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException)?.code !== 'EEXIST') throw error
+      if (Date.now() - started > 15000) {
+        await rm(lockPath, { force: true }).catch(() => undefined)
+        handle = await open(lockPath, 'wx').catch(() => null)
+        if (!handle) throw new Error('OCR cache write lock timeout')
+        break
+      }
+      await sleep(20)
+    }
+  }
+  try {
+    await handle.writeFile(`${process.pid}:${Date.now()}`)
+  } catch {
+    /* lock content is advisory */
+  }
+  try {
+    return await run()
+  } finally {
+    await handle.close().catch(() => undefined)
+    await rm(lockPath, { force: true }).catch(() => undefined)
+  }
 }
 
 export function configureOcrStore(input: {
@@ -445,14 +487,19 @@ export async function putOcrResult(
   const job = state.queue.then(async () => {
     try {
       if (!state.settings.enabled || !state.dir) return
-      const shard = shardOf(keys.identityKey)
-      const map = await loadShard(shard)
-      const entry = indexEntryOf(result, sizeBytes)
-      await writeFileAtomic(entryPath(entry), text)
-      map.set(keys.resultKey, entry)
-      state.dirtyShards.add(shard)
-      await persistShardIndex(shard)
-      await pruneStore()
+      await withStoreWriteLock(async () => {
+        const shard = shardOf(keys.identityKey)
+        // 其他进程可能已更新索引：锁内重新从磁盘加载该 shard
+        state.loadedShards.delete(shard)
+        state.shards.delete(shard)
+        const map = await loadShard(shard)
+        const entry = indexEntryOf(result, sizeBytes)
+        await writeFileAtomic(entryPath(entry), text)
+        map.set(keys.resultKey, entry)
+        state.dirtyShards.add(shard)
+        await persistShardIndex(shard)
+        await pruneStore()
+      })
     } catch {
       failedReason = 'disk-write-failed'
     }
@@ -528,6 +575,7 @@ export async function clearOcrCache(input: {
     memoryRemoved = forgetOcrMemory(fingerprint)
   }
   if (scope === 'disk' || scope === 'all') {
+    await withStoreWriteLock(async () => {
     if (!fingerprint && scope === 'all') {
       const shards = await allShardNames()
       for (const shard of shards) {
@@ -554,6 +602,7 @@ export async function clearOcrCache(input: {
         }
       }
     }
+    })
   }
   return { memoryRemoved, diskRemoved }
 }

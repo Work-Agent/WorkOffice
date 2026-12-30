@@ -76,7 +76,9 @@ interface JobRuntime {
 const jobs = new Map<string, JobRuntime>()
 const resumeLocks = new Map<string, Promise<OcrJobManifest | null>>()
 let jobsDir = ''
-let chunkSize = 20
+let chunkSize = Number(process.env['WORKSTUDIO_PDF_OCR_JOB_CHUNK_SIZE']) > 0
+  ? Math.max(1, Math.trunc(Number(process.env['WORKSTUDIO_PDF_OCR_JOB_CHUNK_SIZE'])))
+  : 20
 
 export function configureOcrJobs(input: { dataDir: string }): void {
   jobsDir = join(input.dataDir, 'ocr-jobs')
