@@ -1,6 +1,6 @@
 # PPTX 内容质量 P0 实施归档（Typography / DeckPlan）
 
-> 状态：**已冻结**（真实 14 页案例验收通过，见 `docs/pptx-real-case-validation-report.md`；提交链见下）。P3 保持冻结（`e0d5148`）；本阶段不新增版式、不改旧 48 基线/旧允许项。
+> 状态：**已正式冻结**（正式冻结记录、最终提交链与边界见 `docs/pptx-content-quality-p0-p1-freeze.md`）。真实 14 页案例与质量回归基准已验收（`docs/pptx-real-case-validation-report.md`、`docs/pptx-quality-regression-benchmark.md`）；P3 保持冻结（`e0d5148`）；本阶段不新增版式、不改旧 48 基线/旧允许项。
 
 ## 1. 提交节点
 
@@ -41,3 +41,11 @@
 1. 评审 P0 实现与历史问题清单，冻结 P0；
 2. 再决定是否启动 P1-A（基于 DeckPlan 内容密度/数据维度与版式容量适配）与 P1-B（统一内容质量门禁）；
 3. 真实业务案例与 PPTX 质量回归基准建设、T 实验保持独立工作项，不混入 P1。
+
+
+## 6. 正式冻结补充
+
+- 历史旧版式文本几何问题已由 `59a3a36` 独立修复（`before_after` / `two_column_comparison` 自适应，历史允许项清空）；P1 深化（`d08ad9a`：文本容量预测/图表标题与章节一致性）已纳入。
+- 原匿名采集试点已整体清理（`3194624`），源码/设置/事件/测试/文档/后续计划均不保留；不降低现有质量门禁。
+- 真实业务案例与质量回归基准已建立（`e71d0eb`，见 `docs/pptx-quality-regression-benchmark.md`）；最终验收为全量测试 251 pass、`gate:style` 141 项 + golden、`gate:style:full` 56 张 L4、`verify`、page build 通过。
+- **正式冻结记录以 `docs/pptx-content-quality-p0-p1-freeze.md` 为准。**

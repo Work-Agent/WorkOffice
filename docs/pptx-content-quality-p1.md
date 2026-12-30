@@ -1,6 +1,6 @@
 # PPTX 内容质量 P1（P1-A 内容与版式适配 / P1-B 整份质量门禁）实施记录
 
-> 状态：**首版实施完成并随 P0 一并冻结**（真实 14 页案例验收通过，见 `docs/pptx-real-case-validation-report.md`）。前置 P0 已归档（`docs/pptx-content-quality-p0-freeze.md`）。
+> 状态：**已正式冻结**（正式冻结记录见 `docs/pptx-content-quality-p0-p1-freeze.md`；真实 14 页案例与质量回归基准见 `docs/pptx-real-case-validation-report.md`、`docs/pptx-quality-regression-benchmark.md`）。前置 P0 已归档（`docs/pptx-content-quality-p0-freeze.md`）。
 
 ## P1-A：内容与版式适配
 
