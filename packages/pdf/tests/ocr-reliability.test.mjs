@@ -177,23 +177,33 @@ setInterval(() => {}, 1000)
       stdio: ['ignore', 'pipe', 'pipe'],
     })
     let childOut = ''
+    let childErr = ''
     child.stdout.setEncoding('utf8')
+    child.stderr.setEncoding('utf8')
     child.stdout.on('data', (chunk) => (childOut += chunk))
+    child.stderr.on('data', (chunk) => (childErr += chunk))
     // Wait for first chunk (2 pages) committed to manifest
     const manifestDir = join(dir, 'ocr-jobs')
-    const jobId = await waitFor(async () => {
-      const names = await readdir(manifestDir).catch(() => [])
-      for (const name of names) {
-        if (!name.endsWith('.json')) continue
-        try {
-          const manifest = JSON.parse(await readFile(join(manifestDir, name), 'utf8'))
-          if (manifest.pagesDone.length >= 2) return manifest.jobId
-        } catch {
-          /* manifest atomic rename in progress */
+    let jobId
+    try {
+      jobId = await waitFor(async () => {
+        const names = await readdir(manifestDir).catch(() => [])
+        for (const name of names) {
+          if (!name.endsWith('.json')) continue
+          try {
+            const manifest = JSON.parse(await readFile(join(manifestDir, name), 'utf8'))
+            if (manifest.pagesDone.length >= 2) return manifest.jobId
+          } catch {
+            /* manifest atomic rename in progress */
+          }
         }
-      }
-      return null
-    }, 15000, 'first chunk committed')
+        return null
+      }, 15000, 'first chunk committed')
+    } catch (error) {
+      throw new Error(
+        `${error instanceof Error ? error.message : String(error)}; child out=${childOut.slice(-500)} err=${childErr.slice(-800)} names=${(await readdir(manifestDir).catch(() => [])).join(',')}`,
+      )
+    }
     // Kill the original process abruptly
     child.kill()
     await new Promise((resolveExit) => child.once('exit', resolveExit))
@@ -492,6 +502,39 @@ console.log(JSON.stringify(response.job))
     const invoked = (await readFile(marker, 'utf8')).trim().split(/\r?\n/).filter(Boolean)
     assert.deepEqual(invoked.slice().sort(), ['1', '2', '3'], 'each page must be OCRed once across processes')
     assert.equal(existsSync(join(dir, 'ocr-jobs', `.${started.job.jobId}.resume.lock`)), false)
+  } finally {
+    if (previous === undefined) delete process.env.WORKSTUDIO_PDF_OCR_CMD
+    else process.env.WORKSTUDIO_PDF_OCR_CMD = previous
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('manifest write failure: start rejects cleanly and a later start succeeds after storage recovers', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'pdf-ocr-reliability-manifest-'))
+  const previous = process.env.WORKSTUDIO_PDF_OCR_CMD
+  try {
+    activate(dir)
+    process.env.WORKSTUDIO_PDF_OCR_CMD = await installFakeOcr(dir, 'manifest')
+    const ref = await makeBlankPdf(join(dir, 'scan.pdf'), 2)
+    // 用同名文件占住 ocr-jobs 目录 → manifest mkdir/写入失败（模拟存储不可写）
+    await writeFile(join(dir, 'ocr-jobs'), 'blocked')
+    await assert.rejects(
+      engine.workstudio.commands['pdf.ocrJob'].run(
+        { action: 'start', ref, maxPages: 2, wait: true },
+        contextFor(),
+      ),
+      /ocr-jobs|EEXIST|ENOTDIR|file already exists|not a directory/i,
+    )
+    // 存储恢复后再次 start 正常完成
+    await rm(join(dir, 'ocr-jobs'), { force: true })
+    const started = await engine.workstudio.commands['pdf.ocrJob'].run(
+      { action: 'start', ref, maxPages: 2, wait: true },
+      contextFor(),
+    )
+    assert.equal(started.job.status, 'completed')
+    assert.equal(started.job.pagesDone.length, 2)
+    const list = await engine.workstudio.commands['pdf.ocrJob'].run({ action: 'list' }, contextFor())
+    assert.equal(list.jobs.length, 1)
   } finally {
     if (previous === undefined) delete process.env.WORKSTUDIO_PDF_OCR_CMD
     else process.env.WORKSTUDIO_PDF_OCR_CMD = previous

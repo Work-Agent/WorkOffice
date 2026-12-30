@@ -365,7 +365,13 @@ export async function startOcrJob(input: {
   }
   const runtime: JobRuntime = { manifest, control: 'run', ...(input.password ? { password: input.password } : {}) }
   jobs.set(manifest.jobId, runtime)
-  await persistManifest(manifest)
+  try {
+    await persistManifest(manifest)
+  } catch (error) {
+    // 初始 manifest 未落盘：不要留下无法恢复的内存 runtime
+    jobs.delete(manifest.jobId)
+    throw error
+  }
   runtime.promise = runJob(runtime, file).finally(() => {
     // keep runtime for status queries; allow manifests to be GC'd later
   })

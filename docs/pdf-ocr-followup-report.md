@@ -46,7 +46,9 @@ c999971 refactor(pdf): remove legacy OCR viewer and ocrTexts write-back paths (Q
 - `maxMemoryBytes` 已加入 Job 运行期检查：记录相对于 Job 启动基线的 JS heap 增量峰值（`usage.memoryBytes`，best-effort），超过预算即 `failed: memory-budget-exceeded`；新增 `ocr-reliability.test.mjs` 用例覆盖；
 - 跨进程 Job resume 互斥：新增 `ocr-jobs/.<jobId>.resume.lock` 锁文件（`wx` + 超时清理 + 30s 等待上限），锁内重新加载最新 manifest；两进程并发 resume 同一 paused Job 时只执行一次 OCR，另一进程等待后走 Store 校验并返回 completed；新增 `ocr-reliability.test.mjs` 用例覆盖。
 
-仍未闭环（记录在案）：真实磁盘满 / OS 权限错误（当前以占位阻塞模拟写入失败）；`maxMemoryBytes` 为 JS heap 增量近似而非操作系统级硬隔离。
+- 初始 manifest 写入失败清理：`startOcrJob` 在 `persistManifest` 失败时移除内存 runtime 并抛错，不留下不可恢复僵尸任务；新增占位 `ocr-jobs` 文件模拟存储不可写 → 失败 → 恢复后成功 start 的用例。
+
+仍未闭环（记录在案）：真实磁盘满 / OS 权限 ACL 故障注入（当前以文件占位阻塞目录模拟）；`maxMemoryBytes` 为 JS heap 增量近似而非操作系统级硬隔离。
 
 ---
 
@@ -109,6 +111,9 @@ c999971 refactor(pdf): remove legacy OCR viewer and ocrTexts write-back paths (Q
   - ✅ 新增设置项 `ocr.adaptiveDpi` / `ocr.preprocess`（none / binarize），Engine 激活时注入 OCR render options，经 `ocrRecognize` worker 传入离线渲染与 `engineMetaFor`，写入 `render.preprocess` 与缓存 variant/configHash；环境变量仍兼容；
   - ✅ 页面侧接入同一 `ocr.adaptiveDpi`：宿主 `geomInfo` 计算尺度并标记 `renderer-adaptive-2048`，`createOcrPass().scaleFor` 透传到 `renderPageForOcr`，实际渲染尺度与缓存 variant 元数据一致；
   - ✅ 新增 `packages/pdf/scripts/qa/ocr-quality-bench.mjs` 与质量基准报告 `docs/pdf-ocr-quality-benchmark.md`：CJK 表单 3/3、拉丁表格 9/9（三种设置一致）；模糊低清样本仅默认设置保持 `BK-716` 识别，`binarize` / `adaptiveDpi` 出现字段识别回退，因此保持默认关闭并在设置提示中标注。
+- **FU-13 非 OCR 旧 viewer 清理（已完成首轮）**：
+  - 删除 `src/viewer/components/*`、`src/viewer/edit/*`（保留 active 的 `rasterize.ts`）、`compare-source.ts`、`hand-pan.ts`、`i18n.ts`、`idle.ts`、`night-mode-pref.ts`、`page-rules.ts`、`print.ts`、`styles.css`、`tokens.css`、`useVisibleSet.ts` 等无活动入口的旧 viewer 文件；
+  - 活动入口仅保留 `viewer/genoffice/*`、`viewer/ocr.ts`、`viewer/pdf-document.ts`、`viewer/edit/rasterize.ts` 及 build/shared 测试入口所需的 `geometry/search/page-cache/spread/heading-outline/keyNav/view-state` 等。
 - **FU-09 常驻 Worker 评估**：Chromium 实测 Worker 初始化约 300–480 ms（单 pass 仅一次），缓存命中 40 页耗时 743 ms；桌面 WorkStudio 实测 40 页冷 33.5 s、100 页 84.3 s、重启缓存命中 0.71 s，单 pass 复用已消除逐页创建成本；保持当前短生命周期 worker_thread / pass-scoped Web Worker 方案，待更大缓存未命中占比数据后再评估常驻化。
 
 ---
@@ -116,7 +121,7 @@ c999971 refactor(pdf): remove legacy OCR viewer and ocrTexts write-back paths (Q
 ## 6. 验证
 
 ```bash
-pnpm --filter @workstudio/plugin-pdf test        # 221 tests / 221 pass
+pnpm --filter @workstudio/plugin-pdf test        # 222 tests / 222 pass
 pnpm --filter @workstudio/plugin-pdf typecheck
 pnpm --filter @workstudio/plugin-pdf verify
 pnpm --filter @workstudio/plugin-pdf build
