@@ -157,3 +157,14 @@ export function saveSettings(patch: Record<string, unknown>): void {
     console.warn('[pdf] 设置写入失败', error)
   })
 }
+/** 从插件页面调用自己的引擎命令（设置页缓存管理等）。 */
+export async function callPlugin<T = unknown>(
+  action: string,
+  input?: unknown,
+): Promise<T> {
+  const api = bridge()
+  if (!api) throw new Error('WorkStudio 宿主未就绪')
+  const result = await api.command<T>(PLUGIN_ID, PLUGIN_ID, action, input)
+  if (!result.ok) throw new Error(result.error?.message ?? `pdf.${action} failed`)
+  return result.data as T
+}

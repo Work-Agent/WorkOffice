@@ -15,6 +15,7 @@ import {
   type SettingsField,
 } from '../../shared/settings'
 import {
+  callPlugin,
   currentSettings,
   initSettings,
   onSettingsChange,
@@ -166,6 +167,92 @@ function sync(bindings: Binding[], settings: unknown): void {
   }
 }
 
+
+interface OcrCacheStats {
+  dir?: string
+  memory?: { entries?: number; bytes?: number; encrypted?: number }
+  disk?: { entries?: number; bytes?: number; shards?: number }
+  hits?: { exact?: number; compatible?: number; miss?: number }
+}
+
+function formatBytes(bytes: unknown): string {
+  const value = typeof bytes === 'number' && Number.isFinite(bytes) ? bytes : 0
+  if (value < 1024) return `${value} B`
+  if (value < 1024 * 1024) return `${(value / 1024).toFixed(1)} KB`
+  return `${(value / (1024 * 1024)).toFixed(1)} MB`
+}
+
+function ocrCacheRow(): HTMLElement {
+  const row = document.createElement('div')
+  row.className = 'row'
+  row.dataset['testid'] = 'ocr-cache-panel'
+
+  const label = document.createElement('div')
+  label.className = 'label'
+  const name = document.createElement('b')
+  name.textContent = 'OCR 结果缓存'
+  const hint = document.createElement('div')
+  hint.className = 'hint'
+  hint.dataset['role'] = 'ocr-cache-summary'
+  hint.textContent = '正在读取缓存统计…'
+  label.append(name, hint)
+
+  const control = document.createElement('div')
+  control.className = 'control btns'
+  const refresh = document.createElement('button')
+  refresh.type = 'button'
+  refresh.textContent = '刷新'
+  const clearMemory = document.createElement('button')
+  clearMemory.type = 'button'
+  clearMemory.textContent = '清理内存'
+  const clearDisk = document.createElement('button')
+  clearDisk.type = 'button'
+  clearDisk.textContent = '清理磁盘'
+  control.append(refresh, clearMemory, clearDisk)
+
+  const loadStats = async (): Promise<void> => {
+    try {
+      const stats = await callPlugin<OcrCacheStats>('ocrCacheStats')
+      const memory = stats.memory ?? {}
+      const disk = stats.disk ?? {}
+      const hits = stats.hits ?? {}
+      hint.textContent =
+        `内存 ${memory.entries ?? 0} 条 / ${formatBytes(memory.bytes)}；` +
+        `磁盘 ${disk.entries ?? 0} 条 / ${formatBytes(disk.bytes)}（${disk.shards ?? 0} shards）；` +
+        `命中 exact ${hits.exact ?? 0} · compatible ${hits.compatible ?? 0} · miss ${hits.miss ?? 0}。` +
+        '加密 PDF 结果默认只保留会话内存，不写入磁盘。'
+    } catch (error) {
+      hint.textContent = `缓存统计不可用：${error instanceof Error ? error.message : String(error)}`
+    }
+  }
+
+  const clear = async (scope: 'memory' | 'disk'): Promise<void> => {
+    try {
+      const result = await callPlugin<{ memoryRemoved?: number; diskRemoved?: number }>(
+        'ocrCacheClear',
+        { scope },
+      )
+      say(
+        scope === 'memory'
+          ? `已清理内存缓存 ${result?.memoryRemoved ?? 0} 条`
+          : `已清理磁盘缓存 ${result?.diskRemoved ?? 0} 条`,
+        'ok',
+      )
+      await loadStats()
+    } catch (error) {
+      say(error instanceof Error ? error.message : '清理失败', 'error')
+    }
+  }
+
+  refresh.addEventListener('click', () => void loadStats())
+  clearMemory.addEventListener('click', () => void clear('memory'))
+  clearDisk.addEventListener('click', () => void clear('disk'))
+  row.addEventListener('mouseenter', () => void loadStats())
+  void loadStats()
+  row.append(label, control)
+  return row
+}
+
 function render(): Binding[] {
   const bindings: Binding[] = []
   root.className = ''
@@ -240,6 +327,8 @@ function render(): Binding[] {
 
       bindings.push({ field, read, write })
     }
+
+    if (group.id === 'ocr') section.append(ocrCacheRow())
 
     root.append(section)
   }

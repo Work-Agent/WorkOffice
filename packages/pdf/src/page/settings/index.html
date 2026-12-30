@@ -160,6 +160,25 @@
         color: var(--muted);
       }
 
+      .btns {
+        flex-wrap: wrap;
+        justify-content: flex-end;
+      }
+
+      .btns button {
+        font: inherit;
+        background: var(--bg);
+        color: var(--accent);
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        padding: 3px 9px;
+        cursor: pointer;
+      }
+
+      .btns button:hover {
+        border-color: var(--accent);
+      }
+
       footer {
         display: flex;
         gap: 8px;
