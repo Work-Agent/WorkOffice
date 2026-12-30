@@ -41,7 +41,11 @@ c999971 refactor(pdf): remove legacy OCR viewer and ocrTexts write-back paths (Q
 - `src/engine/ocr/job.ts`：支持 `WORKSTUDIO_PDF_OCR_JOB_CHUNK_SIZE` 环境变量（默认 20），用于崩溃恢复测试与更细粒度调度；
 - 既有 QA-02 修复（resume Store 校验 / 并发 resume 锁 / fileFacts 重新 stat）保留。
 
-仍未闭环（记录在案）：真实磁盘满 / 权限错误（当前以占位阻塞模拟写入失败）、`maxMemoryBytes` 未做硬限制、跨进程 Job resume 互斥（缓存已跨进程加锁）。
+补充闭环：
+
+- `maxMemoryBytes` 已加入 Job 运行期检查：记录相对于 Job 启动基线的 JS heap 增量峰值（`usage.memoryBytes`，best-effort），超过预算即 `failed: memory-budget-exceeded`；新增 `ocr-reliability.test.mjs` 用例覆盖。
+
+仍未闭环（记录在案）：真实磁盘满 / OS 权限错误（当前以占位阻塞模拟写入失败）、跨进程 Job resume 互斥（缓存已跨进程加锁）；`maxMemoryBytes` 为 JS heap 增量近似而非操作系统级硬隔离。
 
 ---
 
@@ -102,7 +106,7 @@ c999971 refactor(pdf): remove legacy OCR viewer and ocrTexts write-back paths (Q
 ## 6. 验证
 
 ```bash
-pnpm --filter @workstudio/plugin-pdf test        # 218 tests / 218 pass
+pnpm --filter @workstudio/plugin-pdf test        # 219 tests / 219 pass
 pnpm --filter @workstudio/plugin-pdf typecheck
 pnpm --filter @workstudio/plugin-pdf verify
 pnpm --filter @workstudio/plugin-pdf build

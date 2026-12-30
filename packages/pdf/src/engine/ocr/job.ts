@@ -54,6 +54,8 @@ export interface OcrJobManifest {
     pagesAttempted: number
     runtimeMs: number
     cacheWriteBytes: number
+    /** 任务运行期间观测到的 JS heap 增量峰值（字节，best-effort） */
+    memoryBytes?: number
   }
   options: {
     forceOcr?: boolean
@@ -156,6 +158,11 @@ async function runJob(runtime: JobRuntime, file: PdfFile): Promise<void> {
   manifest.reason = undefined
   await persistManifest(manifest)
 
+  const heapBaseline = process.memoryUsage().heapUsed
+  const recordMemory = (): void => {
+    const delta = Math.max(0, process.memoryUsage().heapUsed - heapBaseline)
+    manifest.usage.memoryBytes = Math.max(manifest.usage.memoryBytes ?? 0, delta)
+  }
   const todo = pendingFrom(manifest)
   try {
     for (let offset = 0; offset < todo.length; offset += chunkSize) {
@@ -254,10 +261,17 @@ async function runJob(runtime: JobRuntime, file: PdfFile): Promise<void> {
       }
       manifest.pagesPending = pendingFrom(manifest)
       addRuntime()
+      recordMemory()
       await persistManifest(manifest)
       if (manifest.usage.runtimeMs > manifest.budgets.maxRuntimeMs) {
         manifest.status = 'failed'
         manifest.error = 'runtime-budget-exceeded'
+        await persistManifest(manifest)
+        return
+      }
+      if ((manifest.usage.memoryBytes ?? 0) > manifest.budgets.maxMemoryBytes) {
+        manifest.status = 'failed'
+        manifest.error = 'memory-budget-exceeded'
         await persistManifest(manifest)
         return
       }
@@ -340,7 +354,7 @@ export async function startOcrJob(input: {
     pagesFailed: [],
     pagesPending: [...pages],
     budgets,
-    usage: { pagesAttempted: 0, runtimeMs: 0, cacheWriteBytes: 0 },
+    usage: { pagesAttempted: 0, runtimeMs: 0, cacheWriteBytes: 0, memoryBytes: 0 },
     options: {
       ...(input.forceOcr ? { forceOcr: true } : {}),
       ...(input.retainLowConfidence ? { retainLowConfidence: true } : {}),

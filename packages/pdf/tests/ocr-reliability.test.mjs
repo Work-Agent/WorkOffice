@@ -409,3 +409,25 @@ for (const result of results) {
     await rm(dir, { recursive: true, force: true })
   }
 })
+
+test('maxMemoryBytes fails a job once observed JS heap growth exceeds the budget', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'pdf-ocr-reliability-mem-'))
+  const previous = process.env.WORKSTUDIO_PDF_OCR_CMD
+  try {
+    activate(dir)
+    process.env.WORKSTUDIO_PDF_OCR_CMD = await installFakeOcr(dir, 'mem', {})
+    const ref = await makeBlankPdf(join(dir, 'scan.pdf'), 3)
+    const ctx = contextFor()
+    const started = await engine.workstudio.commands['pdf.ocrJob'].run(
+      { action: 'start', ref, maxPages: 3, maxMemoryBytes: 1, wait: true },
+      ctx,
+    )
+    assert.equal(started.job.status, 'failed')
+    assert.equal(started.job.error, 'memory-budget-exceeded')
+    assert.ok((started.job.usage?.memoryBytes ?? 0) > 1)
+  } finally {
+    if (previous === undefined) delete process.env.WORKSTUDIO_PDF_OCR_CMD
+    else process.env.WORKSTUDIO_PDF_OCR_CMD = previous
+    await rm(dir, { recursive: true, force: true })
+  }
+})
