@@ -26,7 +26,6 @@ import type {
 import type { AttachmentOps } from '../../shared/edit/attachments'
 import type { DocMetadata } from '../../shared/edit/metadata'
 import type { PageOp } from '../../shared/edit/page-ops'
-import type { OcrBakeLine } from '../../shared/edit/ocr-bake'
 
 export interface SaveMapping {
   edits: PdfEdit[]
@@ -37,7 +36,6 @@ export interface SaveMapping {
   metadata?: DocMetadata
   pageOps?: PageOp[]
   formWidgetEdits?: FormWidgetEditSpec[]
-  ocrTexts?: OcrBakeLine[]
   /** True content-stream text edits; sent to the Node engine (pdf.editText). */
   textEdits?: unknown[]
   textInserts?: unknown[]
@@ -139,7 +137,6 @@ export function mapSaveRequest(request: AnyRecord, now = Date.now()): SaveMappin
   const attachmentRemoves: string[] = []
   const pageOps: PageOp[] = []
   const formWidgetEdits: FormWidgetEditSpec[] = []
-  const ocrTexts: OcrBakeLine[] = []
   const author = typeof request['annotationAuthor'] === 'string' ? request['annotationAuthor'] : 'WorkStudio'
   let order = 0
   const nextTime = (): number => now + order++ / 1000
@@ -513,7 +510,6 @@ export function mapSaveRequest(request: AnyRecord, now = Date.now()): SaveMappin
     ...(metadata && Object.keys(metadata).length > 0 ? { metadata } : {}),
     ...(pageOps.length > 0 ? { pageOps } : {}),
     ...(formWidgetEdits.length > 0 ? { formWidgetEdits } : {}),
-    ...(ocrTexts.length > 0 ? { ocrTexts } : {}),
     ...(rawTextEdits.length > 0 ? { textEdits: rawTextEdits } : {}),
     ...(rawTextInserts.length > 0 ? { textInserts: rawTextInserts } : {}),
     ...(rawImageEdits.length > 0 ? { imageEdits: rawImageEdits } : {}),

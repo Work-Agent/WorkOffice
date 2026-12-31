@@ -1,15 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { ocrPageOf, parseOcrRange } from '../dist/shared/ocr-text.mjs'
+import { ocrPageOf } from '../dist/shared/ocr-text.mjs'
 import { searchInIndex } from '../dist/shared/search.mjs'
-
-test('OCR range is inclusive and limited to actual pages and 20 pages per run', () => {
-  assert.deepEqual(parseOcrRange(' 2 ', '4', 4), [2, 3, 4])
-  assert.equal(parseOcrRange('1', '20', 30).length, 20)
-  for (const [first, last] of [['', '2'], ['2.1', '3'], ['0', '1'], ['4', '3'], ['1', '21'], ['25', '31']]) {
-    assert.equal(parseOcrRange(first, last, 30), null)
-  }
-})
 
 test('OCR words share the search and export text, with original PDF boxes on rotated pages', () => {
   const line = (words, y) => ({

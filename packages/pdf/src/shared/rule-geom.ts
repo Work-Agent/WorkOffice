@@ -2,7 +2,7 @@
 //
 // 从 pdf.js 的 path buffer 里读出「横向 / 纵向直线」的纯几何部分：
 // 变换矩阵、子路径拆分、直线判定、细长填充矩形取中线。
-// operator list 的遍历在 viewer/page-rules.ts（那里才有 pdfjs 运行时）。
+// operator list 的遍历在 GenOffice renderer 的 page-rules 中（那里才有 pdfjs 运行时）。
 //
 // 坐标一律是 PDF user space（y 向上），与文本项、版面 bbox 同一空间。
 

@@ -28,6 +28,16 @@ test('ocr-layer fork has no dependency on the sparse pdf2docx package', () => {
   assert.match(text, /No-space scripts/)
 })
 
+test('page OCR renderer accepts host adaptive scale override', () => {
+  const layer = readFileSync(join(root, 'src/editor/ocr-layer.tsx'), 'utf8')
+  const app = readFileSync(join(root, 'src/editor/App.tsx'), 'utf8')
+  const host = readFileSync(join(root, 'src/viewer/genoffice/host.ts'), 'utf8')
+  assert.match(layer, /scaleOverride\?: number/)
+  assert.match(app, /scaleFor\?\.\(renderGeom\)/)
+  assert.match(host, /scaleFor: \(geom: HostGeom\) => geomInfo\(geom\)\.render\.scale/)
+  assert.match(host, /renderer-adaptive-2048/)
+})
+
 test('sync-renderer materializes vendor + overlays into build/pdf/src', () => {
   const text = readFileSync(join(root, 'scripts/sync-renderer.mjs'), 'utf8')
   assert.match(text, /cpSync\(vendor, buildRoot/)

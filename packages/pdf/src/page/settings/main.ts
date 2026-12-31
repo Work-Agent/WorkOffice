@@ -15,6 +15,7 @@ import {
   type SettingsField,
 } from '../../shared/settings'
 import {
+  callPlugin,
   currentSettings,
   initSettings,
   onSettingsChange,
@@ -166,6 +167,211 @@ function sync(bindings: Binding[], settings: unknown): void {
   }
 }
 
+
+interface OcrCacheStats {
+  dir?: string
+  memory?: { entries?: number; bytes?: number; encrypted?: number }
+  disk?: { entries?: number; bytes?: number; shards?: number }
+  hits?: { exact?: number; compatible?: number; miss?: number }
+}
+
+function formatBytes(bytes: unknown): string {
+  const value = typeof bytes === 'number' && Number.isFinite(bytes) ? bytes : 0
+  if (value < 1024) return `${value} B`
+  if (value < 1024 * 1024) return `${(value / 1024).toFixed(1)} KB`
+  return `${(value / (1024 * 1024)).toFixed(1)} MB`
+}
+
+function ocrCacheRow(): HTMLElement {
+  const row = document.createElement('div')
+  row.className = 'row'
+  row.dataset['testid'] = 'ocr-cache-panel'
+
+  const label = document.createElement('div')
+  label.className = 'label'
+  const name = document.createElement('b')
+  name.textContent = 'OCR 结果缓存'
+  const hint = document.createElement('div')
+  hint.className = 'hint'
+  hint.dataset['role'] = 'ocr-cache-summary'
+  hint.textContent = '正在读取缓存统计…'
+  label.append(name, hint)
+
+  const control = document.createElement('div')
+  control.className = 'control btns'
+  const refresh = document.createElement('button')
+  refresh.type = 'button'
+  refresh.textContent = '刷新'
+  const clearMemory = document.createElement('button')
+  clearMemory.type = 'button'
+  clearMemory.textContent = '清理内存'
+  const clearDisk = document.createElement('button')
+  clearDisk.type = 'button'
+  clearDisk.textContent = '清理磁盘'
+  control.append(refresh, clearMemory, clearDisk)
+
+  const loadStats = async (): Promise<void> => {
+    try {
+      const stats = await callPlugin<OcrCacheStats>('ocrCacheStats')
+      const memory = stats.memory ?? {}
+      const disk = stats.disk ?? {}
+      const hits = stats.hits ?? {}
+      hint.textContent =
+        `内存 ${memory.entries ?? 0} 条 / ${formatBytes(memory.bytes)}；` +
+        `磁盘 ${disk.entries ?? 0} 条 / ${formatBytes(disk.bytes)}（${disk.shards ?? 0} shards）；` +
+        `命中 exact ${hits.exact ?? 0} · compatible ${hits.compatible ?? 0} · miss ${hits.miss ?? 0}。` +
+        '加密 PDF 结果默认只保留会话内存，不写入磁盘。'
+    } catch (error) {
+      hint.textContent = `缓存统计不可用：${error instanceof Error ? error.message : String(error)}`
+    }
+  }
+
+  const clear = async (scope: 'memory' | 'disk'): Promise<void> => {
+    try {
+      const result = await callPlugin<{ memoryRemoved?: number; diskRemoved?: number }>(
+        'ocrCacheClear',
+        { scope },
+      )
+      say(
+        scope === 'memory'
+          ? `已清理内存缓存 ${result?.memoryRemoved ?? 0} 条`
+          : `已清理磁盘缓存 ${result?.diskRemoved ?? 0} 条`,
+        'ok',
+      )
+      await loadStats()
+    } catch (error) {
+      say(error instanceof Error ? error.message : '清理失败', 'error')
+    }
+  }
+
+  refresh.addEventListener('click', () => void loadStats())
+  clearMemory.addEventListener('click', () => void clear('memory'))
+  clearDisk.addEventListener('click', () => void clear('disk'))
+  row.addEventListener('mouseenter', () => void loadStats())
+  void loadStats()
+  row.append(label, control)
+  return row
+}
+
+
+interface OcrJobSummary {
+  jobId: string
+  ref?: string
+  status?: string
+  pagesDone?: number[]
+  pages?: number[]
+  error?: string
+  reason?: string
+  updatedAt?: number
+}
+
+function ocrJobsRow(): HTMLElement {
+  const row = document.createElement('div')
+  row.className = 'row jobs-row'
+  row.dataset['testid'] = 'ocr-jobs-panel'
+
+  const label = document.createElement('div')
+  label.className = 'label'
+  const name = document.createElement('b')
+  name.textContent = 'OCR 后台任务'
+  const hint = document.createElement('div')
+  hint.className = 'hint'
+  hint.dataset['role'] = 'ocr-jobs-summary'
+  hint.textContent = '正在读取后台任务…'
+  const list = document.createElement('div')
+  list.className = 'job-list'
+  list.dataset['role'] = 'ocr-jobs-list'
+  label.append(name, hint, list)
+
+  const control = document.createElement('div')
+  control.className = 'control btns'
+  const refresh = document.createElement('button')
+  refresh.type = 'button'
+  refresh.textContent = '刷新'
+  control.append(refresh)
+
+  const act = async (action: 'pause' | 'resume' | 'cancel', jobId: string): Promise<void> => {
+    try {
+      if (action === 'resume') {
+        await callPlugin('ocrJob', { action: 'resume', jobId, wait: false })
+        say('已继续后台任务', 'ok')
+      } else {
+        await callPlugin('ocrJob', { action, jobId })
+        say(action === 'pause' ? '已暂停后台任务' : '已取消后台任务', 'ok')
+      }
+    } catch (error) {
+      say(error instanceof Error ? error.message : '后台任务操作失败', 'error')
+    }
+    await loadJobs()
+  }
+
+  const loadJobs = async (): Promise<void> => {
+    try {
+      const result = await callPlugin<{ jobs?: OcrJobSummary[] }>('ocrJob', { action: 'list' })
+      const jobs = (result.jobs ?? []).slice(0, 8)
+      if (jobs.length === 0) {
+        hint.textContent = '暂无后台 OCR 任务。设置预算后可通过引擎命令或后续入口启动。'
+        list.textContent = ''
+        return
+      }
+      const active = jobs.filter((job) => job.status === 'running' || job.status === 'queued').length
+      hint.textContent = `共 ${jobs.length} 个任务，运行/排队 ${active} 个；可在此暂停、继续或取消。`
+      list.textContent = ''
+      for (const job of jobs) {
+        const item = document.createElement('div')
+        item.className = 'job-item'
+        const done = job.pagesDone?.length ?? 0
+        const total = job.pages?.length ?? 0
+        const info = document.createElement('span')
+        info.className = 'job-info'
+        info.textContent =
+          `${job.jobId.slice(-10)} · ${job.status ?? 'unknown'} · ${done}/${total} 页` +
+          (job.error ? ` · ${job.error}` : '') +
+          (job.reason ? ` · ${job.reason}` : '')
+        item.append(info)
+        const actions = document.createElement('span')
+        actions.className = 'job-actions'
+        if (job.status === 'running' || job.status === 'queued') {
+          const pause = document.createElement('button')
+          pause.type = 'button'
+          pause.textContent = '暂停'
+          pause.addEventListener('click', () => void act('pause', job.jobId))
+          actions.append(pause)
+        }
+        if (job.status === 'paused' || job.status === 'failed' || job.status === 'queued') {
+          const resume = document.createElement('button')
+          resume.type = 'button'
+          resume.textContent = '继续'
+          resume.addEventListener('click', () => void act('resume', job.jobId))
+          actions.append(resume)
+        }
+        if (
+          job.status === 'running' ||
+          job.status === 'queued' ||
+          job.status === 'paused'
+        ) {
+          const cancel = document.createElement('button')
+          cancel.type = 'button'
+          cancel.textContent = '取消'
+          cancel.addEventListener('click', () => void act('cancel', job.jobId))
+          actions.append(cancel)
+        }
+        item.append(actions)
+        list.append(item)
+      }
+    } catch (error) {
+      hint.textContent = `后台任务不可用：${error instanceof Error ? error.message : String(error)}`
+    }
+  }
+
+  refresh.addEventListener('click', () => void loadJobs())
+  row.addEventListener('mouseenter', () => void loadJobs())
+  void loadJobs()
+  window.setInterval(() => void loadJobs(), 3000)
+  row.append(label, control)
+  return row
+}
+
 function render(): Binding[] {
   const bindings: Binding[] = []
   root.className = ''
@@ -239,6 +445,11 @@ function render(): Binding[] {
       }
 
       bindings.push({ field, read, write })
+    }
+
+    if (group.id === 'ocr') {
+      section.append(ocrCacheRow())
+      section.append(ocrJobsRow())
     }
 
     root.append(section)

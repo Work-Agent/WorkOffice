@@ -45,7 +45,6 @@ import type { PDFDocument as PdfDoc } from 'pdf-lib'
 import type { FormValue } from './edit-state'
 import { applyAttachmentOps, type AttachmentOps, type AttachmentReport } from './attachments'
 import { createFormFields, type FormDesignReport } from './form-design'
-import type { OcrBakeLine } from './ocr-bake'
 import { formatLength } from './measure'
 import type { DocMetadata } from './metadata'
 import {
@@ -113,7 +112,6 @@ export interface ApplyOptions {
   metadata?: DocMetadata
   bates?: BatesOptions
   attachments?: AttachmentOps
-  ocrTexts?: readonly OcrBakeLine[]
   rasterizeText?: RasterizeText
   now?: Date
 }
@@ -125,7 +123,6 @@ export interface ApplyReport {
   forms: FillReport
   bates: number
   formDesign: FormDesignReport
-  ocrText: number
   attachments: AttachmentReport
   metadata: boolean
   pageMap: Record<number, number | null>
@@ -981,7 +978,6 @@ export async function applyPdfEdits(
     forms: { filled: 0, skipped: 0, warnings: [] },
     bates: 0,
     formDesign: { created: 0, warnings: [] },
-    ocrText: 0,
     attachments: { added: 0, removed: 0, warnings: [] },
     metadata: false,
     pageMap: {},
@@ -1048,40 +1044,6 @@ export async function applyPdfEdits(
     const design = createFormFields(doc, formFields)
     report.formDesign = design
     report.warnings.push(...design.warnings)
-  }
-
-  if (options.ocrTexts && options.ocrTexts.length > 0) {
-    let drawn = 0
-    let skipped = 0
-    for (const line of options.ocrTexts) {
-      if (line.page < 1 || line.page > doc.getPageCount()) continue
-      const page = doc.getPage(line.page - 1)
-      const ctx: DrawContext = {
-        doc,
-        page,
-        geom: pageGeomOf(page),
-        font,
-        bold,
-        ...(options.rasterizeText ? { rasterize: options.rasterizeText } : {}),
-        report,
-        noteRefs,
-      }
-      if (!isEncodable(font, line.text)) {
-        skipped += 1
-        continue
-      }
-      const box = displayRectOf(ctx.geom, line.rect)
-      const size = Math.max(4, Math.min(line.fontSize, Math.max(4, box.height)))
-      drawUprightLine(ctx, box.left, box.top + Math.min(box.height, size), line.text, {
-        color: [0, 0, 0],
-        opacity: 0,
-        strokeWidth: 1,
-        fontSize: size,
-      }, { size, opacity: 0 })
-      drawn += 1
-    }
-    report.ocrText = drawn
-    if (skipped > 0) report.warnings.push(`ocr: ${skipped} non-Latin lines skipped`)
   }
 
   const sorted = edits

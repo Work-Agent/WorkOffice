@@ -12,7 +12,21 @@
 import { currentSettings } from '../../shared/settings-store'
 import type { PdfBoot } from '../../shared/pdf-types'
 import { rasterizeText } from '../edit/rasterize'
-import { recognizeImageBase64 } from '../ocr'
+import { OcrWorkerSession, type OcrImageLine, type OcrRecognitionMeta } from '../ocr'
+import {
+  buildOcrIdentity,
+  canonicalJson,
+  displayNormBoxToPdfRect,
+  normalizeLanguages,
+  normalizePageGeometry,
+  ocrResultToEntryData,
+  sha256Hex,
+  type OcrPageResult,
+} from '../../shared/ocr-contract'
+import { evaluateOcrQuality } from '../../shared/ocr-policy'
+import { selectOcrScale } from '../../shared/ocr-dpi'
+import { OCR_LANGUAGES } from '../../shared/ocr-text'
+import { foldCase } from '../../shared/text-fold'
 import { loadPdf } from '../pdf-document'
 import { mapSaveRequest } from './save-map'
 import {
@@ -94,10 +108,180 @@ function downloadBase64(base64: string, name: string, mime: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
+type HostGeom = {
+  pw: number
+  ph: number
+  rot: number
+  x0?: number
+  y0?: number
+  userUnit?: number
+}
+
+interface OcrPassImage {
+  data: Uint8Array
+  width: number
+  height: number
+}
+
+function geomInfo(geom: HostGeom): {
+  geometry: ReturnType<typeof normalizePageGeometry>
+  render: { scale: number; maxEdge: number; maxPixels: number; grayscale: boolean; preprocess: string }
+} {
+  const unit = geom.userUnit && geom.userUnit > 0 ? geom.userUnit : 1
+  const widthPt = geom.pw / unit
+  const heightPt = geom.ph / unit
+  const x0 = geom.x0 ?? 0
+  const y0 = geom.y0 ?? 0
+  const adaptive = currentSettings().ocr.adaptiveDpi === true
+  const scale = adaptive
+    ? selectOcrScale({ widthPt, heightPt, adaptive: true })
+    : Math.round(Math.min(4, Math.max(1.5, 2048 / Math.max(geom.pw, geom.ph, 1))) * 1000) / 1000
+  return {
+    geometry: normalizePageGeometry({
+      widthPt,
+      heightPt,
+      rotate: geom.rot,
+      cropBox: [x0, y0, x0 + widthPt, y0 + heightPt],
+      userUnit: unit,
+    }),
+    render: {
+      scale,
+      maxEdge: 4096,
+      maxPixels: 5_000_000,
+      grayscale: false,
+      preprocess: adaptive ? 'renderer-adaptive-2048' : 'renderer-2048',
+    },
+  }
+}
+
+function rendererEngine(version?: string) {
+  const languages = normalizeLanguages(OCR_LANGUAGES)
+  return {
+    id: 'tesseract.js',
+    backend: 'tesseract.js' as const,
+    ...(version ? { version } : {}),
+    languages,
+    configHash: sha256Hex(
+      canonicalJson({ backend: 'tesseract.js', oem: 1, lstm: true, cacheMethod: 'none', languages }),
+    ),
+    capabilities: {
+      wordConfidence: true,
+      lineConfidence: true,
+      pageConfidence: true,
+      paperShare: false,
+      version: true,
+      configurableDpi: false,
+    },
+  }
+}
+
+function contractFromRenderer(
+  lines: OcrImageLine[],
+  meta: OcrRecognitionMeta,
+  geom: HostGeom,
+  origIdx: number,
+  documentFingerprint: string,
+): OcrPageResult {
+  const info = geomInfo(geom)
+  const languages = normalizeLanguages(OCR_LANGUAGES)
+  const identity = buildOcrIdentity({
+    documentFingerprint,
+    pageIndex: origIdx,
+    page: info.geometry,
+    languages,
+  })
+  const contractLines = lines.map((line) => ({
+    text: line.text,
+    bbox: displayNormBoxToPdfRect(line.box, geom),
+    confidence:
+      typeof line.confidence === 'number'
+        ? { value: line.confidence, source: 'engine' as const }
+        : { source: 'unavailable' as const },
+    ...(line.needsReview ? { needsReview: true } : {}),
+    words: (line.words ?? []).map((word) => ({
+      text: word.text,
+      bbox: displayNormBoxToPdfRect(word.box, geom),
+      confidence:
+        typeof word.confidence === 'number'
+          ? { value: word.confidence, source: 'engine' as const }
+          : { source: 'unavailable' as const },
+      ...(word.separatorBefore ? { separatorBefore: word.separatorBefore } : {}),
+      ...(typeof word.confidence === 'number' && word.confidence < 0.3
+        ? { needsReview: true }
+        : {}),
+    })),
+  }))
+  const gate = evaluateOcrQuality({
+    lines: lines.map((line) => ({
+      text: line.text,
+      confidence: line.confidence,
+    })),
+    paperShare: 1,
+    pageConfidence:
+      meta.pageConfidence !== undefined
+        ? { value: meta.pageConfidence, source: 'engine' }
+        : { source: 'unavailable' },
+    hasConfidence: true,
+  })
+  const status = contractLines.length > 0 ? ('completed' as const) : ('empty' as const)
+  const warnings =
+    contractLines.length === 0
+      ? ['ocr-empty']
+      : gate.warnings.filter((warning) => !warning.startsWith('ocr-rejected:'))
+  const qualityStatus =
+    contractLines.length === 0
+      ? ('accepted' as const)
+      : gate.qualityStatus === 'rejected'
+        ? ('low-confidence' as const)
+        : gate.qualityStatus
+  const engine = rendererEngine(meta.engineVersion)
+  return {
+    schemaVersion: 1,
+    identity,
+    page: info.geometry,
+    status,
+    source: 'ocr',
+    engine,
+    render: info.render,
+    pageConfidence:
+      meta.pageConfidence !== undefined
+        ? { value: meta.pageConfidence, source: 'engine' }
+        : { source: 'unavailable' },
+    quality: {
+      status: qualityStatus,
+      warnings,
+      metrics: gate.metrics,
+    },
+    lines: contractLines,
+    warnings,
+    createdAt: Date.now(),
+  }
+}
+
+function pageDataOfContract(result: OcrPageResult): {
+  entry: { text: string; lower: string; items: unknown[] }
+  words: Array<{ text: string; rect: [number, number, number, number]; spaceAfter: boolean }>
+} {
+  const data = ocrResultToEntryData(result)
+  return {
+    entry: {
+      text: data.text,
+      lower: foldCase(data.text),
+      items: data.items,
+    },
+    words: data.words.map((word) => ({
+      text: word.text,
+      rect: word.rect,
+      spaceAfter: word.spaceAfter,
+    })),
+  }
+}
+
 export function createPdfHost(boot: PdfBoot): AnyApi {
   let pendingConsumed = false
   let currentBytes = boot.bytes
   const virtualFiles = new Map<string, Uint8Array>()
+  let knownRendererVersion: string | undefined
 
   const callEngine = async <T>(action: string, input: Record<string, unknown>): Promise<T> => {
     const response = await window.workStudio.command<T>('pdf', 'pdf', action, input)
@@ -241,8 +425,7 @@ export function createPdfHost(boot: PdfBoot): AnyApi {
           mapped.attachments ||
           mapped.metadata ||
           mapped.pageOps ||
-          mapped.formWidgetEdits ||
-          mapped.ocrTexts
+          mapped.formWidgetEdits
         ) {
           const { applyPdfEdits } = await import('../../shared/edit/edit-apply')
           const result = await applyPdfEdits(workingBytes, {
@@ -256,7 +439,6 @@ export function createPdfHost(boot: PdfBoot): AnyApi {
             ...(mapped.formWidgetEdits
               ? { formWidgetEdits: mapped.formWidgetEdits }
               : {}),
-            ...(mapped.ocrTexts ? { ocrTexts: mapped.ocrTexts } : {}),
             rasterizeText,
             now: new Date(),
           })
@@ -357,19 +539,106 @@ export function createPdfHost(boot: PdfBoot): AnyApi {
       }
     },
     listStaticFormFills: async (): Promise<unknown[]> => [],
-    ocrPage: async (png: string) => {
+    createOcrPass: () => {
+      const session = new OcrWorkerSession()
+      const call = async <T>(action: string, input: Record<string, unknown>): Promise<T> => {
+        const response = await window.workStudio.command<T>('pdf', 'pdf', action, input)
+        if (response.ok !== true) throw new Error(response.error?.message ?? `pdf.${action} failed`)
+        return response.data
+      }
+      return {
+        scaleFor: (geom: HostGeom) => geomInfo(geom).render.scale,
+        loadCached: async (origIdx: number, geom: HostGeom) => {
+          try {
+            const info = geomInfo(geom)
+            const languages = normalizeLanguages(OCR_LANGUAGES)
+            const identity = buildOcrIdentity({
+              documentFingerprint: boot.version,
+              pageIndex: origIdx,
+              page: info.geometry,
+              languages,
+            })
+            const engine = rendererEngine(knownRendererVersion)
+            const data = await call<{ hit: string; result?: string }>('ocrCacheGet', {
+              ref: boot.ref,
+              query: JSON.stringify({
+                identity,
+                requested: { engine, render: info.render },
+                requirement: { acceptLowConfidence: true, acceptNeedsReview: true },
+              }),
+            })
+            if (!data.result) return null
+            const result = JSON.parse(data.result) as OcrPageResult
+            if (result.engine.version) knownRendererVersion = result.engine.version
+            return pageDataOfContract(result)
+          } catch {
+            return null
+          }
+        },
+        recognize: async (
+          image: OcrPassImage,
+          geom: HostGeom,
+          origIdx: number,
+          signal: AbortSignal,
+        ) => {
+          const recognized = await session.recognizeImage(
+            { data: image.data, width: image.width, height: image.height },
+            signal,
+          )
+          if (signal.aborted) throw signal.reason ?? new Error('OCR cancelled')
+          if (recognized === null) return null
+          if (recognized.meta.engineVersion) knownRendererVersion = recognized.meta.engineVersion
+          const result = contractFromRenderer(
+            recognized.lines,
+            recognized.meta,
+            geom,
+            origIdx,
+            boot.version,
+          )
+          const data = pageDataOfContract(result)
+          await call('ocrCachePut', {
+            ref: boot.ref,
+            result: JSON.stringify(result),
+          }).catch(() => undefined)
+          return data
+        },
+        dispose: () => {
+          session.dispose()
+          if (boot.data.encrypted === true) {
+            void call('ocrCacheClear', {
+              scope: 'memory',
+              documentFingerprint: boot.version,
+            }).catch(() => undefined)
+          }
+        },
+      }
+    },
+    ocrPage: async (png: string, signal?: AbortSignal) => {
+      const session = new OcrWorkerSession()
       try {
         const binary = atob(png)
         const bytes = new Uint8Array(binary.length)
         for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index)
         const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }))
         try {
-          return await recognizeImageBase64(png, bitmap.width, bitmap.height, new AbortController().signal)
+          const result = await session.recognizeImage(
+            { data: bytes, width: bitmap.width, height: bitmap.height },
+            signal ?? new AbortController().signal,
+          )
+          if (result === null) return null
+          return result.lines.map((line) => ({
+            text: line.text,
+            confidence: line.confidence,
+            box: line.box,
+            ...(line.chars ? { chars: line.chars } : {}),
+          }))
         } finally {
           bitmap.close()
         }
       } catch {
         return null
+      } finally {
+        session.dispose()
       }
     },
     pageImagePng: async (request: Record<string, unknown>) => {

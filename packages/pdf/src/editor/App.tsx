@@ -2646,7 +2646,7 @@ export default function App() {
   // ref so the pass callback can sit above it
   const showNoticeRef = useRef<(msg: string) => void>(() => undefined)
   const startOcrPass = useCallback(
-    (pending: number[] | null, doneBefore = 0, manualLimit?: number) => {
+    (pending: number[] | null, doneBefore = 0, manualLimit?: number, force = false) => {
       if (!doc) return
       const live = ocrAbortRef.current
       const controller = live && !live.signal.aborted ? live : new AbortController()
@@ -2658,6 +2658,21 @@ export default function App() {
         stop: null,
         pending: null,
       }))
+      const ocrPass = (
+        window.pdfApi as unknown as {
+          createOcrPass?: () => {
+            loadCached: (origIdx: number, geom: unknown) => Promise<OcrPageData | null>
+            recognize: (
+              image: { data: Uint8Array; width: number; height: number },
+              geom: unknown,
+              origIdx: number,
+              signal: AbortSignal,
+            ) => Promise<OcrPageData | null>
+            dispose?: () => void
+            scaleFor?: (geom: unknown) => number
+          }
+        }
+      ).createOcrPass?.()
       void (async () => {
         let result: AutoOcrResult | null = null
         try {
@@ -2667,16 +2682,32 @@ export default function App() {
             fromPage: () => currentOrigIdxRef.current,
             ...(pending === null ? {} : { pending }),
             ...(manualLimit === undefined ? {} : { limit: manualLimit }),
+            ...(force ? { force: true } : {}),
             signal: controller.signal,
             geom: (origIdx) => pageGeomRef.current(origIdx),
-            render: renderPageForOcr,
-            ocrPage: (png) => window.pdfApi.ocrPage(png),
+            render: (renderDoc, renderOrigIdx, renderGeom, renderSignal) =>
+              renderPageForOcr(
+                renderDoc,
+                renderOrigIdx,
+                renderGeom,
+                renderSignal,
+                ocrPass?.scaleFor?.(renderGeom),
+              ),
+            ...(ocrPass
+              ? {
+                  loadCached: (origIdx, geom) => ocrPass.loadCached(origIdx, geom),
+                  recognize: (image, geom, origIdx, signal) =>
+                    ocrPass.recognize(image, geom, origIdx, signal),
+                }
+              : { ocrPage: (png: string) => window.pdfApi.ocrPage(png) }),
             onPage: (origIdx, data) => setOcrPages((prev) => new Map(prev).set(origIdx, data)),
             onProgress: (done, total) =>
               setOcrRun({ done: doneBefore + done, total, stop: null, pending: null }),
           })
         } catch {
           // the document is gone or unreadable: nothing left to recognize
+        } finally {
+          ocrPass?.dispose?.()
         }
         if (ocrAbortRef.current !== controller) return // a newer pass took over
         // A manual trigger over a document with nothing left to recognize says so;
@@ -9483,7 +9514,7 @@ export default function App() {
                     className="rb-big"
                     disabled={status !== 'ready' || ocrRunning}
                     data-tip={t('ocrRecognizeTip')}
-                    onClick={() => startOcrPass(null, 0, Number.POSITIVE_INFINITY)}
+                    onClick={() => startOcrPass(null, 0, Number.POSITIVE_INFINITY, true)}
                   >
                     <span className="rb-big-icon">
                       <IconEye />

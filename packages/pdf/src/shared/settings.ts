@@ -18,6 +18,26 @@ export interface PdfSettings {
   version: number
   /** 查看器语言：词典只有中 / 英。 */
   locale: LocaleChoice
+  /** OCR 派生缓存与识别策略（结果可重建，删除缓存不影响正确性）。 */
+  ocr: {
+    cache: {
+      enabled: boolean
+      ttlDays: number
+      maxBytes: number
+    }
+    retainLowConfidence: boolean
+    /** OCR 渲染尺度自适应（页面侧与 Engine 离线引擎共用设置） */
+    adaptiveDpi: boolean
+    /** Engine 离线 OCR 预处理：none / binarize */
+    preprocess: 'none' | 'binarize'
+    job: {
+      maxPages: number
+      maxRuntimeMs: number
+      perPageTimeoutMs: number
+      maxCacheWriteBytes: number
+      maxMemoryBytes: number
+    }
+  }
   view: {
     defaultZoom: DefaultZoom
     defaultSidebar: DefaultSidebar
@@ -35,6 +55,23 @@ export interface PdfSettings {
 export const DEFAULT_SETTINGS: PdfSettings = {
   version: SETTINGS_VERSION,
   locale: 'auto',
+  ocr: {
+    cache: {
+      enabled: true,
+      ttlDays: 30,
+      maxBytes: 128 * 1024 * 1024,
+    },
+    retainLowConfidence: false,
+    adaptiveDpi: false,
+    preprocess: 'none',
+    job: {
+      maxPages: 500,
+      maxRuntimeMs: 30 * 60 * 1000,
+      perPageTimeoutMs: 60_000,
+      maxCacheWriteBytes: 64 * 1024 * 1024,
+      maxMemoryBytes: 128 * 1024 * 1024,
+    },
+  },
   view: {
     defaultZoom: 'fitWidth',
     defaultSidebar: 'none',
@@ -62,9 +99,49 @@ function section(value: unknown): Record<string, unknown> {
 export function normalizeSettings(raw: unknown): PdfSettings {
   const src = section(raw)
   const view = section(src['view'])
+  const ocr = section(src['ocr'])
+  const ocrCache = section(ocr['cache'])
+  const number = (value: unknown, fallback: number, min: number, max: number): number => {
+    const n = Number(value)
+    return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback
+  }
+  const jobSection = (value: unknown): PdfSettings['ocr']['job'] => {
+    const job = section(value)
+    const d = DEFAULT_SETTINGS.ocr.job
+    return {
+      maxPages: Math.floor(number(job['maxPages'], d.maxPages, 1, 2000)),
+      maxRuntimeMs: Math.floor(number(job['maxRuntimeMs'], d.maxRuntimeMs, 1000, 24 * 60 * 60 * 1000)),
+      perPageTimeoutMs: Math.floor(number(job['perPageTimeoutMs'], d.perPageTimeoutMs, 100, 10 * 60 * 1000)),
+      maxCacheWriteBytes: Math.floor(number(job['maxCacheWriteBytes'], d.maxCacheWriteBytes, 0, 16 * 1024 * 1024 * 1024)),
+      maxMemoryBytes: Math.floor(number(job['maxMemoryBytes'], d.maxMemoryBytes, 1024, 16 * 1024 * 1024 * 1024)),
+    }
+  }
   return {
     version: SETTINGS_VERSION,
     locale: pick(src['locale'], ['auto', 'zh', 'en'] as const, DEFAULT_SETTINGS.locale),
+    ocr: {
+      cache: {
+        enabled: bool(ocrCache['enabled'], DEFAULT_SETTINGS.ocr.cache.enabled),
+        ttlDays: number(ocrCache['ttlDays'], DEFAULT_SETTINGS.ocr.cache.ttlDays, 0, 3650),
+        maxBytes: number(
+          ocrCache['maxBytes'],
+          DEFAULT_SETTINGS.ocr.cache.maxBytes,
+          0,
+          4 * 1024 * 1024 * 1024,
+        ),
+      },
+      retainLowConfidence: bool(
+        ocr['retainLowConfidence'],
+        DEFAULT_SETTINGS.ocr.retainLowConfidence,
+      ),
+      adaptiveDpi: bool(ocr['adaptiveDpi'], DEFAULT_SETTINGS.ocr.adaptiveDpi),
+      preprocess: pick(
+        ocr['preprocess'],
+        ['none', 'binarize'] as const,
+        DEFAULT_SETTINGS.ocr.preprocess,
+      ),
+      job: jobSection(ocr['job']),
+    },
     view: {
       defaultZoom: pick(view['defaultZoom'], ['fitWidth', 'fitPage', 'actual'] as const, DEFAULT_SETTINGS.view.defaultZoom),
       defaultSidebar: pick(view['defaultSidebar'], ['none', 'thumbs', 'outline'] as const, DEFAULT_SETTINGS.view.defaultSidebar),
@@ -125,6 +202,7 @@ export const SETTINGS_GROUPS: readonly SettingsGroup[] = [
   { id: 'view', label: '打开方式', desc: '默认缩放与侧栏' },
   { id: 'save', label: '自动保存', desc: '按文件记住阅读状态' },
   { id: 'language', label: '语言', desc: '查看器界面语言' },
+  { id: 'ocr', label: 'OCR', desc: '识别缓存与质量策略' },
 ]
 
 export const SETTINGS_FIELDS: readonly SettingsField[] = [
@@ -197,5 +275,76 @@ export const SETTINGS_FIELDS: readonly SettingsField[] = [
     group: 'save',
     label: '自动保存阅读状态',
     hint: '记住每份文档的缩放、适配方式、侧栏、旋转与页码。页面的编辑只写入副本；助手 pdf.apply 可显式写回（带 baseHash 校验）。',
+  },
+  {
+    kind: 'boolean',
+    key: 'ocr.cache.enabled',
+    group: 'ocr',
+    label: '启用 OCR 结果缓存',
+    hint: '普通 PDF 的识别结果按内容指纹缓存；加密 PDF 默认不落盘',
+  },
+  {
+    kind: 'number',
+    key: 'ocr.cache.ttlDays',
+    group: 'ocr',
+    label: '缓存保留天数',
+    min: 0,
+    max: 3650,
+    step: 1,
+    unit: '天',
+  },
+  {
+    kind: 'boolean',
+    key: 'ocr.retainLowConfidence',
+    group: 'ocr',
+    label: '保留低置信度结果',
+    hint: '保留并标记 needsReview，供人工核对',
+  },
+  {
+    kind: 'number',
+    key: 'ocr.job.maxPages',
+    group: 'ocr',
+    label: '后台任务默认总页数',
+    min: 1,
+    max: 2000,
+    step: 1,
+  },
+  {
+    kind: 'number',
+    key: 'ocr.job.maxRuntimeMs',
+    group: 'ocr',
+    label: '后台任务默认总运行时间',
+    min: 1000,
+    max: 86400000,
+    step: 1000,
+    unit: 'ms',
+  },
+  {
+    kind: 'number',
+    key: 'ocr.job.perPageTimeoutMs',
+    group: 'ocr',
+    label: '后台任务单页超时',
+    min: 100,
+    max: 600000,
+    step: 100,
+    unit: 'ms',
+  },
+  {
+    kind: 'boolean',
+    key: 'ocr.adaptiveDpi',
+    group: 'ocr',
+    label: '自适应 OCR 渲染尺度',
+    hint: '按页面尺寸调整渲染尺度；页面侧与 Engine 离线引擎都会把实际 render 元数据写入缓存 variant。对模糊低清样本可能改变识别结果，建议按文档试验后启用',
+  },
+  {
+    kind: 'select',
+    key: 'ocr.preprocess',
+    group: 'ocr',
+    label: 'OCR 图像预处理',
+    hint: '默认不处理；二值化在模糊扫描件基准中可能降低字段识别率，建议按文档试验后启用',
+    options: [
+      { value: 'none', label: '不处理（灰度）' },
+      { value: 'binarize', label: '二值化' },
+    ],
   },
 ]

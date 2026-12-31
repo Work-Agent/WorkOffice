@@ -119,12 +119,12 @@ async function main() {
   console.log(context)
 
   try {
-    const text = await read.run({ ref, what: 'text', page: 1, ocr: true }, ctx)
+    const text = await read.run({ ref, what: 'text', page: 1, ocr: true, forceOcr: true }, ctx)
     console.log('\n--- text (ocr) ---')
     console.log(text)
 
     const blocks = await read.run(
-      { ref, what: 'blocks', page: 1, ocr: true, limit: 1 },
+      { ref, what: 'blocks', page: 1, ocr: true, forceOcr: true, limit: 1 },
       ctx,
     )
     console.log('\n--- blocks (ocr) ---')
@@ -142,7 +142,7 @@ async function main() {
     )
 
     const found = await read.run(
-      { ref, what: 'find', page: 1, query: 'Invoice', ocr: true },
+      { ref, what: 'find', page: 1, query: 'Invoice', ocr: true, forceOcr: true },
       ctx,
     )
     console.log('\n--- find (ocr) ---')

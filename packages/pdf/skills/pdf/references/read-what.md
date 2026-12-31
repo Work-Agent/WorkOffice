@@ -32,7 +32,8 @@
 ## 扫描件与 OCR
 
 - `context.textLayer` 为 `absent` 时说明前几页没有文本层。
-- `pdf.read --ocr true` 可在 PDF 打开前离线识别简体中文和英文。已有文字层的页优先使用原文。配置了 `WORKSTUDIO_PDF_OCR_CMD` 时沿用该部署的外部引擎；`context` 的 `ocrEngine=tesseract-wasm` 表示使用内置离线引擎。
+- `pdf.read --ocr true` 可在 PDF 打开前离线识别简体中文和英文；`ocr:true` 按需识别，已有充足文字层的页优先复用原文，需要强制重识别文本页时另加 `forceOcr:true`。配置了 `WORKSTUDIO_PDF_OCR_CMD` 时沿用该部署的外部引擎；`context` 的 `ocrEngine=tesseract-wasm` 表示使用内置离线引擎。
+- OCR 结果按文档指纹与页面几何在插件内缓存复用（查看器与助手共享）；普通 PDF 结果可跨会话复用，加密 PDF 默认不写磁盘缓存；低置信度结果会保留并标记，按 `warnings` / `field.status` 提示人工核对。
 - 找扫描验收单的设备编号时，先用 `context` 确认页数，再按栏名查找：它检查与栏名同行的编号，返回 `field.status` 和原文位置；继续查询未覆盖的页窗。
 
 ```bash

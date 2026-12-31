@@ -50,6 +50,26 @@ function commandExists(command: string): boolean {
   return !(result.error && (result.error as NodeJS.ErrnoException).code === 'ENOENT')
 }
 
+const versionCache = new Map<string, string | undefined>()
+
+function commandVersion(command: string): string | undefined {
+  if (versionCache.has(command)) return versionCache.get(command)
+  let version: string | undefined
+  try {
+    const result = spawnSync(command, ['--version'], {
+      timeout: 1500,
+      windowsHide: true,
+      encoding: 'utf8',
+    })
+    const text = `${result.stdout ?? ''}\n${result.stderr ?? ''}`.trim()
+    version = text.split(/\r?\n/)[0]?.trim() || undefined
+  } catch {
+    version = undefined
+  }
+  versionCache.set(command, version)
+  return version
+}
+
 function run(
   command: string,
   args: string[],
@@ -104,13 +124,40 @@ function externalEngine(argv: string[]): OcrEngine {
       if (code !== 0) throw new Error(`外部 OCR 命令退出：${code}`)
       const parsed = JSON.parse(stdout) as Partial<OcrPageResult>
       if (!Array.isArray(parsed.lines)) throw new Error('外部 OCR 输出缺少 lines')
+      const extra = parsed as {
+        version?: unknown
+        modelVersion?: unknown
+        render?: unknown
+      }
+      const render = sanitizeExternalRender(extra.render)
       return {
         engine: typeof parsed.engine === 'string' ? parsed.engine : `external:${argv[0]}`,
+        ...(typeof extra.version === 'string' ? { version: extra.version } : {}),
+        ...(typeof extra.modelVersion === 'string' ? { modelVersion: extra.modelVersion } : {}),
+        ...(render ? { render } : {}),
         lines: parsed.lines.filter(isLine),
         ...(typeof parsed.paperShare === 'number' ? { paperShare: parsed.paperShare } : {}),
       }
     },
   }
+}
+
+function sanitizeExternalRender(value: unknown): OcrPageResult['render'] | undefined {
+  if (!value || typeof value !== 'object') return undefined
+  const input = value as Record<string, unknown>
+  const render: NonNullable<OcrPageResult['render']> = {}
+  const numbers = ['dpi', 'scale', 'maxEdge', 'maxPixels'] as const
+  for (const key of numbers) {
+    const n = input[key]
+    if (typeof n === 'number' && Number.isFinite(n) && n >= 0) render[key] = n
+  }
+  for (const key of ['grayscale'] as const) {
+    if (typeof input[key] === 'boolean') render[key] = input[key] as boolean
+  }
+  if (typeof input['preprocess'] === 'string' && input['preprocess'].trim()) {
+    render.preprocess = input['preprocess'].trim().slice(0, 80)
+  }
+  return Object.keys(render).length > 0 ? render : undefined
 }
 
 function isLine(value: unknown): value is OcrBox {
@@ -297,7 +344,8 @@ function tesseractEngine(): OcrEngine {
         }
         // tesseract 只给词框，没有「纸张/照片」判定；不要用文字墨迹占比冒充
         // paperShare，否则稀疏正文页会被误判为 not-a-document。门控改用置信度 + 覆盖率。
-        return { engine: 'tesseract', lines: out }
+        const version = commandVersion('tesseract')
+        return { engine: 'tesseract', ...(version ? { version } : {}), lines: out }
       } finally {
         await rm(dir, { recursive: true, force: true }).catch(() => undefined)
       }

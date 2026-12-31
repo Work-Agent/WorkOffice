@@ -91,6 +91,13 @@
 语言用 `WORKSTUDIO_PDF_OCR_LANGS` 覆盖。三条都不可用时 `ocr:true` 报 `pdf.ocr-unavailable`，
 **不会静默返回空文本**。
 
+- **`ocr` 与 `forceOcr` 分离**：`ocr:true` 仅在页面缺少足够文本层时识别（已有文本层优先复用，`< 8` 非空白字符视为文本不足）；`forceOcr:true` 才跳过文本层强制识别。页面侧 Ribbon「识别文字」对应强制识别，自动 OCR 按页面分类执行。
+- **统一结果协议（OCR-004）**：`OcrPageResult` 分 identity（文档内容指纹 + 页 + 几何 + 语言 + 坐标规范）与 variant（引擎 / 版本 / DPI / 预处理 / 配置指纹）两层；词 / 行 / 页置信度带 `confidenceSource`，低置信度结果保留并标 `needsReview`。
+- **跨入口结果缓存（OCR-005）**：Engine 持有 Result Store（L1 内存 LRU + `scope.dataDir/ocr-cache` 按 identity 分片的 JSON + shard 轻量索引）；读取按 **Exact Hit → Compatible Hit → Miss**，不同引擎 / DPI 但 identity 与质量满足要求时可复用，并保留原始来源；**加密 PDF 默认不写 L2**（仅可选 L1 会话内存，关闭文档清除）。缓存是派生数据，设置项 `ocr.cache.enabled` / `ocr.cache.ttlDays` 可关闭 / 调整，失败结果不入持久缓存。
+- **页面 Worker（OCR-002）**：一次自动 / 手动 OCR pass 复用一个 Tesseract.js Web Worker（懒启动、页间复用、pass 结束销毁）；Stop 会取消当前页渲染与识别并销毁 Worker；引擎不可用时以 `noEngine` 结束而非逐页重试。
+- **全文任务（OCR-006，内部命令）**：`pdf.ocrJob` 支持 start / status / list / pause / resume / cancel；manifest 落 `dataDir/ocr-jobs`，结果逐页写 Result Store；Job 取消 / 失败不删除已完成结果，文档变化标记 `stale-document`，恢复跳过已完成页；预算含 `maxPages` / `maxRuntimeMs` / `perPageTimeoutMs` / `maxCacheWriteBytes` / `maxMemoryBytes`。
+- **质量与 DPI 优化（OCR-007）**：CJK / 标点 / 行尾连字符规则共享；`WORKSTUDIO_PDF_OCR_ADAPTIVE_DPI=1` 启用页面尺寸自适应尺度（结果进入 `render` 元数据与缓存 variant）；`WORKSTUDIO_PDF_OCR_PREPROCESS=binarize` 可选二值化预处理。`ocr.retainLowConfidence` 可切换低置信度保留输出的默认策略。
+
 ```bash
 pnpm --filter @workstudio/plugin-pdf ocr:smoke   # 端到端冒烟：三级引擎都试一遍
 ```
